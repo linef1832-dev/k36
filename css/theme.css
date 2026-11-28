@@ -279,5 +279,7 @@ html.dark #swapPage .bg-blue-600:hover{ background:linear-gradient(135deg,#fb8a3
 html:not(.dark) #sidebarNav [class*="bg-[#020813]"]{ background-color:#f8fafc !important; border-color:#e2e8f0 !important; }
 html:not(.dark) #sidebarNav [class*="border-[#1a273a]"]{ border-color:#e2e8f0 !important; }
 
-/* จองพื้นที่ scrollbar แนวตั้งไว้เสมอ — หน้าจะไม่ขยับซ้าย/ขวาเวลาเนื้อหายาวขึ้นจนมี scrollbar */
-html{ scrollbar-gutter:stable; }
+/* ซ่อนแถบเลื่อนของหน้าต่างหลัก (ยังเลื่อนด้วยล้อเมาส์/นิ้วได้) — หน้าจะไม่ขยับและไม่เสียพื้นที่ให้ scrollbar
+   แถบเลื่อนในกล่องย่อย (custom-scrollbar ฯลฯ) ยังแสดงตามสไตล์ของระบบใน style.css */
+html{ scrollbar-width:none; -ms-overflow-style:none; }
+html::-webkit-scrollbar{ width:0; height:0; display:none; }
