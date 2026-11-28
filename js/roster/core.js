@@ -9,7 +9,7 @@
   //    settings.roster_quota_AM_{shift}         = { team: {min, target} }
   // =====================================================================
   // แผนกของแท็บที่เปิดอยู่ (ตั้งได้จาก settings.roster_tabs)
-  const DEFAULT_TABS = [ { label: 'AM', dept: 'AM', hide: [] } ];
+  const DEFAULT_TABS = [ { label: 'AM', dept: 'AM', hide: [], secondary: true } ];
   const SHIFTS = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
   const PH = 'ขาดคน (ไม่มีสิทธิ์)';
   const stCls = code => (STATUS_LB[code] ? 'st-' + code : 'bd-off');
@@ -72,13 +72,15 @@
   function allTeams() {
     return Array.isArray(window.TEAM_LIST) ? window.TEAM_LIST.slice() : (typeof TEAM_LIST !== 'undefined' ? TEAM_LIST.slice() : []);
   }
+  function useSecondary() { const t = currentTab(); return !!(t && t.secondary); }
   function currentTab() { return (S.tabs || DEFAULT_TABS)[S.tabIdx] || (S.tabs || DEFAULT_TABS)[0]; }
   function normalizeTabs(raw) {
     const arr = Array.isArray(raw) ? raw : [];
     const out = arr.map((t => ({
       label: String(t && t.label || t && t.dept || '').trim(),
       dept: String(t && t.dept || '').trim().toUpperCase(),
-      hide: Array.isArray(t && t.hide) ? t.hide.filter(Boolean) : []
+      hide: Array.isArray(t && t.hide) ? t.hide.filter(Boolean) : [],
+      secondary: t && t.secondary === undefined ? String(t && t.dept || '').toUpperCase() === 'AM' : !!(t && t.secondary)
     }))).filter((t => t.dept));
     out.forEach((t => { if (!t.label) t.label = t.dept; }));
     return out.length ? out : DEFAULT_TABS.map((t => Object.assign({}, t)));
@@ -124,12 +126,15 @@
 
   async function loadPool() {
     const dayStart = `${S.date}T00:00:00+07:00`, dayEnd = `${S.date}T23:59:59+07:00`;
-    const [lv, tk] = await Promise.all([
+    const [lv, tk, sc] = await Promise.all([
       appDB.from('leave_requests').select('user_id, reason, user_name, leave_date').eq('leave_date', S.date),
-      appDB.from('scheduled_tasks').select('payload, scheduled_for, status').eq('task_type', 'individual_shift_update').gte('scheduled_for', dayStart).lte('scheduled_for', dayEnd)
+      appDB.from('scheduled_tasks').select('payload, scheduled_for, status').eq('task_type', 'individual_shift_update').gte('scheduled_for', dayStart).lte('scheduled_for', dayEnd),
+      appDB.from('schedules').select('staff_name, time_slot').eq('work_date', S.date).eq('shift_name', S.shift)
     ]);
     if (lv.error) throw lv.error;
     if (tk.error) throw tk.error;
+    S.breaks = {};
+    (sc.data || []).forEach((b => { if (!b.staff_name) return; (S.breaks[b.staff_name] = S.breaks[b.staff_name] || []).push(b.time_slot); }));
     S.shiftToday = {};
     const swapNight = new Set;
     (tk.data || []).forEach((t => {
@@ -284,6 +289,8 @@
     $('rosterModeTag').textContent = (admin ? 'โหมดจัดเวร' : 'โหมดดู') + ' · ' + (currentTab().label || S.dept);
     const sb = $('rosterSettingsBtn');
     if (sb) sb.style.display = admin ? '' : 'none';
+    const secB = $('rosterSecBtn');
+    if (secB) secB.style.display = useSecondary() ? '' : 'none';
   }
 
   function renderTabs() {
@@ -507,12 +514,12 @@
       const helpers = [];
       T.forEach((t2 => { if (t2 === t) return; ((roster && roster[t2]) || []).forEach((u => { if (!isPh(u) && u.secondary_team === t) helpers.push(u); })); }));
       let secLine = '';
-      if (roster && (helpers.length || admin)) {
+      if (useSecondary() && roster && (helpers.length || admin)) {
         secLine = `<div class="sec"><span class="lb">รอง:</span>${helpers.map((u => `<span class="bd bd-sec${admin ? ' click' : ''}" title="เว็บหลัก ${esc(teamOfUser(roster, u.id) || '-')}"${admin ? ` onclick="rosterSetSecondary('${esc(String(u.id))}')"` : ''}>${esc(u.username)}</span>`)).join('') || '<span class="dim" style="font-size:11px">ยังไม่มีคนช่วย</span>'}</div>`;
       }
       const pct = qo.target ? Math.min(100, Math.round(real.length / qo.target * 100)) : 0;
       const warn = real.length < qo.min;
-      html += `<tr class="${mine ? 'me' : ''}"><td class="web">${t}<small>${real.length} คน${helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td><td><div class="names">${cells}</div>${secLine}</td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
+      html += `<tr class="${mine ? 'me' : ''}"><td class="web">${t}<small>${real.length} คน${useSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td><td><div class="names">${cells}</div>${secLine}</td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
     }));
     html += '</tbody></table>';
     wrap.innerHTML = html;
@@ -554,11 +561,12 @@
         <td><span class="bd bd-sh">${esc(shNow.replace('กะ', '') || '-')}</span>${swapped ? ' <span class="dim" style="font-size:11px">สลับมา</span>' : ''}</td>
         <td>${stBadge}</td>
         <td>${job}</td>
-        <td>${(() => { if (!team) return '<span class="dim">—</span>'; const e = userEntry(roster, uid); const st = e && e.secondary_team; if (st) return `<span class="bd bd-sec${admin ? ' click' : ''}"${admin ? ` onclick="rosterSetSecondary('${esc(uid)}')"` : ''}>${esc(st)}</span>`; return admin ? `<span class="add" onclick="rosterSetSecondary('${esc(uid)}')">+ เลือก</span>` : '<span class="dim">—</span>'; })()}</td>
+        ${useSecondary() ? `<td>${(() => { if (!team) return '<span class="dim">—</span>'; const e = userEntry(roster, uid); const st = e && e.secondary_team; if (st) return `<span class="bd bd-sec${admin ? ' click' : ''}"${admin ? ` onclick="rosterSetSecondary('${esc(uid)}')"` : ''}>${esc(st)}</span>`; return admin ? `<span class="add" onclick="rosterSetSecondary('${esc(uid)}')">+ เลือก</span>` : '<span class="dim">—</span>'; })()}</td>` : ''}
         <td class="dim" style="font-size:11.5px">${last ? esc(last.team) + ' · ' + esc(agoText(last.ago)) : '—'}</td>
       </tr>`);
     }));
-    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup><col style="width:22%"><col style="width:8%"><col style="width:12%"><col style="width:32%"><col style="width:12%"><col style="width:14%"></colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>งานหลัก</th><th>งานรอง</th><th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="6" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
+    const cg = useSecondary() ? '<col style="width:22%"><col style="width:8%"><col style="width:12%"><col style="width:32%"><col style="width:12%"><col style="width:14%">' : '<col style="width:24%"><col style="width:9%"><col style="width:13%"><col style="width:38%"><col style="width:16%">';
+    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup>${cg}</colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>งานหลัก</th>${useSecondary() ? '<th>งานรอง</th>' : ''}<th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="${useSecondary() ? 6 : 5}" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
     $('rosterAway').innerHTML = '';
   }
 
@@ -582,7 +590,7 @@
     const depts = systemDepts();
     const normDept = u => { let d = u && u.department || 'AM'; if (d === 'TRAINER') d = 'AMQL'; return String(d).toUpperCase(); };
     const D = {
-      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice() }))),
+      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary }))),
       cfg: S.dept,                 // แท็บ (แผนก) ที่กำลังตั้งค่าในกล่อง
       shift: SH.includes(S.shift) ? S.shift : SH[0],
       quota: {},                   // dept -> shift -> web -> {min,target}
@@ -669,8 +677,15 @@
       })).join('');
       return `<div style="overflow:auto;max-height:46vh;border:1px solid var(--k-line);border-radius:10px"><table><thead><tr><th>พนักงาน</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
     };
-    const rulesHtml = () => `<label style="display:flex;align-items:center;gap:10px;font-size:13px;font-weight:800;color:var(--k-tx)">เว้นซ้ำเว็บ <input type="number" id="rsxGap" min="0" max="30" value="${gapOf(D.cfg)}" style="width:74px;text-align:center"> วัน</label>
-      <div class="rsx-note">ทำเว็บไหนแล้ว ต้องเว้นกี่วันถึงกลับไปเว็บนั้นได้อีก · 0 = ไม่เว้น · ตั้งแยกต่อแท็บ</div>`;
+    const rulesHtml = () => {
+      const t = tabOf(D.cfg) || {};
+      return `<div style="display:flex;flex-direction:column;gap:14px">
+        <label style="display:flex;align-items:center;gap:10px;font-size:13px;font-weight:800;color:var(--k-tx)">เว้นซ้ำเว็บ <input type="number" id="rsxGap" min="0" max="30" value="${gapOf(D.cfg)}" style="width:74px;text-align:center"> วัน
+          <span class="rsx-note" style="margin:0;font-weight:600">ทำเว็บไหนแล้ว ต้องเว้นกี่วันถึงกลับไปเว็บนั้นได้อีก · 0 = ไม่เว้น</span></label>
+        <label style="display:flex;align-items:flex-start;gap:10px;font-size:13px;font-weight:800;color:var(--k-tx);cursor:pointer"><input type="checkbox" id="rsxUseSec" ${t.secondary ? 'checked' : ''} style="margin-top:3px">
+          <span>ใช้งานรอง (ไปช่วยเว็บอื่น)<div class="rsx-note" style="margin-top:2px;font-weight:600">เปิด = มีปุ่ม "แจกงานรอง", แสดงงานรองในตาราง และตอนลงเวลาพัก คนหลักกับคนรองของเว็บเดียวกันจะพักรอบเดียวกันไม่ได้ · ปิด = ใช้แค่งานหลัก</div></span></label>
+      </div>`;
+    };
     const cfgBar = () => `<div class="rsx-cfg" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span style="font-size:11px;color:var(--k-mute);font-weight:800">ตั้งค่าของแท็บ:</span>${deptPills()}</div>`;
 
     const html = `
@@ -679,7 +694,7 @@
           <button type="button" class="on" data-p="tabs"><span class="material-icons">view_agenda</span>แท็บแผนก</button>
           <button type="button" data-p="quota"><span class="material-icons">format_list_numbered</span>จำนวนคนต่อเว็บ</button>
           <button type="button" data-p="access"><span class="material-icons">rule</span>สิทธิ์เว็บ</button>
-          <button type="button" data-p="rules"><span class="material-icons">history</span>กฎการสุ่ม</button>
+          <button type="button" data-p="rules"><span class="material-icons">tune</span>ตัวเลือกการสุ่ม</button>
         </div>
         <div>
           <div class="rsx-pane on" data-p="tabs">
@@ -717,7 +732,7 @@
         hc.style.padding = '0'; hc.style.margin = '8px 0 0';
         const collectTabs = () => { el.querySelectorAll('#rsxTabs tr').forEach((row => { const i = +row.dataset.i; D.tabs[i].label = row.querySelector('[data-f=label]').value.trim(); D.tabs[i].dept = String(row.querySelector('[data-f=dept]').value).toUpperCase(); })); };
         const collectAccess = () => { el.querySelectorAll('#rsxAccess input[data-u]').forEach((cb => { const uid = cb.dataset.u, t = cb.dataset.t; D.access[uid] = (D.access[uid] || []).filter((x => x !== t)); if (cb.checked) D.access[uid].push(t); })); };
-        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); };
+        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const tt = tabOf(D.cfg); if (sc && tt) tt.secondary = !!sc.checked; };
         const repaintCfg = () => {
           el.querySelectorAll('.rsx-cfg').forEach((c => { c.innerHTML = `<span style="font-size:11px;color:var(--k-mute);font-weight:800">ตั้งค่าของแท็บ:</span>${deptPills()}`; }));
           el.querySelector('#rsxQuota').innerHTML = quotaHtml();
@@ -742,7 +757,7 @@
             repaintCfg();
             return;
           }
-          if (ev.target.closest('#rsxAddTab')) { collectTabs(); const used = D.tabs.map((t => t.dept)); const d = depts.find((x => !used.includes(x))) || depts[0] || 'AM'; D.tabs.push({ label: d, dept: d, hide: [] }); ensureQuota(d); el.querySelector('#rsxTabs').innerHTML = tabsHtml(); repaintCfg(); return; }
+          if (ev.target.closest('#rsxAddTab')) { collectTabs(); const used = D.tabs.map((t => t.dept)); const d = depts.find((x => !used.includes(x))) || depts[0] || 'AM'; D.tabs.push({ label: d, dept: d, hide: [], secondary: false }); ensureQuota(d); el.querySelector('#rsxTabs').innerHTML = tabsHtml(); repaintCfg(); return; }
           const pill = ev.target.closest('button[data-sh]');
           if (pill) { D.shift = pill.dataset.sh; el.querySelectorAll('button[data-sh]').forEach((b => b.classList.toggle('on', b === pill))); el.querySelector('#rsxQuota').innerHTML = quotaHtml(); return; }
           const qb = ev.target.closest('button[data-q]');
@@ -846,7 +861,7 @@
             collect(el);
             const used = draft.map((t => t.dept));
             const d = depts.find((x => !used.includes(x))) || depts[0] || 'AM';
-            draft.push({ label: d, dept: d, hide: [] });
+            draft.push({ label: d, dept: d, hide: [], secondary: false });
             paint(el);
           }
         }));
@@ -1086,7 +1101,12 @@
     T.forEach((t => (roster[t] || []).forEach((u => { if (!isPh(u)) people.push({ u: u, primary: t }); }))));
     const hasPrimary = t => (roster[t] || []).some((u => !isPh(u)));
     const helpersOf = t => people.filter((p => p.u.secondary_team === t)).length;
-    const ok = (p, t) => t !== p.primary && hasPrimary(t) && canDo(p.u.id, t) && !(daysAgo(p.u.id, t) <= S.gap);
+    const breakClash = (p, t) => {
+      const mine = (S.breaks || {})[p.u.username] || [];
+      if (!mine.length) return false;
+      return (roster[t] || []).some((u => !isPh(u) && ((S.breaks || {})[u.username] || []).some((sl => mine.includes(sl)))));
+    };
+    const ok = (p, t) => t !== p.primary && hasPrimary(t) && canDo(p.u.id, t) && !(daysAgo(p.u.id, t) <= S.gap) && !breakClash(p, t);
     const flex = p => (S.access[String(p.u.id)] || []).length;
     const stat = { phase1: 0, phase2: 0, none: [] };
     // รอบ 1
@@ -1108,6 +1128,7 @@
 
   window.rosterAssignSecondary = async function() {
     if (!window.rosterIsAdmin()) return Swal.fire('ไม่มีสิทธิ์', 'เฉพาะผู้จัดเวรของแท็บนี้เท่านั้น', 'warning');
+    if (!useSecondary()) return Swal.fire('แท็บนี้ปิดงานรองอยู่', 'เปิดได้ที่ ตั้งค่า → ตัวเลือกการสุ่ม → ใช้งานรอง', 'info');
     if (!current()) return Swal.fire('ยังไม่ได้จัดงานหลัก', 'กด "สุ่มจัดหน้าที่" ให้ทุกคนมีเว็บหลักก่อน แล้วค่อยแจกงานรอง', 'info');
     const d = workingCopy();
     const hasAny = teams().some((t => (d[t] || []).some((u => !isPh(u) && u.secondary_team))));
@@ -1119,7 +1140,7 @@
     if (!S.rotation) await loadRotation();
     const stat = buildSecondary(d);
     const parts = [ '<b>แจกงานรองแล้ว ยังไม่ได้บันทึก</b>', `เติมเว็บที่ยังไม่มีคนช่วย ${stat.phase1} · กระจายเพิ่ม ${stat.phase2}` ];
-    if (stat.none.length) parts.push(`<span style="color:var(--k-amber-tx)" title="${esc(stat.none.join(', '))}">${stat.none.length} คนหาเว็บช่วยไม่ได้ (สิทธิ์/เว้นซ้ำ)</span>`);
+    if (stat.none.length) parts.push(`<span style="color:var(--k-amber-tx)" title="${esc(stat.none.join(', '))}">${stat.none.length} คนหาเว็บช่วยไม่ได้ (สิทธิ์/เว้นซ้ำ/พักชน)</span>`);
     d._summary = parts.join(' · ');
     d._secAssigned = true;
     render();
@@ -1166,6 +1187,29 @@
     teams().forEach((t => {
       clean[t] = (S.draft[t] || []).map((u => isPh(u) ? { username: PH, id: null, secondary_team: null } : { id: u.id, username: u.username, secondary_team: u.secondary_team || null, assigned_by: u.assigned_by || (me() && me().username) || '' }));
     }));
+    // เช็คว่าตารางใหม่ทำให้การจองพักที่มีอยู่แล้ว "คู่หลัก–รองพักชนกัน" ไหม
+    try {
+      if (typeof window.buildPairMap === 'function' && S.breaks && Object.keys(S.breaks).length) {
+        const pm = window.buildPairMap(clean);
+        const bySlot = {};
+        Object.entries(S.breaks).forEach((([n, slots]) => slots.forEach((sl => (bySlot[sl] = bySlot[sl] || []).push({ staff_name: n })))));
+        const clashes = [];
+        Object.entries(bySlot).forEach((([sl, list]) => list.forEach((b => {
+          const pr = window.checkPairRule(b.staff_name, pm, list);
+          if (!pr.ok) pr.problems.forEach((pb => clashes.push(`${sl} — ${b.staff_name}: ${window.pairRuleText(pb)}`)));
+        }))));
+        const uniq = [ ...new Set(clashes) ];
+        if (uniq.length) {
+          const go = await Swal.fire({
+            icon: 'warning',
+            title: 'มีเวลาพักที่จองไว้แล้วชนกับตารางใหม่',
+            html: `<div style="text-align:left;font-size:12.5px;line-height:1.7;max-height:40vh;overflow:auto">${uniq.slice(0, 12).map((x => '• ' + esc(x))).join('<br>')}${uniq.length > 12 ? `<br>… อีก ${uniq.length - 12} รายการ` : ''}</div><div style="font-size:11.5px;color:var(--k-mute);margin-top:10px">บันทึกได้ แต่คนเหล่านี้ควรไปเลื่อนเวลาพักให้ไม่ชนกัน</div>`,
+            showCancelButton: true, confirmButtonText: 'บันทึกต่อ', cancelButtonText: 'กลับไปแก้', confirmButtonColor: '#b8901f'
+          });
+          if (!go.isConfirmed) return;
+        }
+      }
+    } catch (e) { console.warn('[roster] pair check', e); }
     Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     try {
       if (S.saved) {

@@ -531,9 +531,13 @@ async function _doRefreshTimeSlots() {
     const rosterKey = `duty_roster_${myDep}_${dateVal}_${shiftName}`;
     let assignedTeams = [];
     let coverageMap = null;
+    let pairMap = null;
+    let myJobs = null;
     if (_rosterCache[rosterKey] && now - _rosterCache[rosterKey].ts < _SLOT_TTL) {
       assignedTeams = _rosterCache[rosterKey].data;
       coverageMap = _rosterCache[rosterKey].covMap || null;
+      pairMap = _rosterCache[rosterKey].pairMap || null;
+      myJobs = _rosterCache[rosterKey].myJobs || null;
     } else {
       try {
         const {data: rosterData} = await appDB.from('settings').select('value').eq('key', rosterKey).maybeSingle();
@@ -545,11 +549,13 @@ async function _doRefreshTimeSlots() {
           await window.loadBreakWebGroups();
           if (myReq !== window._slotReqId) return;
           coverageMap = window.buildCoverageMap(roster, myDep, shiftName);
+          pairMap = typeof window.buildPairMap === 'function' ? window.buildPairMap(roster) : null;
           for (const team in roster) {
             (roster[team] || []).forEach((u => {
               if (String(u.id) === String(currentUser.id)) {
                 if (!assignedTeams.includes(team)) assignedTeams.push(team);
                 if (u.secondary_team && !assignedTeams.includes(u.secondary_team)) assignedTeams.push(u.secondary_team);
+                myJobs = { primary: team, secondary: u.secondary_team || null };
               }
             }));
           }
@@ -567,6 +573,8 @@ async function _doRefreshTimeSlots() {
         _rosterCache[rosterKey] = {
           data: assignedTeams,
           covMap: coverageMap,
+          pairMap: pairMap,
+          myJobs: myJobs,
           ts: now
         };
       } catch (e) {
@@ -575,6 +583,8 @@ async function _doRefreshTimeSlots() {
     }
     window._myAssignedTeams = assignedTeams;
     window._myCoverageMap = coverageMap;
+    window._myPairMap = pairMap;
+    window._myJobs = myJobs;
     const _lockable = currentUser.check_type !== 'shift' && [ 'AM', 'OD' ].includes(myDep);
     const _inRoster = coverageMap && ((coverageMap.combinedOf && coverageMap.combinedOf[currentUser.username] || []).length > 0 || assignedTeams.length > 0);
     window._rosterMissing = _lockable ? !coverageMap ? 'no_roster' : !_inRoster ? 'not_in' : false : false;
@@ -591,6 +601,21 @@ async function _doRefreshTimeSlots() {
       teamSelect.dataset.autoFor = autoKey;
       teamSelect.value = assignedTeams.includes(oldVal) ? oldVal : assignedTeams[0];
     } else if (oldVal && sortedTeams.includes(oldVal)) teamSelect.value = oldVal; else if (assignedTeams.length > 0) teamSelect.value = assignedTeams[0];
+    // มีชื่อในเวร → ล็อกเว็บตามตารางเวร ซ่อน dropdown แล้วโชว์ หลัก/รอง แทน
+    try {
+      const box = teamSelect.parentElement;
+      let info = document.getElementById('dailyTeamInfo');
+      if (myJobs && myJobs.primary) {
+        teamSelect.value = myJobs.primary;
+        teamSelect.style.display = 'none';
+        if (!info) { info = document.createElement('div'); info.id = 'dailyTeamInfo'; box.appendChild(info); }
+        info.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;border-radius:10px;background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.35)';
+        info.innerHTML = `<span style="font-size:10px;font-weight:800;color:var(--k-mute);margin-right:2px">จากตารางเวร</span><span style="font-size:12px;font-weight:900;padding:3px 10px;border-radius:7px;background:rgba(232,193,90,.14);border:1px solid rgba(232,193,90,.45);color:var(--k-gold-tx)">หลัก ${window.escapeHtml(myJobs.primary)}</span>${myJobs.secondary ? `<span style="font-size:12px;font-weight:900;padding:3px 10px;border-radius:7px;background:rgba(56,189,248,.10);border:1px solid rgba(56,189,248,.4);color:light-dark(#0369a1,#7dd3fc)">รอง ${window.escapeHtml(myJobs.secondary)}</span>` : '<span style="font-size:11px;color:var(--k-mute)">ไม่มีงานรอง</span>'}`;
+      } else {
+        teamSelect.style.display = '';
+        if (info) info.remove();
+      }
+    } catch (e) {}
   }
   const selectedTeam = teamSelect ? teamSelect.value : window.currentUser?.team || '';
   const previousSelectedSlot = slotSelect.value;
@@ -621,7 +646,13 @@ async function _doRefreshTimeSlots() {
         const slotB = (bookings || []).filter((b => b.time_slot === time));
         const deptBooked = slotB.filter((b => (b.department || 'AM') === myDep)).length;
         let isFull = false, statusText = '', freeN = null, fullReason = '';
-        if (window._myCoverageMap && currentUser.check_type !== 'shift') {
+        const pr = window._myPairMap && currentUser.check_type !== 'shift' && typeof window.checkPairRule === 'function' ? window.checkPairRule(currentUser.username, window._myPairMap, slotB) : { ok: true, problems: [] };
+        if (!pr.ok) {
+          isFull = true;
+          fullReason = pr.problems.map(window.pairRuleText).join(' · ');
+          statusText = `(${fullReason})`;
+          freeN = 0;
+        } else if (window._myCoverageMap && currentUser.check_type !== 'shift') {
           const cov = window.checkCoverage(currentUser.username, window._myCoverageMap, slotB);
           if (!cov.ok) {
             isFull = true;
