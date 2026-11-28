@@ -286,14 +286,32 @@
     [ [ 'off', 'หยุด', 'X' ], [ 'leave', 'ลา', 'X4 / KL / PN' ], [ 'swapday', 'สลับวันหยุด', 'TX' ], [ 'shift', 'เปลี่ยนกะ', 'XX' ], [ 'absent', 'ขาด', 'KP' ], [ 'other', 'อื่นๆ', '' ] ].forEach((([k, lb, code]) => {
       if (LS[k]) st += `<span class="rs-stat" title="${code}">${lb} <b>${LS[k]}</b></span>`;
     }));
-    if (roster) {
-      st += `<span class="rs-stat ${placed >= Math.min(needTotal, S.active.length) ? 'ok' : 'warn'}">ลงแล้ว <b>${placed}</b>/${S.active.length}</span>`;
-      if (spare.length) st += `<span class="rs-stat warn">ส่วนกลาง <b>${spare.length}</b></span>`;
-    } else {
-      st += `<span class="rs-stat">ต้องการ <b>${minTotal}</b>–${needTotal}</span>`;
-      if (S.active.length < minTotal) st += `<span class="rs-stat warn">คนไม่พอขั้นต่ำ</span>`;
-    }
+    if (roster) st += `<span class="rs-stat ${placed >= S.active.length ? 'ok' : 'warn'}">ลงแล้ว <b>${placed}</b>/${S.active.length}</span>`;
+    st += `<span class="rs-stat" title="รวมขั้นต่ำ – รวมสูงสุด">ตั้งไว้ <b>${minTotal}</b>–${needTotal}</span>`;
     $('rosterStats').innerHTML = st;
+
+    // แจ้งเตือนคนขาด/ล้น เทียบกับตัวเลขที่ตั้ง → ล็อกปุ่มสุ่ม
+    const fit = S.active.length >= minTotal && S.active.length <= needTotal;
+    S.fit = fit;
+    const al = $('rosterAlert');
+    const genBtn = document.querySelector('#rosterAdminBar .rs-btn.primary');
+    if (!fit && admin) {
+      const over = S.active.length - needTotal, under = minTotal - S.active.length;
+      al.className = 'rs-alert';
+      al.innerHTML = over > 0
+        ? `<span class="material-icons">error_outline</span><div><b>คนเกิน ${over} คน</b> — วันนี้มา ${S.active.length} คน แต่สูงสุดรวมทุกเว็บ = ${needTotal}<br><span style="font-weight:600">เพิ่มตัวเลข "สูงสุด" ของเว็บที่ต้องการให้รวมได้อย่างน้อย ${S.active.length} แล้วค่อยสุ่ม</span></div>`
+        : `<span class="material-icons">error_outline</span><div><b>คนขาด ${under} คน</b> — วันนี้มา ${S.active.length} คน แต่ขั้นต่ำรวมทุกเว็บ = ${minTotal}<br><span style="font-weight:600">ลดตัวเลข "ขั้นต่ำ" ให้รวมไม่เกิน ${S.active.length} แล้วค่อยสุ่ม</span></div>`;
+      al.classList.remove('hidden');
+      if (genBtn) { genBtn.disabled = true; genBtn.title = 'ปรับจำนวนคนต่อเว็บก่อน'; }
+    } else if (roster && spare.length && admin) {
+      al.className = 'rs-alert warn';
+      al.innerHTML = `<span class="material-icons">warning_amber</span><div><b>${spare.length} คนยังไม่ได้ลงเว็บ</b> — กดชื่อเพื่อเลือกเว็บ แล้วกด "บันทึก"<br>${spare.map((u => `<span class="rs-name spare" onclick="rosterMove('${esc(String(u.id))}','')">${esc(u.username)}</span>`)).join('')}</div>`;
+      al.classList.remove('hidden');
+      if (genBtn) { genBtn.disabled = false; genBtn.title = ''; }
+    } else {
+      al.classList.add('hidden');
+      if (genBtn) { genBtn.disabled = false; genBtn.title = ''; }
+    }
 
     // my box
     const mb = $('rosterMeBox');
@@ -311,7 +329,7 @@
         mb.innerHTML = `<span class="material-icons" style="font-size:26px;color:#818cf8">person_pin</span><div><div class="lbl">${esc(fmtDate(S.date))} · ${esc(S.shift)} — คุณอยู่</div><div class="big">${esc(myTeam)}</div><div class="with">${mates.length ? 'กับ ' + esc(mates.join(', ')) : 'คนเดียว'}</div></div>`;
       } else {
         mb.classList.add('none');
-        mb.innerHTML = `<span class="material-icons" style="font-size:26px;color:var(--k-mute)">person_outline</span><div><div class="lbl">${esc(fmtDate(S.date))} · ${esc(S.shift)}</div><div class="big">${onShift ? 'คุณอยู่ส่วนกลาง (ยังไม่ได้ลงเว็บ)' : S.leaves.has(String(m.id)) ? 'คุณลาวันนี้' : 'คุณไม่ได้อยู่กะนี้'}</div></div>`;
+        mb.innerHTML = `<span class="material-icons" style="font-size:26px;color:var(--k-mute)">person_outline</span><div><div class="lbl">${esc(fmtDate(S.date))} · ${esc(S.shift)}</div><div class="big">${onShift ? 'คุณยังไม่ได้ลงเว็บ' : S.leaves.has(String(m.id)) ? 'คุณลาวันนี้' : 'คุณไม่ได้อยู่กะนี้'}</div></div>`;
       }
     } else mb.classList.add('hidden');
 
@@ -346,19 +364,15 @@
         return `<span class="${cls}" title="${esc(tip)}"${click}>${rep ? '<span class="material-icons">history</span>' : ''}${esc(u.username)}</span>`;
       })).join('');
       for (let i = 0; i < missing; i++) cells += `<span class="rs-miss">ขาด</span>`;
-      if (admin && roster && spare.length) cells += `<span class="rs-add" onclick="rosterAddTo('${t}')"><span class="material-icons">add</span>เพิ่ม</span>`;
+      if (admin && roster && spare.length && missing > 0) cells += `<span class="rs-add" onclick="rosterAddTo('${t}')"><span class="material-icons">add</span>เพิ่ม</span>`;
       if (!cells) cells = `<span class="rs-miss" style="border-style:solid;opacity:.6">ไม่มีคน</span>`;
-      const qCell = admin ? `<div class="rs-q${q.target === 0 ? ' off' : ''}" title="ขั้นต่ำ – เป้าหมาย (คนต่อเว็บ)">
+      const qCell = admin ? `<div class="rs-q${q.target === 0 ? ' off' : ''}" title="ขั้นต่ำ – สูงสุด (คนต่อเว็บ)">
           <button onclick="rosterQuota('${t}','min',-1)">−</button><b>${q.min}</b><button onclick="rosterQuota('${t}','min',1)">+</button>
           <i>–</i>
           <button onclick="rosterQuota('${t}','target',-1)">−</button><b>${q.target}</b><button onclick="rosterQuota('${t}','target',1)">+</button>
-        </div><div class="rs-qhint">ขั้นต่ำ – เป้า</div>` : `<span style="font-size:11.5px;color:var(--k-mute);font-weight:700">${real.length}/${q.target}</span>`;
+        </div><div class="rs-qhint">ขั้นต่ำ – สูงสุด</div>` : `<span style="font-size:11.5px;color:var(--k-mute);font-weight:700">${real.length}/${q.target}</span>`;
       html += `<tr class="${mine ? 'hl' : ''}"><th>${t}<small>${real.length} คน</small></th><td>${cells}</td><td class="q">${qCell}</td></tr>`;
     }));
-    if (roster) {
-      const spareCells = spare.length ? spare.map((u => `<span class="rs-name spare${isMe(u) ? ' me' : ''}"${admin ? ` onclick="rosterMove('${esc(String(u.id))}','')"` : ''}>${esc(u.username)}</span>`)).join('') : `<span style="font-size:12px;color:var(--k-mute);font-weight:700">— ทุกคนลงเว็บแล้ว —</span>`;
-      html += `<tr class="spare"><th>ส่วนกลาง<small>${spare.length} คน</small></th><td colspan="2">${spareCells}</td></tr>`;
-    }
     // แถว "ไม่มา" — คน AM ของกะนี้ที่ติดลา/หยุด (แอดมินกดชื่อเพื่อเอากลับมาทำงานได้)
     {
       const LB = { X: 'หยุด', XX: 'สลับกะ', X4: 'ครึ่งวัน', KL: 'ลา', TX: 'สลับวันหยุด', PN: 'พักร้อน', KP: 'ขาด' };
@@ -404,7 +418,7 @@
 
   // ---------------------------------------------------------------- สุ่ม (2 รอบ)
   function computeCounts(poolSize) {
-    // รอบ 1 ขั้นต่ำ → รอบ 2 เติมหาเป้า (เว็บที่ห่างเป้ามากสุดก่อน) → เหลือ = ส่วนกลาง
+    // รอบ 1 ขั้นต่ำ → รอบ 2 เติมหาสูงสุด (เว็บที่ห่างสูงสุดมากที่สุดก่อน)
     const T = teams();
     const want = {};
     let left = poolSize;
@@ -418,13 +432,13 @@
         if (want[t] < S.quota[t].min) { want[t]++; left--; progress = true; }
       }
     }
-    // รอบ 2: เติมหาเป้า — เว็บที่ "สัดส่วนที่ได้" ต่ำสุดก่อน
+    // รอบ 2: เติมหาสูงสุด — เว็บที่ "สัดส่วนที่ได้" ต่ำสุดก่อน
     while (left > 0) {
       let best = null, bestScore = Infinity;
       for (const t of T) {
         const q = S.quota[t];
         if (want[t] >= q.target) continue;
-        const score = (want[t] + 1) / q.target; // ยิ่งต่ำยิ่งห่างเป้า
+        const score = (want[t] + 1) / q.target; // ยิ่งต่ำยิ่งห่างสูงสุด
         if (score < bestScore) { bestScore = score; best = t; }
       }
       if (!best) break;
@@ -504,10 +518,17 @@
     return { roster: result, stat: stat, spare: pool.length };
   }
 
-  window.rosterGenerate = async function(fillOnly) {
+  window.rosterGenerate = async function() {
+    const fillOnly = false;
     if (!window.rosterIsAdmin()) return Swal.fire('ไม่มีสิทธิ์', 'เฉพาะผู้จัดเวร AM เท่านั้น', 'warning');
     if (S.loading) return;
     if (!S.active.length) return Swal.fire('ไม่มีคน', 'ไม่มีพนักงาน AM มาทำงานในกะนี้ (เช็คกะ/วันลา)', 'error');
+    {
+      const T0 = teams();
+      const minTotal = T0.reduce(((a, t) => a + S.quota[t].min), 0), needTotal = T0.reduce(((a, t) => a + S.quota[t].target), 0);
+      if (S.active.length > needTotal) return Swal.fire('คนเกิน', `มา ${S.active.length} คน แต่สูงสุดรวม = ${needTotal} — เพิ่มตัวเลข "สูงสุด" ก่อนแล้วค่อยสุ่ม`, 'error');
+      if (S.active.length < minTotal) return Swal.fire('คนขาด', `มา ${S.active.length} คน แต่ขั้นต่ำรวม = ${minTotal} — ลดตัวเลข "ขั้นต่ำ" ก่อนแล้วค่อยสุ่ม`, 'error');
+    }
     const T = teams();
     const noAccess = S.active.filter((u => !T.some((t => canDo(u.id, t)))));
     if (noAccess.length === S.active.length) return Swal.fire('ยังไม่ได้ตั้งสิทธิ์เว็บ', 'ไม่มีใครมีสิทธิ์ทำเว็บไหนเลย กด "สิทธิ์เว็บ" เพื่อตั้งค่าก่อน', 'warning');
@@ -522,7 +543,7 @@
     parts.push(`<b>ยังไม่ได้บันทึก</b>`);
     parts.push(`ใหม่ ${stat.fresh} · วนครบ ${stat.rotated}` + (stat.repeated ? ` · <span style="color:var(--k-amber-tx)">ซ้ำ ${stat.repeated}</span>` : ''));
     if (stat.noAccess) parts.push(`<span style="color:var(--k-red-tx)">ขาด ${stat.noAccess} ช่อง (ไม่มีคนมีสิทธิ์)</span>`);
-    if (spare) parts.push(`ส่วนกลาง ${spare}`);
+    if (spare) parts.push(`<span style="color:var(--k-amber-tx)">${spare} คนยังไม่ได้ลงเว็บ</span>`);
     if (noAccess.length) parts.push(`<span title="${esc(noAccess.map((u => u.username)).join(', '))}">${noAccess.length} คนไม่มีสิทธิ์เว็บใดเลย</span>`);
     roster._summary = parts.join(' · ');
     S.draft = roster;
@@ -593,33 +614,38 @@
   }
   function findUser(uid) { return S.active.find((u => String(u.id) === String(uid))) || S.users.find((u => String(u.id) === String(uid))); }
 
-  window.rosterMove = async function(uid, fromTeam) {
-    if (!window.rosterIsAdmin()) return;
-    const u = findUser(uid);
-    if (!u) return;
+  // popup เลือกเว็บ (ใช้ร่วมกันระหว่างย้ายคน / เอากลับมาทำงาน) → คืนชื่อเว็บ, '__absent__', หรือ null ถ้าปิด
+  async function pickTeamPopup(u, fromTeam, opts) {
+    opts = opts || {};
     const T = teams();
-    const opts = T.map((t => {
+    const uid = String(u.id);
+    const list = T.map((t => {
       const ok = canDo(uid, t);
       const ago = daysAgo(uid, t);
       const note = !ok ? ' · ไม่มีสิทธิ์' : (ago !== Infinity && ago <= S.gap ? ` · เพิ่งทำ ${ago} วันก่อน` : '');
       return `<button type="button" data-t="${t}" class="rs-pick" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid ${t === fromTeam ? 'rgba(99,102,241,.6)' : 'var(--k-line2)'};background:${t === fromTeam ? 'rgba(99,102,241,.14)' : 'var(--k-panel2)'};color:var(--k-tx-strong);font-weight:800;font-size:13px;cursor:pointer;${ok ? '' : 'opacity:.45'}"><span style="flex:1">${t}</span><span style="font-size:11px;font-weight:600;color:var(--k-mute)">${((current() || {})[t] || []).filter((x => !isPh(x))).length}/${S.quota[t].target}${note}</span></button>`;
     })).join('');
+    const absentBtn = opts.allowAbsent ? `<button type="button" data-t="__absent__" class="rs-pick" style="display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border-radius:10px;border:1px dashed rgba(244,63,94,.5);background:rgba(244,63,94,.08);color:var(--k-red-tx);font-weight:800;font-size:13px;cursor:pointer;margin-top:4px"><span class="material-icons" style="font-size:16px">event_busy</span>วันนี้ไม่มา (ลงใบลา + เอาออก)</button>` : '';
     const r = await Swal.fire({
-      title: `<div style="font-size:15px;font-weight:900">ย้าย ${esc(u.username)} ไปเว็บ</div>`,
-      html: `<div style="display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;padding:4px 2px">${opts}
-        <button type="button" data-t="" class="rs-pick" style="display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border-radius:10px;border:1px dashed var(--k-line3);background:transparent;color:var(--k-mute);font-weight:800;font-size:13px;cursor:pointer;margin-top:4px"><span class="material-icons" style="font-size:16px">remove_circle_outline</span>เอาออก → ส่วนกลาง</button>
-        <button type="button" data-t="__absent__" class="rs-pick" style="display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border-radius:10px;border:1px dashed rgba(244,63,94,.5);background:rgba(244,63,94,.08);color:var(--k-red-tx);font-weight:800;font-size:13px;cursor:pointer"><span class="material-icons" style="font-size:16px">event_busy</span>วันนี้ไม่มา (ลงใบลา + เอาออก)</button>
-      </div>`,
-      background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'ปิด', cancelButtonColor: '#475569',
+      title: `<div style="font-size:15px;font-weight:900">${esc(opts.title || ('ย้าย ' + u.username + ' ไปเว็บ'))}</div>`,
+      html: `${opts.note ? `<div style="font-size:11.5px;color:var(--k-mute);text-align:left;margin-bottom:8px">${opts.note}</div>` : ''}<div style="display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;padding:4px 2px">${list}${absentBtn}</div>`,
+      background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: opts.cancelText || 'ปิด', cancelButtonColor: '#475569',
+      allowOutsideClick: !opts.required, allowEscapeKey: !opts.required,
       customClass: { popup: 'rounded-3xl border border-slate-700' },
-      didOpen: (el) => {
-        el.querySelectorAll('.rs-pick').forEach((b => b.addEventListener('click', (() => { Swal.close({ isConfirmed: true, value: b.dataset.t }); }))));
-      }
+      didOpen: (el) => { el.querySelectorAll('.rs-pick').forEach((b => b.addEventListener('click', (() => { Swal.close({ isConfirmed: true, value: b.dataset.t }); })))); }
     });
-    if (!r || !r.isConfirmed) return;
-    const to = r.value || '';
+    if (!r || !r.isConfirmed || !r.value) return null;
+    return r.value;
+  }
+
+  window.rosterMove = async function(uid, fromTeam) {
+    if (!window.rosterIsAdmin()) return;
+    const u = findUser(uid);
+    if (!u) return;
+    const T = teams();
+    const to = await pickTeamPopup(u, fromTeam, { allowAbsent: true });
     if (to === '__absent__') return window.rosterMarkAbsent(uid);
-    if (to === fromTeam) return;
+    if (!to || to === fromTeam) return;
     if (to && !canDo(uid, to)) {
       const f = await Swal.fire({ icon: 'warning', title: `${u.username} ไม่มีสิทธิ์ทำ ${to}`, text: 'จะย้ายไปอยู่ดีไหม? (ไม่กระทบตั้งค่าสิทธิ์)', showCancelButton: true, confirmButtonText: 'ย้ายเลย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#f59e0b' });
       if (!f.isConfirmed) return;
@@ -678,6 +704,13 @@
     });
     if (!r.isConfirmed || !r.value) return;
     const mode = r.value.mode, newDate = r.value.date;
+    // ต้องเลือกเว็บให้เสร็จก่อน ถึงจะแตะตารางวันหยุด — กดยกเลิกตรงนี้ = ไม่เอากลับมา ใบลาคงเดิม
+    const toTeam = await pickTeamPopup(u, '', { required: true, title: `${u.username} จะลงเว็บไหน?`, note: 'ต้องเลือกเว็บก่อน ถึงจะยกเลิกใบลาให้ (กด "ไม่เอากลับมา" = ไม่แก้อะไร)', cancelText: 'ไม่เอากลับมา' });
+    if (!toTeam) return;
+    if (!canDo(String(u.id), toTeam)) {
+      const f = await Swal.fire({ icon: 'warning', title: `${u.username} ไม่มีสิทธิ์ทำ ${toTeam}`, text: 'จะลงอยู่ดีไหม?', showCancelButton: true, confirmButtonText: 'ลงเลย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#f59e0b' });
+      if (!f.isConfirmed) return;
+    }
     Swal.fire({ title: 'กำลังแก้ตารางวันหยุด...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     try {
       const { error } = await appDB.from('leave_requests').delete().eq('user_id', u.id).eq('leave_date', S.date);
@@ -708,12 +741,16 @@
     if (!S.active.some((x => String(x.id) === String(uid)))) S.active.push(u);
     const note = mode === 'swap' ? `ย้ายวันหยุดไป ${esc(fmtDate(newDate))} แล้ว` : 'ยกเลิกการลาแล้ว';
     if (current()) {
-      workingCopy()._summary = `<b>${esc(u.username)} กลับมาทำงาน</b> (${note}) — เลือกเว็บให้แล้วกด "บันทึก"`;
+      const d = workingCopy();
+      teams().forEach((t => { d[t] = (d[t] || []).filter((x => String(x.id) !== String(uid))); }));
+      const entry = { id: u.id, username: u.username, secondary_team: null, assigned_by: me() && me().username || '', _new: true };
+      const phIdx = (d[toTeam] || []).findIndex(isPh);
+      if (phIdx >= 0) d[toTeam][phIdx] = entry; else (d[toTeam] = d[toTeam] || []).push(entry);
+      d._summary = `<b>${esc(u.username)} กลับมาทำงาน → ${esc(toTeam)}</b> (${note}) — กด "บันทึก" เพื่อยืนยันตาราง`;
       render();
-      await window.rosterMove(String(uid), '');
     } else {
       render();
-      Swal.fire({ icon: 'success', title: note, timer: 1200, showConfirmButton: false });
+      Swal.fire({ icon: 'success', title: note, text: `${u.username} → ${toTeam} (กดสุ่มเพื่อจัดตารางของวันนี้)`, timer: 1800, showConfirmButton: false });
     }
   };
 
@@ -768,7 +805,7 @@
     const GROUP = { X: 'off', X4: 'leave', KL: 'leave', PN: 'leave', TX: 'swapday', XX: 'shift', KP: 'absent' };
     S.leaveStat = S.leaveStat || { off: 0, leave: 0, swapday: 0, shift: 0, absent: 0, other: 0 };
     S.leaveStat[GROUP[code] || 'other']++;
-    d._summary = `<b>เอา ${esc(u.username)} ออกแล้ว (${code})</b> — ช่องที่ว่างกด "เติมช่องว่าง" หรือ "+ เพิ่ม" แล้วบันทึก`;
+    d._summary = `<b>เอา ${esc(u.username)} ออกแล้ว (${code})</b> — ย้ายคนจากเว็บอื่นมาแทน หรือสุ่มใหม่ แล้วกด "บันทึก"`;
     Swal.fire({ icon: 'success', title: 'ลงใบลาแล้ว', text: `${u.username} — ${code}`, timer: 1300, showConfirmButton: false });
     render();
   };
@@ -779,7 +816,7 @@
     const assigned = new Set;
     teams().forEach((t => (roster[t] || []).forEach((u => { if (!isPh(u)) assigned.add(String(u.id)); }))));
     const spare = S.active.filter((u => !assigned.has(String(u.id))));
-    if (!spare.length) return Swal.fire('ไม่มีคนในส่วนกลาง', '', 'info');
+    if (!spare.length) return Swal.fire('ไม่มีคนที่ยังไม่ได้ลงเว็บ', '', 'info');
     const opts = spare.map((u => {
       const ok = canDo(u.id, team);
       const ago = daysAgo(u.id, team);
