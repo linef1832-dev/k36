@@ -42,6 +42,11 @@
 #rosterPage .rs-draft{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:rgba(251,191,36,.1);border:1px dashed rgba(251,191,36,.55);font-size:12.5px;font-weight:700;color:var(--k-amber-tx)}
 #rosterPage .rs-draft .material-icons{color:var(--k-amber-tx)}
 #rosterPage .rs-draft .sp{flex:1}
+#rosterPage .rs-alert{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border-radius:12px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.5);font-size:13px;font-weight:700;color:var(--k-red-tx);line-height:1.6}
+#rosterPage .rs-alert.warn{background:rgba(251,191,36,.1);border-color:rgba(251,191,36,.55);color:var(--k-amber-tx)}
+#rosterPage .rs-alert .material-icons{font-size:20px;flex:none;margin-top:1px}
+#rosterPage .rs-alert b{color:var(--k-tx-strong)}
+#rosterPage .rs-alert .rs-name{margin-top:4px}
 
 #rosterPage table.rs-table{width:100%;border-collapse:collapse;font-size:13px}
 #rosterPage .rs-table tr{border-top:1px solid var(--k-line)}
@@ -123,6 +128,8 @@ html:not(.dark) #rosterPage .rs-name.me{color:#4338ca}
 
     <div id="rosterMeBox" class="rs-me hidden"></div>
 
+    <div id="rosterAlert" class="rs-alert hidden"></div>
+
     <div id="rosterDraftBar" class="rs-draft hidden">
       <span class="material-icons">edit_note</span>
       <span id="rosterDraftText">ยังไม่ได้บันทึก — ตรวจดูแล้วกด "บันทึก" หรือสุ่มใหม่ได้</span>
@@ -134,7 +141,6 @@ html:not(.dark) #rosterPage .rs-name.me{color:#4338ca}
     <div class="rs-card" style="overflow:hidden">
       <div id="rosterAdminBar" class="rs-bar hidden" style="border-bottom:1px solid var(--k-line);background:var(--k-panel2)">
         <button class="rs-btn primary" onclick="rosterGenerate()"><span class="material-icons">casino</span><span id="rosterGenLabel">สุ่มจัดหน้าที่</span></button>
-        <button class="rs-btn" onclick="rosterGenerate(true)" title="สุ่มเฉพาะช่องที่ยังว่าง คนที่ลงแล้วอยู่ที่เดิม"><span class="material-icons">auto_fix_high</span>เติมช่องว่าง</button>
         <span style="flex:1"></span>
         <button class="rs-btn ghost sm" onclick="rosterOpenAccess()" title="ตั้งค่าว่าใครทำเว็บไหนได้"><span class="material-icons">rule</span>สิทธิ์เว็บ</button>
         <button class="rs-btn ghost sm" onclick="rosterClear()" title="ล้างตารางของวัน/กะนี้" style="color:var(--k-red-tx)"><span class="material-icons">delete_sweep</span>ล้าง</button>
@@ -143,7 +149,7 @@ html:not(.dark) #rosterPage .rs-name.me{color:#4338ca}
       <div class="rs-foot">
         <span class="lg"><span class="dot" style="background:rgba(16,185,129,.5)"></span>ลงเว็บแล้ว</span>
         <span class="lg"><span class="dot" style="background:rgba(99,102,241,.6)"></span>คุณ</span>
-        <span class="lg"><span class="dot" style="border:1px dashed var(--k-line4)"></span>ยังขาด</span>
+        <span class="lg"><span class="dot" style="border:1px dashed var(--k-line4)"></span>ยังขาด (ต่ำกว่าขั้นต่ำ)</span>
         <span class="lg"><span class="material-icons" style="font-size:13px;color:var(--k-amber-tx)">history</span>เพิ่งทำเว็บนี้ไม่นาน</span>
         <span style="margin-left:auto" id="rosterFootNote"></span>
       </div>
