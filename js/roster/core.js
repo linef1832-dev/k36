@@ -102,10 +102,24 @@
       }
     }));
     S.leaves = new Set;
+    S.leaveByUser = {};
     (lv.data || []).forEach((l => {
       const uid = String(l.user_id);
       if (l.reason === 'XX' && swapNight.has(uid)) return;
       S.leaves.add(uid);
+      if (!S.leaveByUser[uid]) S.leaveByUser[uid] = l.reason === 'Table-Booking' || !l.reason ? 'X' : String(l.reason);
+    }));
+    // แยกประเภทเฉพาะพนักงาน AM ที่ "ควรอยู่กะนี้" (กะประจำ หรือกะที่สลับมาวันนี้)
+    const GROUP = { X: 'off', X4: 'leave', KL: 'leave', PN: 'leave', TX: 'swapday', XX: 'shift', KP: 'absent' };
+    S.leaveStat = { off: 0, leave: 0, swapday: 0, shift: 0, absent: 0, other: 0 };
+    S.users.forEach((u => {
+      const uid = String(u.id);
+      const code = S.leaveByUser[uid];
+      if (!code) return;
+      const sh = S.shiftToday[uid] || u.allowed_shift;
+      if (!(sh === S.shift || sh === 'all')) return;
+      const g = GROUP[code] || 'other';
+      S.leaveStat[g]++;
     }));
     S.active = S.users.filter((u => {
       const sh = S.shiftToday[String(u.id)] || u.allowed_shift;
@@ -267,7 +281,11 @@
     const minTotal = T.reduce(((a, t) => a + S.quota[t].min), 0);
 
     // stats
-    let st = `<span class="rs-stat">มา <b>${S.active.length}</b></span><span class="rs-stat">ลา <b>${S.leaves.size}</b></span>`;
+    const LS = S.leaveStat || {};
+    let st = `<span class="rs-stat">มา <b>${S.active.length}</b></span>`;
+    [ [ 'off', 'หยุด', 'X' ], [ 'leave', 'ลา', 'X4 / KL / PN' ], [ 'swapday', 'สลับวันหยุด', 'TX' ], [ 'shift', 'เปลี่ยนกะ', 'XX' ], [ 'absent', 'ขาด', 'KP' ], [ 'other', 'อื่นๆ', '' ] ].forEach((([k, lb, code]) => {
+      if (LS[k]) st += `<span class="rs-stat" title="${code}">${lb} <b>${LS[k]}</b></span>`;
+    }));
     if (roster) {
       st += `<span class="rs-stat ${placed >= Math.min(needTotal, S.active.length) ? 'ok' : 'warn'}">ลงแล้ว <b>${placed}</b>/${S.active.length}</span>`;
       if (spare.length) st += `<span class="rs-stat warn">ส่วนกลาง <b>${spare.length}</b></span>`;
