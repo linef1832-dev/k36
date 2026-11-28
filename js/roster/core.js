@@ -552,6 +552,338 @@
     box.innerHTML = `<div class="rs-away"><span class="lb">ไม่มา · ${away.length}</span>${cells}</div>`;
   }
 
+  // ---------------------------------------------------------------- กล่องตั้งค่ารวม (เมนูซ้าย / เนื้อหาขวา)
+  window.rosterOpenSettings = async function() {
+    if (!window.rosterIsAdmin()) return;
+    const SH = SHIFTS;
+    const webs = allTeams();
+    const depts = systemDepts();
+    const normDept = u => { let d = u && u.department || 'AM'; if (d === 'TRAINER') d = 'AMQL'; return String(d).toUpperCase(); };
+    const D = {
+      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice() }))),
+      cfg: S.dept,                 // แท็บ (แผนก) ที่กำลังตั้งค่าในกล่อง
+      shift: SH.includes(S.shift) ? S.shift : SH[0],
+      quota: {},                   // dept -> shift -> web -> {min,target}
+      access: {},
+      gapCfg: {},
+      loadedDepts: new Set
+    };
+    // --- โหลด: access + gap ทั้งก้อน, quota ของทุกแท็บ
+    const allDeptKeys = [];
+    D.tabs.forEach((t => SH.forEach((sh => allDeptKeys.push(`roster_quota_${t.dept}_${sh}`)))));
+    let rows = [];
+    try { const r = await appDB.from('settings').select('key, value').in('key', [ ...allDeptKeys, 'duty_access_matrix', 'duty_rotation_gap' ]); rows = r.data || []; } catch (e) {}
+    const rowOf = k => rows.find((r => r.key === k));
+    const parse = (r, fb) => { try { return r && r.value ? JSON.parse(r.value) : fb; } catch (e) { return fb; } };
+    D.access = Object.assign({}, parse(rowOf('duty_access_matrix'), S.access || {}));
+    const gapRaw = parse(rowOf('duty_rotation_gap'), null);
+    if (gapRaw && typeof gapRaw === 'object') D.gapCfg = Object.assign({}, gapRaw);
+    else if (!isNaN(parseInt(gapRaw))) { const L = parseInt(gapRaw); D.gapCfg = { AM: L, OD: L, AMQL: L, ODQL: L }; }
+    const ensureQuota = dept => {
+      if (D.quota[dept]) return;
+      D.quota[dept] = {};
+      SH.forEach((sh => {
+        const raw = parse(rowOf(`roster_quota_${dept}_${sh}`), null);
+        const q = {};
+        webs.forEach((w => {
+          const v = raw && raw[w] || {};
+          let min = parseInt(v.min), target = parseInt(v.target);
+          if (isNaN(min) || min < 0) min = raw && raw[w] ? 0 : 1;
+          if (isNaN(target) || target < min) target = Math.max(min, raw && raw[w] ? min : 2);
+          q[w] = { min: min, target: target };
+        }));
+        D.quota[dept][sh] = q;
+      }));
+    };
+    D.tabs.forEach((t => ensureQuota(t.dept)));
+    const gapOf = dept => { const v = parseInt(D.gapCfg[dept]); return isNaN(v) || v < 0 ? 3 : Math.min(30, v); };
+    const tabOf = dept => D.tabs.find((t => t.dept === dept));
+    const hideOf = dept => { const t = tabOf(dept); return t ? t.hide : []; };
+    const usersOf = dept => (S.allUsers || []).filter((u => u && normDept(u) === dept)).sort(((a, b) => String(a.username).localeCompare(String(b.username), 'th')));
+    // คนที่มาวันนี้ของแผนกที่ตั้งค่า: รู้แน่เฉพาะแผนกที่เปิดอยู่
+    const cameOf = dept => dept === S.dept ? S.active.length : null;
+
+    const deptPills = () => D.tabs.map((t => `<button type="button" class="pill${t.dept === D.cfg ? ' on' : ''}" data-cfg="${esc(t.dept)}">${esc(t.label)}</button>`)).join('');
+    const tabsHtml = () => D.tabs.map(((t, i) => `
+      <tr data-i="${i}">
+        <td style="width:22px;color:var(--k-mute);font-weight:900">${i + 1}</td>
+        <td><input type="text" data-f="label" value="${esc(t.label)}" placeholder="ชื่อแท็บ" style="width:100%;min-width:110px"></td>
+        <td><select data-f="dept">${depts.map((d => `<option value="${esc(d)}" ${d === t.dept ? 'selected' : ''}>${esc(d)}</option>`)).join('')}</select></td>
+        <td style="white-space:nowrap"><button type="button" class="bt" data-act="up">▲</button> <button type="button" class="bt" data-act="down">▼</button> <button type="button" class="bt d" data-act="del"><span class="material-icons" style="font-size:14px">close</span></button></td>
+      </tr>`)).join('');
+    const quotaHtml = () => {
+      ensureQuota(D.cfg);
+      const q = D.quota[D.cfg][D.shift];
+      const hide = hideOf(D.cfg);
+      const came = cameOf(D.cfg);
+      let mn = 0, mx = 0;
+      const body = webs.map((w => {
+        const on = !hide.includes(w);
+        if (on) { mn += q[w].min; mx += q[w].target; }
+        return `<tr class="${on ? '' : 'off'}" data-w="${esc(w)}">
+          <td style="font-weight:900;color:var(--k-tx-strong)">${esc(w)}</td>
+          <td><input type="checkbox" data-show ${on ? 'checked' : ''} title="แสดงเว็บนี้ในแท็บ"></td>
+          <td><span class="q"><button type="button" data-q="min" data-d="-1">−</button><b>${q[w].min}</b><button type="button" data-q="min" data-d="1">+</button></span></td>
+          <td><span class="q"><button type="button" data-q="target" data-d="-1">−</button><b>${q[w].target}</b><button type="button" data-q="target" data-d="1">+</button></span></td>
+        </tr>`;
+      })).join('');
+      let msg = '';
+      if (came === null) msg = `<div class="msg" style="color:var(--k-mute)">รวมขั้นต่ำ ${mn} – สูงสุด ${mx}</div>`;
+      else if (came > mx) msg = `<div class="msg warn">คนเกิน ${came - mx} คน — วันนี้มา ${came} แต่สูงสุดรวม ${mx} (เพิ่ม "สูงสุด")</div>`;
+      else if (came < mn) msg = `<div class="msg warn">คนขาด ${mn - came} คน — วันนี้มา ${came} แต่ขั้นต่ำรวม ${mn} (ลด "ขั้นต่ำ")</div>`;
+      else msg = `<div class="msg ok">พอดี — วันนี้มา ${came} อยู่ในช่วง ${mn}–${mx}</div>`;
+      return `<table><thead><tr><th>เว็บ</th><th>แสดง</th><th>ขั้นต่ำ</th><th>สูงสุด</th></tr></thead><tbody>${body}</tbody>
+        <tfoot><tr class="tot"><td>รวม (เฉพาะเว็บที่แสดง)</td><td></td><td>${mn}</td><td>${mx}</td></tr></tfoot></table>${msg}`;
+    };
+    const accessHtml = () => {
+      const T = webs.filter((w => !hideOf(D.cfg).includes(w)));
+      const users = usersOf(D.cfg);
+      if (!users.length) return '<div class="rsx-note">ไม่มีพนักงานในแผนกนี้</div>';
+      const head = T.map((t => `<th style="text-align:center">${esc(t)}</th>`)).join('');
+      const body = users.map((u => {
+        const uid = String(u.id);
+        const sh = u.allowed_shift && u.allowed_shift !== 'all' ? `<span style="font-size:10px;color:var(--k-mute);margin-left:4px">${esc(u.allowed_shift)}</span>` : '';
+        return `<tr><td style="font-weight:800;color:var(--k-tx-strong);white-space:nowrap">${esc(u.username)}${sh}</td>${T.map((t => `<td style="text-align:center"><input type="checkbox" data-u="${uid}" data-t="${esc(t)}" ${(D.access[uid] || []).includes(t) ? 'checked' : ''}></td>`)).join('')}</tr>`;
+      })).join('');
+      return `<div style="overflow:auto;max-height:46vh;border:1px solid var(--k-line);border-radius:10px"><table><thead><tr><th>พนักงาน</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+    };
+    const rulesHtml = () => `<label style="display:flex;align-items:center;gap:10px;font-size:13px;font-weight:800;color:var(--k-tx)">เว้นซ้ำเว็บ <input type="number" id="rsxGap" min="0" max="30" value="${gapOf(D.cfg)}" style="width:74px;text-align:center"> วัน</label>
+      <div class="rsx-note">ทำเว็บไหนแล้ว ต้องเว้นกี่วันถึงกลับไปเว็บนั้นได้อีก · 0 = ไม่เว้น · ตั้งแยกต่อแท็บ</div>`;
+    const cfgBar = () => `<div class="rsx-cfg" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span style="font-size:11px;color:var(--k-mute);font-weight:800">ตั้งค่าของแท็บ:</span>${deptPills()}</div>`;
+
+    const html = `
+      <div class="rsx">
+        <div class="rsx-nav">
+          <button type="button" class="on" data-p="tabs"><span class="material-icons">view_agenda</span>แท็บแผนก</button>
+          <button type="button" data-p="quota"><span class="material-icons">format_list_numbered</span>จำนวนคนต่อเว็บ</button>
+          <button type="button" data-p="access"><span class="material-icons">rule</span>สิทธิ์เว็บ</button>
+          <button type="button" data-p="rules"><span class="material-icons">history</span>กฎการสุ่ม</button>
+        </div>
+        <div>
+          <div class="rsx-pane on" data-p="tabs">
+            <p class="rsx-h">แท็บแผนก — ชื่อแท็บ และแผนกที่ดึงพนักงาน</p>
+            <table><thead><tr><th></th><th>ชื่อแท็บ</th><th>แผนก</th><th></th></tr></thead><tbody id="rsxTabs">${tabsHtml()}</tbody></table>
+            <div style="margin-top:8px"><button type="button" class="bt" id="rsxAddTab"><span class="material-icons" style="font-size:14px">add</span>เพิ่มแท็บ</button></div>
+            <div class="rsx-note">เว็บที่แสดงในแต่ละแท็บ ตั้งได้ที่ "จำนวนคนต่อเว็บ" (ช่องแสดง) · แผนกหนึ่งมีได้แท็บเดียว</div>
+          </div>
+          <div class="rsx-pane" data-p="quota">
+            ${cfgBar()}
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span style="font-size:11px;color:var(--k-mute);font-weight:800">กะ:</span>${SH.map((sh => `<button type="button" class="pill${sh === D.shift ? ' on' : ''}" data-sh="${sh}">${sh}</button>`)).join('')}</div>
+            <div id="rsxQuota">${quotaHtml()}</div>
+            <div class="rsx-note">ขั้นต่ำ = ต้องถึง · สูงสุด = ห้ามเกิน · ไม่ติ๊ก "แสดง" = ซ่อนเว็บนั้นจากแท็บนี้ (ไม่นับรวม)</div>
+          </div>
+          <div class="rsx-pane" data-p="access">
+            ${cfgBar()}
+            <div id="rsxAccess">${accessHtml()}</div>
+            <div class="rsx-note">ใช้ร่วมกับหน้าจัดหน้าที่เดิม</div>
+          </div>
+          <div class="rsx-pane" data-p="rules">
+            ${cfgBar()}
+            <div id="rsxRules">${rulesHtml()}</div>
+          </div>
+        </div>
+      </div>`;
+
+    const r = await Swal.fire({
+      title: `<div style="font-size:15px;font-weight:900;display:flex;align-items:center;gap:8px"><span class="material-icons" style="font-size:18px;color:#818cf8">settings</span>ตั้งค่าจัดหน้าที่</div>`,
+      html: html,
+      width: Math.min(880, window.innerWidth - 24), background: '#0b1120',
+      showCancelButton: true, confirmButtonText: 'บันทึกทั้งหมด', cancelButtonText: 'ปิด', confirmButtonColor: '#b8901f', cancelButtonColor: '#475569',
+      customClass: { popup: 'rounded-3xl border border-slate-700' },
+      didOpen: (el) => {
+        const hc = el.querySelector('.swal2-html-container');
+        hc.style.padding = '0'; hc.style.margin = '8px 0 0';
+        const collectTabs = () => { el.querySelectorAll('#rsxTabs tr').forEach((row => { const i = +row.dataset.i; D.tabs[i].label = row.querySelector('[data-f=label]').value.trim(); D.tabs[i].dept = String(row.querySelector('[data-f=dept]').value).toUpperCase(); })); };
+        const collectAccess = () => { el.querySelectorAll('#rsxAccess input[data-u]').forEach((cb => { const uid = cb.dataset.u, t = cb.dataset.t; D.access[uid] = (D.access[uid] || []).filter((x => x !== t)); if (cb.checked) D.access[uid].push(t); })); };
+        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); };
+        const repaintCfg = () => {
+          el.querySelectorAll('.rsx-cfg').forEach((c => { c.innerHTML = `<span style="font-size:11px;color:var(--k-mute);font-weight:800">ตั้งค่าของแท็บ:</span>${deptPills()}`; }));
+          el.querySelector('#rsxQuota').innerHTML = quotaHtml();
+          el.querySelector('#rsxAccess').innerHTML = accessHtml();
+          el.querySelector('#rsxRules').innerHTML = rulesHtml();
+        };
+        el._collect = () => { collectTabs(); collectAccess(); collectGap(); };
+        el.addEventListener('click', (ev => {
+          const nav = ev.target.closest('.rsx-nav button');
+          if (nav) { el.querySelectorAll('.rsx-nav button').forEach((b => b.classList.toggle('on', b === nav))); el.querySelectorAll('.rsx-pane').forEach((p => p.classList.toggle('on', p.dataset.p === nav.dataset.p))); return; }
+          const cfg = ev.target.closest('button[data-cfg]');
+          if (cfg) { collectAccess(); collectGap(); D.cfg = cfg.dataset.cfg; ensureQuota(D.cfg); repaintCfg(); return; }
+          const act = ev.target.closest('button[data-act]');
+          if (act) {
+            collectTabs(); const i = +act.closest('tr').dataset.i;
+            if (act.dataset.act === 'del') D.tabs.splice(i, 1);
+            if (act.dataset.act === 'up' && i > 0) [D.tabs[i - 1], D.tabs[i]] = [ D.tabs[i], D.tabs[i - 1] ];
+            if (act.dataset.act === 'down' && i < D.tabs.length - 1) [D.tabs[i + 1], D.tabs[i]] = [ D.tabs[i], D.tabs[i + 1] ];
+            el.querySelector('#rsxTabs').innerHTML = tabsHtml();
+            if (!tabOf(D.cfg) && D.tabs.length) D.cfg = D.tabs[0].dept;
+            D.tabs.forEach((t => ensureQuota(t.dept)));
+            repaintCfg();
+            return;
+          }
+          if (ev.target.closest('#rsxAddTab')) { collectTabs(); const used = D.tabs.map((t => t.dept)); const d = depts.find((x => !used.includes(x))) || depts[0] || 'AM'; D.tabs.push({ label: d, dept: d, hide: [] }); ensureQuota(d); el.querySelector('#rsxTabs').innerHTML = tabsHtml(); repaintCfg(); return; }
+          const pill = ev.target.closest('button[data-sh]');
+          if (pill) { D.shift = pill.dataset.sh; el.querySelectorAll('button[data-sh]').forEach((b => b.classList.toggle('on', b === pill))); el.querySelector('#rsxQuota').innerHTML = quotaHtml(); return; }
+          const qb = ev.target.closest('button[data-q]');
+          if (qb) { const w = qb.closest('tr').dataset.w; const q = D.quota[D.cfg][D.shift][w]; const f = qb.dataset.q; q[f] = Math.max(0, Math.min(30, q[f] + (+qb.dataset.d))); if (f === 'min' && q.target < q.min) q.target = q.min; if (f === 'target' && q.min > q.target) q.min = q.target; el.querySelector('#rsxQuota').innerHTML = quotaHtml(); return; }
+        }));
+        el.addEventListener('change', (ev => {
+          if (ev.target.matches('select[data-f=dept]')) { collectTabs(); D.tabs.forEach((t => ensureQuota(t.dept))); if (!tabOf(D.cfg)) D.cfg = D.tabs[0].dept; repaintCfg(); return; }
+          if (ev.target.matches('input[data-show]')) { collectAccess(); const w = ev.target.closest('tr').dataset.w; const t = tabOf(D.cfg); if (!t) return; if (ev.target.checked) t.hide = t.hide.filter((x => x !== w)); else if (!t.hide.includes(w)) t.hide.push(w); el.querySelector('#rsxQuota').innerHTML = quotaHtml(); el.querySelector('#rsxAccess').innerHTML = accessHtml(); }
+        }));
+      },
+      preConfirm: () => {
+        const el = Swal.getPopup();
+        el._collect();
+        const clean = normalizeTabs(D.tabs);
+        if (!clean.length) { Swal.showValidationMessage('ต้องมีอย่างน้อย 1 แท็บ'); return false; }
+        const seen = new Set;
+        for (const t of clean) { if (seen.has(t.dept)) { Swal.showValidationMessage(`แผนก ${t.dept} ซ้ำกัน 2 แท็บ`); return false; } seen.add(t.dept); }
+        return { tabs: clean };
+      }
+    });
+    if (!r.isConfirmed || !r.value) return;
+    Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    try {
+      const ups = [ { key: 'roster_tabs', value: JSON.stringify(r.value.tabs) }, { key: 'duty_access_matrix', value: JSON.stringify(D.access) }, { key: 'duty_rotation_gap', value: JSON.stringify(D.gapCfg) } ];
+      r.value.tabs.forEach((t => { ensureQuota(t.dept); SH.forEach((sh => ups.push({ key: `roster_quota_${t.dept}_${sh}`, value: JSON.stringify(D.quota[t.dept][sh]) }))); }));
+      const { error } = await appDB.from('settings').upsert(ups);
+      if (error) throw error;
+      if (typeof SETTINGS !== 'undefined') SETTINGS.duty_rotation_gap = JSON.stringify(D.gapCfg);
+      if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
+      try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าจัดหน้าที่', performed_by: me() && me().username || '', target_details: `แท็บ: ${r.value.tabs.map((t => `${t.label} (${t.dept})`)).join(', ')} · อัปเดตจำนวน/สิทธิ์เว็บ/เว้นซ้ำ` } ]); } catch (e) {}
+      const curDept = S.dept;
+      S.tabs = r.value.tabs;
+      const idx = S.tabs.findIndex((t => t.dept === curDept));
+      S.tabIdx = idx >= 0 ? idx : 0;
+      S.dept = S.tabs[S.tabIdx].dept;
+      S.access = D.access;
+      S.draft = null; S.users = [];
+      await loadUsers();
+      renderTabs(); applyAdminUI();
+      await window.rosterReload();
+      Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', timer: 1000, showConfirmButton: false });
+    } catch (e) {
+      Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error');
+    }
+  };
+
+  // ---------------------------------------------------------------- ตั้งค่าแท็บแผนก (settings.roster_tabs)
+  window.rosterOpenTabConfig = async function() {
+    if (!window.rosterIsAdmin()) return;
+    const depts = systemDepts();
+    const webs = allTeams();
+    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice() })));
+    const rowHtml = (t, i) => `
+      <div class="rs-tabrow" data-i="${i}" style="border:1px solid var(--k-line2);border-radius:12px;padding:10px 12px;background:var(--k-panel2);display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span style="font-size:11px;font-weight:900;color:var(--k-mute);width:18px">${i + 1}.</span>
+          <input data-f="label" value="${esc(t.label)}" placeholder="ชื่อแท็บ เช่น ผู้สอน AM" style="flex:1;min-width:120px;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:13px;outline:none">
+          <select data-f="dept" style="height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:13px;outline:none">
+            ${depts.map((d => `<option value="${esc(d)}" ${d === t.dept ? 'selected' : ''}>${esc(d)}</option>`)).join('')}
+          </select>
+          <button type="button" data-act="up" title="เลื่อนขึ้น" style="width:30px;height:30px;border-radius:8px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);cursor:pointer">▲</button>
+          <button type="button" data-act="down" title="เลื่อนลง" style="width:30px;height:30px;border-radius:8px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);cursor:pointer">▼</button>
+          <button type="button" data-act="del" title="ลบแท็บ" style="width:30px;height:30px;border-radius:8px;border:1px solid rgba(239,68,68,.4);background:transparent;color:var(--k-red-tx);cursor:pointer"><span class="material-icons" style="font-size:16px">close</span></button>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+          <span style="font-size:11px;font-weight:800;color:var(--k-mute);margin-right:4px">เว็บที่แสดง:</span>
+          ${webs.map((w => `<label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:var(--k-tx2);padding:3px 8px;border-radius:7px;border:1px solid var(--k-line);background:var(--k-panel);cursor:pointer"><input type="checkbox" data-w="${esc(w)}" ${t.hide.includes(w) ? '' : 'checked'} style="width:14px;height:14px">${esc(w)}</label>`)).join('')}
+        </div>
+      </div>`;
+    const paint = (el) => { el.querySelector('#rsTabList').innerHTML = draft.map(rowHtml).join('') || '<div style="font-size:12px;color:var(--k-mute);padding:10px">ยังไม่มีแท็บ — กด "เพิ่มแท็บ"</div>'; };
+    const collect = (el) => {
+      el.querySelectorAll('.rs-tabrow').forEach((row => {
+        const i = +row.dataset.i;
+        draft[i].label = row.querySelector('[data-f=label]').value.trim();
+        draft[i].dept = row.querySelector('[data-f=dept]').value;
+        draft[i].hide = [ ...row.querySelectorAll('input[data-w]') ].filter((c => !c.checked)).map((c => c.dataset.w));
+      }));
+    };
+    const r = await Swal.fire({
+      title: '<div style="font-size:15px;font-weight:900">ตั้งค่าแท็บแผนก</div>',
+      html: `<div style="font-size:11.5px;color:var(--k-mute);text-align:left;margin-bottom:10px;line-height:1.6">แต่ละแท็บดึงพนักงานจากค่า <b style="color:var(--k-tx)">แผนก</b> ในข้อมูลพนักงาน · ติ๊กเว็บที่ต้องการให้แสดงในแท็บนั้น (เว็บที่เพิ่มใหม่ในระบบจะแสดงอัตโนมัติ)</div>
+        <div id="rsTabList" style="display:flex;flex-direction:column;gap:8px;max-height:56vh;overflow-y:auto;text-align:left;padding:2px"></div>
+        <button type="button" id="rsTabAdd" style="margin-top:10px;height:34px;padding:0 14px;border-radius:9px;border:1px dashed var(--k-line3);background:transparent;color:var(--k-tx3);font-weight:800;font-size:12.5px;cursor:pointer">+ เพิ่มแท็บ</button>`,
+      width: Math.min(760, window.innerWidth - 24), background: '#0b1120',
+      showCancelButton: true, confirmButtonText: 'บันทึกแท็บ', cancelButtonText: 'ปิด', confirmButtonColor: '#b8901f', cancelButtonColor: '#475569',
+      customClass: { popup: 'rounded-3xl border border-slate-700' },
+      didOpen: (el) => {
+        paint(el);
+        el.addEventListener('click', (ev => {
+          const b = ev.target.closest('button[data-act]');
+          if (b) {
+            collect(el);
+            const row = b.closest('.rs-tabrow'); const i = +row.dataset.i;
+            if (b.dataset.act === 'del') draft.splice(i, 1);
+            if (b.dataset.act === 'up' && i > 0) [draft[i - 1], draft[i]] = [ draft[i], draft[i - 1] ];
+            if (b.dataset.act === 'down' && i < draft.length - 1) [draft[i + 1], draft[i]] = [ draft[i], draft[i + 1] ];
+            paint(el);
+            return;
+          }
+          if (ev.target.closest('#rsTabAdd')) {
+            collect(el);
+            const used = draft.map((t => t.dept));
+            const d = depts.find((x => !used.includes(x))) || depts[0] || 'AM';
+            draft.push({ label: d, dept: d, hide: [] });
+            paint(el);
+          }
+        }));
+      },
+      preConfirm: () => {
+        const el = Swal.getPopup();
+        collect(el);
+        const clean = normalizeTabs(draft);
+        if (!clean.length) { Swal.showValidationMessage('ต้องมีอย่างน้อย 1 แท็บ'); return false; }
+        const seen = new Set;
+        for (const t of clean) { if (seen.has(t.dept)) { Swal.showValidationMessage(`แผนก ${t.dept} ซ้ำกัน 2 แท็บ`); return false; } seen.add(t.dept); }
+        return clean;
+      }
+    });
+    if (!r.isConfirmed || !r.value) return;
+    const { error } = await appDB.from('settings').upsert([ { key: 'roster_tabs', value: JSON.stringify(r.value) } ]);
+    if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
+    try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าแท็บจัดหน้าที่', performed_by: me() && me().username || '', target_details: r.value.map((t => `${t.label} (${t.dept}${t.hide.length ? ' ซ่อน ' + t.hide.join('/') : ''})`)).join(', ') } ]); } catch (e) {}
+    const curDept = S.dept;
+    S.tabs = r.value;
+    const idx = S.tabs.findIndex((t => t.dept === curDept));
+    S.tabIdx = idx >= 0 ? idx : 0;
+    S.dept = S.tabs[S.tabIdx].dept;
+    S.draft = null; S.users = [];
+    await loadUsers();
+    renderTabs(); applyAdminUI();
+    await window.rosterReload();
+    Swal.fire({ icon: 'success', title: 'บันทึกแท็บแล้ว', timer: 1000, showConfirmButton: false });
+  };
+
+  // ---------------------------------------------------------------- เว้นซ้ำเว็บ (duty_rotation_gap — key เดียวกับหน้าเดิม เก็บแยกต่อแผนก)
+  window.rosterSaveGap = async function(v) {
+    if (!window.rosterIsAdmin()) return;
+    const n = Math.max(0, Math.min(30, parseInt(v) || 0));
+    try {
+      const { data } = await appDB.from('settings').select('value').eq('key', 'duty_rotation_gap').maybeSingle();
+      let cfg = {};
+      try {
+        const parsed = data && data.value ? JSON.parse(data.value) : {};
+        if (parsed && typeof parsed === 'object') cfg = parsed;
+        else if (!isNaN(parseInt(parsed))) { const L = parseInt(parsed); cfg = { AM: L, OD: L, AMQL: L, ODQL: L }; }
+      } catch (e) { cfg = {}; }
+      cfg[S.dept] = n;
+      const val = JSON.stringify(cfg);
+      const { error } = await appDB.from('settings').upsert([ { key: 'duty_rotation_gap', value: val } ]);
+      if (error) throw error;
+      if (typeof SETTINGS !== 'undefined') SETTINGS.duty_rotation_gap = val;
+      if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
+      S.gap = n;
+      try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าเว้นซ้ำเว็บ (' + S.dept + ')', performed_by: me() && me().username || '', target_details: `เว้น ${n} วัน (จากหน้าจัดหน้าที่ใหม่)` } ]); } catch (e) {}
+      await loadRotation();
+      render();
+      Swal.fire({ icon: 'success', title: n > 0 ? `เว้น ${n} วันก่อนกลับเว็บเดิม` : 'ปิดการเว้นวันแล้ว', timer: 1400, showConfirmButton: false });
+    } catch (e) {
+      Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error');
+      const gi = $('rosterGapInput'); if (gi) gi.value = S.gap;
+    }
+  };
+
   // ---------------------------------------------------------------- quota
   let _qTimer = null;
   window.rosterQuota = function(team, field, delta) {
