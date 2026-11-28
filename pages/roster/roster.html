@@ -48,7 +48,9 @@
 #rosterPage .rs-seg button.on{background:rgb(var(--a));border-color:rgb(var(--a));color:var(--k-gold-ink);position:relative;z-index:1}
 #rosterPage .rs-link{height:30px;display:flex;align-items:center;font-size:12px;font-weight:700;color:#60a5fa;cursor:pointer;background:transparent;border:0;padding:0}
 #rosterPage .rs-link:hover{text-decoration:underline}
-#rosterPage .rs-actions{margin-left:auto;display:flex;gap:8px;align-items:flex-end}
+#rosterPage .rs-actions{margin-left:auto;display:flex;gap:6px;align-items:center;align-self:flex-end;height:30px}
+#rosterPage .rs-actions .rs-btn{height:30px;padding:0 14px}
+#rosterPage .rs-actions .sep{width:1px;height:22px;background:var(--k-line2);margin:0 4px}
 #rosterPage .rs-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 16px;border-radius:999px;font-size:12.5px;font-weight:900;white-space:nowrap;border:1px solid var(--k-line3);background:var(--k-btn);color:var(--k-tx2);cursor:pointer;transition:background .15s,transform .08s,filter .15s}
 #rosterPage .rs-btn:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
 #rosterPage .rs-btn:active{transform:scale(.97)}
@@ -61,7 +63,7 @@
 #rosterPage .rs-btn[disabled]{opacity:.45;cursor:not-allowed}
 
 /* ---------- บรรทัดนับ ---------- */
-#rosterPage .rs-count{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 16px 10px;font-size:11.5px;font-weight:700;color:var(--k-mute)}
+#rosterPage .rs-count{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 16px;margin-top:4px;border-top:1px solid var(--k-line);background:var(--k-sunk);font-size:11.5px;font-weight:700;color:var(--k-mute)}
 #rosterPage .rs-count b{color:var(--k-tx-strong)}
 #rosterPage .rs-count .r{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
 
@@ -174,7 +176,8 @@ html:not(.dark) .rsx-nav button.on{color:#6b5210}
   .rsx{grid-template-columns:1fr}
   .rsx-nav{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--k-line)}
   .rsx-nav button{width:auto}
-  #rosterPage .rs-actions{margin-left:0;width:100%}
+  #rosterPage .rs-actions{margin-left:0;width:100%;height:auto;flex-wrap:wrap}
+  #rosterPage .rs-actions .sep{display:none}
   #rosterPage .rs-actions .rs-btn{flex:1}
   #rosterPage .rs-me .my{margin-left:0;text-align:left}
   #rosterPage .rs-me{flex-wrap:wrap}
@@ -226,6 +229,7 @@ html:not(.dark) .rsx-nav button.on{color:#6b5210}
         <div class="rs-actions" id="rosterAdminBar" style="display:none">
           <button class="rs-btn primary" onclick="rosterGenerate()"><span id="rosterGenLabel">จัดหน้าที่หลัก</span></button>
           <button class="rs-btn" id="rosterSecBtn" onclick="rosterAssignSecondary()" title="จัดงานรอง: ให้แต่ละคนไปช่วยเว็บอื่นอีก 1 เว็บ">จัดหน้าที่รอง</button>
+          <span class="sep"></span>
           <button class="rs-btn" onclick="rosterRestore()" title="กู้คืนตารางจากสำรองล่าสุดของวัน/กะนี้">กู้คืนหน้าที่</button>
           <button class="rs-btn danger" onclick="rosterClear()" title="ล้างตารางของวัน/กะนี้">ล้าง</button>
         </div>
