@@ -501,7 +501,7 @@
   function renderWeb({ roster, admin, T, spare, away, match }) {
     const wrap = $('rosterTableWrap');
     const q = S.q.trim();
-    let html = '<table class="rs-table rs-webv"><colgroup><col style="width:12%"><col><col style="width:9%"></colgroup><thead><tr><th>เว็บ</th><th>พนักงาน</th><th style="text-align:right">จำนวน</th></tr></thead><tbody>';
+    let html = '<table class="rs-table rs-webv"><colgroup><col style="width:12%"><col><col style="width:9%"></colgroup><thead><tr><th>เว็บ</th><th>พนักงาน</th><th>จำนวน</th></tr></thead><tbody>';
     T.forEach((t => {
       const qo = S.quota[t];
       const list = (roster && roster[t]) || [];
