@@ -1310,25 +1310,69 @@
 
   // ---------------------------------------------------------------- ย้อนหลัง
   window.rosterOpenHistory = async function() {
-    const days = 14;
-    const keys = [];
-    for (let i = 0; i < days; i++) keys.push(`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`);
-    const { data } = await appDB.from('settings').select('key, value').in('key', keys);
-    const map = {};
-    (data || []).forEach((r => { try { map[r.key] = JSON.parse(r.value); } catch (e) {} }));
     const T = teams();
-    const rows = [];
-    for (let i = 0; i < days; i++) {
-      const d = addDays(S.date, -i);
-      const ro = map[`duty_roster_${S.dept}_${d}_${S.shift}`];
-      const cells = ro ? T.map((t => `<td style="padding:4px 6px;font-size:11px;color:var(--k-tx2);vertical-align:top;border-left:1px solid var(--k-line)">${(ro[t] || []).filter((u => !isPh(u))).map((u => isMe(u) ? `<b style="color:#818cf8">${esc(u.username)}</b>` : esc(u.username))).join('<br>') || '<span style="color:var(--k-mute3)">-</span>'}</td>`)).join('') : `<td colspan="${T.length}" style="padding:4px 8px;font-size:11px;color:var(--k-mute3);border-left:1px solid var(--k-line)">ไม่มีตาราง</td>`;
-      rows.push(`<tr style="border-top:1px solid var(--k-line);${d === S.date ? 'background:rgba(99,102,241,.08)' : ''}"><td style="padding:4px 8px;font-size:11.5px;font-weight:800;color:var(--k-tx-strong);white-space:nowrap;position:sticky;left:0;background:var(--k-panel)">${esc(fmtDate(d))}</td>${cells}</tr>`);
-    }
+    const H = { week: 0, shift: SHIFTS.includes(S.shift) ? S.shift : SHIFTS[0], cache: {} };
+    const DAY_TH = [ 'อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัส', 'ศุกร์', 'เสาร์' ];
+    const weekStart = off => {
+      const base = new Date(S.date + 'T00:00:00');
+      base.setDate(base.getDate() - base.getDay() + off * 7); // อาทิตย์ของสัปดาห์
+      return new Date(base - base.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    };
+    const fmtShort = d => { try { return new Date(d + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }); } catch (e) { return d; } };
+    const load = async () => {
+      const start = weekStart(H.week);
+      const days = []; for (let i = 0; i < 7; i++) days.push(addDays(start, i));
+      const keys = days.map((d => `duty_roster_${S.dept}_${d}_${H.shift}`));
+      const ck = keys.join('|');
+      if (!H.cache[ck]) {
+        const { data } = await appDB.from('settings').select('key, value').in('key', keys);
+        const map = {};
+        (data || []).forEach((r => { try { map[r.key] = JSON.parse(r.value); } catch (e) {} }));
+        H.cache[ck] = map;
+      }
+      return { days: days, map: H.cache[ck], start: start };
+    };
+    const tableHtml = ({ days, map, start }) => {
+      const today = todayStr();
+      const rows = days.map(((d, i) => {
+        const ro = map[`duty_roster_${S.dept}_${d}_${H.shift}`];
+        const isToday = d === today, isSel = d === S.date;
+        const cells = ro ? T.map((t => `<td style="padding:6px 8px;font-size:11.5px;color:var(--k-tx2);vertical-align:top;border-left:1px solid var(--k-line);line-height:1.5">${(ro[t] || []).filter((u => !isPh(u))).map((u => isMe(u) ? `<b style="color:#818cf8">${esc(u.username)}</b>` : esc(u.username))).join('<br>') || '<span style="color:var(--k-mute3)">-</span>'}</td>`)).join('') : `<td colspan="${T.length}" style="padding:6px 10px;font-size:11.5px;color:var(--k-mute3);border-left:1px solid var(--k-line)">ไม่มีตาราง</td>`;
+        return `<tr style="border-top:1px solid var(--k-line);${isSel ? 'background:rgba(99,102,241,.08)' : ''}"><td style="padding:6px 10px;font-size:12px;font-weight:800;color:var(--k-tx-strong);white-space:nowrap;position:sticky;left:0;background:${isSel ? '#141c33' : 'var(--k-panel)'};z-index:1">${DAY_TH[i]}<br><span style="font-size:11px;font-weight:700;color:${isToday ? 'var(--k-green-tx)' : 'var(--k-mute)'}">${esc(fmtShort(d))}${isToday ? ' · วันนี้' : ''}</span></td>${cells}</tr>`;
+      })).join('');
+      return `<table style="border-collapse:collapse;width:100%"><thead><tr><th style="position:sticky;left:0;top:0;background:var(--k-panel);padding:6px 10px;font-size:11px;color:var(--k-mute);text-align:left;z-index:2">วัน</th>${T.map((t => `<th style="position:sticky;top:0;background:var(--k-panel);padding:6px;font-size:11px;font-weight:900;color:var(--k-tx3);border-left:1px solid var(--k-line)">${t}</th>`)).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+    };
+    const headHtml = start => `${esc(fmtShort(start))} – ${esc(fmtShort(addDays(start, 6)))}`;
+    const first = await load();
     Swal.fire({
-      title: `<div style="font-size:15px;font-weight:900">ย้อนหลัง ${days} วัน · ${esc(S.shift)}</div>`,
-      html: `<div style="max-height:62vh;overflow:auto;border:1px solid var(--k-line);border-radius:12px;text-align:left"><table style="border-collapse:collapse;width:100%"><thead><tr><th style="position:sticky;left:0;background:var(--k-panel);padding:6px 8px;font-size:11px;color:var(--k-mute);text-align:left">วันที่</th>${T.map((t => `<th style="padding:6px;font-size:11px;font-weight:900;color:var(--k-tx3);border-left:1px solid var(--k-line)">${t}</th>`)).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`,
-      width: Math.min(1000, window.innerWidth - 24), background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'ปิด', cancelButtonColor: '#475569',
-      customClass: { popup: 'rounded-3xl border border-slate-700' }
+      title: `<div style="font-size:15px;font-weight:900">ประวัติหน้าที่ · ${esc(currentTab().label)}</div>`,
+      html: `
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <button type="button" id="rhPrev" class="rs-btn sm" style="height:30px"><span class="material-icons" style="font-size:16px">chevron_left</span></button>
+          <span id="rhRange" style="font-size:13px;font-weight:900;color:var(--k-tx-strong);min-width:150px;text-align:center">${headHtml(first.start)}</span>
+          <button type="button" id="rhNext" class="rs-btn sm" style="height:30px"><span class="material-icons" style="font-size:16px">chevron_right</span></button>
+          <button type="button" id="rhToday" class="rs-btn ghost sm" style="height:30px">สัปดาห์นี้</button>
+          <span style="flex:1"></span>
+          <span id="rhShifts" style="display:flex;gap:4px">${SHIFTS.map((sh => `<button type="button" class="rsx-pill-sh" data-sh="${sh}" style="height:30px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:800;border:1px solid ${sh === H.shift ? 'rgb(99,102,241)' : 'var(--k-line2)'};background:${sh === H.shift ? 'rgb(99,102,241)' : 'transparent'};color:${sh === H.shift ? '#fff' : 'var(--k-tx3)'};cursor:pointer">${sh}</button>`)).join('')}</span>
+        </div>
+        <div id="rhTable" style="max-height:62vh;overflow:auto;border:1px solid var(--k-line);border-radius:12px;text-align:left">${tableHtml(first)}</div>`,
+      width: Math.min(1040, window.innerWidth - 24), background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'ปิด', cancelButtonColor: '#475569',
+      customClass: { popup: 'rounded-3xl border border-slate-700' },
+      didOpen: (el) => {
+        const repaint = async () => {
+          const box = el.querySelector('#rhTable');
+          box.style.opacity = '.5';
+          const d = await load();
+          el.querySelector('#rhRange').textContent = headHtml(d.start).replace(/&[^;]+;/g, '');
+          box.innerHTML = tableHtml(d);
+          box.style.opacity = '1';
+          el.querySelectorAll('.rsx-pill-sh').forEach((b => { const on = b.dataset.sh === H.shift; b.style.border = `1px solid ${on ? 'rgb(99,102,241)' : 'var(--k-line2)'}`; b.style.background = on ? 'rgb(99,102,241)' : 'transparent'; b.style.color = on ? '#fff' : 'var(--k-tx3)'; }));
+        };
+        el.querySelector('#rhPrev').addEventListener('click', (() => { H.week--; repaint(); }));
+        el.querySelector('#rhNext').addEventListener('click', (() => { H.week++; repaint(); }));
+        el.querySelector('#rhToday').addEventListener('click', (() => { H.week = 0; repaint(); }));
+        el.querySelectorAll('.rsx-pill-sh').forEach((b => b.addEventListener('click', (() => { H.shift = b.dataset.sh; repaint(); }))));
+      }
     });
   };
 })();
