@@ -711,6 +711,24 @@
         progress = true;
       }
     }
+    // รอบเก็บตก: คนที่ยังเหลือ (เพราะโควตาไปตกที่เว็บที่ไม่มีใครมีสิทธิ์) → ลงเว็บอื่นที่เขาทำได้และยังไม่ถึง "สูงสุด"
+    let moved = true;
+    while (pool.length && moved) {
+      moved = false;
+      for (const t of order) {
+        const real = result[t].filter((x => !isPh(x))).length;
+        if (real >= S.quota[t].target) continue;
+        const cands = pool.filter((u => canDo(u.id, t)));
+        if (!cands.length) continue;
+        const u = pickFor(t, cands);
+        const ago = daysAgo(u.id, t);
+        if (ago === Infinity) stat.fresh++; else if (ago > S.gap) stat.rotated++; else stat.repeated++;
+        result[t].push({ id: u.id, username: u.username, secondary_team: null, assigned_by: me() && me().username || '', _new: true });
+        pool = pool.filter((x => String(x.id) !== String(u.id)));
+        moved = true;
+        if (!pool.length) break;
+      }
+    }
     return { roster: result, stat: stat, spare: pool.length };
   }
 
@@ -739,7 +757,7 @@
     parts.push(`<b>ยังไม่ได้บันทึก</b>`);
     parts.push(`ใหม่ ${stat.fresh} · วนครบ ${stat.rotated}` + (stat.repeated ? ` · <span style="color:var(--k-amber-tx)">ซ้ำ ${stat.repeated}</span>` : ''));
     if (stat.noAccess) parts.push(`<span style="color:var(--k-red-tx)">ขาด ${stat.noAccess} ช่อง (ไม่มีคนมีสิทธิ์)</span>`);
-    if (spare) parts.push(`<span style="color:var(--k-amber-tx)">${spare} คนยังไม่ได้ลงเว็บ</span>`);
+    if (spare) parts.push(`<span style="color:var(--k-amber-tx)">${spare} คนยังไม่ได้ลงเว็บ (ทุกเว็บที่เขาทำได้เต็ม "สูงสุด" แล้ว)</span>`);
     if (noAccess.length) parts.push(`<span title="${esc(noAccess.map((u => u.username)).join(', '))}">${noAccess.length} คนไม่มีสิทธิ์เว็บใดเลย</span>`);
     roster._summary = parts.join(' · ');
     S.draft = roster;
