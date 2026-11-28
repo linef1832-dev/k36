@@ -9,6 +9,11 @@
 #rosterPage .rs-sub{font-size:12px;font-weight:700;color:var(--k-mute);margin-top:2px}
 #rosterPage .rs-card{background:var(--k-panel);border:1px solid var(--k-line);border-radius:16px;box-shadow:var(--k-shadow)}
 
+#rosterPage .rs-tabbar{display:flex;align-items:center;gap:8px}
+#rosterPage .rs-tabs{display:flex;gap:4px;flex-wrap:wrap;flex:1;padding:4px;border-radius:12px;background:var(--k-sunk);border:1px solid var(--k-line)}
+#rosterPage .rs-tab{height:32px;padding:0 14px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--k-tx3);font-weight:800;font-size:13px;cursor:pointer;transition:background .15s,color .15s}
+#rosterPage .rs-tab:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+#rosterPage .rs-tab.on{background:rgb(var(--a));color:#fff;border-color:rgb(var(--a))}
 #rosterPage .rs-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px}
 #rosterPage .rs-datebox{display:flex;align-items:center;gap:4px;background:var(--k-field);border:1px solid var(--k-line2);border-radius:11px;padding:3px 4px}
 #rosterPage .rs-datebox button{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:var(--k-tx3);cursor:pointer;display:flex;align-items:center;justify-content:center}
@@ -103,7 +108,7 @@ html:not(.dark) #rosterPage .rs-name.me{color:#4338ca}
   <div class="rs-head">
     <div class="rs-logo"><span class="material-icons">view_agenda</span></div>
     <div style="flex:1;min-width:0">
-      <h1 class="rs-title">จัดหน้าที่ AM</h1>
+      <h1 class="rs-title">จัดหน้าที่</h1>
       <div class="rs-sub">ตารางเวรรายวัน · งานหลัก · <span id="rosterModeTag">โหมดดู</span></div>
     </div>
     <button class="rs-btn ghost sm" onclick="rosterOpenHistory()" title="ดูตารางย้อนหลัง"><span class="material-icons">history</span>ย้อนหลัง</button>
@@ -113,6 +118,11 @@ html:not(.dark) #rosterPage .rs-name.me{color:#4338ca}
   <div id="rosterNoPerm" class="hidden">เฉพาะผู้มีสิทธิ์เท่านั้น</div>
 
   <div id="rosterApp" class="hidden" style="display:none;flex-direction:column;gap:14px">
+
+    <div class="rs-tabbar">
+      <div id="rosterTabs" class="rs-tabs"></div>
+      <button id="rosterTabCfgBtn" class="rs-btn ghost sm" onclick="rosterOpenTabConfig()" title="ตั้งค่าแท็บแผนก / เว็บที่แสดง" style="display:none"><span class="material-icons">tune</span>แท็บ</button>
+    </div>
 
     <div class="rs-card rs-bar">
       <div class="rs-datebox">
@@ -145,7 +155,7 @@ html:not(.dark) #rosterPage .rs-name.me{color:#4338ca}
       <div id="rosterAdminBar" class="rs-bar hidden" style="border-bottom:1px solid var(--k-line);background:var(--k-panel2)">
         <button class="rs-btn primary" onclick="rosterGenerate()"><span class="material-icons">casino</span><span id="rosterGenLabel">สุ่มจัดหน้าที่</span></button>
         <span style="flex:1"></span>
-        <label class="rs-gap" title="ทำเว็บไหนแล้ว ต้องเว้นกี่วันถึงกลับไปเว็บนั้นได้อีก (เฉพาะ AM · 0 = ไม่เว้น)">
+        <label class="rs-gap" title="ทำเว็บไหนแล้ว ต้องเว้นกี่วันถึงกลับไปเว็บนั้นได้อีก (ตั้งแยกต่อแผนก · 0 = ไม่เว้น)">
           <span class="material-icons" style="font-size:16px;color:var(--k-amber-tx)">history</span>
           <span>เว้นซ้ำเว็บ</span>
           <input id="rosterGapInput" type="number" min="0" max="30" onchange="rosterSaveGap(this.value)">

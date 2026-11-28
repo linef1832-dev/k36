@@ -8,13 +8,17 @@
   //  key ใหม่ของหน้านี้:
   //    settings.roster_quota_AM_{shift}         = { team: {min, target} }
   // =====================================================================
-  const DEPT = 'AM';
+  // แผนกของแท็บที่เปิดอยู่ (ตั้งได้จาก settings.roster_tabs)
+  const DEFAULT_TABS = [ { label: 'AM', dept: 'AM', hide: [] } ];
   const SHIFTS = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
   const PH = 'ขาดคน (ไม่มีสิทธิ์)';
 
   const S = window.RS = window.RS || {
     date: null,
     shift: 'กะเช้า',
+    dept: 'AM',
+    tabs: null,       // [{label, dept, hide:[]}]
+    tabIdx: 0,
     users: [],          // พนักงาน AM ทั้งหมด
     active: [],         // คนที่มาจริงในวัน/กะนี้
     leaves: new Set,    // user_id ที่ลา
@@ -56,10 +60,41 @@
     const base = Array.isArray(window.TEAM_LIST) ? window.TEAM_LIST : (typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : []);
     const out = order.filter((t => base.includes(t)));
     base.forEach((t => { if (!out.includes(t)) out.push(t); }));
-    return out;
+    const tab = currentTab();
+    const hide = tab && Array.isArray(tab.hide) ? tab.hide : [];
+    return out.filter((t => !hide.includes(t)));
   }
-  function rosterKey() { return `duty_roster_${DEPT}_${S.date}_${S.shift}`; }
-  function quotaKey() { return `roster_quota_${DEPT}_${S.shift}`; }
+  function allTeams() {
+    return Array.isArray(window.TEAM_LIST) ? window.TEAM_LIST.slice() : (typeof TEAM_LIST !== 'undefined' ? TEAM_LIST.slice() : []);
+  }
+  function currentTab() { return (S.tabs || DEFAULT_TABS)[S.tabIdx] || (S.tabs || DEFAULT_TABS)[0]; }
+  function normalizeTabs(raw) {
+    const arr = Array.isArray(raw) ? raw : [];
+    const out = arr.map((t => ({
+      label: String(t && t.label || t && t.dept || '').trim(),
+      dept: String(t && t.dept || '').trim().toUpperCase(),
+      hide: Array.isArray(t && t.hide) ? t.hide.filter(Boolean) : []
+    }))).filter((t => t.dept));
+    out.forEach((t => { if (!t.label) t.label = t.dept; }));
+    return out.length ? out : DEFAULT_TABS.map((t => Object.assign({}, t)));
+  }
+  async function loadTabs() {
+    try {
+      const { data } = await appDB.from('settings').select('value').eq('key', 'roster_tabs').maybeSingle();
+      S.tabs = normalizeTabs(data && data.value ? JSON.parse(data.value) : null);
+    } catch (e) { S.tabs = normalizeTabs(null); }
+    if (S.tabIdx >= S.tabs.length) S.tabIdx = 0;
+    S.dept = S.tabs[S.tabIdx].dept;
+  }
+  function systemDepts() {
+    let list = [];
+    try { if (typeof window.getSystemDepts === 'function') list = window.getSystemDepts(); } catch (e) {}
+    const fromUsers = (S.allUsers || []).map((u => { let d = u && u.department || ''; if (d === 'TRAINER') d = 'AMQL'; return d; })).filter(Boolean);
+    (S.tabs || []).forEach((t => fromUsers.push(t.dept)));
+    return [ ...new Set([ ...list, ...fromUsers, 'AM', 'OD', 'AMQL', 'ODQL' ].map((d => String(d).toUpperCase()))) ].sort();
+  }
+  function rosterKey() { return `duty_roster_${S.dept}_${S.date}_${S.shift}`; }
+  function quotaKey() { return `roster_quota_${S.dept}_${S.shift}`; }
   function me() { return window.currentUser || null; }
   function isMe(u) {
     const m = me();
@@ -70,14 +105,16 @@
 
   window.rosterIsAdmin = function() {
     const p = id => typeof window.hasUserPerm === 'function' && window.hasUserPerm(id);
-    return p('roster_manage') || p('duty_manage_am') || p('duty_manage');
+    return p('roster_manage') || p('duty_manage_' + String(S.dept || 'AM').toLowerCase()) || p('duty_manage');
   };
 
   // ---------------------------------------------------------------- โหลดข้อมูล
   async function loadUsers() {
     let list = window.GLOBAL_USER_LIST || [];
     if (!list.length && typeof window.getUsersCached === 'function') list = await window.getUsersCached();
-    S.users = (list || []).filter((u => u && (u.department || 'AM') === DEPT));
+    const normDept = u => { let d = u && u.department || 'AM'; if (d === 'TRAINER') d = 'AMQL'; return d; };
+    S.allUsers = list || [];
+    S.users = (list || []).filter((u => u && normDept(u) === S.dept));
   }
 
   async function loadPool() {
@@ -138,7 +175,7 @@
     const gapRaw = parse(row('duty_rotation_gap'), null);
     S.gap = 3;
     if (typeof gapRaw === 'number') S.gap = gapRaw;
-    else if (gapRaw && typeof gapRaw === 'object' && gapRaw[DEPT] !== undefined) S.gap = parseInt(gapRaw[DEPT]);
+    else if (gapRaw && typeof gapRaw === 'object' && gapRaw[S.dept] !== undefined) S.gap = parseInt(gapRaw[S.dept]);
     if (isNaN(S.gap) || S.gap < 0) S.gap = 3;
     S.quota = normalizeQuota(parse(row(quotaKey()), null));
   }
@@ -160,7 +197,7 @@
     const lookback = Math.min(30, Math.max(10, teams().length + 4, S.gap + 2));
     const keys = [], ago = {};
     for (let i = 1; i <= lookback; i++) {
-      const k = `duty_roster_${DEPT}_${addDays(S.date, -i)}_${S.shift}`;
+      const k = `duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`;
       keys.push(k); ago[k] = i;
     }
     const lastSeen = {}, counts = {};
@@ -203,6 +240,20 @@
     app.classList.remove('hidden'); app.style.display = 'flex';
     if (!S.date) S.date = todayStr();
     if ($('rosterDate')) $('rosterDate').value = S.date;
+    if (!S.users.length || !S.allUsers) await loadUsers();
+    await loadTabs();
+    if (!S._tabInit) {
+      const m = me();
+      let md = m && m.department || '';
+      if (md === 'TRAINER') md = 'AMQL';
+      const i = S.tabs.findIndex((t => t.dept === String(md).toUpperCase()));
+      if (i >= 0) S.tabIdx = i;
+      S.dept = S.tabs[S.tabIdx].dept;
+      S._tabInit = true;
+    }
+    S.users = [];
+    await loadUsers();
+    renderTabs();
     if ($('rosterShift')) {
       if (!S._shiftInit) {
         const m = me();
@@ -212,13 +263,44 @@
       }
       $('rosterShift').value = S.shift;
     }
-    const admin = window.rosterIsAdmin();
-    page.classList.toggle('admin', admin);
-    $('rosterAdminBar').classList.toggle('hidden', !admin);
-    $('rosterModeTag').textContent = admin ? 'โหมดจัดเวร' : 'โหมดดู';
+    applyAdminUI();
     S.draft = null;
     await window.rosterReload();
     subscribe();
+  };
+
+  function applyAdminUI() {
+    const page = $('rosterPage');
+    const admin = window.rosterIsAdmin();
+    if (page) page.classList.toggle('admin', admin);
+    $('rosterAdminBar').classList.toggle('hidden', !admin);
+    $('rosterModeTag').textContent = (admin ? 'โหมดจัดเวร' : 'โหมดดู') + ' · ' + (currentTab().label || S.dept);
+    const tb = $('rosterTabCfgBtn');
+    if (tb) tb.style.display = admin ? '' : 'none';
+  }
+
+  function renderTabs() {
+    const bar = $('rosterTabs');
+    if (!bar) return;
+    const tabs = S.tabs || DEFAULT_TABS;
+    bar.innerHTML = tabs.map(((t, i) => `<button type="button" class="rs-tab${i === S.tabIdx ? ' on' : ''}" onclick="rosterSwitchTab(${i})" title="แผนก ${esc(t.dept)}">${esc(t.label)}</button>`)).join('');
+  }
+
+  window.rosterSwitchTab = async function(i) {
+    const tabs = S.tabs || DEFAULT_TABS;
+    if (!tabs[i] || i === S.tabIdx) return;
+    if (S.draft) {
+      const ok = await Swal.fire({ icon: 'question', title: 'มีตารางที่ยังไม่ได้บันทึก', text: 'สลับแท็บแล้ว draft จะหาย ไปต่อไหม?', showCancelButton: true, confirmButtonText: 'ไปต่อ', cancelButtonText: 'อยู่ก่อน', confirmButtonColor: '#6366f1' });
+      if (!ok.isConfirmed) return;
+    }
+    S.tabIdx = i;
+    S.dept = tabs[i].dept;
+    S.draft = null;
+    S.users = [];
+    await loadUsers();
+    renderTabs();
+    applyAdminUI();
+    await window.rosterReload();
   };
 
   window.rosterReload = async function() {
@@ -396,6 +478,94 @@
     if (gi && document.activeElement !== gi) gi.value = S.gap;
   }
 
+  // ---------------------------------------------------------------- ตั้งค่าแท็บแผนก (settings.roster_tabs)
+  window.rosterOpenTabConfig = async function() {
+    if (!window.rosterIsAdmin()) return;
+    const depts = systemDepts();
+    const webs = allTeams();
+    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice() })));
+    const rowHtml = (t, i) => `
+      <div class="rs-tabrow" data-i="${i}" style="border:1px solid var(--k-line2);border-radius:12px;padding:10px 12px;background:var(--k-panel2);display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span style="font-size:11px;font-weight:900;color:var(--k-mute);width:18px">${i + 1}.</span>
+          <input data-f="label" value="${esc(t.label)}" placeholder="ชื่อแท็บ เช่น ผู้สอน AM" style="flex:1;min-width:120px;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:13px;outline:none">
+          <select data-f="dept" style="height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:13px;outline:none">
+            ${depts.map((d => `<option value="${esc(d)}" ${d === t.dept ? 'selected' : ''}>${esc(d)}</option>`)).join('')}
+          </select>
+          <button type="button" data-act="up" title="เลื่อนขึ้น" style="width:30px;height:30px;border-radius:8px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);cursor:pointer">▲</button>
+          <button type="button" data-act="down" title="เลื่อนลง" style="width:30px;height:30px;border-radius:8px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);cursor:pointer">▼</button>
+          <button type="button" data-act="del" title="ลบแท็บ" style="width:30px;height:30px;border-radius:8px;border:1px solid rgba(239,68,68,.4);background:transparent;color:var(--k-red-tx);cursor:pointer"><span class="material-icons" style="font-size:16px">close</span></button>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+          <span style="font-size:11px;font-weight:800;color:var(--k-mute);margin-right:4px">เว็บที่แสดง:</span>
+          ${webs.map((w => `<label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:var(--k-tx2);padding:3px 8px;border-radius:7px;border:1px solid var(--k-line);background:var(--k-panel);cursor:pointer"><input type="checkbox" data-w="${esc(w)}" ${t.hide.includes(w) ? '' : 'checked'} style="width:14px;height:14px">${esc(w)}</label>`)).join('')}
+        </div>
+      </div>`;
+    const paint = (el) => { el.querySelector('#rsTabList').innerHTML = draft.map(rowHtml).join('') || '<div style="font-size:12px;color:var(--k-mute);padding:10px">ยังไม่มีแท็บ — กด "เพิ่มแท็บ"</div>'; };
+    const collect = (el) => {
+      el.querySelectorAll('.rs-tabrow').forEach((row => {
+        const i = +row.dataset.i;
+        draft[i].label = row.querySelector('[data-f=label]').value.trim();
+        draft[i].dept = row.querySelector('[data-f=dept]').value;
+        draft[i].hide = [ ...row.querySelectorAll('input[data-w]') ].filter((c => !c.checked)).map((c => c.dataset.w));
+      }));
+    };
+    const r = await Swal.fire({
+      title: '<div style="font-size:15px;font-weight:900">ตั้งค่าแท็บแผนก</div>',
+      html: `<div style="font-size:11.5px;color:var(--k-mute);text-align:left;margin-bottom:10px;line-height:1.6">แต่ละแท็บดึงพนักงานจากค่า <b style="color:var(--k-tx)">แผนก</b> ในข้อมูลพนักงาน · ติ๊กเว็บที่ต้องการให้แสดงในแท็บนั้น (เว็บที่เพิ่มใหม่ในระบบจะแสดงอัตโนมัติ)</div>
+        <div id="rsTabList" style="display:flex;flex-direction:column;gap:8px;max-height:56vh;overflow-y:auto;text-align:left;padding:2px"></div>
+        <button type="button" id="rsTabAdd" style="margin-top:10px;height:34px;padding:0 14px;border-radius:9px;border:1px dashed var(--k-line3);background:transparent;color:var(--k-tx3);font-weight:800;font-size:12.5px;cursor:pointer">+ เพิ่มแท็บ</button>`,
+      width: Math.min(760, window.innerWidth - 24), background: '#0b1120',
+      showCancelButton: true, confirmButtonText: 'บันทึกแท็บ', cancelButtonText: 'ปิด', confirmButtonColor: '#6366f1', cancelButtonColor: '#475569',
+      customClass: { popup: 'rounded-3xl border border-slate-700' },
+      didOpen: (el) => {
+        paint(el);
+        el.addEventListener('click', (ev => {
+          const b = ev.target.closest('button[data-act]');
+          if (b) {
+            collect(el);
+            const row = b.closest('.rs-tabrow'); const i = +row.dataset.i;
+            if (b.dataset.act === 'del') draft.splice(i, 1);
+            if (b.dataset.act === 'up' && i > 0) [draft[i - 1], draft[i]] = [ draft[i], draft[i - 1] ];
+            if (b.dataset.act === 'down' && i < draft.length - 1) [draft[i + 1], draft[i]] = [ draft[i], draft[i + 1] ];
+            paint(el);
+            return;
+          }
+          if (ev.target.closest('#rsTabAdd')) {
+            collect(el);
+            const used = draft.map((t => t.dept));
+            const d = depts.find((x => !used.includes(x))) || depts[0] || 'AM';
+            draft.push({ label: d, dept: d, hide: [] });
+            paint(el);
+          }
+        }));
+      },
+      preConfirm: () => {
+        const el = Swal.getPopup();
+        collect(el);
+        const clean = normalizeTabs(draft);
+        if (!clean.length) { Swal.showValidationMessage('ต้องมีอย่างน้อย 1 แท็บ'); return false; }
+        const seen = new Set;
+        for (const t of clean) { if (seen.has(t.dept)) { Swal.showValidationMessage(`แผนก ${t.dept} ซ้ำกัน 2 แท็บ`); return false; } seen.add(t.dept); }
+        return clean;
+      }
+    });
+    if (!r.isConfirmed || !r.value) return;
+    const { error } = await appDB.from('settings').upsert([ { key: 'roster_tabs', value: JSON.stringify(r.value) } ]);
+    if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
+    try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าแท็บจัดหน้าที่', performed_by: me() && me().username || '', target_details: r.value.map((t => `${t.label} (${t.dept}${t.hide.length ? ' ซ่อน ' + t.hide.join('/') : ''})`)).join(', ') } ]); } catch (e) {}
+    const curDept = S.dept;
+    S.tabs = r.value;
+    const idx = S.tabs.findIndex((t => t.dept === curDept));
+    S.tabIdx = idx >= 0 ? idx : 0;
+    S.dept = S.tabs[S.tabIdx].dept;
+    S.draft = null; S.users = [];
+    await loadUsers();
+    renderTabs(); applyAdminUI();
+    await window.rosterReload();
+    Swal.fire({ icon: 'success', title: 'บันทึกแท็บแล้ว', timer: 1000, showConfirmButton: false });
+  };
+
   // ---------------------------------------------------------------- เว้นซ้ำเว็บ (duty_rotation_gap — key เดียวกับหน้าเดิม เก็บแยกต่อแผนก)
   window.rosterSaveGap = async function(v) {
     if (!window.rosterIsAdmin()) return;
@@ -408,14 +578,14 @@
         if (parsed && typeof parsed === 'object') cfg = parsed;
         else if (!isNaN(parseInt(parsed))) { const L = parseInt(parsed); cfg = { AM: L, OD: L, AMQL: L, ODQL: L }; }
       } catch (e) { cfg = {}; }
-      cfg[DEPT] = n;
+      cfg[S.dept] = n;
       const val = JSON.stringify(cfg);
       const { error } = await appDB.from('settings').upsert([ { key: 'duty_rotation_gap', value: val } ]);
       if (error) throw error;
       if (typeof SETTINGS !== 'undefined') SETTINGS.duty_rotation_gap = val;
       if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
       S.gap = n;
-      try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าเว้นซ้ำเว็บ (AM)', performed_by: me() && me().username || '', target_details: `เว้น ${n} วัน (จากหน้าจัดหน้าที่ใหม่)` } ]); } catch (e) {}
+      try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าเว้นซ้ำเว็บ (' + S.dept + ')', performed_by: me() && me().username || '', target_details: `เว้น ${n} วัน (จากหน้าจัดหน้าที่ใหม่)` } ]); } catch (e) {}
       await loadRotation();
       render();
       Swal.fire({ icon: 'success', title: n > 0 ? `เว้น ${n} วันก่อนกลับเว็บเดิม` : 'ปิดการเว้นวันแล้ว', timer: 1400, showConfirmButton: false });
@@ -546,9 +716,9 @@
 
   window.rosterGenerate = async function() {
     const fillOnly = false;
-    if (!window.rosterIsAdmin()) return Swal.fire('ไม่มีสิทธิ์', 'เฉพาะผู้จัดเวร AM เท่านั้น', 'warning');
+    if (!window.rosterIsAdmin()) return Swal.fire('ไม่มีสิทธิ์', 'เฉพาะผู้จัดเวรของแท็บนี้เท่านั้น', 'warning');
     if (S.loading) return;
-    if (!S.active.length) return Swal.fire('ไม่มีคน', 'ไม่มีพนักงาน AM มาทำงานในกะนี้ (เช็คกะ/วันลา)', 'error');
+    if (!S.active.length) return Swal.fire('ไม่มีคน', `ไม่มีพนักงาน ${S.dept} มาทำงานในกะนี้ (เช็คกะ/วันลา)`, 'error');
     {
       const T0 = teams();
       const minTotal = T0.reduce(((a, t) => a + S.quota[t].min), 0), needTotal = T0.reduce(((a, t) => a + S.quota[t].target), 0);
@@ -594,7 +764,7 @@
       if (error) throw error;
       const lines = teams().map((t => `${t}: ${(clean[t] || []).filter((u => !isPh(u))).map((u => u.username)).join(', ') || '-'}`));
       try {
-        await appDB.from('system_logs').insert([ { action_type: 'จัดหน้าที่ AM (ใหม่)', performed_by: me() && me().username || '', target_details: `${S.date} ${S.shift} — ${lines.join(' | ')}` } ]);
+        await appDB.from('system_logs').insert([ { action_type: 'จัดหน้าที่ ' + S.dept + ' (ใหม่)', performed_by: me() && me().username || '', target_details: `${S.date} ${S.shift} — ${lines.join(' | ')}` } ]);
       } catch (e) {}
       if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
       if (window._k36RsmCache) window._k36RsmCache = null;
@@ -617,7 +787,7 @@
       await appDB.from('settings').upsert([ { key: `backup_${rosterKey()}`, value: JSON.stringify(S.saved) } ]);
       const { error } = await appDB.from('settings').delete().eq('key', rosterKey());
       if (error) throw error;
-      try { await appDB.from('system_logs').insert([ { action_type: 'ล้างตารางหน้าที่ AM', performed_by: me() && me().username || '', target_details: `${S.date} ${S.shift}` } ]); } catch (e) {}
+      try { await appDB.from('system_logs').insert([ { action_type: 'ล้างตารางหน้าที่ ' + S.dept, performed_by: me() && me().username || '', target_details: `${S.date} ${S.shift}` } ]); } catch (e) {}
       if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
       if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 200);
       S.saved = null; S.draft = null;
@@ -741,7 +911,7 @@
     try {
       const { error } = await appDB.from('leave_requests').delete().eq('user_id', u.id).eq('leave_date', S.date);
       if (error) throw error;
-      try { await appDB.from('leave_logs').insert({ action_type: 'ยกเลิก', user_id: u.id, username: u.username, actor_name: me() && me().username || 'Unknown', leave_date: S.date, department: DEPT }); } catch (e) {}
+      try { await appDB.from('leave_logs').insert({ action_type: 'ยกเลิก', user_id: u.id, username: u.username, actor_name: me() && me().username || 'Unknown', leave_date: S.date, department: S.dept }); } catch (e) {}
       let detail = `${u.username} ${S.date} [${code}] — ยกเลิก เอากลับมาทำงาน`;
       if (mode === 'swap') {
         const { data: ex } = await appDB.from('leave_requests').select('id').eq('user_id', u.id).eq('leave_date', newDate);
@@ -752,7 +922,7 @@
           const { error: iErr } = await appDB.from('leave_requests').insert([ { user_id: u.id, user_name: u.username, leave_date: newDate, reason: 'TX', status: 'approved' } ]);
           if (iErr) throw iErr;
         }
-        try { await appDB.from('leave_logs').insert({ action_type: 'จอง [TX]', user_id: u.id, username: u.username, actor_name: me() && me().username || 'Unknown', leave_date: newDate, department: DEPT }); } catch (e) {}
+        try { await appDB.from('leave_logs').insert({ action_type: 'จอง [TX]', user_id: u.id, username: u.username, actor_name: me() && me().username || 'Unknown', leave_date: newDate, department: S.dept }); } catch (e) {}
         detail = `${u.username} สลับวันหยุด ${S.date} [${code}] → ${newDate} [TX]`;
       }
       try { await appDB.from('system_logs').insert([ { action_type: 'แก้วันหยุดจากหน้าจัดหน้าที่', performed_by: me() && me().username || '', target_details: detail } ]); } catch (e) {}
@@ -810,7 +980,7 @@
         if (iErr) throw iErr;
       }
       try {
-        await appDB.from('leave_logs').insert({ action_type: `จอง [${code}]`, user_id: u.id, username: u.username, actor_name: me() && me().username || 'Unknown', leave_date: S.date, department: DEPT });
+        await appDB.from('leave_logs').insert({ action_type: `จอง [${code}]`, user_id: u.id, username: u.username, actor_name: me() && me().username || 'Unknown', leave_date: S.date, department: S.dept });
       } catch (e) {}
       try {
         await appDB.from('system_logs').insert([ { action_type: 'ลงใบลาจากหน้าจัดหน้าที่', performed_by: me() && me().username || '', target_details: `${u.username} ${S.date} [${code}]` } ]);
@@ -885,7 +1055,7 @@
       return `<tr><td style="padding:5px 8px;font-size:12px;font-weight:800;color:var(--k-tx-strong);white-space:nowrap;position:sticky;left:0;background:var(--k-panel)">${esc(u.username)}${sh}</td>${T.map((t => `<td style="text-align:center;padding:3px"><input type="checkbox" data-u="${uid}" data-t="${t}" ${draft[uid].includes(t) ? 'checked' : ''} style="width:16px;height:16px;cursor:pointer"></td>`)).join('')}</tr>`;
     })).join('');
     const r = await Swal.fire({
-      title: '<div style="font-size:15px;font-weight:900">สิทธิ์เว็บ — ใครทำเว็บไหนได้ (AM)</div>',
+      title: `<div style="font-size:15px;font-weight:900">สิทธิ์เว็บ — ใครทำเว็บไหนได้ (${esc(currentTab().label)})</div>`,
       html: `<div style="text-align:left;font-size:11.5px;color:var(--k-mute);margin-bottom:8px">ติ๊กเว็บที่พนักงานคนนั้นทำได้ · ใช้ร่วมกับหน้าจัดหน้าที่เดิม</div>
         <div style="max-height:60vh;overflow:auto;border:1px solid var(--k-line);border-radius:12px"><table style="border-collapse:collapse;width:100%"><thead><tr><th style="position:sticky;left:0;background:var(--k-panel);z-index:1"></th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`,
       width: Math.min(900, window.innerWidth - 24), background: '#0b1120',
@@ -906,7 +1076,7 @@
     if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
     S.access = r.value;
     if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
-    try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าสิทธิ์เว็บ (AM)', performed_by: me() && me().username || '', target_details: 'แก้จากหน้าจัดหน้าที่ใหม่' } ]); } catch (e) {}
+    try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าสิทธิ์เว็บ (' + S.dept + ')', performed_by: me() && me().username || '', target_details: 'แก้จากหน้าจัดหน้าที่ใหม่' } ]); } catch (e) {}
     Swal.fire({ icon: 'success', title: 'บันทึกสิทธิ์แล้ว', timer: 1000, showConfirmButton: false });
     render();
   };
@@ -915,7 +1085,7 @@
   window.rosterOpenHistory = async function() {
     const days = 14;
     const keys = [];
-    for (let i = 0; i < days; i++) keys.push(`duty_roster_${DEPT}_${addDays(S.date, -i)}_${S.shift}`);
+    for (let i = 0; i < days; i++) keys.push(`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`);
     const { data } = await appDB.from('settings').select('key, value').in('key', keys);
     const map = {};
     (data || []).forEach((r => { try { map[r.key] = JSON.parse(r.value); } catch (e) {} }));
@@ -923,7 +1093,7 @@
     const rows = [];
     for (let i = 0; i < days; i++) {
       const d = addDays(S.date, -i);
-      const ro = map[`duty_roster_${DEPT}_${d}_${S.shift}`];
+      const ro = map[`duty_roster_${S.dept}_${d}_${S.shift}`];
       const cells = ro ? T.map((t => `<td style="padding:4px 6px;font-size:11px;color:var(--k-tx2);vertical-align:top;border-left:1px solid var(--k-line)">${(ro[t] || []).filter((u => !isPh(u))).map((u => isMe(u) ? `<b style="color:#818cf8">${esc(u.username)}</b>` : esc(u.username))).join('<br>') || '<span style="color:var(--k-mute3)">-</span>'}</td>`)).join('') : `<td colspan="${T.length}" style="padding:4px 8px;font-size:11px;color:var(--k-mute3);border-left:1px solid var(--k-line)">ไม่มีตาราง</td>`;
       rows.push(`<tr style="border-top:1px solid var(--k-line);${d === S.date ? 'background:rgba(99,102,241,.08)' : ''}"><td style="padding:4px 8px;font-size:11.5px;font-weight:800;color:var(--k-tx-strong);white-space:nowrap;position:sticky;left:0;background:var(--k-panel)">${esc(fmtDate(d))}</td>${cells}</tr>`);
     }
