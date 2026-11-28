@@ -344,7 +344,6 @@
     const wrap = $('rosterTableWrap');
     if (!roster && !admin) {
       wrap.innerHTML = `<div class="rs-empty"><span class="material-icons" style="font-size:36px;display:block;margin-bottom:6px;color:var(--k-mute2)">event_busy</span>ยังไม่ได้จัดหน้าที่ของ ${esc(fmtDate(S.date))} · ${esc(S.shift)}</div>`;
-      $('rosterFootNote').textContent = '';
       return;
     }
     let html = '<table class="rs-table">';
@@ -393,11 +392,38 @@
     html += '</table>';
     wrap.innerHTML = html;
 
-    const fn = [];
-    if (S.rotation) fn.push(`กันซ้ำเว็บเดิมภายใน ${S.gap} วัน · ย้อนดู ${S.rotation.lookback} วัน พบ ${S.rotation.found} วัน`);
-    if (!roster && admin) fn.push('ยังไม่ได้จัด — ตั้งจำนวนแล้วกดสุ่ม');
-    $('rosterFootNote').textContent = fn.join(' · ');
+    const gi = $('rosterGapInput');
+    if (gi && document.activeElement !== gi) gi.value = S.gap;
   }
+
+  // ---------------------------------------------------------------- เว้นซ้ำเว็บ (duty_rotation_gap — key เดียวกับหน้าเดิม เก็บแยกต่อแผนก)
+  window.rosterSaveGap = async function(v) {
+    if (!window.rosterIsAdmin()) return;
+    const n = Math.max(0, Math.min(30, parseInt(v) || 0));
+    try {
+      const { data } = await appDB.from('settings').select('value').eq('key', 'duty_rotation_gap').maybeSingle();
+      let cfg = {};
+      try {
+        const parsed = data && data.value ? JSON.parse(data.value) : {};
+        if (parsed && typeof parsed === 'object') cfg = parsed;
+        else if (!isNaN(parseInt(parsed))) { const L = parseInt(parsed); cfg = { AM: L, OD: L, AMQL: L, ODQL: L }; }
+      } catch (e) { cfg = {}; }
+      cfg[DEPT] = n;
+      const val = JSON.stringify(cfg);
+      const { error } = await appDB.from('settings').upsert([ { key: 'duty_rotation_gap', value: val } ]);
+      if (error) throw error;
+      if (typeof SETTINGS !== 'undefined') SETTINGS.duty_rotation_gap = val;
+      if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
+      S.gap = n;
+      try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าเว้นซ้ำเว็บ (AM)', performed_by: me() && me().username || '', target_details: `เว้น ${n} วัน (จากหน้าจัดหน้าที่ใหม่)` } ]); } catch (e) {}
+      await loadRotation();
+      render();
+      Swal.fire({ icon: 'success', title: n > 0 ? `เว้น ${n} วันก่อนกลับเว็บเดิม` : 'ปิดการเว้นวันแล้ว', timer: 1400, showConfirmButton: false });
+    } catch (e) {
+      Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error');
+      const gi = $('rosterGapInput'); if (gi) gi.value = S.gap;
+    }
+  };
 
   // ---------------------------------------------------------------- quota
   let _qTimer = null;
