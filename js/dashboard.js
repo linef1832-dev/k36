@@ -618,7 +618,25 @@ async function _doRefreshTimeSlots() {
         if (currentUser && currentUser.team && sortedTeams.includes(currentUser.team)) teamSelect.value = currentUser.team;
         if (!info) { info = document.createElement('div'); info.id = 'dailyTeamInfo'; box.appendChild(info); }
         info.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--k-sunk);border:1px dashed var(--k-line3)';
-        info.innerHTML = `<span style="font-size:11.5px;font-weight:700;color:var(--k-mute)">${coverageMap ? 'ไม่มีชื่อคุณในเวรกะนี้' : 'เวรกะนี้ยังไม่ออก'}${currentUser && currentUser.team ? ` · เว็บประจำ ${window.escapeHtml(currentUser.team)}` : ''}</span>`;
+        info.innerHTML = `<span style="font-size:11.5px;font-weight:700;color:var(--k-mute)">${coverageMap ? 'ไม่มีชื่อคุณในเวรกะนี้' : 'เวรกะนี้ยังไม่ออก'}</span>`;
+        // หาว่าวันนี้จริงๆ อยู่กะไหน (จากเวรกะอื่น) แล้วบอกให้
+        (async () => {
+          try {
+            if (typeof window.k36RosterShiftMap !== 'function') return;
+            const rsm = await window.k36RosterShiftMap(dateVal);
+            const realShift = rsm[String(currentUser.username || '').toLowerCase().trim()];
+            const el2 = document.getElementById('dailyTeamInfo');
+            if (!el2 || !realShift || realShift === shiftName) return;
+            let team = '';
+            try {
+              const {data: r2} = await appDB.from('settings').select('value').eq('key', `duty_roster_${myDep}_${dateVal}_${realShift}`).maybeSingle();
+              const ro = r2 && r2.value ? JSON.parse(r2.value) : {};
+              for (const t in ro) if ((ro[t] || []).some((u => String(u.id) === String(currentUser.id)))) { team = t; break; }
+            } catch (e) {}
+            el2.style.borderColor = 'rgba(245,158,11,.5)'; el2.style.background = 'rgba(245,158,11,.08)';
+            el2.innerHTML = `<span class="material-icons" style="font-size:15px;color:var(--k-amber-tx)">info</span><span style="font-size:11.5px;font-weight:800;color:var(--k-amber-tx)">วันนี้คุณอยู่ <b>${window.escapeHtml(realShift)}</b>${team ? ` (${window.escapeHtml(team)})` : ''} — กดเลือกกะนั้นด้านล่าง</span>`;
+          } catch (e) {}
+        })();
       }
     } catch (e) {}
   }
