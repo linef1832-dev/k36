@@ -1220,10 +1220,10 @@
       const lines = teams().map((t => `${t}: ${(clean[t] || []).filter((u => !isPh(u))).map((u => u.username + (u.secondary_team ? ' (รอง ' + u.secondary_team + ')' : ''))).join(', ') || '-'}`));
       if (S.draft && S.draft._secAssigned) {
         const n = teams().reduce(((a, t) => a + (clean[t] || []).filter((u => !isPh(u) && u.secondary_team)).length), 0);
-        try { await appDB.from('system_logs').insert([ { action_type: 'แจกงานรอง', performed_by: me() && me().username || '', target_details: `แจกงานรอง (${S.dept}, ${S.shift}, ${S.date}) → ${n} คนมีงานรอง` } ]); } catch (e) {}
+        try { await appDB.from('system_logs').insert([ { action_type: 'จัดหน้าที่รอง', performed_by: me() && me().username || '', target_details: `จัดหน้าที่รอง (${S.dept}, ${S.shift}, ${S.date}) → ${n} คนมีงานรอง` } ]); } catch (e) {}
       }
       try {
-        await appDB.from('system_logs').insert([ { action_type: 'สุ่มจัดหน้าที่', performed_by: me() && me().username || '', target_details: `จัดเวรแผนก ${S.dept} (กะ: ${S.shift}, วันที่: ${S.date}) — ${lines.join(' | ')}` } ]);
+        await appDB.from('system_logs').insert([ { action_type: 'จัดหน้าที่หลัก', performed_by: me() && me().username || '', target_details: `จัดหน้าที่หลัก แผนก ${S.dept} (กะ: ${S.shift}, วันที่: ${S.date}) — ${lines.join(' | ')}` } ]);
       } catch (e) {}
       if (S.draft && S.draft._moves && S.draft._moves.length) {
         try { await appDB.from('system_logs').insert([ { action_type: 'ย้ายหน้าที่', performed_by: me() && me().username || '', target_details: `${S.dept} ${S.shift} ${S.date} — ${S.draft._moves.join(', ')}` } ]); } catch (e) {}
@@ -1587,9 +1587,11 @@
     const rangeText = start => `${fmtShort(start)} – ${fmtShort(addDays(start, 6))}`;
 
     // ---------- มุมมอง 2: ประวัติระบบ (ใครทำอะไร) — รวมของหน้าเดิม + หน้าใหม่
-    const LOG_TYPES = [ 'สุ่มจัดหน้าที่', 'จัดหน้าที่', 'ย้ายหน้าที่', 'ล้างตารางงาน', 'กู้คืนตารางงาน', 'แจกงานรอง', 'ล้างงานรอง', 'ล็อกอยู่ต่อ', 'จัดซัพพอร์ต', 'รวมห้อง Discord', 'ประเมินงานผู้สอน', 'เปลี่ยนสถานะพนักงาน', 'ตั้งค่าจัดหน้าที่', 'ตั้งค่าแท็บจัดหน้าที่', 'ตั้งค่าสิทธิ์เว็บ (' + S.dept + ')', 'ตั้งค่าเว้นซ้ำเว็บ (' + S.dept + ')' ];
-    const TAG = { 'สุ่มจัดหน้าที่': ['#16a34a', 'สุ่มจัดหน้าที่'], 'จัดหน้าที่': ['#16a34a', 'จัดหน้าที่'], 'ย้ายหน้าที่': ['#7c3aed', 'ย้ายหน้าที่'], 'ล้างตารางงาน': ['#dc2626', 'ล้างตาราง'], 'กู้คืนตารางงาน': ['#0891b2', 'กู้คืนตาราง'], 'แจกงานรอง': ['#0ea5e9', 'แจกงานรอง'], 'ล้างงานรอง': ['#0369a1', 'ล้างงานรอง'], 'ล็อกอยู่ต่อ': ['#6366f1', 'ล็อกอยู่ต่อ'], 'จัดซัพพอร์ต': ['#0d9488', 'ซัพพอร์ต'], 'รวมห้อง Discord': ['#4f46e5', 'ห้อง Discord'], 'ประเมินงานผู้สอน': ['#d97706', 'ประเมินผู้สอน'], 'เปลี่ยนสถานะพนักงาน': ['#f59e0b', 'เปลี่ยนสถานะ'] };
+    const LOG_TYPES = [ 'จัดหน้าที่หลัก', 'จัดหน้าที่รอง', 'สุ่มจัดหน้าที่', 'จัดหน้าที่', 'ย้ายหน้าที่', 'ล้างตารางงาน', 'กู้คืนตารางงาน', 'แจกงานรอง', 'ล้างงานรอง', 'ล็อกอยู่ต่อ', 'จัดซัพพอร์ต', 'รวมห้อง Discord', 'ประเมินงานผู้สอน', 'เปลี่ยนสถานะพนักงาน', 'ตั้งค่าจัดหน้าที่', 'ตั้งค่าแท็บจัดหน้าที่', 'ตั้งค่าสิทธิ์เว็บ (' + S.dept + ')', 'ตั้งค่าเว้นซ้ำเว็บ (' + S.dept + ')' ];
+    const TAG = { 'จัดหน้าที่หลัก': ['#16a34a', 'จัดหน้าที่หลัก'], 'จัดหน้าที่รอง': ['#0ea5e9', 'จัดหน้าที่รอง'], 'สุ่มจัดหน้าที่': ['#16a34a', 'จัดหน้าที่หลัก'], 'จัดหน้าที่': ['#16a34a', 'จัดหน้าที่'], 'ย้ายหน้าที่': ['#7c3aed', 'ย้ายหน้าที่'], 'ล้างตารางงาน': ['#dc2626', 'ล้างตาราง'], 'กู้คืนตารางงาน': ['#0891b2', 'กู้คืนตาราง'], 'แจกงานรอง': ['#0ea5e9', 'จัดหน้าที่รอง'], 'ล้างงานรอง': ['#0369a1', 'ล้างงานรอง'], 'ล็อกอยู่ต่อ': ['#6366f1', 'ล็อกอยู่ต่อ'], 'จัดซัพพอร์ต': ['#0d9488', 'ซัพพอร์ต'], 'รวมห้อง Discord': ['#4f46e5', 'ห้อง Discord'], 'ประเมินงานผู้สอน': ['#d97706', 'ประเมินผู้สอน'], 'เปลี่ยนสถานะพนักงาน': ['#f59e0b', 'เปลี่ยนสถานะ'] };
     const tagOf = t => TAG[t] || ['#475569', t.replace(/ \(.*\)$/, '')];
+    const ALIAS = { 'สุ่มจัดหน้าที่': 'จัดหน้าที่หลัก', 'แจกงานรอง': 'จัดหน้าที่รอง' };
+    const canon = t => ALIAS[t] || t;
     const loadLogs = async () => {
       if (H.logs) return H.logs;
       const { data } = await appDB.from('system_logs').select('id, action_type, performed_by, target_details, created_at').in('action_type', LOG_TYPES).order('created_at', { ascending: false }).limit(300);
@@ -1607,7 +1609,7 @@
       const q = H.q.trim().toLowerCase();
       const rows = logs.filter((l => {
         if (H.fDay && String(l.created_at).slice(0, 10) !== H.fDay) return false;
-        if (H.fType && l.action_type !== H.fType) return false;
+        if (H.fType && canon(l.action_type) !== H.fType) return false;
         if (q && !(String(l.performed_by || '') + ' ' + String(l.target_details || '')).toLowerCase().includes(q)) return false;
         return true;
       }));
@@ -1625,7 +1627,7 @@
       return `<option value="">ทุกวัน</option>` + days.map((d => `<option value="${d}" ${d === H.fDay ? 'selected' : ''}>${esc(fmtShort(d))}</option>`)).join('');
     };
     const typeOptions = () => {
-      const types = [ ...new Set((H.logs || []).map((l => l.action_type))) ];
+      const types = [ ...new Set((H.logs || []).map((l => canon(l.action_type)))) ];
       return `<option value="">ทุกหัวข้อ</option>` + types.map((t => `<option value="${esc(t)}" ${t === H.fType ? 'selected' : ''}>${esc(tagOf(t)[1])}</option>`)).join('');
     };
 
