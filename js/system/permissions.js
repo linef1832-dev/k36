@@ -311,6 +311,20 @@ const PERM_GROUPS = [ {
     isSub: true
   } ]
 }, {
+  id: 'page_roster',
+  name: 'จัดหน้าที่ AM (ใหม่)',
+  icon: 'view_agenda',
+  theme: 'indigo',
+  items: [ {
+    id: 'roster',
+    name: 'เข้าหน้าจัดหน้าที่ AM (ใหม่)',
+    isSub: false
+  }, {
+    id: 'roster_manage',
+    name: 'สุ่ม / แก้ตาราง / ตั้งจำนวน / สิทธิ์เว็บ (หรือมี "จัดการของ AM" ของหน้าเดิมก็ได้)',
+    isSub: true
+  } ]
+}, {
   id: 'page_telegram',
   name: 'กลุ่มงาน Telegram',
   icon: 'near_me',

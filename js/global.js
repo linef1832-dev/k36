@@ -810,6 +810,7 @@ const PAGE_SCRIPTS = {
   leave: [ 'leave/core', 'leave/table', 'leave/controls', 'swap/core', 'swap/view', 'swap/admin', 'swap/extras' ],
   swap: [ 'leave/core', 'leave/table', 'leave/controls', 'swap/core', 'swap/view', 'swap/admin', 'swap/extras' ],
   duty: [ 'duty/core', 'duty/dragdrop', 'duty/roles', 'duty/tools', 'duty/support', 'duty/rotation' ],
+  roster: [ 'roster/core' ],
   discord: [ 'discord/core', 'discord/history', 'discord/breaktrack', 'discord/tts', 'discord/chatcount' ],
   summary: [ 'summary/core', 'summary/export' ],
   telegram: [ 'telegram/Telegram' ],
@@ -1191,6 +1192,8 @@ async function showPage(pageName) {
           if (typeof initLogoEditorApp === 'function') initLogoEditorApp();
         } else if (pageName === 'duty') {
           if (typeof initDutyApp === 'function') await initDutyApp();
+        } else if (pageName === 'roster') {
+          if (typeof initRoster === 'function') await initRoster();
         } else if (pageName === 'discord') {
           if (typeof applyDiscordPermissions === 'function') applyDiscordPermissions();
         } else if (pageName === 'withdrawal_report') {
