@@ -286,7 +286,7 @@
     const admin = window.rosterIsAdmin();
     if (page) page.classList.toggle('admin', admin);
     $('rosterAdminBar').style.display = admin ? 'flex' : 'none';
-    $('rosterModeTag').textContent = (admin ? 'โหมดจัดเวร' : 'โหมดดู') + ' · ' + (currentTab().label || S.dept);
+    $('rosterModeTag').textContent = (admin ? 'จัดเวร ' : 'ดูเวร ') + (currentTab().label || S.dept);
     const sb = $('rosterSettingsBtn');
     if (sb) sb.style.display = admin ? '' : 'none';
     const secB = $('rosterSecBtn');
@@ -462,7 +462,7 @@
     db.classList.toggle('hidden', !S.draft);
     if (S.draft && S.draft._summary) $('rosterDraftText').innerHTML = S.draft._summary;
     const gl = $('rosterGenLabel');
-    if (gl) gl.textContent = roster ? 'สุ่มใหม่ทั้งหมด' : 'สุ่มจัดหน้าที่';
+    if (gl) gl.textContent = 'จัดหน้าที่หลัก';
 
     // ---- ตาราง
     const wrap = $('rosterTableWrap');
@@ -1073,7 +1073,7 @@
     const noAccess = S.active.filter((u => !T.some((t => canDo(u.id, t)))));
     if (noAccess.length === S.active.length) return Swal.fire('ยังไม่ได้ตั้งสิทธิ์เว็บ', 'ไม่มีใครมีสิทธิ์ทำเว็บไหนเลย กด "สิทธิ์เว็บ" เพื่อตั้งค่าก่อน', 'warning');
     if (!fillOnly && current() && !S.draft) {
-      const ok = await Swal.fire({ icon: 'question', title: 'สุ่มใหม่ทั้งหมด?', text: 'ตารางที่บันทึกไว้จะถูกแทนที่หลังจากกด "บันทึก" (ยังยกเลิกได้ก่อนบันทึก)', showCancelButton: true, confirmButtonText: 'สุ่มใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
+      const ok = await Swal.fire({ icon: 'question', title: 'จัดหน้าที่หลักใหม่ทั้งหมด?', text: 'ตารางที่บันทึกไว้จะถูกแทนที่หลังจากกด "บันทึก" (ยังยกเลิกได้ก่อนบันทึก)', showCancelButton: true, confirmButtonText: 'จัดใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
       if (!ok.isConfirmed) return;
     }
     if (!S.rotation) await loadRotation();
@@ -1128,12 +1128,12 @@
 
   window.rosterAssignSecondary = async function() {
     if (!window.rosterIsAdmin()) return Swal.fire('ไม่มีสิทธิ์', 'เฉพาะผู้จัดเวรของแท็บนี้เท่านั้น', 'warning');
-    if (!useSecondary()) return Swal.fire('แท็บนี้ปิดงานรองอยู่', 'เปิดได้ที่ ตั้งค่า → ตัวเลือกการสุ่ม → ใช้งานรอง', 'info');
-    if (!current()) return Swal.fire('ยังไม่ได้จัดงานหลัก', 'กด "สุ่มจัดหน้าที่" ให้ทุกคนมีเว็บหลักก่อน แล้วค่อยแจกงานรอง', 'info');
+    if (!useSecondary()) return Swal.fire('แท็บนี้ปิดหน้าที่รองอยู่', 'เปิดได้ที่ ตั้งค่า → ตัวเลือกการสุ่ม → ใช้งานรอง', 'info');
+    if (!current()) return Swal.fire('ยังไม่ได้จัดหน้าที่หลัก', 'กด "จัดหน้าที่หลัก" ให้ทุกคนมีเว็บหลักก่อน แล้วค่อยจัดหน้าที่รอง', 'info');
     const d = workingCopy();
     const hasAny = teams().some((t => (d[t] || []).some((u => !isPh(u) && u.secondary_team))));
     if (hasAny) {
-      const ok = await Swal.fire({ icon: 'question', title: 'แจกงานรองใหม่ทั้งหมด?', text: 'งานรองที่มีอยู่จะถูกสุ่มใหม่ (ยังยกเลิกได้ก่อนบันทึก)', showCancelButton: true, confirmButtonText: 'แจกใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
+      const ok = await Swal.fire({ icon: 'question', title: 'จัดหน้าที่รองใหม่ทั้งหมด?', text: 'งานรองที่มีอยู่จะถูกจัดใหม่ (ยังยกเลิกได้ก่อนบันทึก)', showCancelButton: true, confirmButtonText: 'จัดใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
       if (!ok.isConfirmed) return;
       teams().forEach((t => (d[t] || []).forEach((u => { if (!isPh(u)) u.secondary_team = null; }))));
     }

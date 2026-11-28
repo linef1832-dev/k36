@@ -86,9 +86,9 @@ html:not(.dark) #rosterPage .bd-me{color:#4338ca}
 #rosterPage .st-PN{color:#fb923c;border-color:rgba(249,115,22,.5);background:rgba(249,115,22,.12)}
 #rosterPage .st-KP{color:#d6a56b;border-color:rgba(161,98,7,.55);background:rgba(161,98,7,.14)}
 html:not(.dark) #rosterPage .st-X{color:#b91c1c}html:not(.dark) #rosterPage .st-XX{color:#854d0e}html:not(.dark) #rosterPage .st-X4{color:#9d174d}html:not(.dark) #rosterPage .st-KL{color:#15803d}html:not(.dark) #rosterPage .st-TX{color:#1d4ed8}html:not(.dark) #rosterPage .st-PN{color:#c2410c}html:not(.dark) #rosterPage .st-KP{color:#78350f}
-#rosterPage .bd.st-away{gap:5px}
-#rosterPage .bd.st-away s{text-decoration-color:currentColor;opacity:.85}
-#rosterPage .bd.st-away em{font-style:normal;font-size:10px;padding:0 5px;border-radius:4px;background:currentColor;color:#0b1120;font-weight:900;line-height:1.6}
+#rosterPage .bd.st-away{gap:6px}
+#rosterPage .bd.st-away s{text-decoration:none}
+#rosterPage .bd.st-away em{font-style:normal;font-size:10px;padding-left:6px;border-left:1px solid currentColor;font-weight:900;opacity:.9}
 #rosterPage .bd-sec{color:#7dd3fc;border-color:rgba(56,189,248,.4);background:rgba(56,189,248,.08)}
 html:not(.dark) #rosterPage .bd-sec{color:#0369a1}
 #rosterPage .rs-table .sec{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:6px;padding-top:6px;border-top:1px dashed var(--k-line)}
@@ -224,8 +224,8 @@ html:not(.dark) .rsx-nav button.on{color:#6b5210}
         </div>
         <div class="rs-f">&nbsp;<button class="rs-link" onclick="rosterClearFilters()">ล้างตัวกรอง</button></div>
         <div class="rs-actions" id="rosterAdminBar" style="display:none">
-          <button class="rs-btn primary" onclick="rosterGenerate()"><span id="rosterGenLabel">สุ่มจัดหน้าที่</span></button>
-          <button class="rs-btn" id="rosterSecBtn" onclick="rosterAssignSecondary()" title="สุ่มงานรอง: ให้แต่ละคนไปช่วยเว็บอื่นอีก 1 เว็บ">แจกงานรอง</button>
+          <button class="rs-btn primary" onclick="rosterGenerate()"><span id="rosterGenLabel">จัดหน้าที่หลัก</span></button>
+          <button class="rs-btn" id="rosterSecBtn" onclick="rosterAssignSecondary()" title="จัดงานรอง: ให้แต่ละคนไปช่วยเว็บอื่นอีก 1 เว็บ">จัดหน้าที่รอง</button>
           <button class="rs-btn danger" onclick="rosterClear()" title="ล้างตารางของวัน/กะนี้">ล้าง</button>
         </div>
       </div>
