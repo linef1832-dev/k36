@@ -1725,8 +1725,8 @@
       const rows = days.map(((d, i) => {
         const ro = map[`duty_roster_${S.dept}_${d}_${H.shift}`];
         const isToday = d === today, isSel = d === S.date;
-        const chip = u => `<span class="rh-chip${isMe(u) ? ' me' : ''}">${esc(u.username)}${u.secondary_team ? `<i>${esc(u.secondary_team)}</i>` : ''}</span>`;
-        const cells = ro ? T.map((t => `<td>${(ro[t] || []).filter((u => !isPh(u))).map(chip).join('') || '<span class="rh-none">—</span>'}</td>`)).join('') : `<td colspan="${T.length}" class="rh-empty">ไม่มีตาราง</td>`;
+        const line = u => `<div class="rh-nm${isMe(u) ? ' me' : ''}">${esc(u.username)}${u.secondary_team ? `<small>รอง ${esc(u.secondary_team)}</small>` : ''}</div>`;
+        const cells = ro ? T.map((t => `<td>${(ro[t] || []).filter((u => !isPh(u))).map(line).join('') || '<span class="rh-none">-</span>'}</td>`)).join('') : `<td colspan="${T.length}" class="rh-empty">ไม่มีตาราง</td>`;
         return `<tr class="${isToday ? 'today' : ''}${isSel ? ' sel' : ''}"><th class="d"><b>${DAY_TH[i]}</b><span>${esc(fmtShort(d))}${isToday ? ' · วันนี้' : ''}</span></th>${cells}</tr>`;
       })).join('');
       return `<table class="rh-tbl"><thead><tr><th class="d">วัน</th>${T.map((t => `<th>${esc(t)}</th>`)).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
