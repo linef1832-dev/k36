@@ -315,13 +315,22 @@ window.saveData = async function(e) {
   let assignedTeamsStr = '';
   let coverageMap = null;
   const _timeValEarly = document.getElementById('tSlot') ? document.getElementById('tSlot').value : '';
-  const _pRoster = !canPerm('dashboard_bypass_rules') ? Promise.resolve(appDB.from('settings').select('value').eq('key', `duty_roster_${myDep}_${dateVal}_${sName}`).maybeSingle()) : Promise.resolve({
-    data: null
-  });
+  const _pRoster = Promise.resolve(appDB.from('settings').select('value').eq('key', `duty_roster_${myDep}_${dateVal}_${sName}`).maybeSingle());
   const _pMine = Promise.resolve(appDB.from('schedules').select('*').eq('work_date', dateVal).eq('staff_name', currentUser.username));
   const _pSlot = Promise.resolve(appDB.from('schedules').select('*').eq('work_date', dateVal).eq('shift_name', sName).eq('time_slot', _timeValEarly));
   const _pCfg = typeof window.loadBreakMinRemainCfg === 'function' ? window.loadBreakMinRemainCfg() : Promise.resolve();
   const _pGrp = typeof window.loadBreakWebGroups === 'function' ? window.loadBreakWebGroups() : Promise.resolve();
+  window._savePairMap = null;
+  if (canPerm('dashboard_bypass_rules')) {
+    try {
+      const {data: rosterData} = await _pRoster;
+      if (rosterData && rosterData.value && typeof window.buildPairMap === 'function') {
+        const roster = JSON.parse(rosterData.value);
+        window._savePairMap = window.buildPairMap(roster);
+        for (const team in roster) (roster[team] || []).forEach((u => { if (String(u.id) === String(currentUser.id)) activeTeam = team; }));
+      }
+    } catch (e) {}
+  }
   if (!canPerm('dashboard_bypass_rules')) {
     const rosterKey = `duty_roster_${myDep}_${dateVal}_${sName}`;
     const {data: rosterData} = await _pRoster;
@@ -400,7 +409,7 @@ window.saveData = async function(e) {
   }
   const shiftSuffix = sName.replace('กะ', '');
   const {data: slotBookings} = timeVal === _timeValEarly ? await _pSlot : await appDB.from('schedules').select('*').eq('work_date', dateVal).eq('shift_name', sName).eq('time_slot', timeVal);
-  if (currentUser.check_type !== 'shift' && coverageMap && window._savePairMap && typeof window.checkPairRule === 'function') {
+  if (currentUser.check_type !== 'shift' && window._savePairMap && typeof window.checkPairRule === 'function') {
     const pr = window.checkPairRule(currentUser.username, window._savePairMap, slotBookings);
     if (!pr.ok) {
       window.resetBtn();

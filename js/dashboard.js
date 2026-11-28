@@ -526,8 +526,9 @@ async function _doRefreshTimeSlots() {
   const myDep = _rawDep === 'TRAINER' ? 'AMQL' : _rawDep;
   const dateVal = dateEl.value;
   const now = Date.now();
-  if (canPerm('dashboard_bypass_rules')) window._rosterMissing = false;
-  if (teamSelect && !canPerm('dashboard_bypass_rules')) {
+  const _bypass = canPerm('dashboard_bypass_rules');
+  if (_bypass) window._rosterMissing = false;
+  if (teamSelect) {
     const rosterKey = `duty_roster_${myDep}_${dateVal}_${shiftName}`;
     let assignedTeams = [];
     let coverageMap = null;
@@ -582,10 +583,10 @@ async function _doRefreshTimeSlots() {
       }
     }
     window._myAssignedTeams = assignedTeams;
-    window._myCoverageMap = coverageMap;
-    window._myPairMap = pairMap;
+    window._myCoverageMap = _bypass ? null : coverageMap;   // bypass = ไม่ติดกฎเหลือเฝ้า
+    window._myPairMap = pairMap;                            // กฎคู่หลัก–รองใช้กับทุกคน
     window._myJobs = myJobs;
-    const _lockable = currentUser.check_type !== 'shift' && [ 'AM', 'OD' ].includes(myDep);
+    const _lockable = !_bypass && currentUser.check_type !== 'shift' && [ 'AM', 'OD' ].includes(myDep);
     const _inRoster = coverageMap && ((coverageMap.combinedOf && coverageMap.combinedOf[currentUser.username] || []).length > 0 || assignedTeams.length > 0);
     window._rosterMissing = _lockable ? !coverageMap ? 'no_roster' : !_inRoster ? 'not_in' : false : false;
     const oldVal = teamSelect.value;
