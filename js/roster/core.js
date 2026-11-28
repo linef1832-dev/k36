@@ -286,7 +286,7 @@
     const admin = window.rosterIsAdmin();
     if (page) page.classList.toggle('admin', admin);
     $('rosterAdminBar').style.display = admin ? 'flex' : 'none';
-    $('rosterModeTag').textContent = (admin ? 'โหมดจัดเวร' : 'โหมดดู') + ' · ' + (currentTab().label || S.dept);
+    $('rosterModeTag').textContent = (admin ? 'จัดเวร ' : 'ดูเวร ') + (currentTab().label || S.dept);
     const sb = $('rosterSettingsBtn');
     if (sb) sb.style.display = admin ? '' : 'none';
     const secB = $('rosterSecBtn');
@@ -462,7 +462,7 @@
     db.classList.toggle('hidden', !S.draft);
     if (S.draft && S.draft._summary) $('rosterDraftText').innerHTML = S.draft._summary;
     const gl = $('rosterGenLabel');
-    if (gl) gl.textContent = roster ? 'สุ่มใหม่ทั้งหมด' : 'สุ่มจัดหน้าที่';
+    if (gl) gl.textContent = 'จัดหน้าที่หลัก';
 
     // ---- ตาราง
     const wrap = $('rosterTableWrap');
@@ -683,7 +683,7 @@
         <label style="display:flex;align-items:center;gap:10px;font-size:13px;font-weight:800;color:var(--k-tx)">เว้นซ้ำเว็บ <input type="number" id="rsxGap" min="0" max="30" value="${gapOf(D.cfg)}" style="width:74px;text-align:center"> วัน
           <span class="rsx-note" style="margin:0;font-weight:600">ทำเว็บไหนแล้ว ต้องเว้นกี่วันถึงกลับไปเว็บนั้นได้อีก · 0 = ไม่เว้น</span></label>
         <label style="display:flex;align-items:flex-start;gap:10px;font-size:13px;font-weight:800;color:var(--k-tx);cursor:pointer"><input type="checkbox" id="rsxUseSec" ${t.secondary ? 'checked' : ''} style="margin-top:3px">
-          <span>ใช้งานรอง (ไปช่วยเว็บอื่น)<div class="rsx-note" style="margin-top:2px;font-weight:600">เปิด = มีปุ่ม "แจกงานรอง", แสดงงานรองในตาราง และตอนลงเวลาพัก คนหลักกับคนรองของเว็บเดียวกันจะพักรอบเดียวกันไม่ได้ · ปิด = ใช้แค่งานหลัก</div></span></label>
+          <span>ใช้งานรอง (ไปช่วยเว็บอื่น)<div class="rsx-note" style="margin-top:2px;font-weight:600">เปิด = มีปุ่ม "จัดหน้าที่รอง", แสดงงานรองในตาราง และตอนลงเวลาพัก คนหลักกับคนรองของเว็บเดียวกันจะพักรอบเดียวกันไม่ได้ · ปิด = ใช้แค่งานหลัก</div></span></label>
       </div>`;
     };
     const cfgBar = () => `<div class="rsx-cfg" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span style="font-size:11px;color:var(--k-mute);font-weight:800">ตั้งค่าของแท็บ:</span>${deptPills()}</div>`;
@@ -1073,7 +1073,7 @@
     const noAccess = S.active.filter((u => !T.some((t => canDo(u.id, t)))));
     if (noAccess.length === S.active.length) return Swal.fire('ยังไม่ได้ตั้งสิทธิ์เว็บ', 'ไม่มีใครมีสิทธิ์ทำเว็บไหนเลย กด "สิทธิ์เว็บ" เพื่อตั้งค่าก่อน', 'warning');
     if (!fillOnly && current() && !S.draft) {
-      const ok = await Swal.fire({ icon: 'question', title: 'สุ่มใหม่ทั้งหมด?', text: 'ตารางที่บันทึกไว้จะถูกแทนที่หลังจากกด "บันทึก" (ยังยกเลิกได้ก่อนบันทึก)', showCancelButton: true, confirmButtonText: 'สุ่มใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
+      const ok = await Swal.fire({ icon: 'question', title: 'จัดหน้าที่หลักใหม่ทั้งหมด?', text: 'ตารางที่บันทึกไว้จะถูกแทนที่หลังจากกด "บันทึก" (ยังยกเลิกได้ก่อนบันทึก)', showCancelButton: true, confirmButtonText: 'จัดใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
       if (!ok.isConfirmed) return;
     }
     if (!S.rotation) await loadRotation();
@@ -1128,18 +1128,18 @@
 
   window.rosterAssignSecondary = async function() {
     if (!window.rosterIsAdmin()) return Swal.fire('ไม่มีสิทธิ์', 'เฉพาะผู้จัดเวรของแท็บนี้เท่านั้น', 'warning');
-    if (!useSecondary()) return Swal.fire('แท็บนี้ปิดงานรองอยู่', 'เปิดได้ที่ ตั้งค่า → ตัวเลือกการสุ่ม → ใช้งานรอง', 'info');
-    if (!current()) return Swal.fire('ยังไม่ได้จัดงานหลัก', 'กด "สุ่มจัดหน้าที่" ให้ทุกคนมีเว็บหลักก่อน แล้วค่อยแจกงานรอง', 'info');
+    if (!useSecondary()) return Swal.fire('แท็บนี้ปิดหน้าที่รองอยู่', 'เปิดได้ที่ ตั้งค่า → ตัวเลือกการสุ่ม → ใช้งานรอง', 'info');
+    if (!current()) return Swal.fire('ยังไม่ได้จัดหน้าที่หลัก', 'กด "จัดหน้าที่หลัก" ให้ทุกคนมีเว็บหลักก่อน แล้วค่อยจัดหน้าที่รอง', 'info');
     const d = workingCopy();
     const hasAny = teams().some((t => (d[t] || []).some((u => !isPh(u) && u.secondary_team))));
     if (hasAny) {
-      const ok = await Swal.fire({ icon: 'question', title: 'แจกงานรองใหม่ทั้งหมด?', text: 'งานรองที่มีอยู่จะถูกสุ่มใหม่ (ยังยกเลิกได้ก่อนบันทึก)', showCancelButton: true, confirmButtonText: 'แจกใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
+      const ok = await Swal.fire({ icon: 'question', title: 'จัดหน้าที่รองใหม่ทั้งหมด?', text: 'งานรองที่มีอยู่จะถูกจัดใหม่ (ยังยกเลิกได้ก่อนบันทึก)', showCancelButton: true, confirmButtonText: 'จัดใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
       if (!ok.isConfirmed) return;
       teams().forEach((t => (d[t] || []).forEach((u => { if (!isPh(u)) u.secondary_team = null; }))));
     }
     if (!S.rotation) await loadRotation();
     const stat = buildSecondary(d);
-    const parts = [ '<b>แจกงานรองแล้ว ยังไม่ได้บันทึก</b>', `เติมเว็บที่ยังไม่มีคนช่วย ${stat.phase1} · กระจายเพิ่ม ${stat.phase2}` ];
+    const parts = [ '<b>จัดหน้าที่รองแล้ว ยังไม่ได้บันทึก</b>', `เติมเว็บที่ยังไม่มีคนช่วย ${stat.phase1} · กระจายเพิ่ม ${stat.phase2}` ];
     if (stat.none.length) parts.push(`<span style="color:var(--k-amber-tx)" title="${esc(stat.none.join(', '))}">${stat.none.length} คนหาเว็บช่วยไม่ได้ (สิทธิ์/เว้นซ้ำ/พักชน)</span>`);
     d._summary = parts.join(' · ');
     d._secAssigned = true;
@@ -1220,10 +1220,10 @@
       const lines = teams().map((t => `${t}: ${(clean[t] || []).filter((u => !isPh(u))).map((u => u.username + (u.secondary_team ? ' (รอง ' + u.secondary_team + ')' : ''))).join(', ') || '-'}`));
       if (S.draft && S.draft._secAssigned) {
         const n = teams().reduce(((a, t) => a + (clean[t] || []).filter((u => !isPh(u) && u.secondary_team)).length), 0);
-        try { await appDB.from('system_logs').insert([ { action_type: 'แจกงานรอง', performed_by: me() && me().username || '', target_details: `แจกงานรอง (${S.dept}, ${S.shift}, ${S.date}) → ${n} คนมีงานรอง` } ]); } catch (e) {}
+        try { await appDB.from('system_logs').insert([ { action_type: 'จัดหน้าที่รอง', performed_by: me() && me().username || '', target_details: `จัดหน้าที่รอง (${S.dept}, ${S.shift}, ${S.date}) → ${n} คนมีงานรอง` } ]); } catch (e) {}
       }
       try {
-        await appDB.from('system_logs').insert([ { action_type: 'สุ่มจัดหน้าที่', performed_by: me() && me().username || '', target_details: `จัดเวรแผนก ${S.dept} (กะ: ${S.shift}, วันที่: ${S.date}) — ${lines.join(' | ')}` } ]);
+        await appDB.from('system_logs').insert([ { action_type: 'จัดหน้าที่หลัก', performed_by: me() && me().username || '', target_details: `จัดหน้าที่หลัก แผนก ${S.dept} (กะ: ${S.shift}, วันที่: ${S.date}) — ${lines.join(' | ')}` } ]);
       } catch (e) {}
       if (S.draft && S.draft._moves && S.draft._moves.length) {
         try { await appDB.from('system_logs').insert([ { action_type: 'ย้ายหน้าที่', performed_by: me() && me().username || '', target_details: `${S.dept} ${S.shift} ${S.date} — ${S.draft._moves.join(', ')}` } ]); } catch (e) {}
@@ -1587,9 +1587,11 @@
     const rangeText = start => `${fmtShort(start)} – ${fmtShort(addDays(start, 6))}`;
 
     // ---------- มุมมอง 2: ประวัติระบบ (ใครทำอะไร) — รวมของหน้าเดิม + หน้าใหม่
-    const LOG_TYPES = [ 'สุ่มจัดหน้าที่', 'จัดหน้าที่', 'ย้ายหน้าที่', 'ล้างตารางงาน', 'กู้คืนตารางงาน', 'แจกงานรอง', 'ล้างงานรอง', 'ล็อกอยู่ต่อ', 'จัดซัพพอร์ต', 'รวมห้อง Discord', 'ประเมินงานผู้สอน', 'เปลี่ยนสถานะพนักงาน', 'ตั้งค่าจัดหน้าที่', 'ตั้งค่าแท็บจัดหน้าที่', 'ตั้งค่าสิทธิ์เว็บ (' + S.dept + ')', 'ตั้งค่าเว้นซ้ำเว็บ (' + S.dept + ')' ];
-    const TAG = { 'สุ่มจัดหน้าที่': ['#16a34a', 'สุ่มจัดหน้าที่'], 'จัดหน้าที่': ['#16a34a', 'จัดหน้าที่'], 'ย้ายหน้าที่': ['#7c3aed', 'ย้ายหน้าที่'], 'ล้างตารางงาน': ['#dc2626', 'ล้างตาราง'], 'กู้คืนตารางงาน': ['#0891b2', 'กู้คืนตาราง'], 'แจกงานรอง': ['#0ea5e9', 'แจกงานรอง'], 'ล้างงานรอง': ['#0369a1', 'ล้างงานรอง'], 'ล็อกอยู่ต่อ': ['#6366f1', 'ล็อกอยู่ต่อ'], 'จัดซัพพอร์ต': ['#0d9488', 'ซัพพอร์ต'], 'รวมห้อง Discord': ['#4f46e5', 'ห้อง Discord'], 'ประเมินงานผู้สอน': ['#d97706', 'ประเมินผู้สอน'], 'เปลี่ยนสถานะพนักงาน': ['#f59e0b', 'เปลี่ยนสถานะ'] };
+    const LOG_TYPES = [ 'จัดหน้าที่หลัก', 'จัดหน้าที่รอง', 'สุ่มจัดหน้าที่', 'จัดหน้าที่', 'ย้ายหน้าที่', 'ล้างตารางงาน', 'กู้คืนตารางงาน', 'แจกงานรอง', 'ล้างงานรอง', 'ล็อกอยู่ต่อ', 'จัดซัพพอร์ต', 'รวมห้อง Discord', 'ประเมินงานผู้สอน', 'เปลี่ยนสถานะพนักงาน', 'ตั้งค่าจัดหน้าที่', 'ตั้งค่าแท็บจัดหน้าที่', 'ตั้งค่าสิทธิ์เว็บ (' + S.dept + ')', 'ตั้งค่าเว้นซ้ำเว็บ (' + S.dept + ')' ];
+    const TAG = { 'จัดหน้าที่หลัก': ['#16a34a', 'จัดหน้าที่หลัก'], 'จัดหน้าที่รอง': ['#0ea5e9', 'จัดหน้าที่รอง'], 'สุ่มจัดหน้าที่': ['#16a34a', 'จัดหน้าที่หลัก'], 'จัดหน้าที่': ['#16a34a', 'จัดหน้าที่'], 'ย้ายหน้าที่': ['#7c3aed', 'ย้ายหน้าที่'], 'ล้างตารางงาน': ['#dc2626', 'ล้างตาราง'], 'กู้คืนตารางงาน': ['#0891b2', 'กู้คืนตาราง'], 'แจกงานรอง': ['#0ea5e9', 'จัดหน้าที่รอง'], 'ล้างงานรอง': ['#0369a1', 'ล้างงานรอง'], 'ล็อกอยู่ต่อ': ['#6366f1', 'ล็อกอยู่ต่อ'], 'จัดซัพพอร์ต': ['#0d9488', 'ซัพพอร์ต'], 'รวมห้อง Discord': ['#4f46e5', 'ห้อง Discord'], 'ประเมินงานผู้สอน': ['#d97706', 'ประเมินผู้สอน'], 'เปลี่ยนสถานะพนักงาน': ['#f59e0b', 'เปลี่ยนสถานะ'] };
     const tagOf = t => TAG[t] || ['#475569', t.replace(/ \(.*\)$/, '')];
+    const ALIAS = { 'สุ่มจัดหน้าที่': 'จัดหน้าที่หลัก', 'แจกงานรอง': 'จัดหน้าที่รอง' };
+    const canon = t => ALIAS[t] || t;
     const loadLogs = async () => {
       if (H.logs) return H.logs;
       const { data } = await appDB.from('system_logs').select('id, action_type, performed_by, target_details, created_at').in('action_type', LOG_TYPES).order('created_at', { ascending: false }).limit(300);
@@ -1607,7 +1609,7 @@
       const q = H.q.trim().toLowerCase();
       const rows = logs.filter((l => {
         if (H.fDay && String(l.created_at).slice(0, 10) !== H.fDay) return false;
-        if (H.fType && l.action_type !== H.fType) return false;
+        if (H.fType && canon(l.action_type) !== H.fType) return false;
         if (q && !(String(l.performed_by || '') + ' ' + String(l.target_details || '')).toLowerCase().includes(q)) return false;
         return true;
       }));
@@ -1625,7 +1627,7 @@
       return `<option value="">ทุกวัน</option>` + days.map((d => `<option value="${d}" ${d === H.fDay ? 'selected' : ''}>${esc(fmtShort(d))}</option>`)).join('');
     };
     const typeOptions = () => {
-      const types = [ ...new Set((H.logs || []).map((l => l.action_type))) ];
+      const types = [ ...new Set((H.logs || []).map((l => canon(l.action_type)))) ];
       return `<option value="">ทุกหัวข้อ</option>` + types.map((t => `<option value="${esc(t)}" ${t === H.fType ? 'selected' : ''}>${esc(tagOf(t)[1])}</option>`)).join('');
     };
 
