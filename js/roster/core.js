@@ -1037,6 +1037,48 @@
         progress = true;
       }
     }
+    // รอบสลับ: เว็บที่ "ขาด" แต่มีคนที่ทำได้ไปอยู่เว็บอื่น → ย้ายเขามา แล้วเอาคนที่ยังเหลือไปแทนช่องที่ว่าง (หาเส้นทางสลับได้หลายทอด)
+    const swapPass = () => {
+      let changed = true, guard = 0;
+      while (changed && pool.length && guard++ < 200) {
+        changed = false;
+        for (const w of order) {
+          const phIdx = result[w].findIndex(isPh);
+          if (phIdx < 0) continue;
+          const prev = { [w]: null }, queue = [ w ];
+          let endWeb = null, endUser = null;
+          while (queue.length && !endWeb) {
+            const cur = queue.shift();
+            const direct = pool.filter((u => canDo(u.id, cur)));
+            if (direct.length) { endWeb = cur; endUser = pickFor(cur, direct); break; }
+            for (const v of order) {
+              if (v in prev) continue;
+              const q = result[v].find((x => !isPh(x) && x.id && canDo(x.id, cur)));
+              if (!q) continue;
+              prev[v] = { from: cur, user: q };
+              queue.push(v);
+            }
+          }
+          if (!endWeb) continue;
+          let v = endWeb;
+          while (prev[v]) {
+            const { from, user } = prev[v];
+            result[v] = result[v].filter((x => x !== user));
+            const slot = result[from].findIndex(isPh);
+            const mv = Object.assign({}, user, { _new: true });
+            if (slot >= 0) result[from][slot] = mv; else result[from].push(mv);
+            v = from;
+          }
+          result[endWeb] = result[endWeb].filter((x => !isPh(x)));
+          result[endWeb].push({ id: endUser.id, username: endUser.username, secondary_team: null, assigned_by: me() && me().username || '', _new: true });
+          pool = pool.filter((x => String(x.id) !== String(endUser.id)));
+          stat.noAccess = Math.max(0, stat.noAccess - 1);
+          changed = true;
+          break;
+        }
+      }
+    };
+    swapPass();
     // รอบเก็บตก: คนที่ยังเหลือ (เพราะโควตาไปตกที่เว็บที่ไม่มีใครมีสิทธิ์) → ลงเว็บอื่นที่เขาทำได้และยังไม่ถึง "สูงสุด"
     let moved = true;
     while (pool.length && moved) {
@@ -1055,6 +1097,7 @@
         if (!pool.length) break;
       }
     }
+    swapPass();
     return { roster: result, stat: stat, spare: pool.length };
   }
 
