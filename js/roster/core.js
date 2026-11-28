@@ -468,6 +468,14 @@
     else renderWeb({ roster, admin, T, spare, away, match });
   }
 
+  function teamOfUser(roster, uid) {
+    for (const t of teams()) if (((roster && roster[t]) || []).some((x => !isPh(x) && String(x.id) === String(uid)))) return t;
+    return null;
+  }
+  function userEntry(roster, uid) {
+    for (const t of teams()) { const e = ((roster && roster[t]) || []).find((x => !isPh(x) && String(x.id) === String(uid))); if (e) return e; }
+    return null;
+  }
   function nameBadge(u, team, admin, opts) {
     opts = opts || {};
     const ago = team ? daysAgo(u.id, team) : Infinity;
@@ -482,7 +490,7 @@
   function renderWeb({ roster, admin, T, spare, away, match }) {
     const wrap = $('rosterTableWrap');
     const q = S.q.trim();
-    let html = '<table class="rs-table"><thead><tr><th style="width:120px">เว็บ</th><th>พนักงาน</th><th style="width:90px;text-align:right">จำนวน</th></tr></thead><tbody>';
+    let html = '<table class="rs-table rs-webv"><colgroup><col style="width:12%"><col><col style="width:9%"></colgroup><thead><tr><th>เว็บ</th><th>พนักงาน</th><th style="text-align:right">จำนวน</th></tr></thead><tbody>';
     T.forEach((t => {
       const qo = S.quota[t];
       const list = (roster && roster[t]) || [];
@@ -494,9 +502,16 @@
       for (let i = 0; i < missing; i++) cells += `<span class="bd bd-no miss">ขาด</span>`;
       if (admin && roster && spare.length && missing > 0) cells += `<span class="add" onclick="rosterAddTo('${t}')">+ เพิ่ม</span>`;
       if (!cells) cells = `<span class="dim">—</span>`;
+      // คนจากเว็บอื่นที่มีงานรองเป็นเว็บนี้
+      const helpers = [];
+      T.forEach((t2 => { if (t2 === t) return; ((roster && roster[t2]) || []).forEach((u => { if (!isPh(u) && u.secondary_team === t) helpers.push(u); })); }));
+      let secLine = '';
+      if (roster && (helpers.length || admin)) {
+        secLine = `<div class="sec"><span class="lb">รอง:</span>${helpers.map((u => `<span class="bd bd-sec${admin ? ' click' : ''}" title="เว็บหลัก ${esc(teamOfUser(roster, u.id) || '-')}"${admin ? ` onclick="rosterSetSecondary('${esc(String(u.id))}')"` : ''}>${esc(u.username)}</span>`)).join('') || '<span class="dim" style="font-size:11px">ยังไม่มีคนช่วย</span>'}</div>`;
+      }
       const pct = qo.target ? Math.min(100, Math.round(real.length / qo.target * 100)) : 0;
       const warn = real.length < qo.min;
-      html += `<tr class="${mine ? 'me' : ''}"><td class="web">${t}<small>${real.length} คน</small></td><td><div class="names">${cells}</div></td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
+      html += `<tr class="${mine ? 'me' : ''}"><td class="web">${t}<small>${real.length} คน${helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td><td><div class="names">${cells}</div>${secLine}</td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
     }));
     html += '</tbody></table>';
     wrap.innerHTML = html;
@@ -538,10 +553,11 @@
         <td><span class="bd bd-sh">${esc(shNow.replace('กะ', '') || '-')}</span>${swapped ? ' <span class="dim" style="font-size:11px">สลับมา</span>' : ''}</td>
         <td>${stBadge}</td>
         <td>${job}</td>
+        <td>${(() => { if (!team) return '<span class="dim">—</span>'; const e = userEntry(roster, uid); const st = e && e.secondary_team; if (st) return `<span class="bd bd-sec${admin ? ' click' : ''}"${admin ? ` onclick="rosterSetSecondary('${esc(uid)}')"` : ''}>${esc(st)}</span>`; return admin ? `<span class="add" onclick="rosterSetSecondary('${esc(uid)}')">+ เลือก</span>` : '<span class="dim">—</span>'; })()}</td>
         <td class="dim" style="font-size:11.5px">${last ? esc(last.team) + ' · ' + esc(agoText(last.ago)) : '—'}</td>
       </tr>`);
     }));
-    wrap.innerHTML = `<table class="rs-table"><thead><tr><th>พนักงาน</th><th style="width:90px">กะ</th><th style="width:120px">สถานะ</th><th>งานหลัก</th><th style="width:150px">ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="5" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
+    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup><col style="width:22%"><col style="width:8%"><col style="width:12%"><col style="width:32%"><col style="width:12%"><col style="width:14%"></colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>งานหลัก</th><th>งานรอง</th><th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="6" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
     $('rosterAway').innerHTML = '';
   }
 
@@ -1060,6 +1076,88 @@
 
   window.rosterDiscardDraft = function() { S.draft = null; render(); };
 
+  // ---------------------------------------------------------------- งานรอง: ให้แต่ละคนไปช่วยเว็บอื่นอีก 1 เว็บ
+  // กฎ (ยังไม่รวมเรื่องเวลาพักชน): มีสิทธิ์เว็บนั้น · ไม่ใช่เว็บหลักตัวเอง · เว็บนั้นมีคนประจำ · ไม่เพิ่งทำเว็บนั้นในช่วงเว้นซ้ำ
+  // รอบ 1 เติมเว็บที่ยังไม่มีคนช่วยให้ครบก่อน → รอบ 2 กระจายคนที่เหลือไปเว็บที่มีคนช่วยน้อยสุด
+  function buildSecondary(roster) {
+    const T = teams();
+    const people = [];
+    T.forEach((t => (roster[t] || []).forEach((u => { if (!isPh(u)) people.push({ u: u, primary: t }); }))));
+    const hasPrimary = t => (roster[t] || []).some((u => !isPh(u)));
+    const helpersOf = t => people.filter((p => p.u.secondary_team === t)).length;
+    const ok = (p, t) => t !== p.primary && hasPrimary(t) && canDo(p.u.id, t) && !(daysAgo(p.u.id, t) <= S.gap);
+    const flex = p => (S.access[String(p.u.id)] || []).length;
+    const stat = { phase1: 0, phase2: 0, none: [] };
+    // รอบ 1
+    T.filter((t => hasPrimary(t) && helpersOf(t) === 0)).sort((() => Math.random() - .5)).forEach((t => {
+      const cands = people.filter((p => !p.u.secondary_team && ok(p, t)));
+      if (!cands.length) return;
+      cands.sort(((a, b) => { const fa = flex(a), fb = flex(b); if (fa !== fb) return fa - fb; const da = daysAgo(a.u.id, t), db = daysAgo(b.u.id, t); if (da !== db) { if (da === Infinity) return -1; if (db === Infinity) return 1; return db - da; } return Math.random() - .5; }));
+      cands[0].u.secondary_team = t; stat.phase1++;
+    }));
+    // รอบ 2
+    people.filter((p => !p.u.secondary_team)).sort((() => Math.random() - .5)).forEach((p => {
+      const valid = T.filter((t => ok(p, t)));
+      if (!valid.length) { stat.none.push(p.u.username); return; }
+      valid.sort(((a, b) => { const ca = helpersOf(a), cb = helpersOf(b); if (ca !== cb) return ca - cb; const da = daysAgo(p.u.id, a), db = daysAgo(p.u.id, b); if (da !== db) { if (da === Infinity) return -1; if (db === Infinity) return 1; return db - da; } return Math.random() - .5; }));
+      p.u.secondary_team = valid[0]; stat.phase2++;
+    }));
+    return stat;
+  }
+
+  window.rosterAssignSecondary = async function() {
+    if (!window.rosterIsAdmin()) return Swal.fire('ไม่มีสิทธิ์', 'เฉพาะผู้จัดเวรของแท็บนี้เท่านั้น', 'warning');
+    if (!current()) return Swal.fire('ยังไม่ได้จัดงานหลัก', 'กด "สุ่มจัดหน้าที่" ให้ทุกคนมีเว็บหลักก่อน แล้วค่อยแจกงานรอง', 'info');
+    const d = workingCopy();
+    const hasAny = teams().some((t => (d[t] || []).some((u => !isPh(u) && u.secondary_team))));
+    if (hasAny) {
+      const ok = await Swal.fire({ icon: 'question', title: 'แจกงานรองใหม่ทั้งหมด?', text: 'งานรองที่มีอยู่จะถูกสุ่มใหม่ (ยังยกเลิกได้ก่อนบันทึก)', showCancelButton: true, confirmButtonText: 'แจกใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
+      if (!ok.isConfirmed) return;
+      teams().forEach((t => (d[t] || []).forEach((u => { if (!isPh(u)) u.secondary_team = null; }))));
+    }
+    if (!S.rotation) await loadRotation();
+    const stat = buildSecondary(d);
+    const parts = [ '<b>แจกงานรองแล้ว ยังไม่ได้บันทึก</b>', `เติมเว็บที่ยังไม่มีคนช่วย ${stat.phase1} · กระจายเพิ่ม ${stat.phase2}` ];
+    if (stat.none.length) parts.push(`<span style="color:var(--k-amber-tx)" title="${esc(stat.none.join(', '))}">${stat.none.length} คนหาเว็บช่วยไม่ได้ (สิทธิ์/เว้นซ้ำ)</span>`);
+    d._summary = parts.join(' · ');
+    d._secAssigned = true;
+    render();
+  };
+
+  window.rosterSetSecondary = async function(uid) {
+    if (!window.rosterIsAdmin()) return;
+    const u = findUser(uid);
+    if (!u) return;
+    const d = workingCopy();
+    const e = userEntry(d, uid);
+    if (!e) return;
+    const primary = teamOfUser(d, uid);
+    const T = teams();
+    const list = T.filter((t => t !== primary)).map((t => {
+      const ok = canDo(uid, t), ago = daysAgo(uid, t);
+      const note = !ok ? ' · ไม่มีสิทธิ์' : (ago !== Infinity && ago <= S.gap ? ` · เพิ่งทำ ${agoText(ago)}` : '');
+      const on = e.secondary_team === t;
+      return `<button type="button" data-t="${t}" class="rs-pick" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid ${on ? 'rgba(56,189,248,.6)' : 'var(--k-line2)'};background:${on ? 'rgba(56,189,248,.12)' : 'var(--k-panel2)'};color:var(--k-tx-strong);font-weight:800;font-size:13px;cursor:pointer;${ok ? '' : 'opacity:.45'}"><span style="flex:1">${t}</span><span style="font-size:11px;font-weight:600;color:var(--k-mute)">${note}</span></button>`;
+    })).join('');
+    const r = await Swal.fire({
+      title: `<div style="font-size:15px;font-weight:900">งานรองของ ${esc(u.username)} (หลัก: ${esc(primary || '-')})</div>`,
+      html: `<div style="display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;padding:4px 2px">${list}<button type="button" data-t="" class="rs-pick" style="display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border-radius:10px;border:1px dashed var(--k-line3);background:transparent;color:var(--k-mute);font-weight:800;font-size:13px;cursor:pointer;margin-top:4px">ไม่มีงานรอง</button></div>`,
+      background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'ปิด', cancelButtonColor: '#475569',
+      customClass: { popup: 'rounded-3xl border border-slate-700' },
+      didOpen: (el) => { el.querySelectorAll('.rs-pick').forEach((b => b.addEventListener('click', (() => Swal.close({ isConfirmed: true, value: b.dataset.t }))))); }
+    });
+    if (!r || !r.isConfirmed) return;
+    const to = r.value || null;
+    if (to && !canDo(uid, to)) {
+      const f = await Swal.fire({ icon: 'warning', title: `${u.username} ไม่มีสิทธิ์ทำ ${to}`, text: 'จะให้ช่วยอยู่ดีไหม?', showCancelButton: true, confirmButtonText: 'ให้เลย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#f59e0b' });
+      if (!f.isConfirmed) return;
+    }
+    e.secondary_team = to;
+    (d._moves = d._moves || []).push(`${u.username}: รอง → ${to || '-'}`);
+    d._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';
+    render();
+  };
+
   window.rosterSaveDraft = async function() {
     if (!S.draft || !window.rosterIsAdmin()) return;
     const key = rosterKey();
@@ -1074,7 +1172,11 @@
       }
       const { error } = await appDB.from('settings').upsert([ { key: key, value: JSON.stringify(clean) } ]);
       if (error) throw error;
-      const lines = teams().map((t => `${t}: ${(clean[t] || []).filter((u => !isPh(u))).map((u => u.username)).join(', ') || '-'}`));
+      const lines = teams().map((t => `${t}: ${(clean[t] || []).filter((u => !isPh(u))).map((u => u.username + (u.secondary_team ? ' (รอง ' + u.secondary_team + ')' : ''))).join(', ') || '-'}`));
+      if (S.draft && S.draft._secAssigned) {
+        const n = teams().reduce(((a, t) => a + (clean[t] || []).filter((u => !isPh(u) && u.secondary_team)).length), 0);
+        try { await appDB.from('system_logs').insert([ { action_type: 'แจกงานรอง', performed_by: me() && me().username || '', target_details: `แจกงานรอง (${S.dept}, ${S.shift}, ${S.date}) → ${n} คนมีงานรอง` } ]); } catch (e) {}
+      }
       try {
         await appDB.from('system_logs').insert([ { action_type: 'สุ่มจัดหน้าที่', performed_by: me() && me().username || '', target_details: `จัดเวรแผนก ${S.dept} (กะ: ${S.shift}, วันที่: ${S.date}) — ${lines.join(' | ')}` } ]);
       } catch (e) {}
@@ -1162,12 +1264,14 @@
       if (!f.isConfirmed) return;
     }
     const d = workingCopy();
+    const prevEntry = userEntry(d, uid);
     T.forEach((t => { d[t] = (d[t] || []).filter((x => String(x.id) !== String(uid))); }));
     (d._moves = d._moves || []).push(`${u.username}: ${fromTeam || '-'} → ${to}`);
     if (to) {
       // แทนที่ placeholder "ขาดคน" ถ้ามี
       const phIdx = (d[to] || []).findIndex(isPh);
-      const entry = { id: u.id, username: u.username, secondary_team: null, assigned_by: me() && me().username || '', _new: true };
+      const prevSec = (prevEntry && prevEntry.secondary_team && prevEntry.secondary_team !== to) ? prevEntry.secondary_team : null;
+      const entry = { id: u.id, username: u.username, secondary_team: prevSec, assigned_by: me() && me().username || '', _new: true };
       if (phIdx >= 0) d[to][phIdx] = entry; else d[to].push(entry);
     }
     d._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';

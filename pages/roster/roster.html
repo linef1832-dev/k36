@@ -78,10 +78,19 @@ html:not(.dark) #rosterPage .bd-me{color:#4338ca}
 #rosterPage .bd.click{cursor:pointer}
 #rosterPage .bd.click:hover{filter:brightness(1.15)}
 #rosterPage .bd.miss{border-style:dashed;color:var(--k-mute2);background:transparent}
+#rosterPage .bd-sec{color:#7dd3fc;border-color:rgba(56,189,248,.4);background:rgba(56,189,248,.08)}
+html:not(.dark) #rosterPage .bd-sec{color:#0369a1}
+#rosterPage .rs-table .sec{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:6px;padding-top:6px;border-top:1px dashed var(--k-line)}
+#rosterPage .rs-table .sec .lb{font-size:10.5px;font-weight:800;color:var(--k-mute);margin-right:2px}
 
 /* ---------- ตาราง ---------- */
 #rosterPage .rs-tablewrap{overflow-x:auto}
-#rosterPage table.rs-table{width:100%;border-collapse:collapse;font-size:12.5px}
+#rosterPage table.rs-table{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}
+#rosterPage .rs-person td{padding:8px 12px;vertical-align:middle}
+#rosterPage .rs-person .p b{font-size:13px}
+#rosterPage .rs-person .sub{margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rosterPage .rs-person td:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rosterPage .rs-table td{word-break:break-word}
 #rosterPage .rs-table th{font-size:12px;font-weight:800;color:var(--k-tx3);text-align:left;padding:8px 12px;background:var(--k-sunk);border-bottom:1px solid var(--k-line2);white-space:nowrap}
 #rosterPage .rs-table td{padding:9px 12px;border-bottom:1px solid var(--k-line);vertical-align:top;color:var(--k-tx)}
 #rosterPage .rs-table th+th,#rosterPage .rs-table td+td{border-left:1px solid var(--k-line)}
@@ -205,6 +214,7 @@ html:not(.dark) .rsx-nav button.on{color:#6b5210}
         <div class="rs-f">&nbsp;<button class="rs-link" onclick="rosterClearFilters()">ล้างตัวกรอง</button></div>
         <div class="rs-actions" id="rosterAdminBar" style="display:none">
           <button class="rs-btn primary" onclick="rosterGenerate()"><span id="rosterGenLabel">สุ่มจัดหน้าที่</span></button>
+          <button class="rs-btn" id="rosterSecBtn" onclick="rosterAssignSecondary()" title="สุ่มงานรอง: ให้แต่ละคนไปช่วยเว็บอื่นอีก 1 เว็บ">แจกงานรอง</button>
           <button class="rs-btn danger" onclick="rosterClear()" title="ล้างตารางของวัน/กะนี้">ล้าง</button>
         </div>
       </div>
@@ -228,6 +238,7 @@ html:not(.dark) .rsx-nav button.on{color:#6b5210}
         <span><span class="dot" style="background:rgba(16,185,129,.6)"></span>ลงเว็บแล้ว</span>
         <span><span class="dot" style="background:rgba(99,102,241,.7)"></span>คุณ</span>
         <span><span class="dot" style="border:1px dashed var(--k-line4)"></span>ยังขาด (ต่ำกว่าขั้นต่ำ)</span>
+        <span><span class="dot" style="background:rgba(56,189,248,.6)"></span>งานรอง (ไปช่วยเว็บอื่น)</span>
         <span><span class="material-icons" style="font-size:12px;color:var(--k-amber-tx);vertical-align:-2px">history</span> เพิ่งทำเว็บนี้ไม่นาน</span>
       </div>
     </div>
