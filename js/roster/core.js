@@ -12,6 +12,7 @@
   const DEFAULT_TABS = [ { label: 'AM', dept: 'AM', hide: [] } ];
   const SHIFTS = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
   const PH = 'ขาดคน (ไม่มีสิทธิ์)';
+  const STATUS_LB = { X: 'หยุด', XX: 'สลับกะ', X4: 'ลาครึ่งวัน', KL: 'ลากิจ/ป่วย', TX: 'สลับวันหยุด', PN: 'พักร้อน', KP: 'ขาดงาน' };
 
   const S = window.RS = window.RS || {
     date: null,
@@ -461,7 +462,7 @@
       if (away.length) {
         const cells = away.map((u => {
           const code = (S.leaveByUser || {})[String(u.id)] || '';
-          const click = admin ? ` onclick="rosterReturn('${esc(String(u.id))}')" title="กดเพื่อเอากลับมาทำงาน (ยกเลิกใบลา)"` : '';
+          const click = admin ? ` onclick="rosterReturn('${esc(String(u.id))}')" title="กดเพื่อเปลี่ยนสถานะเป็น มาทำงาน"` : '';
           return `<span class="rs-name spare${isMe(u) ? ' me' : ''}" style="opacity:.75;text-decoration:line-through;text-decoration-color:var(--k-mute2)"${click}>${esc(u.username)}<span style="font-size:10px;opacity:.8;text-decoration:none;margin-left:2px">${esc(LB[code] || code)}</span></span>`;
         })).join('');
         html += `<tr class="spare"><th style="color:var(--k-red-tx)">ไม่มา<small>${away.length} คน</small></th><td colspan="2">${cells}</td></tr>`;
@@ -991,8 +992,11 @@
       if (error) throw error;
       const lines = teams().map((t => `${t}: ${(clean[t] || []).filter((u => !isPh(u))).map((u => u.username)).join(', ') || '-'}`));
       try {
-        await appDB.from('system_logs').insert([ { action_type: 'จัดหน้าที่ ' + S.dept + ' (ใหม่)', performed_by: me() && me().username || '', target_details: `${S.date} ${S.shift} — ${lines.join(' | ')}` } ]);
+        await appDB.from('system_logs').insert([ { action_type: 'สุ่มจัดหน้าที่', performed_by: me() && me().username || '', target_details: `จัดเวรแผนก ${S.dept} (กะ: ${S.shift}, วันที่: ${S.date}) — ${lines.join(' | ')}` } ]);
       } catch (e) {}
+      if (S.draft && S.draft._moves && S.draft._moves.length) {
+        try { await appDB.from('system_logs').insert([ { action_type: 'ย้ายหน้าที่', performed_by: me() && me().username || '', target_details: `${S.dept} ${S.shift} ${S.date} — ${S.draft._moves.join(', ')}` } ]); } catch (e) {}
+      }
       if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
       if (window._k36RsmCache) window._k36RsmCache = null;
       if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 200);
@@ -1014,7 +1018,7 @@
       await appDB.from('settings').upsert([ { key: `backup_${rosterKey()}`, value: JSON.stringify(S.saved) } ]);
       const { error } = await appDB.from('settings').delete().eq('key', rosterKey());
       if (error) throw error;
-      try { await appDB.from('system_logs').insert([ { action_type: 'ล้างตารางหน้าที่ ' + S.dept, performed_by: me() && me().username || '', target_details: `${S.date} ${S.shift}` } ]); } catch (e) {}
+      try { await appDB.from('system_logs').insert([ { action_type: 'ล้างตารางงาน', performed_by: me() && me().username || '', target_details: `ล้างตาราง ${S.dept} (${S.shift}, ${S.date})` } ]); } catch (e) {}
       if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
       if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 200);
       S.saved = null; S.draft = null;
@@ -1048,7 +1052,7 @@
       const note = !ok ? ' · ไม่มีสิทธิ์' : (ago !== Infinity && ago <= S.gap ? ` · เพิ่งทำ ${ago} วันก่อน` : '');
       return `<button type="button" data-t="${t}" class="rs-pick" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid ${t === fromTeam ? 'rgba(99,102,241,.6)' : 'var(--k-line2)'};background:${t === fromTeam ? 'rgba(99,102,241,.14)' : 'var(--k-panel2)'};color:var(--k-tx-strong);font-weight:800;font-size:13px;cursor:pointer;${ok ? '' : 'opacity:.45'}"><span style="flex:1">${t}</span><span style="font-size:11px;font-weight:600;color:var(--k-mute)">${((current() || {})[t] || []).filter((x => !isPh(x))).length}/${S.quota[t].target}${note}</span></button>`;
     })).join('');
-    const absentBtn = opts.allowAbsent ? `<button type="button" data-t="__absent__" class="rs-pick" style="display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border-radius:10px;border:1px dashed rgba(244,63,94,.5);background:rgba(244,63,94,.08);color:var(--k-red-tx);font-weight:800;font-size:13px;cursor:pointer;margin-top:4px"><span class="material-icons" style="font-size:16px">event_busy</span>วันนี้ไม่มา (ลงใบลา + เอาออก)</button>` : '';
+    const absentBtn = opts.allowAbsent ? `<button type="button" data-t="__absent__" class="rs-pick" style="display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border-radius:10px;border:1px dashed rgba(244,63,94,.5);background:rgba(244,63,94,.08);color:var(--k-red-tx);font-weight:800;font-size:13px;cursor:pointer;margin-top:4px"><span class="material-icons" style="font-size:16px">event_busy</span>เปลี่ยนสถานะเป็น ไม่มาวันนี้ (หยุด/ลา)</button>` : '';
     const r = await Swal.fire({
       title: `<div style="font-size:15px;font-weight:900">${esc(opts.title || ('ย้าย ' + u.username + ' ไปเว็บ'))}</div>`,
       html: `${opts.note ? `<div style="font-size:11.5px;color:var(--k-mute);text-align:left;margin-bottom:8px">${opts.note}</div>` : ''}<div style="display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;padding:4px 2px">${list}${absentBtn}</div>`,
@@ -1075,6 +1079,7 @@
     }
     const d = workingCopy();
     T.forEach((t => { d[t] = (d[t] || []).filter((x => String(x.id) !== String(uid))); }));
+    (d._moves = d._moves || []).push(`${u.username}: ${fromTeam || '-'} → ${to}`);
     if (to) {
       // แทนที่ placeholder "ขาดคน" ถ้ามี
       const phIdx = (d[to] || []).findIndex(isPh);
@@ -1085,30 +1090,30 @@
     render();
   };
 
-  // ---------------------------------------------------------------- เอากลับมาทำงาน (ยกเลิกใบลา + ให้เลือกเว็บ)
+  // ---------------------------------------------------------------- เปลี่ยนสถานะเป็น มาทำงาน (แก้ตารางวันหยุด + ให้เลือกเว็บ)
   window.rosterReturn = async function(uid) {
     if (!window.rosterIsAdmin()) return;
     const u = S.users.find((x => String(x.id) === String(uid)));
     if (!u) return;
     const code = (S.leaveByUser || {})[String(uid)] || '';
-    const LB = { X: 'หยุด', XX: 'สลับกะ', X4: 'ลาครึ่งวัน', KL: 'ลากิจ/ป่วย', TX: 'สลับวันหยุด', PN: 'พักร้อน', KP: 'ขาดงาน' };
+    const LB = STATUS_LB;
     const tomorrow = addDays(S.date, 1);
     const r = await Swal.fire({
-      title: `<div style="font-size:15px;font-weight:900">${esc(u.username)} มาทำงาน ${esc(fmtDate(S.date))} เพราะ?</div>`,
-      html: `<div style="font-size:11.5px;color:var(--k-mute);text-align:left;margin-bottom:10px">ในระบบลงไว้ว่า <b style="color:var(--k-tx)">${esc(LB[code] || code || 'ไม่มา')}</b> — เลือกสาเหตุเพื่อให้ตารางวันหยุดถูกต้อง</div>
+      title: `<div style="font-size:15px;font-weight:900">เปลี่ยนสถานะ ${esc(u.username)} เป็น มาทำงาน</div>`,
+      html: `<div style="font-size:11.5px;color:var(--k-mute);text-align:left;margin-bottom:10px">${esc(fmtDate(S.date))} — ตอนนี้สถานะคือ <b style="color:var(--k-tx)">${esc(LB[code] || code || 'ไม่มา')}</b> เลือกว่าจะแก้ตารางวันหยุดแบบไหน</div>
         <div style="display:flex;flex-direction:column;gap:8px;text-align:left">
           <label style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-panel2);cursor:pointer">
             <input type="radio" name="rsRet" value="cancel" checked style="margin-top:3px">
-            <span><b style="color:var(--k-tx-strong)">ยกเลิกการลา/หยุด</b><br><span style="font-size:11.5px;color:var(--k-mute)">ลบรายการของวันนี้ออก ไม่มีวันหยุดชดเชย</span></span>
+            <span><b style="color:var(--k-tx-strong)">ยกเลิกสถานะ ${esc(LB[code] || code || 'ไม่มา')} ของวันนี้</b><br><span style="font-size:11.5px;color:var(--k-mute)">วันนี้กลายเป็นวันทำงานปกติ ไม่มีวันหยุดชดเชย</span></span>
           </label>
           <label style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-panel2);cursor:pointer">
             <input type="radio" name="rsRet" value="swap" style="margin-top:3px">
-            <span style="flex:1"><b style="color:var(--k-tx-strong)">สลับวันหยุดไปวันอื่น</b><br><span style="font-size:11.5px;color:var(--k-mute)">ลบของวันนี้ แล้วลง <b>TX (สลับวันหยุด)</b> ในวันที่เลือก</span>
+            <span style="flex:1"><b style="color:var(--k-tx-strong)">ย้ายวันหยุดไปวันอื่น</b><br><span style="font-size:11.5px;color:var(--k-mute)">วันนี้มาทำงาน แล้วไปหยุดวันที่เลือกแทน (บันทึกเป็น TX สลับวันหยุด)</span>
               <div style="margin-top:8px;display:flex;align-items:center;gap:8px"><span style="font-size:12px;color:var(--k-tx3)">ไปหยุดวันที่</span><input id="rsRetDate" type="date" value="${tomorrow}" min="${S.date}" style="padding:6px 10px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:700;font-size:13px"></div>
             </span>
           </label>
         </div>`,
-      background: '#0b1120', showCancelButton: true, confirmButtonText: 'ยืนยัน เอากลับมาทำงาน', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a', cancelButtonColor: '#475569',
+      background: '#0b1120', showCancelButton: true, confirmButtonText: 'ยืนยัน', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a', cancelButtonColor: '#475569',
       customClass: { popup: 'rounded-3xl border border-slate-700' },
       didOpen: (el) => {
         el.querySelectorAll('input[name=rsRet]').forEach((rb => rb.addEventListener('change', (() => {
@@ -1128,18 +1133,18 @@
     if (!r.isConfirmed || !r.value) return;
     const mode = r.value.mode, newDate = r.value.date;
     // ต้องเลือกเว็บให้เสร็จก่อน ถึงจะแตะตารางวันหยุด — กดยกเลิกตรงนี้ = ไม่เอากลับมา ใบลาคงเดิม
-    const toTeam = await pickTeamPopup(u, '', { required: true, title: `${u.username} จะลงเว็บไหน?`, note: 'ต้องเลือกเว็บก่อน ถึงจะยกเลิกใบลาให้ (กด "ไม่เอากลับมา" = ไม่แก้อะไร)', cancelText: 'ไม่เอากลับมา' });
+    const toTeam = await pickTeamPopup(u, '', { required: true, title: `${u.username} มาทำงานวันนี้ ลงเว็บไหน?`, note: 'เลือกเว็บก่อน ระบบถึงจะเปลี่ยนสถานะให้ (กด "ยกเลิก" = ไม่เปลี่ยนอะไร)', cancelText: 'ยกเลิก' });
     if (!toTeam) return;
     if (!canDo(String(u.id), toTeam)) {
       const f = await Swal.fire({ icon: 'warning', title: `${u.username} ไม่มีสิทธิ์ทำ ${toTeam}`, text: 'จะลงอยู่ดีไหม?', showCancelButton: true, confirmButtonText: 'ลงเลย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#f59e0b' });
       if (!f.isConfirmed) return;
     }
-    Swal.fire({ title: 'กำลังแก้ตารางวันหยุด...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    Swal.fire({ title: 'กำลังเปลี่ยนสถานะ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     try {
       const { error } = await appDB.from('leave_requests').delete().eq('user_id', u.id).eq('leave_date', S.date);
       if (error) throw error;
       try { await appDB.from('leave_logs').insert({ action_type: 'ยกเลิก', user_id: u.id, username: u.username, actor_name: me() && me().username || 'Unknown', leave_date: S.date, department: S.dept }); } catch (e) {}
-      let detail = `${u.username} ${S.date} [${code}] — ยกเลิก เอากลับมาทำงาน`;
+      let detail = `${u.username} → มาทำงาน (ยกเลิกสถานะ ${STATUS_LB[code] || code}) วันที่ ${S.date} — ลงเว็บ ${toTeam}`;
       if (mode === 'swap') {
         const { data: ex } = await appDB.from('leave_requests').select('id').eq('user_id', u.id).eq('leave_date', newDate);
         if (ex && ex.length) {
@@ -1150,11 +1155,11 @@
           if (iErr) throw iErr;
         }
         try { await appDB.from('leave_logs').insert({ action_type: 'จอง [TX]', user_id: u.id, username: u.username, actor_name: me() && me().username || 'Unknown', leave_date: newDate, department: S.dept }); } catch (e) {}
-        detail = `${u.username} สลับวันหยุด ${S.date} [${code}] → ${newDate} [TX]`;
+        detail = `${u.username} → มาทำงาน ${S.date} ย้ายวันหยุดไป ${newDate} (TX) — ลงเว็บ ${toTeam}`;
       }
-      try { await appDB.from('system_logs').insert([ { action_type: 'แก้วันหยุดจากหน้าจัดหน้าที่', performed_by: me() && me().username || '', target_details: detail } ]); } catch (e) {}
+      try { await appDB.from('system_logs').insert([ { action_type: 'เปลี่ยนสถานะพนักงาน', performed_by: me() && me().username || '', target_details: detail } ]); } catch (e) {}
     } catch (e) {
-      return Swal.fire('แก้ตารางวันหยุดไม่สำเร็จ', e.message || String(e), 'error');
+      return Swal.fire('เปลี่ยนสถานะไม่สำเร็จ', e.message || String(e), 'error');
     }
     Swal.close();
     S.leaves.delete(String(uid));
@@ -1162,22 +1167,22 @@
     const GROUP = { X: 'off', X4: 'leave', KL: 'leave', PN: 'leave', TX: 'swapday', XX: 'shift', KP: 'absent' };
     if (S.leaveStat && code) { const g = GROUP[code] || 'other'; S.leaveStat[g] = Math.max(0, (S.leaveStat[g] || 0) - 1); }
     if (!S.active.some((x => String(x.id) === String(uid)))) S.active.push(u);
-    const note = mode === 'swap' ? `ย้ายวันหยุดไป ${esc(fmtDate(newDate))} แล้ว` : 'ยกเลิกการลาแล้ว';
+    const note = mode === 'swap' ? `ย้ายวันหยุดไป ${esc(fmtDate(newDate))}` : `ยกเลิกสถานะ ${esc(STATUS_LB[code] || code)}`;
     if (current()) {
       const d = workingCopy();
       teams().forEach((t => { d[t] = (d[t] || []).filter((x => String(x.id) !== String(uid))); }));
       const entry = { id: u.id, username: u.username, secondary_team: null, assigned_by: me() && me().username || '', _new: true };
       const phIdx = (d[toTeam] || []).findIndex(isPh);
       if (phIdx >= 0) d[toTeam][phIdx] = entry; else (d[toTeam] = d[toTeam] || []).push(entry);
-      d._summary = `<b>${esc(u.username)} กลับมาทำงาน → ${esc(toTeam)}</b> (${note}) — กด "บันทึก" เพื่อยืนยันตาราง`;
+      d._summary = `<b>${esc(u.username)} → มาทำงาน ลง ${esc(toTeam)}</b> (${note}) — กด "บันทึก" เพื่อยืนยันตาราง`;
       render();
     } else {
       render();
-      Swal.fire({ icon: 'success', title: note, text: `${u.username} → ${toTeam} (กดสุ่มเพื่อจัดตารางของวันนี้)`, timer: 1800, showConfirmButton: false });
+      Swal.fire({ icon: 'success', title: 'เปลี่ยนสถานะแล้ว', text: `${u.username} → มาทำงาน (${note.replace(/<[^>]+>/g, '')}) — กดสุ่มเพื่อจัดตารางของวันนี้`, timer: 2000, showConfirmButton: false });
     }
   };
 
-  // ---------------------------------------------------------------- วันนี้ไม่มา (ลงใบลาให้ + เอาออกจากตาราง)
+  // ---------------------------------------------------------------- เปลี่ยนสถานะเป็น ไม่มาวันนี้ (บันทึกสถานะในตารางวันหยุด + เอาออกจากเวร)
   window.rosterMarkAbsent = async function(uid) {
     if (!window.rosterIsAdmin()) return;
     const u = findUser(uid);
@@ -1188,15 +1193,15 @@
     ];
     const btns = TYPES.map((([code, lb, col]) => `<button type="button" data-c="${code}" class="rs-pick" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-panel2);color:var(--k-tx-strong);font-weight:800;font-size:13px;cursor:pointer"><span style="min-width:34px;text-align:center;padding:2px 6px;border-radius:6px;background:${col};color:#fff;font-size:11px;font-weight:900">${code}</span>${lb}</button>`)).join('');
     const r = await Swal.fire({
-      title: `<div style="font-size:15px;font-weight:900">${esc(u.username)} วันนี้ไม่มาเพราะ</div>`,
-      html: `<div style="font-size:11.5px;color:var(--k-mute);text-align:left;margin-bottom:8px">${esc(fmtDate(S.date))} — ระบบจะลงในหน้าวันหยุด/ลางานให้ แล้วเอาชื่อออกจากตาราง (ยังไม่บันทึกตารางจนกว่าจะกด "บันทึก")</div><div style="display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;padding:2px">${btns}</div>`,
+      title: `<div style="font-size:15px;font-weight:900">เปลี่ยนสถานะ ${esc(u.username)} วันนี้เป็น</div>`,
+      html: `<div style="font-size:11.5px;color:var(--k-mute);text-align:left;margin-bottom:8px">${esc(fmtDate(S.date))} — สถานะนี้จะไปแสดงในตารางวันหยุด/ลางานด้วย และชื่อจะถูกเอาออกจากเวร (ตารางเวรยังไม่บันทึกจนกว่าจะกด "บันทึก")</div><div style="display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;padding:2px">${btns}</div>`,
       background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'ยกเลิก', cancelButtonColor: '#475569',
       customClass: { popup: 'rounded-3xl border border-slate-700' },
       didOpen: (el) => { el.querySelectorAll('.rs-pick').forEach((b => b.addEventListener('click', (() => Swal.close({ isConfirmed: true, value: b.dataset.c }))))); }
     });
     if (!r || !r.isConfirmed || !r.value) return;
     const code = r.value;
-    Swal.fire({ title: 'กำลังลงใบลา...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    Swal.fire({ title: 'กำลังเปลี่ยนสถานะ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     try {
       const { data: exist } = await appDB.from('leave_requests').select('id, reason').eq('user_id', u.id).eq('leave_date', S.date);
       if (exist && exist.length) {
@@ -1210,10 +1215,10 @@
         await appDB.from('leave_logs').insert({ action_type: `จอง [${code}]`, user_id: u.id, username: u.username, actor_name: me() && me().username || 'Unknown', leave_date: S.date, department: S.dept });
       } catch (e) {}
       try {
-        await appDB.from('system_logs').insert([ { action_type: 'ลงใบลาจากหน้าจัดหน้าที่', performed_by: me() && me().username || '', target_details: `${u.username} ${S.date} [${code}]` } ]);
+        await appDB.from('system_logs').insert([ { action_type: 'เปลี่ยนสถานะพนักงาน', performed_by: me() && me().username || '', target_details: `${u.username} → ${STATUS_LB[code] || code} (${code}) วันที่ ${S.date} — เอาออกจากเวร ${S.dept} ${S.shift}` } ]);
       } catch (e) {}
     } catch (e) {
-      return Swal.fire('ลงใบลาไม่สำเร็จ', e.message || String(e), 'error');
+      return Swal.fire('เปลี่ยนสถานะไม่สำเร็จ', e.message || String(e), 'error');
     }
     // เอาออกจากตาราง (draft) + ตัดออกจากคนที่มา
     const d = workingCopy();
@@ -1228,8 +1233,8 @@
     const GROUP = { X: 'off', X4: 'leave', KL: 'leave', PN: 'leave', TX: 'swapday', XX: 'shift', KP: 'absent' };
     S.leaveStat = S.leaveStat || { off: 0, leave: 0, swapday: 0, shift: 0, absent: 0, other: 0 };
     S.leaveStat[GROUP[code] || 'other']++;
-    d._summary = `<b>เอา ${esc(u.username)} ออกแล้ว (${code})</b> — ย้ายคนจากเว็บอื่นมาแทน หรือสุ่มใหม่ แล้วกด "บันทึก"`;
-    Swal.fire({ icon: 'success', title: 'ลงใบลาแล้ว', text: `${u.username} — ${code}`, timer: 1300, showConfirmButton: false });
+    d._summary = `<b>${esc(u.username)} → ${esc(STATUS_LB[code] || code)}</b> เอาออกจากเวรแล้ว — ย้ายคนจากเว็บอื่นมาแทน หรือสุ่มใหม่ แล้วกด "บันทึก"`;
+    Swal.fire({ icon: 'success', title: 'เปลี่ยนสถานะแล้ว', text: `${u.username} → ${STATUS_LB[code] || code}`, timer: 1300, showConfirmButton: false });
     render();
   };
 
@@ -1310,25 +1315,145 @@
 
   // ---------------------------------------------------------------- ย้อนหลัง
   window.rosterOpenHistory = async function() {
-    const days = 14;
-    const keys = [];
-    for (let i = 0; i < days; i++) keys.push(`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`);
-    const { data } = await appDB.from('settings').select('key, value').in('key', keys);
-    const map = {};
-    (data || []).forEach((r => { try { map[r.key] = JSON.parse(r.value); } catch (e) {} }));
     const T = teams();
-    const rows = [];
-    for (let i = 0; i < days; i++) {
-      const d = addDays(S.date, -i);
-      const ro = map[`duty_roster_${S.dept}_${d}_${S.shift}`];
-      const cells = ro ? T.map((t => `<td style="padding:4px 6px;font-size:11px;color:var(--k-tx2);vertical-align:top;border-left:1px solid var(--k-line)">${(ro[t] || []).filter((u => !isPh(u))).map((u => isMe(u) ? `<b style="color:#818cf8">${esc(u.username)}</b>` : esc(u.username))).join('<br>') || '<span style="color:var(--k-mute3)">-</span>'}</td>`)).join('') : `<td colspan="${T.length}" style="padding:4px 8px;font-size:11px;color:var(--k-mute3);border-left:1px solid var(--k-line)">ไม่มีตาราง</td>`;
-      rows.push(`<tr style="border-top:1px solid var(--k-line);${d === S.date ? 'background:rgba(99,102,241,.08)' : ''}"><td style="padding:4px 8px;font-size:11.5px;font-weight:800;color:var(--k-tx-strong);white-space:nowrap;position:sticky;left:0;background:var(--k-panel)">${esc(fmtDate(d))}</td>${cells}</tr>`);
-    }
+    const H = { view: 'roster', week: 0, shift: SHIFTS.includes(S.shift) ? S.shift : SHIFTS[0], cache: {}, logs: null, fDay: '', fType: '', q: '' };
+    const DAY_TH = [ 'อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัส', 'ศุกร์', 'เสาร์' ];
+    const weekStart = off => {
+      const base = new Date(S.date + 'T00:00:00');
+      base.setDate(base.getDate() - base.getDay() + off * 7);
+      return new Date(base - base.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    };
+    const fmtShort = d => { try { return new Date(d + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }); } catch (e) { return d; } };
+    const fmtTs = ts => { try { return new Date(ts).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ts; } };
+    const pillStyle = on => `height:30px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:800;border:1px solid ${on ? 'rgb(99,102,241)' : 'var(--k-line2)'};background:${on ? 'rgb(99,102,241)' : 'transparent'};color:${on ? '#fff' : 'var(--k-tx3)'};cursor:pointer`;
+
+    // ---------- มุมมอง 1: ตารางเวรรายสัปดาห์
+    const loadWeek = async () => {
+      const start = weekStart(H.week);
+      const days = []; for (let i = 0; i < 7; i++) days.push(addDays(start, i));
+      const keys = days.map((d => `duty_roster_${S.dept}_${d}_${H.shift}`));
+      const ck = keys.join('|');
+      if (!H.cache[ck]) {
+        const { data } = await appDB.from('settings').select('key, value').in('key', keys);
+        const map = {};
+        (data || []).forEach((r => { try { map[r.key] = JSON.parse(r.value); } catch (e) {} }));
+        H.cache[ck] = map;
+      }
+      return { days: days, map: H.cache[ck], start: start };
+    };
+    const weekTable = ({ days, map }) => {
+      const today = todayStr();
+      const rows = days.map(((d, i) => {
+        const ro = map[`duty_roster_${S.dept}_${d}_${H.shift}`];
+        const isToday = d === today, isSel = d === S.date;
+        const cells = ro ? T.map((t => `<td style="padding:6px 8px;font-size:11.5px;color:var(--k-tx2);vertical-align:top;border-left:1px solid var(--k-line);line-height:1.5">${(ro[t] || []).filter((u => !isPh(u))).map((u => isMe(u) ? `<b style="color:#818cf8">${esc(u.username)}</b>` : esc(u.username))).join('<br>') || '<span style="color:var(--k-mute3)">-</span>'}</td>`)).join('') : `<td colspan="${T.length}" style="padding:6px 10px;font-size:11.5px;color:var(--k-mute3);border-left:1px solid var(--k-line)">ไม่มีตาราง</td>`;
+        return `<tr style="border-top:1px solid var(--k-line);${isSel ? 'background:rgba(99,102,241,.08)' : ''}"><td style="padding:6px 10px;font-size:12px;font-weight:800;color:var(--k-tx-strong);white-space:nowrap;position:sticky;left:0;background:${isSel ? '#141c33' : 'var(--k-panel)'};z-index:1">${DAY_TH[i]}<br><span style="font-size:11px;font-weight:700;color:${isToday ? 'var(--k-green-tx)' : 'var(--k-mute)'}">${esc(fmtShort(d))}${isToday ? ' · วันนี้' : ''}</span></td>${cells}</tr>`;
+      })).join('');
+      return `<table style="border-collapse:collapse;width:100%"><thead><tr><th style="position:sticky;left:0;top:0;background:var(--k-panel);padding:6px 10px;font-size:11px;color:var(--k-mute);text-align:left;z-index:2">วัน</th>${T.map((t => `<th style="position:sticky;top:0;background:var(--k-panel);padding:6px;font-size:11px;font-weight:900;color:var(--k-tx3);border-left:1px solid var(--k-line)">${t}</th>`)).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+    };
+    const rangeText = start => `${fmtShort(start)} – ${fmtShort(addDays(start, 6))}`;
+
+    // ---------- มุมมอง 2: ประวัติระบบ (ใครทำอะไร) — รวมของหน้าเดิม + หน้าใหม่
+    const LOG_TYPES = [ 'สุ่มจัดหน้าที่', 'จัดหน้าที่', 'ย้ายหน้าที่', 'ล้างตารางงาน', 'กู้คืนตารางงาน', 'แจกงานรอง', 'ล้างงานรอง', 'ล็อกอยู่ต่อ', 'จัดซัพพอร์ต', 'รวมห้อง Discord', 'ประเมินงานผู้สอน', 'เปลี่ยนสถานะพนักงาน', 'ตั้งค่าจัดหน้าที่', 'ตั้งค่าแท็บจัดหน้าที่', 'ตั้งค่าสิทธิ์เว็บ (' + S.dept + ')', 'ตั้งค่าเว้นซ้ำเว็บ (' + S.dept + ')' ];
+    const TAG = { 'สุ่มจัดหน้าที่': ['#16a34a', 'สุ่มจัดหน้าที่'], 'จัดหน้าที่': ['#16a34a', 'จัดหน้าที่'], 'ย้ายหน้าที่': ['#7c3aed', 'ย้ายหน้าที่'], 'ล้างตารางงาน': ['#dc2626', 'ล้างตาราง'], 'กู้คืนตารางงาน': ['#0891b2', 'กู้คืนตาราง'], 'แจกงานรอง': ['#0ea5e9', 'แจกงานรอง'], 'ล้างงานรอง': ['#0369a1', 'ล้างงานรอง'], 'ล็อกอยู่ต่อ': ['#6366f1', 'ล็อกอยู่ต่อ'], 'จัดซัพพอร์ต': ['#0d9488', 'ซัพพอร์ต'], 'รวมห้อง Discord': ['#4f46e5', 'ห้อง Discord'], 'ประเมินงานผู้สอน': ['#d97706', 'ประเมินผู้สอน'], 'เปลี่ยนสถานะพนักงาน': ['#f59e0b', 'เปลี่ยนสถานะ'] };
+    const tagOf = t => TAG[t] || ['#475569', t.replace(/ \(.*\)$/, '')];
+    const loadLogs = async () => {
+      if (H.logs) return H.logs;
+      const { data } = await appDB.from('system_logs').select('id, action_type, performed_by, target_details, created_at').in('action_type', LOG_TYPES).order('created_at', { ascending: false }).limit(300);
+      // กรองให้เหลือของแผนกนี้ (log เก่าระบุแผนกใน text)
+      const dept = S.dept;
+      H.logs = (data || []).filter((l => {
+        const d = String(l.target_details || '');
+        if (/ตั้งค่า/.test(l.action_type)) return true;
+        return d.includes(dept) || !/\b(AM|OD|AMQL|ODQL|TRAINER)\b/.test(d);
+      }));
+      return H.logs;
+    };
+    const logList = () => {
+      const logs = H.logs || [];
+      const q = H.q.trim().toLowerCase();
+      const rows = logs.filter((l => {
+        if (H.fDay && String(l.created_at).slice(0, 10) !== H.fDay) return false;
+        if (H.fType && l.action_type !== H.fType) return false;
+        if (q && !(String(l.performed_by || '') + ' ' + String(l.target_details || '')).toLowerCase().includes(q)) return false;
+        return true;
+      }));
+      if (!rows.length) return `<div style="padding:24px;text-align:center;font-size:12.5px;color:var(--k-mute2);font-weight:700">ไม่พบรายการ</div>`;
+      return rows.map((l => {
+        const [col, lb] = tagOf(l.action_type);
+        return `<div style="border:1px solid var(--k-line);border-radius:12px;padding:10px 12px;background:var(--k-panel2);font-size:12.5px;line-height:1.55">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><span style="font-size:11px;padding:2px 8px;border-radius:6px;font-weight:900;color:#fff;background:${col}">${esc(lb)}</span><span style="margin-left:auto;font-size:11px;color:var(--k-mute)">${esc(fmtTs(l.created_at))}</span></div>
+          <b style="color:var(--k-tx-strong)">${esc(l.performed_by || '-')}</b> <span style="color:var(--k-tx2)">${esc(l.target_details || '')}</span>
+        </div>`;
+      })).join('');
+    };
+    const dayOptions = () => {
+      const days = [ ...new Set((H.logs || []).map((l => String(l.created_at).slice(0, 10)))) ].slice(0, 30);
+      return `<option value="">ทุกวัน</option>` + days.map((d => `<option value="${d}" ${d === H.fDay ? 'selected' : ''}>${esc(fmtShort(d))}</option>`)).join('');
+    };
+    const typeOptions = () => {
+      const types = [ ...new Set((H.logs || []).map((l => l.action_type))) ];
+      return `<option value="">ทุกหัวข้อ</option>` + types.map((t => `<option value="${esc(t)}" ${t === H.fType ? 'selected' : ''}>${esc(tagOf(t)[1])}</option>`)).join('');
+    };
+
+    const first = await loadWeek();
     Swal.fire({
-      title: `<div style="font-size:15px;font-weight:900">ย้อนหลัง ${days} วัน · ${esc(S.shift)}</div>`,
-      html: `<div style="max-height:62vh;overflow:auto;border:1px solid var(--k-line);border-radius:12px;text-align:left"><table style="border-collapse:collapse;width:100%"><thead><tr><th style="position:sticky;left:0;background:var(--k-panel);padding:6px 8px;font-size:11px;color:var(--k-mute);text-align:left">วันที่</th>${T.map((t => `<th style="padding:6px;font-size:11px;font-weight:900;color:var(--k-tx3);border-left:1px solid var(--k-line)">${t}</th>`)).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`,
-      width: Math.min(1000, window.innerWidth - 24), background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'ปิด', cancelButtonColor: '#475569',
-      customClass: { popup: 'rounded-3xl border border-slate-700' }
+      title: `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:15px;font-weight:900"><span class="material-icons" style="font-size:18px;vertical-align:-4px;color:#818cf8">history</span> ประวัติ · ${esc(currentTab().label)}</span>
+        <span id="rhSwitch" style="margin-left:auto;display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--k-sunk);border:1px solid var(--k-line)">
+          <button type="button" data-v="roster" style="height:30px;padding:0 14px;border-radius:9px;border:0;background:rgb(99,102,241);color:#fff;font-size:12.5px;font-weight:800;cursor:pointer">ประวัติหน้าที่</button>
+          <button type="button" data-v="log" style="height:30px;padding:0 14px;border-radius:9px;border:0;background:transparent;color:var(--k-tx3);font-size:12.5px;font-weight:800;cursor:pointer">ประวัติระบบ</button>
+        </span></div>`,
+      html: `
+        <div id="rhRoster">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <button type="button" id="rhPrev" class="rs-btn sm" style="height:30px"><span class="material-icons" style="font-size:16px">chevron_left</span></button>
+            <span id="rhRange" style="font-size:13px;font-weight:900;color:var(--k-tx-strong);min-width:150px;text-align:center">${esc(rangeText(first.start))}</span>
+            <button type="button" id="rhNext" class="rs-btn sm" style="height:30px"><span class="material-icons" style="font-size:16px">chevron_right</span></button>
+            <button type="button" id="rhToday" class="rs-btn ghost sm" style="height:30px">สัปดาห์นี้</button>
+            <span style="flex:1"></span>
+            <span style="display:flex;gap:4px">${SHIFTS.map((sh => `<button type="button" class="rh-sh" data-sh="${sh}" style="${pillStyle(sh === H.shift)}">${sh}</button>`)).join('')}</span>
+          </div>
+          <div id="rhTable" style="max-height:60vh;overflow:auto;border:1px solid var(--k-line);border-radius:12px;text-align:left">${weekTable(first)}</div>
+        </div>
+        <div id="rhLog" style="display:none">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <select id="rhDay" style="height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:12px;outline:none"><option value="">ทุกวัน</option></select>
+            <select id="rhType" style="height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:12px;outline:none"><option value="">ทุกหัวข้อ</option></select>
+            <input id="rhQ" type="text" placeholder="พิมพ์ชื่อ (คนทำ หรือ ชื่อในรายการ)" style="flex:1;min-width:160px;height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:700;font-size:12px;outline:none">
+          </div>
+          <div id="rhLogList" style="display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow:auto;text-align:left;padding:2px"><div style="padding:24px;text-align:center;font-size:12.5px;color:var(--k-mute2)">กำลังโหลด…</div></div>
+        </div>`,
+      width: Math.min(1040, window.innerWidth - 24), background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'ปิด', cancelButtonColor: '#475569',
+      customClass: { popup: 'rounded-3xl border border-slate-700' },
+      didOpen: (el) => {
+        const repaintWeek = async () => {
+          const box = el.querySelector('#rhTable'); box.style.opacity = '.5';
+          const d = await loadWeek();
+          el.querySelector('#rhRange').textContent = rangeText(d.start);
+          box.innerHTML = weekTable(d); box.style.opacity = '1';
+          el.querySelectorAll('.rh-sh').forEach((b => { b.style.cssText = pillStyle(b.dataset.sh === H.shift); }));
+        };
+        const repaintLog = () => { el.querySelector('#rhLogList').innerHTML = logList(); };
+        el.querySelector('#rhPrev').addEventListener('click', (() => { H.week--; repaintWeek(); }));
+        el.querySelector('#rhNext').addEventListener('click', (() => { H.week++; repaintWeek(); }));
+        el.querySelector('#rhToday').addEventListener('click', (() => { H.week = 0; repaintWeek(); }));
+        el.querySelectorAll('.rh-sh').forEach((b => b.addEventListener('click', (() => { H.shift = b.dataset.sh; repaintWeek(); }))));
+        el.querySelectorAll('#rhSwitch button').forEach((b => b.addEventListener('click', (async () => {
+          H.view = b.dataset.v;
+          el.querySelectorAll('#rhSwitch button').forEach((x => { const on = x === b; x.style.background = on ? 'rgb(99,102,241)' : 'transparent'; x.style.color = on ? '#fff' : 'var(--k-tx3)'; }));
+          el.querySelector('#rhRoster').style.display = H.view === 'roster' ? '' : 'none';
+          el.querySelector('#rhLog').style.display = H.view === 'log' ? '' : 'none';
+          if (H.view === 'log' && !H.logs) {
+            await loadLogs();
+            el.querySelector('#rhDay').innerHTML = dayOptions();
+            el.querySelector('#rhType').innerHTML = typeOptions();
+            repaintLog();
+          }
+        }))));
+        el.querySelector('#rhDay').addEventListener('change', (e => { H.fDay = e.target.value; repaintLog(); }));
+        el.querySelector('#rhType').addEventListener('change', (e => { H.fType = e.target.value; repaintLog(); }));
+        el.querySelector('#rhQ').addEventListener('input', (e => { H.q = e.target.value; repaintLog(); }));
+      }
     });
   };
 })();
