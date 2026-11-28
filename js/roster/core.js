@@ -286,7 +286,7 @@
     const admin = window.rosterIsAdmin();
     if (page) page.classList.toggle('admin', admin);
     $('rosterAdminBar').style.display = admin ? 'flex' : 'none';
-    $('rosterModeTag').textContent = (admin ? 'จัดเวร ' : 'ดูเวร ') + (currentTab().label || S.dept);
+    $('rosterModeTag').textContent = (admin ? 'จัดหน้าที่ ' : 'ดูหน้าที่ ') + (currentTab().label || S.dept);
     const sb = $('rosterSettingsBtn');
     if (sb) sb.style.display = admin ? '' : 'none';
     const secB = $('rosterSecBtn');
@@ -1230,26 +1230,42 @@
     teams().forEach((t => {
       clean[t] = (S.draft[t] || []).map((u => isPh(u) ? { username: PH, id: null, secondary_team: null } : { id: u.id, username: u.username, secondary_team: u.secondary_team || null, assigned_by: u.assigned_by || (me() && me().username) || '' }));
     }));
-    // เช็คว่าตารางใหม่ทำให้การจองพักที่มีอยู่แล้ว "คู่หลัก–รองพักชนกัน" ไหม
+    // เช็คว่าตารางใหม่ทำให้ "คู่หลัก–รองพักพร้อมกัน" ไหม (ดึงเวลาพักสดก่อนเช็กทุกครั้ง)
     try {
-      if (typeof window.buildPairMap === 'function' && S.breaks && Object.keys(S.breaks).length) {
+      let breaks = {};
+      try {
+        const { data: sc } = await appDB.from('schedules').select('staff_name, time_slot').eq('work_date', S.date).eq('shift_name', S.shift);
+        (sc || []).forEach((b => { if (!b.staff_name) return; (breaks[b.staff_name] = breaks[b.staff_name] || []).push(b.time_slot); }));
+        S.breaks = breaks;
+      } catch (e) { breaks = S.breaks || {}; }
+      if (typeof window.buildPairMap === 'function' && Object.keys(breaks).length) {
         const pm = window.buildPairMap(clean);
         const bySlot = {};
-        Object.entries(S.breaks).forEach((([n, slots]) => slots.forEach((sl => (bySlot[sl] = bySlot[sl] || []).push({ staff_name: n })))));
-        const clashes = [];
-        Object.entries(bySlot).forEach((([sl, list]) => list.forEach((b => {
-          const pr = window.checkPairRule(b.staff_name, pm, list);
-          if (!pr.ok) pr.problems.forEach((pb => clashes.push(`${sl} — ${b.staff_name}: ${window.pairRuleText(pb)}`)));
-        }))));
-        const uniq = [ ...new Set(clashes) ];
-        if (uniq.length) {
-          const go = await Swal.fire({
-            icon: 'warning',
-            title: 'มีเวลาพักที่จองไว้แล้วชนกับตารางใหม่',
-            html: `<div style="text-align:left;font-size:12.5px;line-height:1.7;max-height:40vh;overflow:auto">${uniq.slice(0, 12).map((x => '• ' + esc(x))).join('<br>')}${uniq.length > 12 ? `<br>… อีก ${uniq.length - 12} รายการ` : ''}</div><div style="font-size:11.5px;color:var(--k-mute);margin-top:10px">บันทึกได้ แต่คนเหล่านี้ควรไปเลื่อนเวลาพักให้ไม่ชนกัน</div>`,
-            showCancelButton: true, confirmButtonText: 'บันทึกต่อ', cancelButtonText: 'กลับไปแก้', confirmButtonColor: '#b8901f'
+        Object.entries(breaks).forEach((([n, slots]) => slots.forEach((sl => (bySlot[sl] = bySlot[sl] || []).push({ staff_name: n })))));
+        const seen = new Set, lines = [];
+        Object.keys(bySlot).sort().forEach((sl => {
+          const list = bySlot[sl];
+          list.forEach((b => {
+            const pr = window.checkPairRule(b.staff_name, pm, list);
+            if (pr.ok) return;
+            pr.problems.forEach((pb => {
+              const prim = pb.kind === 'need_cover' ? pb.names : [ b.staff_name ];
+              const sec = pb.kind === 'need_cover' ? [ b.staff_name ] : pb.names;
+              const k = `${sl}|${pb.team}|${prim.slice().sort().join(',')}|${sec.slice().sort().join(',')}`;
+              if (seen.has(k)) return;
+              seen.add(k);
+              lines.push(`${sl} — ${prim.join(', ')} กับ ${sec.join(', ')} (${pb.team})`);
+            }));
+          }));
+        }));
+        if (lines.length) {
+          await Swal.fire({
+            icon: 'error',
+            title: 'บันทึกไม่ได้ — หลักกับรองพักพร้อมกัน',
+            html: `<div style="text-align:left;font-size:13px;line-height:1.8;max-height:40vh;overflow:auto">${lines.slice(0, 12).map((x => '• ' + esc(x))).join('<br>')}${lines.length > 12 ? `<br>… อีก ${lines.length - 12} รายการ` : ''}</div><div style="font-size:12px;color:var(--k-tx3);margin-top:12px">แจ้งให้คนใดคนหนึ่งเลื่อนเวลาพัก แล้วกดบันทึกใหม่</div>`,
+            confirmButtonText: 'ตกลง'
           });
-          if (!go.isConfirmed) return;
+          return;
         }
       }
     } catch (e) { console.warn('[roster] pair check', e); }
@@ -1286,7 +1302,7 @@
     if (!window.rosterIsAdmin()) return;
     if (S.draft && !S.saved) { S.draft = null; render(); return; }
     if (!S.saved) return Swal.fire('ยังไม่มีตาราง', '', 'info');
-    const ok = await Swal.fire({ icon: 'warning', title: 'ล้างตารางของวัน/กะนี้?', text: `${fmtDate(S.date)} · ${S.shift} — กู้คืนได้จากปุ่ม "ย้อนหลัง"`, showCancelButton: true, confirmButtonText: 'ล้างเลย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#ef4444' });
+    const ok = await Swal.fire({ icon: 'warning', title: 'ล้างตารางของวัน/กะนี้?', text: `${fmtDate(S.date)} · ${S.shift} — กู้คืนได้จากปุ่ม "กู้คืนหน้าที่"`, showCancelButton: true, confirmButtonText: 'ล้างเลย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#ef4444' });
     if (!ok.isConfirmed) return;
     try {
       await appDB.from('settings').upsert([ { key: `backup_${rosterKey()}`, value: JSON.stringify(S.saved) } ]);
@@ -1298,6 +1314,31 @@
       S.saved = null; S.draft = null;
       await window.rosterReload();
     } catch (e) { Swal.fire('ล้างไม่สำเร็จ', e.message || String(e), 'error'); }
+  };
+
+  window.rosterRestore = async function() {
+    if (!window.rosterIsAdmin()) return;
+    const bkey = `backup_${rosterKey()}`;
+    let bk = null;
+    try {
+      const { data } = await appDB.from('settings').select('value').eq('key', bkey).maybeSingle();
+      bk = data && data.value ? JSON.parse(data.value) : null;
+    } catch (e) {}
+    if (!bk) return Swal.fire('ไม่มีสำรอง', `ยังไม่เคยล้าง/บันทึกทับตารางของ ${fmtDate(S.date)} · ${S.shift}`, 'info');
+    const n = teams().reduce(((a, t) => a + (bk[t] || []).filter((u => u && u.id)).length), 0);
+    const ok = await Swal.fire({ icon: 'question', title: 'กู้คืนหน้าที่?', html: `<div style="font-size:13px">${esc(fmtDate(S.date))} · ${esc(S.shift)} — สำรองล่าสุดมี <b>${n}</b> คน</div><div style="font-size:12px;color:var(--k-tx3);margin-top:6px">ตารางที่แสดงอยู่ตอนนี้จะถูกแทนที่</div>`, showCancelButton: true, confirmButtonText: 'กู้คืน', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#0891b2' });
+    if (!ok.isConfirmed) return;
+    try {
+      const { error } = await appDB.from('settings').upsert([ { key: rosterKey(), value: JSON.stringify(bk) } ]);
+      if (error) throw error;
+      try { await appDB.from('system_logs').insert([ { action_type: 'กู้คืนตารางงาน', performed_by: me() && me().username || '', target_details: `กู้คืนตาราง ${S.dept} (${S.shift}, ${S.date}) — ${n} คน` } ]); } catch (e) {}
+      if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
+      if (window._k36RsmCache) window._k36RsmCache = null;
+      if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 200);
+      S.draft = null;
+      Swal.fire({ icon: 'success', title: 'กู้คืนแล้ว', timer: 1100, showConfirmButton: false });
+      await window.rosterReload();
+    } catch (e) { Swal.fire('กู้คืนไม่สำเร็จ', e.message || String(e), 'error'); }
   };
 
   // ---------------------------------------------------------------- ย้ายคน (กดชื่อ)
