@@ -370,7 +370,6 @@
       if (LS[k]) st += `<span class="rs-stat" title="${code}">${lb} <b>${LS[k]}</b></span>`;
     }));
     if (roster) st += `<span class="rs-stat ${placed >= S.active.length ? 'ok' : 'warn'}">ลงแล้ว <b>${placed}</b>/${S.active.length}</span>`;
-    st += `<span class="rs-stat" title="รวมขั้นต่ำ – รวมสูงสุด">ตั้งไว้ <b>${minTotal}</b>–${needTotal}</span>`;
     $('rosterStats').innerHTML = st;
 
     // แจ้งเตือนคนขาด/ล้น เทียบกับตัวเลขที่ตั้ง → ล็อกปุ่มสุ่ม
