@@ -359,6 +359,23 @@
       const spareCells = spare.length ? spare.map((u => `<span class="rs-name spare${isMe(u) ? ' me' : ''}"${admin ? ` onclick="rosterMove('${esc(String(u.id))}','')"` : ''}>${esc(u.username)}</span>`)).join('') : `<span style="font-size:12px;color:var(--k-mute);font-weight:700">— ทุกคนลงเว็บแล้ว —</span>`;
       html += `<tr class="spare"><th>ส่วนกลาง<small>${spare.length} คน</small></th><td colspan="2">${spareCells}</td></tr>`;
     }
+    // แถว "ไม่มา" — คน AM ของกะนี้ที่ติดลา/หยุด (แอดมินกดชื่อเพื่อเอากลับมาทำงานได้)
+    {
+      const LB = { X: 'หยุด', XX: 'สลับกะ', X4: 'ครึ่งวัน', KL: 'ลา', TX: 'สลับวันหยุด', PN: 'พักร้อน', KP: 'ขาด' };
+      const away = S.users.filter((u => {
+        if (!S.leaves.has(String(u.id))) return false;
+        const sh = S.shiftToday[String(u.id)] || u.allowed_shift;
+        return sh === S.shift || sh === 'all';
+      }));
+      if (away.length) {
+        const cells = away.map((u => {
+          const code = (S.leaveByUser || {})[String(u.id)] || '';
+          const click = admin ? ` onclick="rosterReturn('${esc(String(u.id))}')" title="กดเพื่อเอากลับมาทำงาน (ยกเลิกใบลา)"` : '';
+          return `<span class="rs-name spare${isMe(u) ? ' me' : ''}" style="opacity:.75;text-decoration:line-through;text-decoration-color:var(--k-mute2)"${click}>${esc(u.username)}<span style="font-size:10px;opacity:.8;text-decoration:none;margin-left:2px">${esc(LB[code] || code)}</span></span>`;
+        })).join('');
+        html += `<tr class="spare"><th style="color:var(--k-red-tx)">ไม่มา<small>${away.length} คน</small></th><td colspan="2">${cells}</td></tr>`;
+      }
+    }
     html += '</table>';
     wrap.innerHTML = html;
 
@@ -617,6 +634,48 @@
     }
     d._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';
     render();
+  };
+
+  // ---------------------------------------------------------------- เอากลับมาทำงาน (ยกเลิกใบลา + ให้เลือกเว็บ)
+  window.rosterReturn = async function(uid) {
+    if (!window.rosterIsAdmin()) return;
+    const u = S.users.find((x => String(x.id) === String(uid)));
+    if (!u) return;
+    const code = (S.leaveByUser || {})[String(uid)] || '';
+    const ok = await Swal.fire({
+      icon: 'question',
+      title: `${u.username} จริงๆ มาทำงานวันนี้?`,
+      html: `ระบบจะ <b>ยกเลิกใบลา [${esc(code)}]</b> ของ ${esc(fmtDate(S.date))} ในหน้าวันหยุด/ลางานให้ แล้วให้เลือกเว็บที่จะลง`,
+      showCancelButton: true, confirmButtonText: 'ใช่ เอากลับมา', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a'
+    });
+    if (!ok.isConfirmed) return;
+    Swal.fire({ title: 'กำลังยกเลิกใบลา...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    try {
+      const { error } = await appDB.from('leave_requests').delete().eq('user_id', u.id).eq('leave_date', S.date);
+      if (error) throw error;
+      try {
+        await appDB.from('leave_logs').insert({ action_type: 'ยกเลิก', user_id: u.id, username: u.username, actor_name: me() && me().username || 'Unknown', leave_date: S.date, department: DEPT });
+      } catch (e) {}
+      try {
+        await appDB.from('system_logs').insert([ { action_type: 'ยกเลิกใบลาจากหน้าจัดหน้าที่', performed_by: me() && me().username || '', target_details: `${u.username} ${S.date} [${code}] — เอากลับมาทำงาน` } ]);
+      } catch (e) {}
+    } catch (e) {
+      return Swal.fire('ยกเลิกใบลาไม่สำเร็จ', e.message || String(e), 'error');
+    }
+    Swal.close();
+    // กลับเข้า pool
+    S.leaves.delete(String(uid));
+    if (S.leaveByUser) delete S.leaveByUser[String(uid)];
+    const GROUP = { X: 'off', X4: 'leave', KL: 'leave', PN: 'leave', TX: 'swapday', XX: 'shift', KP: 'absent' };
+    if (S.leaveStat && code) { const g = GROUP[code] || 'other'; S.leaveStat[g] = Math.max(0, (S.leaveStat[g] || 0) - 1); }
+    if (!S.active.some((x => String(x.id) === String(uid)))) S.active.push(u);
+    if (current()) {
+      workingCopy()._summary = `<b>${esc(u.username)} กลับมาทำงานแล้ว</b> — อยู่ส่วนกลาง เลือกเว็บให้แล้วกด "บันทึก"`;
+      render();
+      await window.rosterMove(String(uid), '');
+    } else {
+      render();
+    }
   };
 
   // ---------------------------------------------------------------- วันนี้ไม่มา (ลงใบลาให้ + เอาออกจากตาราง)
