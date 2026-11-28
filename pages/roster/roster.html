@@ -95,7 +95,39 @@ html:not(.dark) #rosterPage .rs-name.me{color:#4338ca}
 #rosterPage .rs-foot .dot{width:10px;height:10px;border-radius:3px;display:inline-block}
 #rosterPage #rosterNoPerm{padding:34px;text-align:center;border-radius:16px;background:var(--k-red-bg);border:1px solid var(--k-red-line);font-weight:800;color:var(--k-red-tx)}
 
+.rsx{display:grid;grid-template-columns:168px minmax(0,1fr);min-height:380px;text-align:left}
+.rsx-nav{border-right:1px solid var(--k-line);padding:8px;display:flex;flex-direction:column;gap:3px;background:var(--k-sunk)}
+.rsx-nav button{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--k-tx3);font-weight:800;font-size:12.5px;cursor:pointer;text-align:left;width:100%}
+.rsx-nav button .material-icons{font-size:16px}
+.rsx-nav button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+.rsx-nav button.on{background:rgba(99,102,241,.16);color:#c7d2fe;border-color:rgba(99,102,241,.5)}
+html:not(.dark) .rsx-nav button.on{color:#4338ca}
+.rsx-pane{display:none;padding:14px 16px;max-height:62vh;overflow-y:auto}
+.rsx-pane.on{display:block}
+.rsx-h{font-size:11px;font-weight:900;color:var(--k-mute);letter-spacing:.4px;margin:0 0 8px}
+.rsx-note{font-size:11.5px;color:var(--k-mute);line-height:1.6;margin-top:8px}
+.rsx table{width:100%;border-collapse:collapse;font-size:12.5px}
+.rsx td,.rsx th{padding:6px 8px;border-bottom:1px solid var(--k-line);text-align:left;vertical-align:middle}
+.rsx th{font-size:11px;color:var(--k-mute);font-weight:800;white-space:nowrap}
+.rsx tr.off td{opacity:.45}
+.rsx tr.tot td{font-weight:900;color:var(--k-tx-strong);background:var(--k-sunk)}
+.rsx .q{display:inline-flex;align-items:center;border:1px solid var(--k-line2);border-radius:7px;background:var(--k-field);overflow:hidden}
+.rsx .q button{width:26px;height:26px;border:0;background:transparent;color:var(--k-tx3);cursor:pointer;font-weight:900;font-size:14px;padding:0}
+.rsx .q button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+.rsx .q b{min-width:22px;text-align:center;font-weight:900;color:var(--k-tx-strong);font-size:13px}
+.rsx .pill{padding:5px 12px;border-radius:999px;font-size:12px;font-weight:800;border:1px solid var(--k-line2);color:var(--k-tx3);background:transparent;cursor:pointer}
+.rsx .pill.on{background:rgb(99,102,241);color:#fff;border-color:rgb(99,102,241)}
+.rsx input[type=text],.rsx input[type=number],.rsx select{height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:13px;outline:none}
+.rsx .bt{height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx2);font-weight:800;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.rsx .bt:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+.rsx .bt.d{color:var(--k-red-tx);border-color:rgba(239,68,68,.4)}
+.rsx .msg{font-size:12px;font-weight:700;margin-top:8px}
+.rsx .msg.warn{color:var(--k-amber-tx)}.rsx .msg.ok{color:var(--k-green-tx)}
+.rsx input[type=checkbox]{width:15px;height:15px;cursor:pointer}
 @media (max-width:640px){
+  .rsx{grid-template-columns:1fr}
+  .rsx-nav{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--k-line)}
+  .rsx-nav button{width:auto}
   #rosterPage{padding:12px 10px 32px}
   #rosterPage .rs-table th{width:78px;padding:8px 10px;font-size:12.5px}
   #rosterPage .rs-table td.q{width:auto;display:block;text-align:left;padding:0 10px 8px}
@@ -121,7 +153,6 @@ html:not(.dark) #rosterPage .rs-name.me{color:#4338ca}
 
     <div class="rs-tabbar">
       <div id="rosterTabs" class="rs-tabs"></div>
-      <button id="rosterTabCfgBtn" class="rs-btn ghost sm" onclick="rosterOpenTabConfig()" title="ตั้งค่าแท็บแผนก / เว็บที่แสดง" style="display:none"><span class="material-icons">tune</span>แท็บ</button>
     </div>
 
     <div class="rs-card rs-bar">
@@ -155,13 +186,7 @@ html:not(.dark) #rosterPage .rs-name.me{color:#4338ca}
       <div id="rosterAdminBar" class="rs-bar hidden" style="border-bottom:1px solid var(--k-line);background:var(--k-panel2)">
         <button class="rs-btn primary" onclick="rosterGenerate()"><span class="material-icons">casino</span><span id="rosterGenLabel">สุ่มจัดหน้าที่</span></button>
         <span style="flex:1"></span>
-        <label class="rs-gap" title="ทำเว็บไหนแล้ว ต้องเว้นกี่วันถึงกลับไปเว็บนั้นได้อีก (ตั้งแยกต่อแผนก · 0 = ไม่เว้น)">
-          <span class="material-icons" style="font-size:16px;color:var(--k-amber-tx)">history</span>
-          <span>เว้นซ้ำเว็บ</span>
-          <input id="rosterGapInput" type="number" min="0" max="30" onchange="rosterSaveGap(this.value)">
-          <span>วัน</span>
-        </label>
-        <button class="rs-btn ghost sm" onclick="rosterOpenAccess()" title="ตั้งค่าว่าใครทำเว็บไหนได้"><span class="material-icons">rule</span>สิทธิ์เว็บ</button>
+        <button class="rs-btn sm" onclick="rosterOpenSettings()" title="แท็บแผนก · จำนวนคนต่อเว็บ · สิทธิ์เว็บ · กฎการสุ่ม"><span class="material-icons">settings</span>ตั้งค่า</button>
         <button class="rs-btn ghost sm" onclick="rosterClear()" title="ล้างตารางของวัน/กะนี้" style="color:var(--k-red-tx)"><span class="material-icons">delete_sweep</span>ล้าง</button>
       </div>
       <div id="rosterTableWrap"><div class="rs-empty">กำลังโหลด…</div></div>
