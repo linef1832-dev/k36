@@ -613,8 +613,12 @@ async function _doRefreshTimeSlots() {
         info.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;border-radius:10px;background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.35)';
         info.innerHTML = `<span style="font-size:10px;font-weight:800;color:var(--k-mute);margin-right:2px">จากตารางเวร</span><span style="font-size:12px;font-weight:900;padding:3px 10px;border-radius:7px;background:rgba(232,193,90,.14);border:1px solid rgba(232,193,90,.45);color:var(--k-gold-tx)">หลัก ${window.escapeHtml(myJobs.primary)}</span>${myJobs.secondary ? `<span style="font-size:12px;font-weight:900;padding:3px 10px;border-radius:7px;background:rgba(56,189,248,.10);border:1px solid rgba(56,189,248,.4);color:light-dark(#0369a1,#7dd3fc)">รอง ${window.escapeHtml(myJobs.secondary)}</span>` : '<span style="font-size:11px;color:var(--k-mute)">ไม่มีงานรอง</span>'}`;
       } else {
-        teamSelect.style.display = '';
-        if (info) info.remove();
+        // ไม่มีชื่อในเวรกะนี้ → ซ่อน dropdown เหมือนกัน ใช้เว็บประจำเป็นค่าเก็บข้อมูล
+        teamSelect.style.display = 'none';
+        if (currentUser && currentUser.team && sortedTeams.includes(currentUser.team)) teamSelect.value = currentUser.team;
+        if (!info) { info = document.createElement('div'); info.id = 'dailyTeamInfo'; box.appendChild(info); }
+        info.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--k-sunk);border:1px dashed var(--k-line3)';
+        info.innerHTML = `<span style="font-size:11.5px;font-weight:700;color:var(--k-mute)">${coverageMap ? 'ไม่มีชื่อคุณในเวรกะนี้' : 'เวรกะนี้ยังไม่ออก'}${currentUser && currentUser.team ? ` · เว็บประจำ ${window.escapeHtml(currentUser.team)}` : ''}</span>`;
       }
     } catch (e) {}
   }
