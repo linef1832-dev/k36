@@ -683,7 +683,7 @@
         <label style="display:flex;align-items:center;gap:10px;font-size:13px;font-weight:800;color:var(--k-tx)">เว้นซ้ำเว็บ <input type="number" id="rsxGap" min="0" max="30" value="${gapOf(D.cfg)}" style="width:74px;text-align:center"> วัน
           <span class="rsx-note" style="margin:0;font-weight:600">ทำเว็บไหนแล้ว ต้องเว้นกี่วันถึงกลับไปเว็บนั้นได้อีก · 0 = ไม่เว้น</span></label>
         <label style="display:flex;align-items:flex-start;gap:10px;font-size:13px;font-weight:800;color:var(--k-tx);cursor:pointer"><input type="checkbox" id="rsxUseSec" ${t.secondary ? 'checked' : ''} style="margin-top:3px">
-          <span>ใช้งานรอง (ไปช่วยเว็บอื่น)<div class="rsx-note" style="margin-top:2px;font-weight:600">เปิด = มีปุ่ม "แจกงานรอง", แสดงงานรองในตาราง และตอนลงเวลาพัก คนหลักกับคนรองของเว็บเดียวกันจะพักรอบเดียวกันไม่ได้ · ปิด = ใช้แค่งานหลัก</div></span></label>
+          <span>ใช้งานรอง (ไปช่วยเว็บอื่น)<div class="rsx-note" style="margin-top:2px;font-weight:600">เปิด = มีปุ่ม "จัดหน้าที่รอง", แสดงงานรองในตาราง และตอนลงเวลาพัก คนหลักกับคนรองของเว็บเดียวกันจะพักรอบเดียวกันไม่ได้ · ปิด = ใช้แค่งานหลัก</div></span></label>
       </div>`;
     };
     const cfgBar = () => `<div class="rsx-cfg" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span style="font-size:11px;color:var(--k-mute);font-weight:800">ตั้งค่าของแท็บ:</span>${deptPills()}</div>`;
@@ -1139,7 +1139,7 @@
     }
     if (!S.rotation) await loadRotation();
     const stat = buildSecondary(d);
-    const parts = [ '<b>แจกงานรองแล้ว ยังไม่ได้บันทึก</b>', `เติมเว็บที่ยังไม่มีคนช่วย ${stat.phase1} · กระจายเพิ่ม ${stat.phase2}` ];
+    const parts = [ '<b>จัดหน้าที่รองแล้ว ยังไม่ได้บันทึก</b>', `เติมเว็บที่ยังไม่มีคนช่วย ${stat.phase1} · กระจายเพิ่ม ${stat.phase2}` ];
     if (stat.none.length) parts.push(`<span style="color:var(--k-amber-tx)" title="${esc(stat.none.join(', '))}">${stat.none.length} คนหาเว็บช่วยไม่ได้ (สิทธิ์/เว้นซ้ำ/พักชน)</span>`);
     d._summary = parts.join(' · ');
     d._secAssigned = true;
