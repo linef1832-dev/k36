@@ -492,6 +492,8 @@ document.addEventListener('DOMContentLoaded', (async () => {
       } catch (e) {
         console.warn('[startup] dept_menu_rules fetch failed, falling back to cache', e);
       }
+      // จัดเมนูข้างใหม่หลังได้สิทธิ์ล่าสุด (กัน F5 รอบแรกเมนูหายเพราะแคชว่าง)
+      try { if (typeof window.applySidebarPermissions === 'function') window.applySidebarPermissions(); } catch (e) {}
     }
     window.openPageFromHash();
   } else {
