@@ -634,7 +634,7 @@ async function _doRefreshTimeSlots() {
               for (const t in ro) if ((ro[t] || []).some((u => String(u.id) === String(currentUser.id)))) { team = t; break; }
             } catch (e) {}
             el2.style.borderColor = 'rgba(245,158,11,.5)'; el2.style.background = 'rgba(245,158,11,.08)';
-            el2.innerHTML = `<span class="material-icons" style="font-size:15px;color:var(--k-amber-tx)">info</span><span style="font-size:11.5px;font-weight:800;color:var(--k-amber-tx)">วันนี้คุณอยู่ <b>${window.escapeHtml(realShift)}</b>${team ? ` (${window.escapeHtml(team)})` : ''} — กดเลือกกะนั้นด้านล่าง</span>`;
+            el2.innerHTML = `<span class="material-icons" style="font-size:15px;color:var(--k-amber-tx)">info</span><span style="font-size:11.5px;font-weight:800;color:var(--k-amber-tx)">วันนี้คุณอยู่ <b>${window.escapeHtml(realShift)}</b>${team ? ` (${window.escapeHtml(team)})` : ''} — กรุณาเลือกกะทำงานของตนเอง</span>`;
           } catch (e) {}
         })();
       }
