@@ -330,6 +330,7 @@ window.saveData = async function(e) {
       await _pCfg;
       await _pGrp;
       coverageMap = window.buildCoverageMap(roster, myDep, sName);
+      window._savePairMap = typeof window.buildPairMap === 'function' ? window.buildPairMap(roster) : null;
       let allowedTeams = [];
       for (const team in roster) {
         (roster[team] || []).forEach((u => {
@@ -399,6 +400,18 @@ window.saveData = async function(e) {
   }
   const shiftSuffix = sName.replace('กะ', '');
   const {data: slotBookings} = timeVal === _timeValEarly ? await _pSlot : await appDB.from('schedules').select('*').eq('work_date', dateVal).eq('shift_name', sName).eq('time_slot', timeVal);
+  if (currentUser.check_type !== 'shift' && coverageMap && window._savePairMap && typeof window.checkPairRule === 'function') {
+    const pr = window.checkPairRule(currentUser.username, window._savePairMap, slotBookings);
+    if (!pr.ok) {
+      window.resetBtn();
+      const lines = pr.problems.map((pb => `<b class="text-red-500">${window.escapeHtml(window.pairRuleText(pb))}</b>`)).join('<br>');
+      return Swal.fire({
+        icon: 'error',
+        title: `ช่วง ${timeVal} ลงไม่ได้`,
+        html: `${lines}<br><br><span class="text-xs text-gray-500">คู่หลัก–รองของเว็บเดียวกันห้ามพักรอบเดียวกัน — เลือกช่วงอื่น</span>`
+      });
+    }
+  }
   if (currentUser.check_type !== 'shift' && coverageMap) {
     const cov = window.checkCoverage(currentUser.username, coverageMap, slotBookings);
     if (!cov.ok) {

@@ -1045,6 +1045,54 @@ window.buildCoverageMap = function(roster, dept, shift) {
   };
 };
 
+// ---------- กฎคู่หลัก–รอง: คนหลักกับคนรองของเว็บเดียวกัน ห้ามพักรอบเดียวกัน ----------
+// pairMap = { primariesOf: {team:[names]}, helpersOf: {team:[names]}, roleOf: {name:{primary, secondary}} }
+window.buildPairMap = function(roster) {
+  const primariesOf = {}, helpersOf = {}, roleOf = {};
+  for (const team in roster || {}) {
+    (roster[team] || []).forEach((u => {
+      if (!u || !u.username || String(u.username).includes('ขาดคน')) return;
+      const n = String(u.username);
+      (primariesOf[team] = primariesOf[team] || []).push(n);
+      roleOf[n] = roleOf[n] || {};
+      roleOf[n].primary = team;
+      if (u.secondary_team) {
+        (helpersOf[u.secondary_team] = helpersOf[u.secondary_team] || []).push(n);
+        roleOf[n].secondary = u.secondary_team;
+      }
+    }));
+  }
+  return { primariesOf: primariesOf, helpersOf: helpersOf, roleOf: roleOf };
+};
+
+// คืน { ok, problems:[{kind:'need_cover'|'no_cover', team, names}] }
+//  need_cover : ฉันเป็นคนรองของเว็บ T และมีคนหลักของ T พักรอบนี้ → ฉันต้องอยู่ดูแทน
+//  no_cover   : ฉันเป็นคนหลักของเว็บ T ที่มีคนรอง และคนรองทุกคนพักรอบนี้ → ไม่มีใครดูแทนฉัน
+window.checkPairRule = function(username, pairMap, slotBookings) {
+  const problems = [];
+  if (!pairMap || !pairMap.roleOf) return { ok: true, problems: problems };
+  const me = pairMap.roleOf[String(username)];
+  if (!me) return { ok: true, problems: problems };
+  const onBreak = new Set((slotBookings || []).map((b => b.staff_name)).filter((n => n && n !== username)));
+  if (me.secondary) {
+    const prims = (pairMap.primariesOf[me.secondary] || []).filter((n => onBreak.has(n)));
+    if (prims.length) problems.push({ kind: 'need_cover', team: me.secondary, names: prims });
+  }
+  if (me.primary) {
+    const helpers = pairMap.helpersOf[me.primary] || [];
+    if (helpers.length) {
+      const free = helpers.filter((n => !onBreak.has(n)));
+      if (!free.length) problems.push({ kind: 'no_cover', team: me.primary, names: helpers });
+    }
+  }
+  return { ok: problems.length === 0, problems: problems };
+};
+
+window.pairRuleText = function(pb) {
+  if (pb.kind === 'need_cover') return `ชนกับ ${pb.names.join(', ')} (หลัก ${pb.team}) ที่คุณต้องดูแทน`;
+  return `คนที่ดูแทนคุณที่ ${pb.team} (${pb.names.join(', ')}) พักรอบนี้`;
+};
+
 window.checkCoverage = function(username, covMap, slotBookings) {
   const myTeams = covMap && covMap.combinedOf && covMap.combinedOf[username] || [];
   if (myTeams.length === 0) return {
