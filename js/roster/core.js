@@ -12,6 +12,7 @@
   const DEFAULT_TABS = [ { label: 'AM', dept: 'AM', hide: [] } ];
   const SHIFTS = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
   const PH = 'ขาดคน (ไม่มีสิทธิ์)';
+  const stCls = code => (STATUS_LB[code] ? 'st-' + code : 'bd-off');
   const STATUS_LB = { X: 'หยุด', XX: 'สลับกะ', X4: 'ลาครึ่งวัน', KL: 'ลากิจ/ป่วย', TX: 'สลับวันหยุด', PN: 'พักร้อน', KP: 'ขาดงาน' };
 
   const S = window.RS = window.RS || {
@@ -401,7 +402,7 @@
     if (roster) st += ` · ลงเว็บแล้ว <b>${placed}</b>`;
     let r = '';
     if (roster && spare.length) r += `<span class="bd bd-no">ยังไม่ได้ลง: ${spare.length}</span>`;
-    [ [ 'off', 'หยุด' ], [ 'leave', 'ลา' ], [ 'swapday', 'สลับวันหยุด' ], [ 'shift', 'เปลี่ยนกะ' ], [ 'absent', 'ขาด' ], [ 'other', 'อื่นๆ' ] ].forEach((([k, lb]) => { if (LS[k]) r += `<span class="bd bd-off">${lb}: ${LS[k]}</span>`; }));
+    [ [ 'off', 'หยุด', 'st-X' ], [ 'leave', 'ลา', 'st-KL' ], [ 'swapday', 'สลับวันหยุด', 'st-TX' ], [ 'shift', 'เปลี่ยนกะ', 'st-XX' ], [ 'absent', 'ขาด', 'st-KP' ], [ 'other', 'อื่นๆ', 'bd-off' ] ].forEach((([k, lb, c]) => { if (LS[k]) r += `<span class="bd ${c}">${lb}: ${LS[k]}</span>`; }));
     $('rosterStats').innerHTML = st + `<span class="r">${r}</span>`;
 
     // ---- แจ้งเตือนคนขาด/เกิน → ล็อกปุ่มสุ่ม
@@ -437,7 +438,7 @@
       const myCode = (S.leaveByUser || {})[String(m.id)];
       let right = '';
       if (myTeam) right = `<div><div class="big"><span class="bd bd-web" style="font-size:12.5px;padding:3px 10px">${esc(myTeam)}</span></div><div style="font-size:11.5px;color:var(--k-mute);margin-top:4px">${mates.length ? 'ร่วมกับ ' + esc(mates.join(', ')) : 'คนเดียว'}</div></div>`;
-      else if (S.leaves.has(String(m.id))) right = `<span class="bd bd-off" style="font-size:12px">${esc(STATUS_LB[myCode] || 'ไม่มาวันนี้')}</span>`;
+      else if (S.leaves.has(String(m.id))) right = `<span class="bd ${stCls(myCode)}" style="font-size:12px">${esc(STATUS_LB[myCode] || 'ไม่มาวันนี้')}</span>`;
       else if (onShift) right = `<span class="bd bd-no" style="font-size:12px">${roster ? 'ยังไม่ได้ลงเว็บ' : 'ยังไม่ได้จัดเวร'}</span>`;
       else {
         let myDept = String(m.department || 'AM').toUpperCase(); if (myDept === 'TRAINER') myDept = 'AMQL';
@@ -536,7 +537,7 @@
       const shNow = S.shiftToday[uid] || u.allowed_shift || '';
       const swapped = S.shiftToday[uid] && S.shiftToday[uid] !== u.allowed_shift;
       const last = lastTeamOf(uid);
-      let stBadge = isAway ? `<span class="bd bd-off">${esc(STATUS_LB[code] || code || 'ไม่มา')}</span>` : team ? `<span class="bd bd-ok">ลงเว็บแล้ว</span>` : `<span class="bd bd-no">ยังไม่ได้ลง</span>`;
+      let stBadge = isAway ? `<span class="bd ${stCls(code)}">${esc(STATUS_LB[code] || code || 'ไม่มา')}</span>` : team ? `<span class="bd bd-ok">ลงเว็บแล้ว</span>` : `<span class="bd bd-no">ยังไม่ได้ลง</span>`;
       let job = '<span class="dim">—</span>';
       if (team) {
         const mates = (roster[team] || []).filter((x => !isPh(x) && String(x.id) !== uid)).map((x => x.username));
@@ -568,7 +569,7 @@
       const code = (S.leaveByUser || {})[String(u.id)] || '';
       const click = admin ? ` onclick="rosterReturn('${esc(String(u.id))}')" title="กดเพื่อเปลี่ยนสถานะเป็น มาทำงาน"` : '';
       const dim = S.q.trim() && !match(u) ? ' style="opacity:.35"' : '';
-      return `<span class="bd bd-off${admin ? ' click' : ''}"${click}${dim}><s style="text-decoration-color:var(--k-mute2)">${esc(u.username)}</s><span style="font-size:10px;opacity:.8">${esc(STATUS_LB[code] || code)}</span></span>`;
+      return `<span class="bd st-away ${stCls(code)}${admin ? ' click' : ''}"${click}${dim}><s>${esc(u.username)}</s><em>${esc(STATUS_LB[code] || code || 'ไม่มา')}</em></span>`;
     })).join('');
     box.innerHTML = `<div class="rs-away"><span class="lb">ไม่มา · ${away.length}</span>${cells}</div>`;
   }

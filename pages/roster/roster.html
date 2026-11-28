@@ -78,6 +78,17 @@ html:not(.dark) #rosterPage .bd-me{color:#4338ca}
 #rosterPage .bd.click{cursor:pointer}
 #rosterPage .bd.click:hover{filter:brightness(1.15)}
 #rosterPage .bd.miss{border-style:dashed;color:var(--k-mute2);background:transparent}
+#rosterPage .st-X{color:#f87171;border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.12)}
+#rosterPage .st-XX{color:#facc15;border-color:rgba(250,204,21,.5);background:rgba(250,204,21,.10)}
+#rosterPage .st-X4{color:#f472b6;border-color:rgba(236,72,153,.5);background:rgba(236,72,153,.12)}
+#rosterPage .st-KL{color:#4ade80;border-color:rgba(34,197,94,.5);background:rgba(34,197,94,.12)}
+#rosterPage .st-TX{color:#60a5fa;border-color:rgba(59,130,246,.5);background:rgba(59,130,246,.12)}
+#rosterPage .st-PN{color:#fb923c;border-color:rgba(249,115,22,.5);background:rgba(249,115,22,.12)}
+#rosterPage .st-KP{color:#d6a56b;border-color:rgba(161,98,7,.55);background:rgba(161,98,7,.14)}
+html:not(.dark) #rosterPage .st-X{color:#b91c1c}html:not(.dark) #rosterPage .st-XX{color:#854d0e}html:not(.dark) #rosterPage .st-X4{color:#9d174d}html:not(.dark) #rosterPage .st-KL{color:#15803d}html:not(.dark) #rosterPage .st-TX{color:#1d4ed8}html:not(.dark) #rosterPage .st-PN{color:#c2410c}html:not(.dark) #rosterPage .st-KP{color:#78350f}
+#rosterPage .bd.st-away{gap:5px}
+#rosterPage .bd.st-away s{text-decoration-color:currentColor;opacity:.85}
+#rosterPage .bd.st-away em{font-style:normal;font-size:10px;padding:0 5px;border-radius:4px;background:currentColor;color:#0b1120;font-weight:900;line-height:1.6}
 #rosterPage .bd-sec{color:#7dd3fc;border-color:rgba(56,189,248,.4);background:rgba(56,189,248,.08)}
 html:not(.dark) #rosterPage .bd-sec{color:#0369a1}
 #rosterPage .rs-table .sec{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:6px;padding-top:6px;border-top:1px dashed var(--k-line)}
@@ -239,6 +250,7 @@ html:not(.dark) .rsx-nav button.on{color:#6b5210}
         <span><span class="dot" style="background:rgba(99,102,241,.7)"></span>คุณ</span>
         <span><span class="dot" style="border:1px dashed var(--k-line4)"></span>ยังขาด (ต่ำกว่าขั้นต่ำ)</span>
         <span><span class="dot" style="background:rgba(56,189,248,.6)"></span>งานรอง (ไปช่วยเว็บอื่น)</span>
+        <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><span class="bd st-X" style="font-size:10px;padding:1px 6px">หยุด</span><span class="bd st-KL" style="font-size:10px;padding:1px 6px">ลา</span><span class="bd st-X4" style="font-size:10px;padding:1px 6px">ครึ่งวัน</span><span class="bd st-TX" style="font-size:10px;padding:1px 6px">สลับวันหยุด</span><span class="bd st-XX" style="font-size:10px;padding:1px 6px">สลับกะ</span><span class="bd st-PN" style="font-size:10px;padding:1px 6px">พักร้อน</span><span class="bd st-KP" style="font-size:10px;padding:1px 6px">ขาด</span></span>
         <span><span class="material-icons" style="font-size:12px;color:var(--k-amber-tx);vertical-align:-2px">history</span> เพิ่งทำเว็บนี้ไม่นาน</span>
       </div>
     </div>
