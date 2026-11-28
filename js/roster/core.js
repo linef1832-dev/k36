@@ -18,6 +18,9 @@
     date: null,
     shift: 'กะเช้า',
     dept: 'AM',
+    view: 'web',
+    q: '',
+    fStatus: '',
     tabs: null,       // [{label, dept, hide:[]}]
     tabIdx: 0,
     users: [],          // พนักงาน AM ทั้งหมด
@@ -264,7 +267,9 @@
       }
       $('rosterShift').value = S.shift;
     }
+    try { const v = localStorage.getItem('roster_view'); if (v === 'person' || v === 'web') S.view = v; } catch (e) {}
     applyAdminUI();
+    syncSegs();
     S.draft = null;
     await window.rosterReload();
     subscribe();
@@ -274,7 +279,7 @@
     const page = $('rosterPage');
     const admin = window.rosterIsAdmin();
     if (page) page.classList.toggle('admin', admin);
-    $('rosterAdminBar').classList.toggle('hidden', !admin);
+    $('rosterAdminBar').style.display = admin ? 'flex' : 'none';
     $('rosterModeTag').textContent = (admin ? 'โหมดจัดเวร' : 'โหมดดู') + ' · ' + (currentTab().label || S.dept);
     const sb = $('rosterSettingsBtn');
     if (sb) sb.style.display = admin ? '' : 'none';
@@ -291,7 +296,7 @@
     const tabs = S.tabs || DEFAULT_TABS;
     if (!tabs[i] || i === S.tabIdx) return;
     if (S.draft) {
-      const ok = await Swal.fire({ icon: 'question', title: 'มีตารางที่ยังไม่ได้บันทึก', text: 'สลับแท็บแล้ว draft จะหาย ไปต่อไหม?', showCancelButton: true, confirmButtonText: 'ไปต่อ', cancelButtonText: 'อยู่ก่อน', confirmButtonColor: '#6366f1' });
+      const ok = await Swal.fire({ icon: 'question', title: 'มีตารางที่ยังไม่ได้บันทึก', text: 'สลับแท็บแล้ว draft จะหาย ไปต่อไหม?', showCancelButton: true, confirmButtonText: 'ไปต่อ', cancelButtonText: 'อยู่ก่อน', confirmButtonColor: '#b8901f' });
       if (!ok.isConfirmed) return;
     }
     S.tabIdx = i;
@@ -301,6 +306,7 @@
     await loadUsers();
     renderTabs();
     applyAdminUI();
+    syncSegs();
     await window.rosterReload();
   };
 
@@ -324,6 +330,16 @@
   };
   window.rosterShiftDate = function(n) { $('rosterDate').value = addDays(S.date, n); window.rosterReload(); };
   window.rosterGoToday = function() { $('rosterDate').value = todayStr(); window.rosterReload(); };
+  window.rosterSetShift = function(sh) { if (!SHIFTS.includes(sh)) return; $('rosterShift').value = sh; syncSegs(); window.rosterReload(); };
+  window.rosterSetView = function(v) { S.view = v === 'person' ? 'person' : 'web'; try { localStorage.setItem('roster_view', S.view); } catch (e) {} syncSegs(); render(); };
+  window.rosterSetQuery = function(v) { S.q = String(v || ''); render(); };
+  window.rosterSetStatus = function(v) { S.fStatus = String(v || ''); render(); };
+  window.rosterClearFilters = function() { S.q = ''; S.fStatus = ''; const q = $('rosterQ'); if (q) q.value = ''; const st = $('rosterStatus'); if (st) st.value = ''; render(); };
+  function syncSegs() {
+    document.querySelectorAll('#rosterShiftSeg button').forEach((b => b.classList.toggle('on', b.dataset.sh === ($('rosterShift') ? $('rosterShift').value : S.shift))));
+    document.querySelectorAll('#rosterViewSeg button').forEach((b => b.classList.toggle('on', b.dataset.v === S.view)));
+    const sf = $('rosterStatusF'); if (sf) sf.style.display = S.view === 'person' ? '' : 'none';
+  }
 
   function subscribe() {
     if (S.sub) return;
@@ -352,28 +368,43 @@
   // ---------------------------------------------------------------- render
   function current() { return S.draft || S.saved; }
 
+  function initials(name) {
+    const n = String(name || '').trim();
+    return (n.slice(0, 2) || '?').toUpperCase();
+  }
+  function lastTeamOf(uid) {
+    const m = S.rotation && S.rotation.lastSeen[String(uid)];
+    if (!m) return null;
+    let best = null;
+    Object.entries(m).forEach((([t, ago]) => { if (!best || ago < best.ago) best = { team: t, ago: ago }; }));
+    return best;
+  }
+  const agoText = ago => ago === 1 ? 'เมื่อวาน' : `${ago} วันก่อน`;
+
   function render() {
     const roster = current();
     const admin = window.rosterIsAdmin();
     const T = teams();
-    const assignedIds = new Set;
-    T.forEach((t => ((roster && roster[t]) || []).forEach((u => { if (!isPh(u)) assignedIds.add(String(u.id)); }))));
-    const spare = S.active.filter((u => !assignedIds.has(String(u.id))));
-    const placed = assignedIds.size;
+    const teamOf = {};
+    T.forEach((t => ((roster && roster[t]) || []).forEach((u => { if (!isPh(u)) teamOf[String(u.id)] = t; }))));
+    const spare = S.active.filter((u => !teamOf[String(u.id)]));
+    const placed = Object.keys(teamOf).length;
     const needTotal = T.reduce(((a, t) => a + S.quota[t].target), 0);
     const minTotal = T.reduce(((a, t) => a + S.quota[t].min), 0);
+    const q = S.q.trim().toLowerCase();
+    const match = u => !q || String(u.username || '').toLowerCase().includes(q);
+    const away = S.users.filter((u => { if (!S.leaves.has(String(u.id))) return false; const sh = S.shiftToday[String(u.id)] || u.allowed_shift; return sh === S.shift || sh === 'all'; }));
 
-    // stats
+    // ---- บรรทัดนับ
     const LS = S.leaveStat || {};
-    let st = `<span class="rs-stat">มา <b>${S.active.length}</b></span>`;
-    [ [ 'off', 'หยุด', 'X' ], [ 'leave', 'ลา', 'X4 / KL / PN' ], [ 'swapday', 'สลับวันหยุด', 'TX' ], [ 'shift', 'เปลี่ยนกะ', 'XX' ], [ 'absent', 'ขาด', 'KP' ], [ 'other', 'อื่นๆ', '' ] ].forEach((([k, lb, code]) => {
-      if (LS[k]) st += `<span class="rs-stat" title="${code}">${lb} <b>${LS[k]}</b></span>`;
-    }));
-    if (roster) st += `<span class="rs-stat ${placed >= S.active.length ? 'ok' : 'warn'}">ลงแล้ว <b>${placed}</b>/${S.active.length}</span>`;
-    st += `<span class="rs-stat" title="รวมขั้นต่ำ – รวมสูงสุด">ตั้งไว้ <b>${minTotal}</b>–${needTotal}</span>`;
-    $('rosterStats').innerHTML = st;
+    let st = `พนักงาน: <b>${S.active.length}</b> / ${S.active.length + away.length}`;
+    if (roster) st += ` · ลงเว็บแล้ว <b>${placed}</b>`;
+    let r = '';
+    if (roster && spare.length) r += `<span class="bd bd-no">ยังไม่ได้ลง: ${spare.length}</span>`;
+    [ [ 'off', 'หยุด' ], [ 'leave', 'ลา' ], [ 'swapday', 'สลับวันหยุด' ], [ 'shift', 'เปลี่ยนกะ' ], [ 'absent', 'ขาด' ], [ 'other', 'อื่นๆ' ] ].forEach((([k, lb]) => { if (LS[k]) r += `<span class="bd bd-off">${lb}: ${LS[k]}</span>`; }));
+    $('rosterStats').innerHTML = st + `<span class="r">${r}</span>`;
 
-    // แจ้งเตือนคนขาด/ล้น เทียบกับตัวเลขที่ตั้ง → ล็อกปุ่มสุ่ม
+    // ---- แจ้งเตือนคนขาด/เกิน → ล็อกปุ่มสุ่ม
     const fit = S.active.length >= minTotal && S.active.length <= needTotal;
     S.fit = fit;
     const al = $('rosterAlert');
@@ -382,13 +413,13 @@
       const over = S.active.length - needTotal, under = minTotal - S.active.length;
       al.className = 'rs-alert';
       al.innerHTML = over > 0
-        ? `<span class="material-icons">error_outline</span><div><b>คนเกิน ${over} คน</b> — วันนี้มา ${S.active.length} คน แต่สูงสุดรวมทุกเว็บ = ${needTotal}<br><span style="font-weight:600">เพิ่มตัวเลข "สูงสุด" ของเว็บที่ต้องการให้รวมได้อย่างน้อย ${S.active.length} แล้วค่อยสุ่ม</span></div>`
-        : `<span class="material-icons">error_outline</span><div><b>คนขาด ${under} คน</b> — วันนี้มา ${S.active.length} คน แต่ขั้นต่ำรวมทุกเว็บ = ${minTotal}<br><span style="font-weight:600">ลดตัวเลข "ขั้นต่ำ" ให้รวมไม่เกิน ${S.active.length} แล้วค่อยสุ่ม</span></div>`;
+        ? `<span class="material-icons">error_outline</span><div><b>คนเกิน ${over} คน</b> — วันนี้มา ${S.active.length} คน แต่สูงสุดรวมทุกเว็บ = ${needTotal}<br><span style="font-weight:600">ไปที่ ตั้งค่า → จำนวนคนต่อเว็บ แล้วเพิ่ม "สูงสุด" ให้รวมได้อย่างน้อย ${S.active.length}</span></div>`
+        : `<span class="material-icons">error_outline</span><div><b>คนขาด ${under} คน</b> — วันนี้มา ${S.active.length} คน แต่ขั้นต่ำรวมทุกเว็บ = ${minTotal}<br><span style="font-weight:600">ไปที่ ตั้งค่า → จำนวนคนต่อเว็บ แล้วลด "ขั้นต่ำ" ให้รวมไม่เกิน ${S.active.length}</span></div>`;
       al.classList.remove('hidden');
       if (genBtn) { genBtn.disabled = true; genBtn.title = 'ปรับจำนวนคนต่อเว็บก่อน'; }
     } else if (roster && spare.length && admin) {
       al.className = 'rs-alert warn';
-      al.innerHTML = `<span class="material-icons">warning_amber</span><div><b>${spare.length} คนยังไม่ได้ลงเว็บ</b> — กดชื่อเพื่อเลือกเว็บ แล้วกด "บันทึก"<br>${spare.map((u => `<span class="rs-name spare" onclick="rosterMove('${esc(String(u.id))}','')">${esc(u.username)}</span>`)).join('')}</div>`;
+      al.innerHTML = `<span class="material-icons">warning_amber</span><div><b>${spare.length} คนยังไม่ได้ลงเว็บ</b> — กดชื่อเพื่อเลือกเว็บ แล้วกด "บันทึก"<br>${spare.map((u => `<span class="bd bd-no click" style="margin:4px 4px 0 0" onclick="rosterMove('${esc(String(u.id))}','')">${esc(u.username)}</span>`)).join('')}</div>`;
       al.classList.remove('hidden');
       if (genBtn) { genBtn.disabled = false; genBtn.title = ''; }
     } else {
@@ -396,414 +427,130 @@
       if (genBtn) { genBtn.disabled = false; genBtn.title = ''; }
     }
 
-    // my box
+    // ---- การ์ดของฉัน
     const mb = $('rosterMeBox');
     const m = me();
-    if (m && roster) {
-      let myTeam = null, mates = [];
-      for (const t of T) {
-        const l = roster[t] || [];
-        if (l.some(isMe)) { myTeam = t; mates = l.filter((u => !isPh(u) && !isMe(u))).map((u => u.username)); break; }
-      }
+    if (m) {
+      const myTeam = teamOf[String(m.id)] || null;
+      const mates = myTeam ? (roster[myTeam] || []).filter((u => !isPh(u) && !isMe(u))).map((u => u.username)) : [];
       const onShift = S.active.some(isMe);
+      const myCode = (S.leaveByUser || {})[String(m.id)];
+      let right = '';
+      if (myTeam) right = `<div><div class="big"><span class="bd bd-web" style="font-size:12.5px;padding:3px 10px">${esc(myTeam)}</span></div><div style="font-size:11.5px;color:var(--k-mute);margin-top:4px">${mates.length ? 'ร่วมกับ ' + esc(mates.join(', ')) : 'คนเดียว'}</div></div>`;
+      else if (S.leaves.has(String(m.id))) right = `<span class="bd bd-off" style="font-size:12px">${esc(STATUS_LB[myCode] || 'ไม่มาวันนี้')}</span>`;
+      else if (onShift) right = `<span class="bd bd-no" style="font-size:12px">${roster ? 'ยังไม่ได้ลงเว็บ' : 'ยังไม่ได้จัดเวร'}</span>`;
+      else right = `<span class="bd bd-off" style="font-size:12px">ไม่ได้อยู่กะนี้</span>`;
       mb.classList.remove('hidden');
-      if (myTeam) {
-        mb.classList.remove('none');
-        mb.innerHTML = `<span class="material-icons" style="font-size:26px;color:#818cf8">person_pin</span><div><div class="lbl">${esc(fmtDate(S.date))} · ${esc(S.shift)} — คุณอยู่</div><div class="big">${esc(myTeam)}</div><div class="with">${mates.length ? 'กับ ' + esc(mates.join(', ')) : 'คนเดียว'}</div></div>`;
-      } else {
-        mb.classList.add('none');
-        mb.innerHTML = `<span class="material-icons" style="font-size:26px;color:var(--k-mute)">person_outline</span><div><div class="lbl">${esc(fmtDate(S.date))} · ${esc(S.shift)}</div><div class="big">${onShift ? 'คุณยังไม่ได้ลงเว็บ' : S.leaves.has(String(m.id)) ? 'คุณลาวันนี้' : 'คุณไม่ได้อยู่กะนี้'}</div></div>`;
-      }
+      mb.innerHTML = `<span class="rs-av me">${esc(initials(m.username))}</span><div><div class="nm">${esc(m.username)}</div><div class="sub">งานของฉัน · ${esc(fmtDate(S.date))} · ${esc(S.shift)}</div></div><div class="my">${right}</div>`;
     } else mb.classList.add('hidden');
 
-    // draft bar
+    // ---- draft bar
     const db = $('rosterDraftBar');
     db.classList.toggle('hidden', !S.draft);
     if (S.draft && S.draft._summary) $('rosterDraftText').innerHTML = S.draft._summary;
     const gl = $('rosterGenLabel');
     if (gl) gl.textContent = roster ? 'สุ่มใหม่ทั้งหมด' : 'สุ่มจัดหน้าที่';
 
-    // table
+    // ---- ตาราง
     const wrap = $('rosterTableWrap');
+    const awayBox = $('rosterAway');
     if (!roster && !admin) {
-      wrap.innerHTML = `<div class="rs-empty"><span class="material-icons" style="font-size:36px;display:block;margin-bottom:6px;color:var(--k-mute2)">event_busy</span>ยังไม่ได้จัดหน้าที่ของ ${esc(fmtDate(S.date))} · ${esc(S.shift)}</div>`;
+      wrap.innerHTML = `<div class="rs-empty"><span class="material-icons" style="font-size:34px;display:block;margin-bottom:6px;color:var(--k-mute2)">event_busy</span>ยังไม่ได้จัดหน้าที่ของ ${esc(fmtDate(S.date))} · ${esc(S.shift)}</div>`;
+      awayBox.innerHTML = '';
       return;
     }
-    let html = '<table class="rs-table">';
+    if (S.view === 'person') renderPerson({ roster, admin, T, teamOf, away, match });
+    else renderWeb({ roster, admin, T, spare, away, match });
+  }
+
+  function nameBadge(u, team, admin, opts) {
+    opts = opts || {};
+    const ago = team ? daysAgo(u.id, team) : Infinity;
+    const rep = team && ago !== Infinity && ago <= S.gap;
+    const cls = 'bd ' + (isMe(u) ? 'bd-me' : rep ? 'bd-rep' : 'bd-ok') + (admin && !opts.noClick ? ' click' : '') + (opts.dim ? ' dimmed' : '');
+    const tip = rep ? `เพิ่งอยู่ ${team} เมื่อ ${agoText(ago)}` : (ago === Infinity ? 'ไม่เคยทำเว็บนี้' : `ล่าสุด ${agoText(ago)}`);
+    const click = admin && !opts.noClick ? ` onclick="rosterMove('${esc(String(u.id))}','${team || ''}')"` : '';
+    const style = opts.dim ? ' style="opacity:.35"' : '';
+    return `<span class="${cls}" title="${esc(tip)}"${click}${style}>${rep ? '<span class="material-icons" style="font-size:12px">history</span>' : ''}${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}</span>`;
+  }
+
+  function renderWeb({ roster, admin, T, spare, away, match }) {
+    const wrap = $('rosterTableWrap');
+    const q = S.q.trim();
+    let html = '<table class="rs-table"><thead><tr><th style="width:120px">เว็บ</th><th>พนักงาน</th><th style="width:90px;text-align:right">จำนวน</th></tr></thead><tbody>';
     T.forEach((t => {
-      const q = S.quota[t];
+      const qo = S.quota[t];
       const list = (roster && roster[t]) || [];
       const real = list.filter((u => !isPh(u)));
       const phCount = list.length - real.length;
-      const missing = roster ? Math.max(phCount, q.min - real.length, 0) : q.target;
+      const missing = roster ? Math.max(phCount, qo.min - real.length, 0) : qo.target;
       const mine = real.some(isMe);
-      let cells = real.map((u => {
-        const ago = daysAgo(u.id, t);
-        const rep = ago !== Infinity && ago <= S.gap;
-        const cls = 'rs-name' + (isMe(u) ? ' me' : '') + (rep ? ' rep' : '') + (u._new ? ' new' : '');
-        const tip = rep ? `เพิ่งอยู่ ${t} เมื่อ ${ago} วันก่อน` : (ago === Infinity ? 'ไม่เคยทำเว็บนี้' : `ล่าสุด ${ago} วันก่อน`);
-        const click = admin ? ` onclick="rosterMove('${esc(String(u.id))}','${t}')"` : '';
-        return `<span class="${cls}" title="${esc(tip)}"${click}>${rep ? '<span class="material-icons">history</span>' : ''}${esc(u.username)}</span>`;
-      })).join('');
-      for (let i = 0; i < missing; i++) cells += `<span class="rs-miss">ขาด</span>`;
-      if (admin && roster && spare.length && missing > 0) cells += `<span class="rs-add" onclick="rosterAddTo('${t}')"><span class="material-icons">add</span>เพิ่ม</span>`;
-      if (!cells) cells = `<span class="rs-miss" style="border-style:solid;opacity:.6">ไม่มีคน</span>`;
-      const qCell = `<span style="font-size:11.5px;color:var(--k-mute);font-weight:700" title="ลงแล้ว / สูงสุด (ขั้นต่ำ ${q.min})">${real.length}/${q.target}</span>`;
-      html += `<tr class="${mine ? 'hl' : ''}"><th>${t}<small>${real.length} คน</small></th><td>${cells}</td><td class="q">${qCell}</td></tr>`;
+      let cells = real.map((u => nameBadge(u, t, admin, { dim: q && !match(u) }))).join('');
+      for (let i = 0; i < missing; i++) cells += `<span class="bd bd-no miss">ขาด</span>`;
+      if (admin && roster && spare.length && missing > 0) cells += `<span class="add" onclick="rosterAddTo('${t}')">+ เพิ่ม</span>`;
+      if (!cells) cells = `<span class="dim">—</span>`;
+      const pct = qo.target ? Math.min(100, Math.round(real.length / qo.target * 100)) : 0;
+      const warn = real.length < qo.min;
+      html += `<tr class="${mine ? 'me' : ''}"><td class="web">${t}<small>${real.length} คน</small></td><td><div class="names">${cells}</div></td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
     }));
-    // แถว "ไม่มา" — คน AM ของกะนี้ที่ติดลา/หยุด (แอดมินกดชื่อเพื่อเอากลับมาทำงานได้)
-    {
-      const LB = { X: 'หยุด', XX: 'สลับกะ', X4: 'ครึ่งวัน', KL: 'ลา', TX: 'สลับวันหยุด', PN: 'พักร้อน', KP: 'ขาด' };
-      const away = S.users.filter((u => {
-        if (!S.leaves.has(String(u.id))) return false;
-        const sh = S.shiftToday[String(u.id)] || u.allowed_shift;
-        return sh === S.shift || sh === 'all';
-      }));
-      if (away.length) {
-        const cells = away.map((u => {
-          const code = (S.leaveByUser || {})[String(u.id)] || '';
-          const click = admin ? ` onclick="rosterReturn('${esc(String(u.id))}')" title="กดเพื่อเปลี่ยนสถานะเป็น มาทำงาน"` : '';
-          return `<span class="rs-name spare${isMe(u) ? ' me' : ''}" style="opacity:.75;text-decoration:line-through;text-decoration-color:var(--k-mute2)"${click}>${esc(u.username)}<span style="font-size:10px;opacity:.8;text-decoration:none;margin-left:2px">${esc(LB[code] || code)}</span></span>`;
-        })).join('');
-        html += `<tr class="spare"><th style="color:var(--k-red-tx)">ไม่มา<small>${away.length} คน</small></th><td colspan="2">${cells}</td></tr>`;
-      }
-    }
-    html += '</table>';
+    html += '</tbody></table>';
     wrap.innerHTML = html;
-
+    renderAway(away, admin, match);
   }
 
-  // ---------------------------------------------------------------- กล่องตั้งค่ารวม (เมนูซ้าย / เนื้อหาขวา)
-  window.rosterOpenSettings = async function() {
-    if (!window.rosterIsAdmin()) return;
-    const SH = SHIFTS;
-    const webs = allTeams();
-    const depts = systemDepts();
-    const normDept = u => { let d = u && u.department || 'AM'; if (d === 'TRAINER') d = 'AMQL'; return String(d).toUpperCase(); };
-    const D = {
-      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice() }))),
-      cfg: S.dept,                 // แท็บ (แผนก) ที่กำลังตั้งค่าในกล่อง
-      shift: SH.includes(S.shift) ? S.shift : SH[0],
-      quota: {},                   // dept -> shift -> web -> {min,target}
-      access: {},
-      gapCfg: {},
-      loadedDepts: new Set
-    };
-    // --- โหลด: access + gap ทั้งก้อน, quota ของทุกแท็บ
-    const allDeptKeys = [];
-    D.tabs.forEach((t => SH.forEach((sh => allDeptKeys.push(`roster_quota_${t.dept}_${sh}`)))));
-    let rows = [];
-    try { const r = await appDB.from('settings').select('key, value').in('key', [ ...allDeptKeys, 'duty_access_matrix', 'duty_rotation_gap' ]); rows = r.data || []; } catch (e) {}
-    const rowOf = k => rows.find((r => r.key === k));
-    const parse = (r, fb) => { try { return r && r.value ? JSON.parse(r.value) : fb; } catch (e) { return fb; } };
-    D.access = Object.assign({}, parse(rowOf('duty_access_matrix'), S.access || {}));
-    const gapRaw = parse(rowOf('duty_rotation_gap'), null);
-    if (gapRaw && typeof gapRaw === 'object') D.gapCfg = Object.assign({}, gapRaw);
-    else if (!isNaN(parseInt(gapRaw))) { const L = parseInt(gapRaw); D.gapCfg = { AM: L, OD: L, AMQL: L, ODQL: L }; }
-    const ensureQuota = dept => {
-      if (D.quota[dept]) return;
-      D.quota[dept] = {};
-      SH.forEach((sh => {
-        const raw = parse(rowOf(`roster_quota_${dept}_${sh}`), null);
-        const q = {};
-        webs.forEach((w => {
-          const v = raw && raw[w] || {};
-          let min = parseInt(v.min), target = parseInt(v.target);
-          if (isNaN(min) || min < 0) min = raw && raw[w] ? 0 : 1;
-          if (isNaN(target) || target < min) target = Math.max(min, raw && raw[w] ? min : 2);
-          q[w] = { min: min, target: target };
-        }));
-        D.quota[dept][sh] = q;
-      }));
-    };
-    D.tabs.forEach((t => ensureQuota(t.dept)));
-    const gapOf = dept => { const v = parseInt(D.gapCfg[dept]); return isNaN(v) || v < 0 ? 3 : Math.min(30, v); };
-    const tabOf = dept => D.tabs.find((t => t.dept === dept));
-    const hideOf = dept => { const t = tabOf(dept); return t ? t.hide : []; };
-    const usersOf = dept => (S.allUsers || []).filter((u => u && normDept(u) === dept)).sort(((a, b) => String(a.username).localeCompare(String(b.username), 'th')));
-    // คนที่มาวันนี้ของแผนกที่ตั้งค่า: รู้แน่เฉพาะแผนกที่เปิดอยู่
-    const cameOf = dept => dept === S.dept ? S.active.length : null;
-
-    const deptPills = () => D.tabs.map((t => `<button type="button" class="pill${t.dept === D.cfg ? ' on' : ''}" data-cfg="${esc(t.dept)}">${esc(t.label)}</button>`)).join('');
-    const tabsHtml = () => D.tabs.map(((t, i) => `
-      <tr data-i="${i}">
-        <td style="width:22px;color:var(--k-mute);font-weight:900">${i + 1}</td>
-        <td><input type="text" data-f="label" value="${esc(t.label)}" placeholder="ชื่อแท็บ" style="width:100%;min-width:110px"></td>
-        <td><select data-f="dept">${depts.map((d => `<option value="${esc(d)}" ${d === t.dept ? 'selected' : ''}>${esc(d)}</option>`)).join('')}</select></td>
-        <td style="white-space:nowrap"><button type="button" class="bt" data-act="up">▲</button> <button type="button" class="bt" data-act="down">▼</button> <button type="button" class="bt d" data-act="del"><span class="material-icons" style="font-size:14px">close</span></button></td>
-      </tr>`)).join('');
-    const quotaHtml = () => {
-      ensureQuota(D.cfg);
-      const q = D.quota[D.cfg][D.shift];
-      const hide = hideOf(D.cfg);
-      const came = cameOf(D.cfg);
-      let mn = 0, mx = 0;
-      const body = webs.map((w => {
-        const on = !hide.includes(w);
-        if (on) { mn += q[w].min; mx += q[w].target; }
-        return `<tr class="${on ? '' : 'off'}" data-w="${esc(w)}">
-          <td style="font-weight:900;color:var(--k-tx-strong)">${esc(w)}</td>
-          <td><input type="checkbox" data-show ${on ? 'checked' : ''} title="แสดงเว็บนี้ในแท็บ"></td>
-          <td><span class="q"><button type="button" data-q="min" data-d="-1">−</button><b>${q[w].min}</b><button type="button" data-q="min" data-d="1">+</button></span></td>
-          <td><span class="q"><button type="button" data-q="target" data-d="-1">−</button><b>${q[w].target}</b><button type="button" data-q="target" data-d="1">+</button></span></td>
-        </tr>`;
-      })).join('');
-      let msg = '';
-      if (came === null) msg = `<div class="msg" style="color:var(--k-mute)">รวมขั้นต่ำ ${mn} – สูงสุด ${mx}</div>`;
-      else if (came > mx) msg = `<div class="msg warn">คนเกิน ${came - mx} คน — วันนี้มา ${came} แต่สูงสุดรวม ${mx} (เพิ่ม "สูงสุด")</div>`;
-      else if (came < mn) msg = `<div class="msg warn">คนขาด ${mn - came} คน — วันนี้มา ${came} แต่ขั้นต่ำรวม ${mn} (ลด "ขั้นต่ำ")</div>`;
-      else msg = `<div class="msg ok">พอดี — วันนี้มา ${came} อยู่ในช่วง ${mn}–${mx}</div>`;
-      return `<table><thead><tr><th>เว็บ</th><th>แสดง</th><th>ขั้นต่ำ</th><th>สูงสุด</th></tr></thead><tbody>${body}</tbody>
-        <tfoot><tr class="tot"><td>รวม (เฉพาะเว็บที่แสดง)</td><td></td><td>${mn}</td><td>${mx}</td></tr></tfoot></table>${msg}`;
-    };
-    const accessHtml = () => {
-      const T = webs.filter((w => !hideOf(D.cfg).includes(w)));
-      const users = usersOf(D.cfg);
-      if (!users.length) return '<div class="rsx-note">ไม่มีพนักงานในแผนกนี้</div>';
-      const head = T.map((t => `<th style="text-align:center">${esc(t)}</th>`)).join('');
-      const body = users.map((u => {
-        const uid = String(u.id);
-        const sh = u.allowed_shift && u.allowed_shift !== 'all' ? `<span style="font-size:10px;color:var(--k-mute);margin-left:4px">${esc(u.allowed_shift)}</span>` : '';
-        return `<tr><td style="font-weight:800;color:var(--k-tx-strong);white-space:nowrap">${esc(u.username)}${sh}</td>${T.map((t => `<td style="text-align:center"><input type="checkbox" data-u="${uid}" data-t="${esc(t)}" ${(D.access[uid] || []).includes(t) ? 'checked' : ''}></td>`)).join('')}</tr>`;
-      })).join('');
-      return `<div style="overflow:auto;max-height:46vh;border:1px solid var(--k-line);border-radius:10px"><table><thead><tr><th>พนักงาน</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
-    };
-    const rulesHtml = () => `<label style="display:flex;align-items:center;gap:10px;font-size:13px;font-weight:800;color:var(--k-tx)">เว้นซ้ำเว็บ <input type="number" id="rsxGap" min="0" max="30" value="${gapOf(D.cfg)}" style="width:74px;text-align:center"> วัน</label>
-      <div class="rsx-note">ทำเว็บไหนแล้ว ต้องเว้นกี่วันถึงกลับไปเว็บนั้นได้อีก · 0 = ไม่เว้น · ตั้งแยกต่อแท็บ</div>`;
-    const cfgBar = () => `<div class="rsx-cfg" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span style="font-size:11px;color:var(--k-mute);font-weight:800">ตั้งค่าของแท็บ:</span>${deptPills()}</div>`;
-
-    const html = `
-      <div class="rsx">
-        <div class="rsx-nav">
-          <button type="button" class="on" data-p="tabs"><span class="material-icons">view_agenda</span>แท็บแผนก</button>
-          <button type="button" data-p="quota"><span class="material-icons">format_list_numbered</span>จำนวนคนต่อเว็บ</button>
-          <button type="button" data-p="access"><span class="material-icons">rule</span>สิทธิ์เว็บ</button>
-          <button type="button" data-p="rules"><span class="material-icons">history</span>กฎการสุ่ม</button>
-        </div>
-        <div>
-          <div class="rsx-pane on" data-p="tabs">
-            <p class="rsx-h">แท็บแผนก — ชื่อแท็บ และแผนกที่ดึงพนักงาน</p>
-            <table><thead><tr><th></th><th>ชื่อแท็บ</th><th>แผนก</th><th></th></tr></thead><tbody id="rsxTabs">${tabsHtml()}</tbody></table>
-            <div style="margin-top:8px"><button type="button" class="bt" id="rsxAddTab"><span class="material-icons" style="font-size:14px">add</span>เพิ่มแท็บ</button></div>
-            <div class="rsx-note">เว็บที่แสดงในแต่ละแท็บ ตั้งได้ที่ "จำนวนคนต่อเว็บ" (ช่องแสดง) · แผนกหนึ่งมีได้แท็บเดียว</div>
-          </div>
-          <div class="rsx-pane" data-p="quota">
-            ${cfgBar()}
-            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span style="font-size:11px;color:var(--k-mute);font-weight:800">กะ:</span>${SH.map((sh => `<button type="button" class="pill${sh === D.shift ? ' on' : ''}" data-sh="${sh}">${sh}</button>`)).join('')}</div>
-            <div id="rsxQuota">${quotaHtml()}</div>
-            <div class="rsx-note">ขั้นต่ำ = ต้องถึง · สูงสุด = ห้ามเกิน · ไม่ติ๊ก "แสดง" = ซ่อนเว็บนั้นจากแท็บนี้ (ไม่นับรวม)</div>
-          </div>
-          <div class="rsx-pane" data-p="access">
-            ${cfgBar()}
-            <div id="rsxAccess">${accessHtml()}</div>
-            <div class="rsx-note">ใช้ร่วมกับหน้าจัดหน้าที่เดิม</div>
-          </div>
-          <div class="rsx-pane" data-p="rules">
-            ${cfgBar()}
-            <div id="rsxRules">${rulesHtml()}</div>
-          </div>
-        </div>
-      </div>`;
-
-    const r = await Swal.fire({
-      title: `<div style="font-size:15px;font-weight:900;display:flex;align-items:center;gap:8px"><span class="material-icons" style="font-size:18px;color:#818cf8">settings</span>ตั้งค่าจัดหน้าที่</div>`,
-      html: html,
-      width: Math.min(880, window.innerWidth - 24), background: '#0b1120',
-      showCancelButton: true, confirmButtonText: 'บันทึกทั้งหมด', cancelButtonText: 'ปิด', confirmButtonColor: '#6366f1', cancelButtonColor: '#475569',
-      customClass: { popup: 'rounded-3xl border border-slate-700' },
-      didOpen: (el) => {
-        const hc = el.querySelector('.swal2-html-container');
-        hc.style.padding = '0'; hc.style.margin = '8px 0 0';
-        const collectTabs = () => { el.querySelectorAll('#rsxTabs tr').forEach((row => { const i = +row.dataset.i; D.tabs[i].label = row.querySelector('[data-f=label]').value.trim(); D.tabs[i].dept = String(row.querySelector('[data-f=dept]').value).toUpperCase(); })); };
-        const collectAccess = () => { el.querySelectorAll('#rsxAccess input[data-u]').forEach((cb => { const uid = cb.dataset.u, t = cb.dataset.t; D.access[uid] = (D.access[uid] || []).filter((x => x !== t)); if (cb.checked) D.access[uid].push(t); })); };
-        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); };
-        const repaintCfg = () => {
-          el.querySelectorAll('.rsx-cfg').forEach((c => { c.innerHTML = `<span style="font-size:11px;color:var(--k-mute);font-weight:800">ตั้งค่าของแท็บ:</span>${deptPills()}`; }));
-          el.querySelector('#rsxQuota').innerHTML = quotaHtml();
-          el.querySelector('#rsxAccess').innerHTML = accessHtml();
-          el.querySelector('#rsxRules').innerHTML = rulesHtml();
-        };
-        el._collect = () => { collectTabs(); collectAccess(); collectGap(); };
-        el.addEventListener('click', (ev => {
-          const nav = ev.target.closest('.rsx-nav button');
-          if (nav) { el.querySelectorAll('.rsx-nav button').forEach((b => b.classList.toggle('on', b === nav))); el.querySelectorAll('.rsx-pane').forEach((p => p.classList.toggle('on', p.dataset.p === nav.dataset.p))); return; }
-          const cfg = ev.target.closest('button[data-cfg]');
-          if (cfg) { collectAccess(); collectGap(); D.cfg = cfg.dataset.cfg; ensureQuota(D.cfg); repaintCfg(); return; }
-          const act = ev.target.closest('button[data-act]');
-          if (act) {
-            collectTabs(); const i = +act.closest('tr').dataset.i;
-            if (act.dataset.act === 'del') D.tabs.splice(i, 1);
-            if (act.dataset.act === 'up' && i > 0) [D.tabs[i - 1], D.tabs[i]] = [ D.tabs[i], D.tabs[i - 1] ];
-            if (act.dataset.act === 'down' && i < D.tabs.length - 1) [D.tabs[i + 1], D.tabs[i]] = [ D.tabs[i], D.tabs[i + 1] ];
-            el.querySelector('#rsxTabs').innerHTML = tabsHtml();
-            if (!tabOf(D.cfg) && D.tabs.length) D.cfg = D.tabs[0].dept;
-            D.tabs.forEach((t => ensureQuota(t.dept)));
-            repaintCfg();
-            return;
-          }
-          if (ev.target.closest('#rsxAddTab')) { collectTabs(); const used = D.tabs.map((t => t.dept)); const d = depts.find((x => !used.includes(x))) || depts[0] || 'AM'; D.tabs.push({ label: d, dept: d, hide: [] }); ensureQuota(d); el.querySelector('#rsxTabs').innerHTML = tabsHtml(); repaintCfg(); return; }
-          const pill = ev.target.closest('button[data-sh]');
-          if (pill) { D.shift = pill.dataset.sh; el.querySelectorAll('button[data-sh]').forEach((b => b.classList.toggle('on', b === pill))); el.querySelector('#rsxQuota').innerHTML = quotaHtml(); return; }
-          const qb = ev.target.closest('button[data-q]');
-          if (qb) { const w = qb.closest('tr').dataset.w; const q = D.quota[D.cfg][D.shift][w]; const f = qb.dataset.q; q[f] = Math.max(0, Math.min(30, q[f] + (+qb.dataset.d))); if (f === 'min' && q.target < q.min) q.target = q.min; if (f === 'target' && q.min > q.target) q.min = q.target; el.querySelector('#rsxQuota').innerHTML = quotaHtml(); return; }
-        }));
-        el.addEventListener('change', (ev => {
-          if (ev.target.matches('select[data-f=dept]')) { collectTabs(); D.tabs.forEach((t => ensureQuota(t.dept))); if (!tabOf(D.cfg)) D.cfg = D.tabs[0].dept; repaintCfg(); return; }
-          if (ev.target.matches('input[data-show]')) { collectAccess(); const w = ev.target.closest('tr').dataset.w; const t = tabOf(D.cfg); if (!t) return; if (ev.target.checked) t.hide = t.hide.filter((x => x !== w)); else if (!t.hide.includes(w)) t.hide.push(w); el.querySelector('#rsxQuota').innerHTML = quotaHtml(); el.querySelector('#rsxAccess').innerHTML = accessHtml(); }
-        }));
-      },
-      preConfirm: () => {
-        const el = Swal.getPopup();
-        el._collect();
-        const clean = normalizeTabs(D.tabs);
-        if (!clean.length) { Swal.showValidationMessage('ต้องมีอย่างน้อย 1 แท็บ'); return false; }
-        const seen = new Set;
-        for (const t of clean) { if (seen.has(t.dept)) { Swal.showValidationMessage(`แผนก ${t.dept} ซ้ำกัน 2 แท็บ`); return false; } seen.add(t.dept); }
-        return { tabs: clean };
+  function renderPerson({ roster, admin, T, teamOf, away, match }) {
+    const wrap = $('rosterTableWrap');
+    const rows = [];
+    const assignedBy = {};
+    T.forEach((t => ((roster && roster[t]) || []).forEach((u => { if (!isPh(u)) assignedBy[String(u.id)] = u.assigned_by || ''; }))));
+    const people = S.active.slice().concat(away);
+    people.sort(((a, b) => String(a.username).localeCompare(String(b.username), 'th')));
+    people.forEach((u => {
+      const uid = String(u.id);
+      const isAway = S.leaves.has(uid);
+      const team = teamOf[uid] || null;
+      const status = isAway ? 'away' : team ? 'on' : 'none';
+      if (S.fStatus && S.fStatus !== status) return;
+      if (!match(u)) return;
+      const code = (S.leaveByUser || {})[uid];
+      const shNow = S.shiftToday[uid] || u.allowed_shift || '';
+      const swapped = S.shiftToday[uid] && S.shiftToday[uid] !== u.allowed_shift;
+      const last = lastTeamOf(uid);
+      let stBadge = isAway ? `<span class="bd bd-off">${esc(STATUS_LB[code] || code || 'ไม่มา')}</span>` : team ? `<span class="bd bd-ok">ลงเว็บแล้ว</span>` : `<span class="bd bd-no">ยังไม่ได้ลง</span>`;
+      let job = '<span class="dim">—</span>';
+      if (team) {
+        const mates = (roster[team] || []).filter((x => !isPh(x) && String(x.id) !== uid)).map((x => x.username));
+        const ago = daysAgo(uid, team);
+        const rep = ago !== Infinity && ago <= S.gap;
+        job = `<span class="bd bd-web${admin ? ' click' : ''}"${admin ? ` onclick="rosterMove('${esc(uid)}','${team}')"` : ''}>${esc(team)}</span>${rep ? ` <span class="bd bd-rep"><span class="material-icons" style="font-size:12px">history</span>เพิ่งทำ ${esc(agoText(ago))}</span>` : ''}<div class="sub">${mates.length ? 'ร่วมกับ ' + esc(mates.slice(0, 4).join(', ')) + (mates.length > 4 ? ` +${mates.length - 4}` : '') : 'คนเดียว'}</div>`;
+      } else if (!isAway && admin && roster) {
+        job = `<span class="add" onclick="rosterMove('${esc(uid)}','')">+ เลือกเว็บ</span>`;
       }
-    });
-    if (!r.isConfirmed || !r.value) return;
-    Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-    try {
-      const ups = [ { key: 'roster_tabs', value: JSON.stringify(r.value.tabs) }, { key: 'duty_access_matrix', value: JSON.stringify(D.access) }, { key: 'duty_rotation_gap', value: JSON.stringify(D.gapCfg) } ];
-      r.value.tabs.forEach((t => { ensureQuota(t.dept); SH.forEach((sh => ups.push({ key: `roster_quota_${t.dept}_${sh}`, value: JSON.stringify(D.quota[t.dept][sh]) }))); }));
-      const { error } = await appDB.from('settings').upsert(ups);
-      if (error) throw error;
-      if (typeof SETTINGS !== 'undefined') SETTINGS.duty_rotation_gap = JSON.stringify(D.gapCfg);
-      if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
-      try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าจัดหน้าที่', performed_by: me() && me().username || '', target_details: `แท็บ: ${r.value.tabs.map((t => `${t.label} (${t.dept})`)).join(', ')} · อัปเดตจำนวน/สิทธิ์เว็บ/เว้นซ้ำ` } ]); } catch (e) {}
-      const curDept = S.dept;
-      S.tabs = r.value.tabs;
-      const idx = S.tabs.findIndex((t => t.dept === curDept));
-      S.tabIdx = idx >= 0 ? idx : 0;
-      S.dept = S.tabs[S.tabIdx].dept;
-      S.access = D.access;
-      S.draft = null; S.users = [];
-      await loadUsers();
-      renderTabs(); applyAdminUI();
-      await window.rosterReload();
-      Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', timer: 1000, showConfirmButton: false });
-    } catch (e) {
-      Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error');
-    }
-  };
+      const sub = isAway ? `${esc(STATUS_LB[code] || code || '')}${code ? ' (' + esc(code) + ')' : ''} · วันนี้` : (assignedBy[uid] ? `ลงโดย ${esc(assignedBy[uid])}` : '—');
+      const nameClick = admin ? (isAway ? ` onclick="rosterReturn('${esc(uid)}')" style="cursor:pointer" title="เปลี่ยนสถานะเป็น มาทำงาน"` : ` onclick="rosterMove('${esc(uid)}','${team || ''}')" style="cursor:pointer"`) : '';
+      rows.push(`<tr class="${isMe(u) ? 'me' : ''}${isAway ? ' away' : ''}">
+        <td><div class="p"${nameClick}><span class="rs-av${isMe(u) ? ' me' : ''}">${esc(initials(u.username))}</span><div><b>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}</b><small>${sub}</small></div></div></td>
+        <td><span class="bd bd-sh">${esc(shNow.replace('กะ', '') || '-')}</span>${swapped ? ' <span class="dim" style="font-size:11px">สลับมา</span>' : ''}</td>
+        <td>${stBadge}</td>
+        <td>${job}</td>
+        <td class="dim" style="font-size:11.5px">${last ? esc(last.team) + ' · ' + esc(agoText(last.ago)) : '—'}</td>
+      </tr>`);
+    }));
+    wrap.innerHTML = `<table class="rs-table"><thead><tr><th>พนักงาน</th><th style="width:90px">กะ</th><th style="width:120px">สถานะ</th><th>งานหลัก</th><th style="width:150px">ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="5" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
+    $('rosterAway').innerHTML = '';
+  }
 
-  // ---------------------------------------------------------------- ตั้งค่าแท็บแผนก (settings.roster_tabs)
-  window.rosterOpenTabConfig = async function() {
-    if (!window.rosterIsAdmin()) return;
-    const depts = systemDepts();
-    const webs = allTeams();
-    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice() })));
-    const rowHtml = (t, i) => `
-      <div class="rs-tabrow" data-i="${i}" style="border:1px solid var(--k-line2);border-radius:12px;padding:10px 12px;background:var(--k-panel2);display:flex;flex-direction:column;gap:8px">
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <span style="font-size:11px;font-weight:900;color:var(--k-mute);width:18px">${i + 1}.</span>
-          <input data-f="label" value="${esc(t.label)}" placeholder="ชื่อแท็บ เช่น ผู้สอน AM" style="flex:1;min-width:120px;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:13px;outline:none">
-          <select data-f="dept" style="height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:13px;outline:none">
-            ${depts.map((d => `<option value="${esc(d)}" ${d === t.dept ? 'selected' : ''}>${esc(d)}</option>`)).join('')}
-          </select>
-          <button type="button" data-act="up" title="เลื่อนขึ้น" style="width:30px;height:30px;border-radius:8px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);cursor:pointer">▲</button>
-          <button type="button" data-act="down" title="เลื่อนลง" style="width:30px;height:30px;border-radius:8px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);cursor:pointer">▼</button>
-          <button type="button" data-act="del" title="ลบแท็บ" style="width:30px;height:30px;border-radius:8px;border:1px solid rgba(239,68,68,.4);background:transparent;color:var(--k-red-tx);cursor:pointer"><span class="material-icons" style="font-size:16px">close</span></button>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
-          <span style="font-size:11px;font-weight:800;color:var(--k-mute);margin-right:4px">เว็บที่แสดง:</span>
-          ${webs.map((w => `<label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:var(--k-tx2);padding:3px 8px;border-radius:7px;border:1px solid var(--k-line);background:var(--k-panel);cursor:pointer"><input type="checkbox" data-w="${esc(w)}" ${t.hide.includes(w) ? '' : 'checked'} style="width:14px;height:14px">${esc(w)}</label>`)).join('')}
-        </div>
-      </div>`;
-    const paint = (el) => { el.querySelector('#rsTabList').innerHTML = draft.map(rowHtml).join('') || '<div style="font-size:12px;color:var(--k-mute);padding:10px">ยังไม่มีแท็บ — กด "เพิ่มแท็บ"</div>'; };
-    const collect = (el) => {
-      el.querySelectorAll('.rs-tabrow').forEach((row => {
-        const i = +row.dataset.i;
-        draft[i].label = row.querySelector('[data-f=label]').value.trim();
-        draft[i].dept = row.querySelector('[data-f=dept]').value;
-        draft[i].hide = [ ...row.querySelectorAll('input[data-w]') ].filter((c => !c.checked)).map((c => c.dataset.w));
-      }));
-    };
-    const r = await Swal.fire({
-      title: '<div style="font-size:15px;font-weight:900">ตั้งค่าแท็บแผนก</div>',
-      html: `<div style="font-size:11.5px;color:var(--k-mute);text-align:left;margin-bottom:10px;line-height:1.6">แต่ละแท็บดึงพนักงานจากค่า <b style="color:var(--k-tx)">แผนก</b> ในข้อมูลพนักงาน · ติ๊กเว็บที่ต้องการให้แสดงในแท็บนั้น (เว็บที่เพิ่มใหม่ในระบบจะแสดงอัตโนมัติ)</div>
-        <div id="rsTabList" style="display:flex;flex-direction:column;gap:8px;max-height:56vh;overflow-y:auto;text-align:left;padding:2px"></div>
-        <button type="button" id="rsTabAdd" style="margin-top:10px;height:34px;padding:0 14px;border-radius:9px;border:1px dashed var(--k-line3);background:transparent;color:var(--k-tx3);font-weight:800;font-size:12.5px;cursor:pointer">+ เพิ่มแท็บ</button>`,
-      width: Math.min(760, window.innerWidth - 24), background: '#0b1120',
-      showCancelButton: true, confirmButtonText: 'บันทึกแท็บ', cancelButtonText: 'ปิด', confirmButtonColor: '#6366f1', cancelButtonColor: '#475569',
-      customClass: { popup: 'rounded-3xl border border-slate-700' },
-      didOpen: (el) => {
-        paint(el);
-        el.addEventListener('click', (ev => {
-          const b = ev.target.closest('button[data-act]');
-          if (b) {
-            collect(el);
-            const row = b.closest('.rs-tabrow'); const i = +row.dataset.i;
-            if (b.dataset.act === 'del') draft.splice(i, 1);
-            if (b.dataset.act === 'up' && i > 0) [draft[i - 1], draft[i]] = [ draft[i], draft[i - 1] ];
-            if (b.dataset.act === 'down' && i < draft.length - 1) [draft[i + 1], draft[i]] = [ draft[i], draft[i + 1] ];
-            paint(el);
-            return;
-          }
-          if (ev.target.closest('#rsTabAdd')) {
-            collect(el);
-            const used = draft.map((t => t.dept));
-            const d = depts.find((x => !used.includes(x))) || depts[0] || 'AM';
-            draft.push({ label: d, dept: d, hide: [] });
-            paint(el);
-          }
-        }));
-      },
-      preConfirm: () => {
-        const el = Swal.getPopup();
-        collect(el);
-        const clean = normalizeTabs(draft);
-        if (!clean.length) { Swal.showValidationMessage('ต้องมีอย่างน้อย 1 แท็บ'); return false; }
-        const seen = new Set;
-        for (const t of clean) { if (seen.has(t.dept)) { Swal.showValidationMessage(`แผนก ${t.dept} ซ้ำกัน 2 แท็บ`); return false; } seen.add(t.dept); }
-        return clean;
-      }
-    });
-    if (!r.isConfirmed || !r.value) return;
-    const { error } = await appDB.from('settings').upsert([ { key: 'roster_tabs', value: JSON.stringify(r.value) } ]);
-    if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
-    try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าแท็บจัดหน้าที่', performed_by: me() && me().username || '', target_details: r.value.map((t => `${t.label} (${t.dept}${t.hide.length ? ' ซ่อน ' + t.hide.join('/') : ''})`)).join(', ') } ]); } catch (e) {}
-    const curDept = S.dept;
-    S.tabs = r.value;
-    const idx = S.tabs.findIndex((t => t.dept === curDept));
-    S.tabIdx = idx >= 0 ? idx : 0;
-    S.dept = S.tabs[S.tabIdx].dept;
-    S.draft = null; S.users = [];
-    await loadUsers();
-    renderTabs(); applyAdminUI();
-    await window.rosterReload();
-    Swal.fire({ icon: 'success', title: 'บันทึกแท็บแล้ว', timer: 1000, showConfirmButton: false });
-  };
-
-  // ---------------------------------------------------------------- เว้นซ้ำเว็บ (duty_rotation_gap — key เดียวกับหน้าเดิม เก็บแยกต่อแผนก)
-  window.rosterSaveGap = async function(v) {
-    if (!window.rosterIsAdmin()) return;
-    const n = Math.max(0, Math.min(30, parseInt(v) || 0));
-    try {
-      const { data } = await appDB.from('settings').select('value').eq('key', 'duty_rotation_gap').maybeSingle();
-      let cfg = {};
-      try {
-        const parsed = data && data.value ? JSON.parse(data.value) : {};
-        if (parsed && typeof parsed === 'object') cfg = parsed;
-        else if (!isNaN(parseInt(parsed))) { const L = parseInt(parsed); cfg = { AM: L, OD: L, AMQL: L, ODQL: L }; }
-      } catch (e) { cfg = {}; }
-      cfg[S.dept] = n;
-      const val = JSON.stringify(cfg);
-      const { error } = await appDB.from('settings').upsert([ { key: 'duty_rotation_gap', value: val } ]);
-      if (error) throw error;
-      if (typeof SETTINGS !== 'undefined') SETTINGS.duty_rotation_gap = val;
-      if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
-      S.gap = n;
-      try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าเว้นซ้ำเว็บ (' + S.dept + ')', performed_by: me() && me().username || '', target_details: `เว้น ${n} วัน (จากหน้าจัดหน้าที่ใหม่)` } ]); } catch (e) {}
-      await loadRotation();
-      render();
-      Swal.fire({ icon: 'success', title: n > 0 ? `เว้น ${n} วันก่อนกลับเว็บเดิม` : 'ปิดการเว้นวันแล้ว', timer: 1400, showConfirmButton: false });
-    } catch (e) {
-      Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error');
-      const gi = $('rosterGapInput'); if (gi) gi.value = S.gap;
-    }
-  };
+  function renderAway(away, admin, match) {
+    const box = $('rosterAway');
+    if (!away.length) { box.innerHTML = ''; return; }
+    const cells = away.map((u => {
+      const code = (S.leaveByUser || {})[String(u.id)] || '';
+      const click = admin ? ` onclick="rosterReturn('${esc(String(u.id))}')" title="กดเพื่อเปลี่ยนสถานะเป็น มาทำงาน"` : '';
+      const dim = S.q.trim() && !match(u) ? ' style="opacity:.35"' : '';
+      return `<span class="bd bd-off${admin ? ' click' : ''}"${click}${dim}><s style="text-decoration-color:var(--k-mute2)">${esc(u.username)}</s><span style="font-size:10px;opacity:.8">${esc(STATUS_LB[code] || code)}</span></span>`;
+    })).join('');
+    box.innerHTML = `<div class="rs-away"><span class="lb">ไม่มา · ${away.length}</span>${cells}</div>`;
+  }
 
   // ---------------------------------------------------------------- quota
   let _qTimer = null;
@@ -957,7 +704,7 @@
     const noAccess = S.active.filter((u => !T.some((t => canDo(u.id, t)))));
     if (noAccess.length === S.active.length) return Swal.fire('ยังไม่ได้ตั้งสิทธิ์เว็บ', 'ไม่มีใครมีสิทธิ์ทำเว็บไหนเลย กด "สิทธิ์เว็บ" เพื่อตั้งค่าก่อน', 'warning');
     if (!fillOnly && current() && !S.draft) {
-      const ok = await Swal.fire({ icon: 'question', title: 'สุ่มใหม่ทั้งหมด?', text: 'ตารางที่บันทึกไว้จะถูกแทนที่หลังจากกด "บันทึก" (ยังยกเลิกได้ก่อนบันทึก)', showCancelButton: true, confirmButtonText: 'สุ่มใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#6366f1' });
+      const ok = await Swal.fire({ icon: 'question', title: 'สุ่มใหม่ทั้งหมด?', text: 'ตารางที่บันทึกไว้จะถูกแทนที่หลังจากกด "บันทึก" (ยังยกเลิกได้ก่อนบันทึก)', showCancelButton: true, confirmButtonText: 'สุ่มใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
       if (!ok.isConfirmed) return;
     }
     if (!S.rotation) await loadRotation();
@@ -1291,7 +1038,7 @@
       html: `<div style="text-align:left;font-size:11.5px;color:var(--k-mute);margin-bottom:8px">ติ๊กเว็บที่พนักงานคนนั้นทำได้ · ใช้ร่วมกับหน้าจัดหน้าที่เดิม</div>
         <div style="max-height:60vh;overflow:auto;border:1px solid var(--k-line);border-radius:12px"><table style="border-collapse:collapse;width:100%"><thead><tr><th style="position:sticky;left:0;background:var(--k-panel);z-index:1"></th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`,
       width: Math.min(900, window.innerWidth - 24), background: '#0b1120',
-      showCancelButton: true, confirmButtonText: 'บันทึกสิทธิ์', cancelButtonText: 'ปิด', confirmButtonColor: '#6366f1', cancelButtonColor: '#475569',
+      showCancelButton: true, confirmButtonText: 'บันทึกสิทธิ์', cancelButtonText: 'ปิด', confirmButtonColor: '#b8901f', cancelButtonColor: '#475569',
       customClass: { popup: 'rounded-3xl border border-slate-700' },
       preConfirm: () => {
         const out = Object.assign({}, S.access);
@@ -1325,7 +1072,7 @@
     };
     const fmtShort = d => { try { return new Date(d + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }); } catch (e) { return d; } };
     const fmtTs = ts => { try { return new Date(ts).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ts; } };
-    const pillStyle = on => `height:30px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:800;border:1px solid ${on ? 'rgb(99,102,241)' : 'var(--k-line2)'};background:${on ? 'rgb(99,102,241)' : 'transparent'};color:${on ? '#fff' : 'var(--k-tx3)'};cursor:pointer`;
+    const pillStyle = on => `height:30px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:800;border:1px solid ${on ? '#E8C15A' : 'var(--k-line2)'};background:${on ? '#E8C15A' : 'transparent'};color:${on ? '#1b1406' : 'var(--k-tx3)'};cursor:pointer`;
 
     // ---------- มุมมอง 1: ตารางเวรรายสัปดาห์
     const loadWeek = async () => {
@@ -1400,16 +1147,16 @@
     Swal.fire({
       title: `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:15px;font-weight:900"><span class="material-icons" style="font-size:18px;vertical-align:-4px;color:#818cf8">history</span> ประวัติ · ${esc(currentTab().label)}</span>
         <span id="rhSwitch" style="margin-left:auto;display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--k-sunk);border:1px solid var(--k-line)">
-          <button type="button" data-v="roster" style="height:30px;padding:0 14px;border-radius:9px;border:0;background:rgb(99,102,241);color:#fff;font-size:12.5px;font-weight:800;cursor:pointer">ประวัติหน้าที่</button>
+          <button type="button" data-v="roster" style="height:30px;padding:0 14px;border-radius:9px;border:0;background:#E8C15A;color:#1b1406;font-size:12.5px;font-weight:800;cursor:pointer">ประวัติหน้าที่</button>
           <button type="button" data-v="log" style="height:30px;padding:0 14px;border-radius:9px;border:0;background:transparent;color:var(--k-tx3);font-size:12.5px;font-weight:800;cursor:pointer">ประวัติระบบ</button>
         </span></div>`,
       html: `
         <div id="rhRoster">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-            <button type="button" id="rhPrev" class="rs-btn sm" style="height:30px"><span class="material-icons" style="font-size:16px">chevron_left</span></button>
+            <button type="button" id="rhPrev" style="height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-btn);color:var(--k-tx2);font-weight:800;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:4px"><span class="material-icons" style="font-size:16px">chevron_left</span></button>
             <span id="rhRange" style="font-size:13px;font-weight:900;color:var(--k-tx-strong);min-width:150px;text-align:center">${esc(rangeText(first.start))}</span>
-            <button type="button" id="rhNext" class="rs-btn sm" style="height:30px"><span class="material-icons" style="font-size:16px">chevron_right</span></button>
-            <button type="button" id="rhToday" class="rs-btn ghost sm" style="height:30px">สัปดาห์นี้</button>
+            <button type="button" id="rhNext" style="height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-btn);color:var(--k-tx2);font-weight:800;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:4px"><span class="material-icons" style="font-size:16px">chevron_right</span></button>
+            <button type="button" id="rhToday" style="height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-btn);color:var(--k-tx2);font-weight:800;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:4px">สัปดาห์นี้</button>
             <span style="flex:1"></span>
             <span style="display:flex;gap:4px">${SHIFTS.map((sh => `<button type="button" class="rh-sh" data-sh="${sh}" style="${pillStyle(sh === H.shift)}">${sh}</button>`)).join('')}</span>
           </div>
@@ -1440,7 +1187,7 @@
         el.querySelectorAll('.rh-sh').forEach((b => b.addEventListener('click', (() => { H.shift = b.dataset.sh; repaintWeek(); }))));
         el.querySelectorAll('#rhSwitch button').forEach((b => b.addEventListener('click', (async () => {
           H.view = b.dataset.v;
-          el.querySelectorAll('#rhSwitch button').forEach((x => { const on = x === b; x.style.background = on ? 'rgb(99,102,241)' : 'transparent'; x.style.color = on ? '#fff' : 'var(--k-tx3)'; }));
+          el.querySelectorAll('#rhSwitch button').forEach((x => { const on = x === b; x.style.background = on ? '#E8C15A' : 'transparent'; x.style.color = on ? '#1b1406' : 'var(--k-tx3)'; }));
           el.querySelector('#rhRoster').style.display = H.view === 'roster' ? '' : 'none';
           el.querySelector('#rhLog').style.display = H.view === 'log' ? '' : 'none';
           if (H.view === 'log' && !H.logs) {
