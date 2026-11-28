@@ -642,39 +642,78 @@
     const u = S.users.find((x => String(x.id) === String(uid)));
     if (!u) return;
     const code = (S.leaveByUser || {})[String(uid)] || '';
-    const ok = await Swal.fire({
-      icon: 'question',
-      title: `${u.username} จริงๆ มาทำงานวันนี้?`,
-      html: `ระบบจะ <b>ยกเลิกใบลา [${esc(code)}]</b> ของ ${esc(fmtDate(S.date))} ในหน้าวันหยุด/ลางานให้ แล้วให้เลือกเว็บที่จะลง`,
-      showCancelButton: true, confirmButtonText: 'ใช่ เอากลับมา', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a'
+    const LB = { X: 'หยุด', XX: 'สลับกะ', X4: 'ลาครึ่งวัน', KL: 'ลากิจ/ป่วย', TX: 'สลับวันหยุด', PN: 'พักร้อน', KP: 'ขาดงาน' };
+    const tomorrow = addDays(S.date, 1);
+    const r = await Swal.fire({
+      title: `<div style="font-size:15px;font-weight:900">${esc(u.username)} มาทำงาน ${esc(fmtDate(S.date))} เพราะ?</div>`,
+      html: `<div style="font-size:11.5px;color:var(--k-mute);text-align:left;margin-bottom:10px">ในระบบลงไว้ว่า <b style="color:var(--k-tx)">${esc(LB[code] || code || 'ไม่มา')}</b> — เลือกสาเหตุเพื่อให้ตารางวันหยุดถูกต้อง</div>
+        <div style="display:flex;flex-direction:column;gap:8px;text-align:left">
+          <label style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-panel2);cursor:pointer">
+            <input type="radio" name="rsRet" value="cancel" checked style="margin-top:3px">
+            <span><b style="color:var(--k-tx-strong)">ยกเลิกการลา/หยุด</b><br><span style="font-size:11.5px;color:var(--k-mute)">ลบรายการของวันนี้ออก ไม่มีวันหยุดชดเชย</span></span>
+          </label>
+          <label style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-panel2);cursor:pointer">
+            <input type="radio" name="rsRet" value="swap" style="margin-top:3px">
+            <span style="flex:1"><b style="color:var(--k-tx-strong)">สลับวันหยุดไปวันอื่น</b><br><span style="font-size:11.5px;color:var(--k-mute)">ลบของวันนี้ แล้วลง <b>TX (สลับวันหยุด)</b> ในวันที่เลือก</span>
+              <div style="margin-top:8px;display:flex;align-items:center;gap:8px"><span style="font-size:12px;color:var(--k-tx3)">ไปหยุดวันที่</span><input id="rsRetDate" type="date" value="${tomorrow}" min="${S.date}" style="padding:6px 10px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:700;font-size:13px"></div>
+            </span>
+          </label>
+        </div>`,
+      background: '#0b1120', showCancelButton: true, confirmButtonText: 'ยืนยัน เอากลับมาทำงาน', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a', cancelButtonColor: '#475569',
+      customClass: { popup: 'rounded-3xl border border-slate-700' },
+      didOpen: (el) => {
+        el.querySelectorAll('input[name=rsRet]').forEach((rb => rb.addEventListener('change', (() => {
+          el.querySelectorAll('label').forEach((l => { l.style.borderColor = l.querySelector('input').checked ? 'rgba(99,102,241,.6)' : 'var(--k-line2)'; }));
+        }))));
+        el.querySelector('#rsRetDate').addEventListener('focus', (() => { el.querySelector('input[name=rsRet][value=swap]').checked = true; el.querySelectorAll('input[name=rsRet]')[0].dispatchEvent(new Event('change')); }));
+        el.querySelectorAll('label')[0].style.borderColor = 'rgba(99,102,241,.6)';
+      },
+      preConfirm: () => {
+        const mode = (document.querySelector('.swal2-popup input[name=rsRet]:checked') || {}).value || 'cancel';
+        const d = (document.querySelector('#rsRetDate') || {}).value || '';
+        if (mode === 'swap' && !/^\d{4}-\d{2}-\d{2}$/.test(d)) { Swal.showValidationMessage('เลือกวันที่จะไปหยุดก่อน'); return false; }
+        if (mode === 'swap' && d === S.date) { Swal.showValidationMessage('วันหยุดใหม่ต้องไม่ใช่วันนี้'); return false; }
+        return { mode: mode, date: d };
+      }
     });
-    if (!ok.isConfirmed) return;
-    Swal.fire({ title: 'กำลังยกเลิกใบลา...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    if (!r.isConfirmed || !r.value) return;
+    const mode = r.value.mode, newDate = r.value.date;
+    Swal.fire({ title: 'กำลังแก้ตารางวันหยุด...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     try {
       const { error } = await appDB.from('leave_requests').delete().eq('user_id', u.id).eq('leave_date', S.date);
       if (error) throw error;
-      try {
-        await appDB.from('leave_logs').insert({ action_type: 'ยกเลิก', user_id: u.id, username: u.username, actor_name: me() && me().username || 'Unknown', leave_date: S.date, department: DEPT });
-      } catch (e) {}
-      try {
-        await appDB.from('system_logs').insert([ { action_type: 'ยกเลิกใบลาจากหน้าจัดหน้าที่', performed_by: me() && me().username || '', target_details: `${u.username} ${S.date} [${code}] — เอากลับมาทำงาน` } ]);
-      } catch (e) {}
+      try { await appDB.from('leave_logs').insert({ action_type: 'ยกเลิก', user_id: u.id, username: u.username, actor_name: me() && me().username || 'Unknown', leave_date: S.date, department: DEPT }); } catch (e) {}
+      let detail = `${u.username} ${S.date} [${code}] — ยกเลิก เอากลับมาทำงาน`;
+      if (mode === 'swap') {
+        const { data: ex } = await appDB.from('leave_requests').select('id').eq('user_id', u.id).eq('leave_date', newDate);
+        if (ex && ex.length) {
+          const { error: uErr } = await appDB.from('leave_requests').update({ reason: 'TX' }).eq('id', ex[0].id);
+          if (uErr) throw uErr;
+        } else {
+          const { error: iErr } = await appDB.from('leave_requests').insert([ { user_id: u.id, user_name: u.username, leave_date: newDate, reason: 'TX', status: 'approved' } ]);
+          if (iErr) throw iErr;
+        }
+        try { await appDB.from('leave_logs').insert({ action_type: 'จอง [TX]', user_id: u.id, username: u.username, actor_name: me() && me().username || 'Unknown', leave_date: newDate, department: DEPT }); } catch (e) {}
+        detail = `${u.username} สลับวันหยุด ${S.date} [${code}] → ${newDate} [TX]`;
+      }
+      try { await appDB.from('system_logs').insert([ { action_type: 'แก้วันหยุดจากหน้าจัดหน้าที่', performed_by: me() && me().username || '', target_details: detail } ]); } catch (e) {}
     } catch (e) {
-      return Swal.fire('ยกเลิกใบลาไม่สำเร็จ', e.message || String(e), 'error');
+      return Swal.fire('แก้ตารางวันหยุดไม่สำเร็จ', e.message || String(e), 'error');
     }
     Swal.close();
-    // กลับเข้า pool
     S.leaves.delete(String(uid));
     if (S.leaveByUser) delete S.leaveByUser[String(uid)];
     const GROUP = { X: 'off', X4: 'leave', KL: 'leave', PN: 'leave', TX: 'swapday', XX: 'shift', KP: 'absent' };
     if (S.leaveStat && code) { const g = GROUP[code] || 'other'; S.leaveStat[g] = Math.max(0, (S.leaveStat[g] || 0) - 1); }
     if (!S.active.some((x => String(x.id) === String(uid)))) S.active.push(u);
+    const note = mode === 'swap' ? `ย้ายวันหยุดไป ${esc(fmtDate(newDate))} แล้ว` : 'ยกเลิกการลาแล้ว';
     if (current()) {
-      workingCopy()._summary = `<b>${esc(u.username)} กลับมาทำงานแล้ว</b> — อยู่ส่วนกลาง เลือกเว็บให้แล้วกด "บันทึก"`;
+      workingCopy()._summary = `<b>${esc(u.username)} กลับมาทำงาน</b> (${note}) — เลือกเว็บให้แล้วกด "บันทึก"`;
       render();
       await window.rosterMove(String(uid), '');
     } else {
       render();
+      Swal.fire({ icon: 'success', title: note, timer: 1200, showConfirmButton: false });
     }
   };
 
