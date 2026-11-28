@@ -582,7 +582,7 @@
       const dim = S.q.trim() && !match(u) ? ' style="opacity:.35"' : '';
       return `<span class="bd st-away ${stCls(code)}${admin ? ' click' : ''}"${click}${dim}><s>${esc(u.username)}</s><em>${esc(STATUS_LB[code] || code || 'ไม่มา')}</em></span>`;
     })).join('');
-    box.innerHTML = `<div class="rs-away"><span class="lb">ไม่มา · ${away.length}</span>${cells}</div>`;
+    box.innerHTML = `<div class="rs-away">${cells}</div>`;
   }
 
   // ---------------------------------------------------------------- กล่องตั้งค่ารวม (เมนูซ้าย / เนื้อหาขวา)
@@ -767,7 +767,7 @@
       title: `<div style="font-size:15px;font-weight:900;display:flex;align-items:center;gap:8px"><span class="material-icons" style="font-size:18px;color:#818cf8">settings</span>ตั้งค่าจัดหน้าที่</div>`,
       html: html,
       width: RS_BIG_W, background: '#0b1120',
-      showCancelButton: true, confirmButtonText: 'บันทึกทั้งหมด', cancelButtonText: 'ปิด', confirmButtonColor: '#b8901f', cancelButtonColor: '#475569',
+      showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ปิด', confirmButtonColor: '#b8901f', cancelButtonColor: '#475569',
       customClass: { popup: 'rounded-3xl border border-slate-700 rs-big' },
       didOpen: (el) => {
         const hc = el.querySelector('.swal2-html-container');
@@ -1260,24 +1260,19 @@
     const primary = teamOfUser(d, uid);
     const T = teams();
     const list = T.filter((t => t !== primary)).map((t => {
-      const ok = canDo(uid, t), ago = daysAgo(uid, t);
-      const note = !ok ? ' · ไม่มีสิทธิ์' : (ago !== Infinity && ago <= S.gap ? ` · เพิ่งทำ ${agoText(ago)}` : '');
-      const on = e.secondary_team === t;
-      return `<button type="button" data-t="${t}" class="rs-pick" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid ${on ? 'rgba(56,189,248,.6)' : 'var(--k-line2)'};background:${on ? 'rgba(56,189,248,.12)' : 'var(--k-panel2)'};color:var(--k-tx-strong);font-weight:800;font-size:13px;cursor:pointer;${ok ? '' : 'opacity:.45'}"><span style="flex:1">${t}</span><span style="font-size:11px;font-weight:600;color:var(--k-mute)">${note}</span></button>`;
+      const members = (d[t] || []).filter((x => !isPh(x)));
+      return teamCard(t, { ok: canDo(uid, t), ago: daysAgo(uid, t), sec: e.secondary_team === t, count: members.length, max: 0, names: members.map((x => x.username)) });
     })).join('');
     const r = await Swal.fire({
-      title: `<div style="font-size:15px;font-weight:900">งานรองของ ${esc(u.username)} (หลัก: ${esc(primary || '-')})</div>`,
-      html: `<div style="display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;padding:4px 2px">${list}<button type="button" data-t="" class="rs-pick" style="display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border-radius:10px;border:1px dashed var(--k-line3);background:transparent;color:var(--k-mute);font-weight:800;font-size:13px;cursor:pointer;margin-top:4px">ไม่มีงานรอง</button></div>`,
+      title: `<div style="font-size:15px;font-weight:900">งานรองของ ${esc(u.username)}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">หลัก ${esc(primary || '-')}${e.secondary_team ? ' · รองตอนนี้ ' + esc(e.secondary_team) : ''}</div>`,
+      html: `<div class="${PICK_CSS}">${list}</div><button type="button" data-t="" class="rs-pick rs-wide">ไม่มีงานรอง</button>`,
       background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'ปิด', cancelButtonColor: '#475569',
       customClass: { popup: 'rounded-3xl border border-slate-700' },
       didOpen: (el) => { el.querySelectorAll('.rs-pick').forEach((b => b.addEventListener('click', (() => Swal.close({ isConfirmed: true, value: b.dataset.t }))))); }
     });
     if (!r || !r.isConfirmed) return;
     const to = r.value || null;
-    if (to && !canDo(uid, to)) {
-      const f = await Swal.fire({ icon: 'warning', title: `${u.username} ไม่มีสิทธิ์ทำ ${to}`, text: 'จะให้ช่วยอยู่ดีไหม?', showCancelButton: true, confirmButtonText: 'ให้เลย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#f59e0b' });
-      if (!f.isConfirmed) return;
-    }
+    if (to && !canDo(uid, to)) return;
     e.secondary_team = to;
     (d._moves = d._moves || []).push(`${u.username}: รอง → ${to || '-'}`);
     d._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';
@@ -1418,20 +1413,35 @@
   function findUser(uid) { return S.active.find((u => String(u.id) === String(uid))) || S.users.find((u => String(u.id) === String(uid))); }
 
   // popup เลือกเว็บ (ใช้ร่วมกันระหว่างย้ายคน / เอากลับมาทำงาน) → คืนชื่อเว็บ, '__absent__', หรือ null ถ้าปิด
+
+  // การ์ดเลือกเว็บ (ใช้ร่วมกันในกล่องย้าย/งานรอง/กลับมาทำงาน)
+  function teamCard(t, o) {
+    // o: {uid, cur:bool, sec:bool, ok:bool, ago, count, max, names:[]}
+    const dis = !o.ok;
+    const full = o.max > 0 && o.count >= o.max;
+    let sub = '';
+    if (dis) sub = '<span class="x">ไม่มีสิทธิ์</span>';
+    else if (o.ago !== Infinity && o.ago <= S.gap) sub = `<span class="x">เพิ่งทำ ${agoText(o.ago)}</span>`;
+    else if (o.max > 0) sub = full ? `<span class="f">${o.count}/${o.max} เต็ม</span>` : `<span class="g">${o.count}/${o.max} ว่าง ${o.max - o.count}</span>`;
+    const who = o.names && o.names.length ? `<div class="who">${o.names.map(esc).join(' · ')}</div>` : '';
+    const tag = o.cur ? '<span class="tag">อยู่ตรงนี้</span>' : (o.sec ? '<span class="tag sec">รองตอนนี้</span>' : '');
+    return `<button type="button" data-t="${esc(t)}" class="rs-pick rs-card${dis ? ' dis' : ''}${o.cur ? ' cur' : ''}${full && !dis ? ' full' : ''}" ${dis ? 'disabled' : ''}><div class="top"><b>${esc(t)}</b>${tag}</div><div class="sub">${sub}</div>${who}</button>`;
+  }
+  const PICK_CSS = 'rs-pickgrid';
+
   async function pickTeamPopup(u, fromTeam, opts) {
     opts = opts || {};
     const T = teams();
     const uid = String(u.id);
+    const ro = current() || {};
     const list = T.map((t => {
-      const ok = canDo(uid, t);
-      const ago = daysAgo(uid, t);
-      const note = !ok ? ' · ไม่มีสิทธิ์' : (ago !== Infinity && ago <= S.gap ? ` · เพิ่งทำ ${ago} วันก่อน` : '');
-      return `<button type="button" data-t="${t}" class="rs-pick" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid ${t === fromTeam ? 'rgba(99,102,241,.6)' : 'var(--k-line2)'};background:${t === fromTeam ? 'rgba(99,102,241,.14)' : 'var(--k-panel2)'};color:var(--k-tx-strong);font-weight:800;font-size:13px;cursor:pointer;${ok ? '' : 'opacity:.45'}"><span style="flex:1">${t}</span><span style="font-size:11px;font-weight:600;color:var(--k-mute)">${((current() || {})[t] || []).filter((x => !isPh(x))).length}/${S.quota[t].target}${note}</span></button>`;
+      const members = (ro[t] || []).filter((x => !isPh(x) && String(x.id) !== uid));
+      return teamCard(t, { ok: canDo(uid, t), ago: daysAgo(uid, t), cur: t === fromTeam, count: members.length + (t === fromTeam ? 1 : 0), max: S.quota[t].target, names: members.map((x => x.username)) });
     })).join('');
-    const absentBtn = opts.allowAbsent ? `<button type="button" data-t="__absent__" class="rs-pick" style="display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border-radius:10px;border:1px dashed rgba(244,63,94,.5);background:rgba(244,63,94,.08);color:var(--k-red-tx);font-weight:800;font-size:13px;cursor:pointer;margin-top:4px"><span class="material-icons" style="font-size:16px">event_busy</span>เปลี่ยนสถานะเป็น ไม่มาวันนี้ (หยุด/ลา)</button>` : '';
+    const absentBtn = opts.allowAbsent ? `<button type="button" data-t="__absent__" class="rs-pick rs-wide danger"><span class="material-icons" style="font-size:16px">event_busy</span>เปลี่ยนสถานะเป็น ไม่มาวันนี้ (หยุด/ลา)</button>` : '';
     const r = await Swal.fire({
-      title: `<div style="font-size:15px;font-weight:900">${esc(opts.title || ('ย้าย ' + u.username + ' ไปเว็บ'))}</div>`,
-      html: `${opts.note ? `<div style="font-size:11.5px;color:var(--k-mute);text-align:left;margin-bottom:8px">${opts.note}</div>` : ''}<div style="display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;padding:4px 2px">${list}${absentBtn}</div>`,
+      title: `<div style="font-size:15px;font-weight:900">${esc(opts.title || ('ย้าย ' + u.username + ' ไปเว็บ'))}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">${opts.note ? opts.note : (fromTeam ? 'ตอนนี้อยู่ ' + esc(fromTeam) : 'ยังไม่ได้ลงเว็บ')}</div>`,
+      html: `<div class="${PICK_CSS}">${list}</div>${absentBtn}`,
       background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: opts.cancelText || 'ปิด', cancelButtonColor: '#475569',
       allowOutsideClick: !opts.required, allowEscapeKey: !opts.required,
       customClass: { popup: 'rounded-3xl border border-slate-700' },
@@ -1449,10 +1459,7 @@
     const to = await pickTeamPopup(u, fromTeam, { allowAbsent: true });
     if (to === '__absent__') return window.rosterMarkAbsent(uid);
     if (!to || to === fromTeam) return;
-    if (to && !canDo(uid, to)) {
-      const f = await Swal.fire({ icon: 'warning', title: `${u.username} ไม่มีสิทธิ์ทำ ${to}`, text: 'จะย้ายไปอยู่ดีไหม? (ไม่กระทบตั้งค่าสิทธิ์)', showCancelButton: true, confirmButtonText: 'ย้ายเลย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#f59e0b' });
-      if (!f.isConfirmed) return;
-    }
+    if (to && !canDo(uid, to)) return;
     const d = workingCopy();
     const prevEntry = userEntry(d, uid);
     T.forEach((t => { d[t] = (d[t] || []).filter((x => String(x.id) !== String(uid))); }));
@@ -1513,10 +1520,7 @@
     // ต้องเลือกเว็บให้เสร็จก่อน ถึงจะแตะตารางวันหยุด — กดยกเลิกตรงนี้ = ไม่เอากลับมา ใบลาคงเดิม
     const toTeam = await pickTeamPopup(u, '', { required: true, title: `${u.username} มาทำงานวันนี้ ลงเว็บไหน?`, note: 'เลือกเว็บก่อน ระบบถึงจะเปลี่ยนสถานะให้ (กด "ยกเลิก" = ไม่เปลี่ยนอะไร)', cancelText: 'ยกเลิก' });
     if (!toTeam) return;
-    if (!canDo(String(u.id), toTeam)) {
-      const f = await Swal.fire({ icon: 'warning', title: `${u.username} ไม่มีสิทธิ์ทำ ${toTeam}`, text: 'จะลงอยู่ดีไหม?', showCancelButton: true, confirmButtonText: 'ลงเลย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#f59e0b' });
-      if (!f.isConfirmed) return;
-    }
+    if (!canDo(String(u.id), toTeam)) return;
     Swal.fire({ title: 'กำลังเปลี่ยนสถานะ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     try {
       const { error } = await appDB.from('leave_requests').delete().eq('user_id', u.id).eq('leave_date', S.date);
@@ -1627,7 +1631,7 @@
       const ok = canDo(u.id, team);
       const ago = daysAgo(u.id, team);
       const note = !ok ? 'ไม่มีสิทธิ์' : (ago !== Infinity && ago <= S.gap ? `เพิ่งทำ ${ago} วันก่อน` : (ago === Infinity ? 'ไม่เคยทำ' : `ล่าสุด ${ago} วันก่อน`));
-      return `<button type="button" data-u="${esc(String(u.id))}" class="rs-pick" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-panel2);color:var(--k-tx-strong);font-weight:800;font-size:13px;cursor:pointer;${ok ? '' : 'opacity:.45'}"><span style="flex:1">${esc(u.username)}</span><span style="font-size:11px;font-weight:600;color:var(--k-mute)">${note}</span></button>`;
+      return `<button type="button" data-u="${esc(String(u.id))}" class="rs-pick" ${ok ? '' : 'disabled'} style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-panel2);color:var(--k-tx-strong);font-weight:800;font-size:13px;cursor:pointer;${ok ? '' : 'opacity:.4;cursor:not-allowed'}"><span style="flex:1">${esc(u.username)}</span><span style="font-size:11px;font-weight:600;color:var(--k-mute)">${note}</span></button>`;
     })).join('');
     const r = await Swal.fire({
       title: `<div style="font-size:15px;font-weight:900">เพิ่มคนเข้า ${team}</div>`,
@@ -1639,10 +1643,7 @@
     if (!r || !r.isConfirmed || !r.value) return;
     const u = findUser(r.value);
     if (!u) return;
-    if (!canDo(u.id, team)) {
-      const f = await Swal.fire({ icon: 'warning', title: `${u.username} ไม่มีสิทธิ์ทำ ${team}`, text: 'จะใส่ไปอยู่ดีไหม?', showCancelButton: true, confirmButtonText: 'ใส่เลย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#f59e0b' });
-      if (!f.isConfirmed) return;
-    }
+    if (!canDo(u.id, team)) return;
     const d = workingCopy();
     const phIdx = (d[team] || []).findIndex(isPh);
     const entry = { id: u.id, username: u.username, secondary_team: null, assigned_by: me() && me().username || '', _new: true };
@@ -1724,10 +1725,11 @@
       const rows = days.map(((d, i) => {
         const ro = map[`duty_roster_${S.dept}_${d}_${H.shift}`];
         const isToday = d === today, isSel = d === S.date;
-        const cells = ro ? T.map((t => `<td style="padding:6px 8px;font-size:11.5px;color:var(--k-tx2);vertical-align:top;border-left:1px solid var(--k-line);line-height:1.5">${(ro[t] || []).filter((u => !isPh(u))).map((u => isMe(u) ? `<b style="color:#818cf8">${esc(u.username)}</b>` : esc(u.username))).join('<br>') || '<span style="color:var(--k-mute3)">-</span>'}</td>`)).join('') : `<td colspan="${T.length}" style="padding:6px 10px;font-size:11.5px;color:var(--k-mute3);border-left:1px solid var(--k-line)">ไม่มีตาราง</td>`;
-        return `<tr style="border-top:1px solid var(--k-line);${isSel ? 'background:rgba(99,102,241,.08)' : ''}"><td style="padding:6px 10px;font-size:12px;font-weight:800;color:var(--k-tx-strong);white-space:nowrap;position:sticky;left:0;background:${isSel ? '#141c33' : 'var(--k-panel)'};z-index:1">${DAY_TH[i]}<br><span style="font-size:11px;font-weight:700;color:${isToday ? 'var(--k-green-tx)' : 'var(--k-mute)'}">${esc(fmtShort(d))}${isToday ? ' · วันนี้' : ''}</span></td>${cells}</tr>`;
+        const chip = u => `<span class="rh-chip${isMe(u) ? ' me' : ''}">${esc(u.username)}${u.secondary_team ? `<i>${esc(u.secondary_team)}</i>` : ''}</span>`;
+        const cells = ro ? T.map((t => `<td>${(ro[t] || []).filter((u => !isPh(u))).map(chip).join('') || '<span class="rh-none">—</span>'}</td>`)).join('') : `<td colspan="${T.length}" class="rh-empty">ไม่มีตาราง</td>`;
+        return `<tr class="${isToday ? 'today' : ''}${isSel ? ' sel' : ''}"><th class="d"><b>${DAY_TH[i]}</b><span>${esc(fmtShort(d))}${isToday ? ' · วันนี้' : ''}</span></th>${cells}</tr>`;
       })).join('');
-      return `<table style="border-collapse:collapse;width:100%"><thead><tr><th style="position:sticky;left:0;top:0;background:var(--k-panel);padding:6px 10px;font-size:11px;color:var(--k-mute);text-align:left;z-index:2">วัน</th>${T.map((t => `<th style="position:sticky;top:0;background:var(--k-panel);padding:6px;font-size:11px;font-weight:900;color:var(--k-tx3);border-left:1px solid var(--k-line)">${t}</th>`)).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+      return `<table class="rh-tbl"><thead><tr><th class="d">วัน</th>${T.map((t => `<th>${esc(t)}</th>`)).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
     };
     const rangeText = start => `${fmtShort(start)} – ${fmtShort(addDays(start, 6))}`;
 
@@ -1761,10 +1763,7 @@
       if (!rows.length) return `<div style="padding:24px;text-align:center;font-size:12.5px;color:var(--k-mute2);font-weight:700">ไม่พบรายการ</div>`;
       return rows.map((l => {
         const [col, lb] = tagOf(l.action_type);
-        return `<div style="border:1px solid var(--k-line);border-radius:12px;padding:10px 12px;background:var(--k-panel2);font-size:12.5px;line-height:1.55">
-          <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><span style="font-size:11px;padding:2px 8px;border-radius:6px;font-weight:900;color:#fff;background:${col}">${esc(lb)}</span><span style="margin-left:auto;font-size:11px;color:var(--k-mute)">${esc(fmtTs(l.created_at))}</span></div>
-          <b style="color:var(--k-tx-strong)">${esc(l.performed_by || '-')}</b> <span style="color:var(--k-tx2)">${esc(l.target_details || '')}</span>
-        </div>`;
+        return `<div class="rh-log" onclick="this.classList.toggle('open')"><span class="tag" style="background:${col}">${esc(lb)}</span><b>${esc(l.performed_by || '-')}</b><span class="dt">${esc(l.target_details || '')}</span><span class="ts">${esc(fmtTs(l.created_at))}</span></div>`;
       })).join('');
     };
     const dayOptions = () => {
@@ -1784,24 +1783,24 @@
           <button type="button" data-v="log" style="height:30px;padding:0 14px;border-radius:9px;border:0;background:transparent;color:var(--k-tx3);font-size:12.5px;font-weight:800;cursor:pointer">ประวัติระบบ</button>
         </span></div>`,
       html: `
-        <div id="rhRoster">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-            <button type="button" id="rhPrev" style="height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-btn);color:var(--k-tx2);font-weight:800;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:4px"><span class="material-icons" style="font-size:16px">chevron_left</span></button>
-            <span id="rhRange" style="font-size:13px;font-weight:900;color:var(--k-tx-strong);min-width:150px;text-align:center">${esc(rangeText(first.start))}</span>
-            <button type="button" id="rhNext" style="height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-btn);color:var(--k-tx2);font-weight:800;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:4px"><span class="material-icons" style="font-size:16px">chevron_right</span></button>
-            <button type="button" id="rhToday" style="height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-btn);color:var(--k-tx2);font-weight:800;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:4px">สัปดาห์นี้</button>
+        <div id="rhRoster" class="rh-view">
+          <div class="rh-bar">
+            <button type="button" id="rhPrev" class="rh-btn"><span class="material-icons" style="font-size:16px">chevron_left</span></button>
+            <span id="rhRange" class="rh-range">${esc(rangeText(first.start))}</span>
+            <button type="button" id="rhNext" class="rh-btn"><span class="material-icons" style="font-size:16px">chevron_right</span></button>
+            <button type="button" id="rhToday" class="rh-btn">สัปดาห์นี้</button>
             <span style="flex:1"></span>
             <span style="display:flex;gap:4px">${SHIFTS.map((sh => `<button type="button" class="rh-sh" data-sh="${sh}" style="${pillStyle(sh === H.shift)}">${sh}</button>`)).join('')}</span>
           </div>
-          <div id="rhTable" style="height:var(--rs-big-h);overflow:auto;border:1px solid var(--k-line);border-radius:12px;text-align:left">${weekTable(first)}</div>
+          <div id="rhTable" class="rh-body">${weekTable(first)}</div>
         </div>
-        <div id="rhLog" style="display:none">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-            <select id="rhDay" style="height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:12px;outline:none"><option value="">ทุกวัน</option></select>
-            <select id="rhType" style="height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:12px;outline:none"><option value="">ทุกหัวข้อ</option></select>
-            <input id="rhQ" type="text" placeholder="พิมพ์ชื่อ (คนทำ หรือ ชื่อในรายการ)" style="flex:1;min-width:160px;height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:700;font-size:12px;outline:none">
+        <div id="rhLog" class="rh-view" style="display:none">
+          <div class="rh-bar">
+            <select id="rhDay" class="rh-sel"><option value="">ทุกวัน</option></select>
+            <select id="rhType" class="rh-sel"><option value="">ทุกหัวข้อ</option></select>
+            <span class="rh-search"><span class="material-icons">search</span><input id="rhQ" type="text" placeholder="ค้นหาชื่อคนทำ หรือข้อความ"></span>
           </div>
-          <div id="rhLogList" style="display:flex;flex-direction:column;gap:8px;height:var(--rs-big-h);overflow:auto;text-align:left;padding:2px"><div style="padding:24px;text-align:center;font-size:12.5px;color:var(--k-mute2)">กำลังโหลด…</div></div>
+          <div id="rhLogList" class="rh-body list"><div class="rh-empty" style="padding:24px;text-align:center">กำลังโหลด…</div></div>
         </div>`,
       width: RS_BIG_W, background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'ปิด', cancelButtonColor: '#475569',
       customClass: { popup: 'rounded-3xl border border-slate-700 rs-big' },
