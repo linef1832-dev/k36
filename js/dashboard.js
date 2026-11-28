@@ -584,7 +584,7 @@ async function _doRefreshTimeSlots() {
     }
     window._myAssignedTeams = assignedTeams;
     window._myCoverageMap = _bypass ? null : coverageMap;   // bypass = ไม่ติดกฎเหลือเฝ้า
-    window._myPairMap = pairMap;                            // กฎคู่หลัก–รองใช้กับทุกคน
+    window._myPairMap = _bypass ? null : pairMap;           // bypass = ข้ามกฎคู่หลัก–รองด้วย
     window._myJobs = myJobs;
     const _lockable = !_bypass && currentUser.check_type !== 'shift' && [ 'AM', 'OD' ].includes(myDep);
     const _inRoster = coverageMap && ((coverageMap.combinedOf && coverageMap.combinedOf[currentUser.username] || []).length > 0 || assignedTeams.length > 0);

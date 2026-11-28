@@ -326,7 +326,7 @@ window.saveData = async function(e) {
       const {data: rosterData} = await _pRoster;
       if (rosterData && rosterData.value && typeof window.buildPairMap === 'function') {
         const roster = JSON.parse(rosterData.value);
-        window._savePairMap = window.buildPairMap(roster);
+        window._savePairMap = null; // bypass = ข้ามกฎคู่ด้วย (อ่านเวรแค่เพื่อล็อกเว็บ)
         for (const team in roster) (roster[team] || []).forEach((u => { if (String(u.id) === String(currentUser.id)) activeTeam = team; }));
       }
     } catch (e) {}
