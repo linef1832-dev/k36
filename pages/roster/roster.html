@@ -142,38 +142,105 @@ html:not(.dark) #rosterPage .bd-sec{color:#0369a1}
 #rosterPage #rosterNoPerm{padding:34px;text-align:center;border-radius:14px;background:var(--k-red-bg);border:1px solid var(--k-red-line);font-weight:800;color:var(--k-red-tx)}
 
 /* ---------- กล่องตั้งค่า (Swal) ---------- */
-.rsx{display:grid;grid-template-columns:168px minmax(0,1fr);min-height:380px;text-align:left}
+:root{--rs-big-h:560px}
+/* กล่องใหญ่ (ตั้งค่า/ประวัติ) ขนาดคงที่ */
+.swal2-popup.rs-big{max-height:none}
+.rsx{display:grid;grid-template-columns:176px minmax(0,1fr);height:var(--rs-big-h);text-align:left;border:1px solid var(--k-line);border-radius:14px;overflow:hidden}
 .rsx-nav{border-right:1px solid var(--k-line);padding:8px;display:flex;flex-direction:column;gap:3px;background:var(--k-sunk)}
 .rsx-nav button{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--k-tx3);font-weight:800;font-size:12.5px;cursor:pointer;text-align:left;width:100%}
 .rsx-nav button .material-icons{font-size:16px}
 .rsx-nav button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
 .rsx-nav button.on{background:rgba(232,193,90,.14);color:#f5e3ae;border-color:rgba(232,193,90,.5)}
 html:not(.dark) .rsx-nav button.on{color:#6b5210}
-.rsx-pane{display:none;padding:14px 16px;max-height:62vh;overflow-y:auto}
-.rsx-pane.on{display:block}
+.rsx-main{min-width:0;min-height:0}
+.rsx-pane{display:none;flex-direction:column;height:100%;min-height:0;padding:12px 16px}
+.rsx-pane.on{display:flex}
+.rsx-body{flex:1;min-height:0;overflow:auto}
+.rsx-body.col{display:flex;flex-direction:column;overflow:hidden}
+.rsx-scroll{flex:1;min-height:0;overflow:auto;border:1px solid var(--k-line);border-radius:10px}
 .rsx-h{font-size:11px;font-weight:900;color:var(--k-mute);letter-spacing:.4px;margin:0 0 8px}
 .rsx-note{font-size:11.5px;color:var(--k-mute);line-height:1.6;margin-top:8px}
-.rsx table{width:100%;border-collapse:collapse;font-size:12.5px}
+.rsx-empty{padding:28px;text-align:center;color:var(--k-mute);font-size:12.5px}
+.rsx .lb{font-size:11px;color:var(--k-mute);font-weight:800;white-space:nowrap}
+.rsx .hint{font-size:10px;color:var(--k-mute);font-weight:700;margin-left:4px}
+.rsx-bar{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.rsx-cfg{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.rsx-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding:8px 10px;border:1px dashed var(--k-line2);border-radius:10px;background:var(--k-sunk)}
+.rsx-search{margin-left:auto;display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--k-line2);border-radius:8px;background:var(--k-field)}
+.rsx-search .material-icons{font-size:15px;color:var(--k-mute)}
+.rsx-search input{border:0;background:transparent;color:var(--k-tx-strong);font-weight:700;font-size:12.5px;outline:none;width:160px}
+.rsx table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px}
 .rsx td,.rsx th{padding:6px 8px;border-bottom:1px solid var(--k-line);text-align:left;vertical-align:middle}
-.rsx th{font-size:11px;color:var(--k-mute);font-weight:800;white-space:nowrap}
-.rsx tr.off td{opacity:.45}
-.rsx tr.tot td{font-weight:900;color:var(--k-tx-strong);background:var(--k-sunk)}
+.rsx th{font-size:11px;color:var(--k-mute);font-weight:800;white-space:nowrap;position:sticky;top:0;background:#0f172a;z-index:2}
+html:not(.dark) .rsx th{background:#f1f5f9}
+.rsx .dash{color:var(--k-mute);font-weight:900;padding:0 6px}
+/* จำนวนคนต่อเว็บ */
+.rsx-qt td.w{font-weight:900;color:var(--k-tx-strong);width:90px}
+.rsx-qt td.rng{white-space:nowrap}
+.rsx-qt tr.off td{opacity:.4}
+.rsx-qt tr.off td:nth-child(2){opacity:1}
+.rsx-foot{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-top:8px;padding:9px 12px;border-radius:10px;font-size:12px;font-weight:800;background:var(--k-sunk);border:1px solid var(--k-line);color:var(--k-tx2)}
+.rsx-foot b{color:var(--k-tx-strong)}
+.rsx-foot .st{font-weight:800}
+.rsx-foot.ok .st{color:var(--k-green-tx)}
+.rsx-foot.warn{border-color:rgba(245,158,11,.5)}.rsx-foot.warn .st{color:var(--k-amber-tx)}
+/* สิทธิ์เว็บ */
+.rsx-at th.nm,.rsx-at td.nm{position:sticky;left:0;background:#0b1120;z-index:1;white-space:nowrap}
+.rsx-at th.nm{z-index:3;background:#0f172a}
+html:not(.dark) .rsx-at td.nm{background:#fff}html:not(.dark) .rsx-at th.nm{background:#f1f5f9}
+.rsx-at td.nm b{color:var(--k-tx-strong);font-weight:800;margin-right:6px}
+.rsx-at .c{text-align:center;padding:4px 2px}
+.rsx-at .colt{border:0;background:transparent;color:var(--k-tx3);font-weight:800;font-size:11px;cursor:pointer;padding:3px 6px;border-radius:6px}
+.rsx-at .colt:hover{background:rgba(232,193,90,.15);color:#f5e3ae}
+.rsx-at .cnt{font-size:10px;color:var(--k-mute);font-weight:800;margin-left:6px}
+.rsx-at .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:transparent;margin-right:6px;vertical-align:middle}
+.rsx-at .dot.on{background:#E8C15A;box-shadow:0 0 6px #E8C15A}
+.rsx-at td.act{white-space:nowrap;text-align:right}
+.rsx .mini{height:22px;padding:0 7px;border-radius:6px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);font-size:10.5px;font-weight:800;cursor:pointer;margin-left:3px}
+.rsx .mini:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+.rsx-sh{display:inline-block;font-size:9.5px;font-weight:900;padding:0 5px;border-radius:4px;border:1px solid;line-height:15px;vertical-align:middle}
+/* เช็คบ็อกซ์สิทธิ์ (ทอง) */
+.rsx .ck{display:inline-flex;cursor:pointer}
+.rsx .ck input{display:none}
+.rsx .ck i{width:18px;height:18px;border-radius:5px;border:1px solid var(--k-line3);background:var(--k-field);display:inline-flex;align-items:center;justify-content:center;transition:all .12s}
+.rsx .ck input:checked+i{background:#E8C15A;border-color:#E8C15A}
+.rsx .ck input:checked+i::after{content:'';width:5px;height:9px;border:solid #1b1406;border-width:0 2px 2px 0;transform:rotate(45deg);margin-top:-2px}
+/* สวิตช์ */
+.rsx .sw{display:inline-flex;cursor:pointer}
+.rsx .sw input{display:none}
+.rsx .sw i{width:32px;height:18px;border-radius:999px;background:var(--k-line3);position:relative;transition:background .15s}
+.rsx .sw i::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}
+.rsx .sw input:checked+i{background:#E8C15A}
+.rsx .sw input:checked+i::after{left:16px}
+.rsx .sw.big i{width:44px;height:24px}.rsx .sw.big i::after{width:20px;height:20px}.rsx .sw.big input:checked+i::after{left:22px}
+/* stepper */
 .rsx .q{display:inline-flex;align-items:center;border:1px solid var(--k-line2);border-radius:7px;background:var(--k-field);overflow:hidden}
 .rsx .q button{width:26px;height:26px;border:0;background:transparent;color:var(--k-tx3);cursor:pointer;font-weight:900;font-size:14px;padding:0}
 .rsx .q button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
-.rsx .q b{min-width:22px;text-align:center;font-weight:900;color:var(--k-tx-strong);font-size:13px}
+.rsx .q b{min-width:24px;text-align:center;font-weight:900;color:var(--k-tx-strong);font-size:13px}
+.rsx .q.dis{opacity:.4;pointer-events:none}
 .rsx .pill{padding:5px 12px;border-radius:999px;font-size:12px;font-weight:800;border:1px solid var(--k-line2);color:var(--k-tx3);background:transparent;cursor:pointer}
 .rsx .pill.on{background:#E8C15A;color:#1b1406;border-color:#E8C15A}
 .rsx input[type=text],.rsx input[type=number],.rsx select{height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:13px;outline:none}
 .rsx .bt{height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx2);font-weight:800;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
 .rsx .bt:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
 .rsx .bt.d{color:var(--k-red-tx);border-color:rgba(239,68,68,.4)}
-.rsx .msg{font-size:12px;font-weight:700;margin-top:8px}
-.rsx .msg.warn{color:var(--k-amber-tx)}.rsx .msg.ok{color:var(--k-green-tx)}
+/* การ์ดตัวเลือก */
+.rsx-cards{display:flex;flex-direction:column;gap:10px}
+.rsx-cards .card{display:flex;gap:14px;align-items:center;padding:14px 16px;border:1px solid var(--k-line);border-radius:12px;background:var(--k-sunk)}
+.rsx-cards .ic{width:40px;height:40px;border-radius:10px;background:rgba(232,193,90,.12);border:1px solid rgba(232,193,90,.35);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.rsx-cards .ic .material-icons{font-size:20px;color:#E8C15A}
+.rsx-cards .bd{flex:1;min-width:0}
+.rsx-cards .ttl{font-size:13.5px;font-weight:900;color:var(--k-tx-strong)}
+.rsx-cards .desc{font-size:12px;color:var(--k-tx3);margin-top:2px;line-height:1.5}
+.rsx-cards .ex{font-size:11px;color:var(--k-mute);margin-top:6px;padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.03);border:1px solid var(--k-line);line-height:1.5}
+.rsx-cards .ctl{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.rsx-cards .unit{font-size:12px;font-weight:800;color:var(--k-tx3)}
 .rsx input[type=checkbox]{width:15px;height:15px;cursor:pointer}
 
 @media (max-width:640px){
-  .rsx{grid-template-columns:1fr}
+  .rsx{grid-template-columns:1fr;height:auto;max-height:80vh}
+  .rsx-pane{height:auto;max-height:70vh}
   .rsx-nav{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--k-line)}
   .rsx-nav button{width:auto}
   #rosterPage .rs-actions{margin-left:0;width:100%;height:auto;flex-wrap:wrap}
