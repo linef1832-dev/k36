@@ -81,7 +81,12 @@ html:not(.dark) #rosterPage .bd-me{color:#4338ca}
 
 /* ---------- ตาราง ---------- */
 #rosterPage .rs-tablewrap{overflow-x:auto}
-#rosterPage table.rs-table{width:100%;border-collapse:collapse;font-size:12.5px}
+#rosterPage table.rs-table{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}
+#rosterPage .rs-person td{padding:8px 12px;vertical-align:middle}
+#rosterPage .rs-person .p b{font-size:13px}
+#rosterPage .rs-person .sub{margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rosterPage .rs-person td:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rosterPage .rs-table td{word-break:break-word}
 #rosterPage .rs-table th{font-size:12px;font-weight:800;color:var(--k-tx3);text-align:left;padding:8px 12px;background:var(--k-sunk);border-bottom:1px solid var(--k-line2);white-space:nowrap}
 #rosterPage .rs-table td{padding:9px 12px;border-bottom:1px solid var(--k-line);vertical-align:top;color:var(--k-tx)}
 #rosterPage .rs-table th+th,#rosterPage .rs-table td+td{border-left:1px solid var(--k-line)}

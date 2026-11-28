@@ -482,7 +482,7 @@
   function renderWeb({ roster, admin, T, spare, away, match }) {
     const wrap = $('rosterTableWrap');
     const q = S.q.trim();
-    let html = '<table class="rs-table"><thead><tr><th style="width:120px">เว็บ</th><th>พนักงาน</th><th style="width:90px;text-align:right">จำนวน</th></tr></thead><tbody>';
+    let html = '<table class="rs-table rs-webv"><colgroup><col style="width:12%"><col><col style="width:9%"></colgroup><thead><tr><th>เว็บ</th><th>พนักงาน</th><th style="text-align:right">จำนวน</th></tr></thead><tbody>';
     T.forEach((t => {
       const qo = S.quota[t];
       const list = (roster && roster[t]) || [];
@@ -541,7 +541,7 @@
         <td class="dim" style="font-size:11.5px">${last ? esc(last.team) + ' · ' + esc(agoText(last.ago)) : '—'}</td>
       </tr>`);
     }));
-    wrap.innerHTML = `<table class="rs-table"><thead><tr><th>พนักงาน</th><th style="width:90px">กะ</th><th style="width:120px">สถานะ</th><th>งานหลัก</th><th style="width:150px">ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="5" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
+    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup><col style="width:24%"><col style="width:9%"><col style="width:13%"><col style="width:38%"><col style="width:16%"></colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>งานหลัก</th><th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="5" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
     $('rosterAway').innerHTML = '';
   }
 
