@@ -153,6 +153,7 @@ html:not(.dark) .rsx-nav button.on{color:#4338ca}
 
     <div class="rs-tabbar">
       <div id="rosterTabs" class="rs-tabs"></div>
+      <button id="rosterSettingsBtn" class="rs-btn sm" onclick="rosterOpenSettings()" title="แท็บแผนก · จำนวนคนต่อเว็บ · สิทธิ์เว็บ · กฎการสุ่ม" style="display:none"><span class="material-icons">settings</span>ตั้งค่า</button>
     </div>
 
     <div class="rs-card rs-bar">
@@ -186,7 +187,6 @@ html:not(.dark) .rsx-nav button.on{color:#4338ca}
       <div id="rosterAdminBar" class="rs-bar hidden" style="border-bottom:1px solid var(--k-line);background:var(--k-panel2)">
         <button class="rs-btn primary" onclick="rosterGenerate()"><span class="material-icons">casino</span><span id="rosterGenLabel">สุ่มจัดหน้าที่</span></button>
         <span style="flex:1"></span>
-        <button class="rs-btn sm" onclick="rosterOpenSettings()" title="แท็บแผนก · จำนวนคนต่อเว็บ · สิทธิ์เว็บ · กฎการสุ่ม"><span class="material-icons">settings</span>ตั้งค่า</button>
         <button class="rs-btn ghost sm" onclick="rosterClear()" title="ล้างตารางของวัน/กะนี้" style="color:var(--k-red-tx)"><span class="material-icons">delete_sweep</span>ล้าง</button>
       </div>
       <div id="rosterTableWrap"><div class="rs-empty">กำลังโหลด…</div></div>
