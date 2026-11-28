@@ -439,9 +439,14 @@
       if (myTeam) right = `<div><div class="big"><span class="bd bd-web" style="font-size:12.5px;padding:3px 10px">${esc(myTeam)}</span></div><div style="font-size:11.5px;color:var(--k-mute);margin-top:4px">${mates.length ? 'ร่วมกับ ' + esc(mates.join(', ')) : 'คนเดียว'}</div></div>`;
       else if (S.leaves.has(String(m.id))) right = `<span class="bd bd-off" style="font-size:12px">${esc(STATUS_LB[myCode] || 'ไม่มาวันนี้')}</span>`;
       else if (onShift) right = `<span class="bd bd-no" style="font-size:12px">${roster ? 'ยังไม่ได้ลงเว็บ' : 'ยังไม่ได้จัดเวร'}</span>`;
-      else right = `<span class="bd bd-off" style="font-size:12px">ไม่ได้อยู่กะนี้</span>`;
+      else {
+        let myDept = String(m.department || 'AM').toUpperCase(); if (myDept === 'TRAINER') myDept = 'AMQL';
+        const mySh = S.shiftToday[String(m.id)] || m.allowed_shift || '';
+        if (myDept !== S.dept) right = `<span class="bd bd-off" style="font-size:12px">ไม่ได้อยู่แผนกนี้</span><div style="font-size:11.5px;color:var(--k-mute);margin-top:4px">แผนกของคุณ: ${esc(myDept)}</div>`;
+        else right = `<span class="bd bd-off" style="font-size:12px">ไม่ได้อยู่กะนี้</span><div style="font-size:11.5px;color:var(--k-mute);margin-top:4px">กะของคุณ: ${esc(mySh || '-')}</div>`;
+      }
       mb.classList.remove('hidden');
-      mb.innerHTML = `<span class="rs-av me">${esc(initials(m.username))}</span><div><div class="nm">${esc(m.username)}</div><div class="sub">งานของฉัน · ${esc(fmtDate(S.date))} · ${esc(S.shift)}</div></div><div class="my">${right}</div>`;
+      mb.innerHTML = `<span class="rs-av me">${esc(initials(m.username))}</span><div><div class="nm">${esc(m.username)}</div><div class="sub">งานของฉัน · ${esc(fmtDate(S.date))} · ${esc(S.shift)}</div></div><div class="my"><div>${right}</div></div>`;
     } else mb.classList.add('hidden');
 
     // ---- draft bar
