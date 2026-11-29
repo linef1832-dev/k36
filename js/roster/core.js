@@ -383,7 +383,7 @@
     if (typeof window.registerPageInterval === 'function') window.registerPageInterval(iv);
   }
   function installTip() {
-    if (window._rsTipOn) return;
+    if (window._rsTipOn || !document.addEventListener) return;
     window._rsTipOn = true;
     let tip = null;
     const show = (el) => {
