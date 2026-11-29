@@ -46,17 +46,19 @@ let odCfgData = {
     odol: '',
     big: '',
     big_na: '',
+    pull: '',
     lock: ''
   }
 };
 
-const OD_TPL_KEYS = [ 'od', 'odol', 'big', 'big_na', 'lock', 'audit_edit', 'audit_delete' ];
+const OD_TPL_KEYS = [ 'od', 'odol', 'big', 'big_na', 'pull', 'lock', 'audit_edit', 'audit_delete' ];
 
 const OD_TPL_SUF = {
   od: 'Od',
   odol: 'Odol',
   big: 'Big',
   big_na: 'BigNa',
+  pull: 'Pull',
   lock: 'Lock',
   audit_edit: 'AuditEdit',
   audit_delete: 'AuditDelete'
@@ -67,6 +69,7 @@ const OD_TPL_DEFAULT = {
   odol: "เว็บ : {เว็บ}\n\nยูส :\n{รายการยูส}\n\nชื่อ : {ชื่อ}\n\nหมายเหตุ : {หมายเหตุ}\n\nBY: {ผู้ส่ง}",
   big: "💰 ยอดถอนใหญ่ 💰\n\nเว็บ : {เว็บ}\n\nยูสเซอร์ : {ยูส}\nจำนวนเงิน : {จำนวนเงิน}\n\nBY: {ผู้ส่ง}",
   big_na: "💰 ยอดถอนใหญ่ 💰\n\nเว็บ : {เว็บ}\n\nยูสเซอร์ : {ยูส}\n\nBY: {ผู้ส่ง}",
+  pull: "💸 ดึงเงินคืนออกจากเกม 💸\n\nเว็บ : {เว็บ}\n\nยูสเซอร์ : {ยูส}\n\nBY: {ผู้ส่ง}",
   lock: "🔒 ล็อคบัญชีธนาคาร 🔒\n\nเว็บ : {เว็บ}\n\nยูสเซอร์ : {ยูส}\n\nเลขบัญชีธนาคาร : {เลขบัญชี}\n\nBY: {ผู้ส่ง}",
   audit_edit: "———\n✏️ แก้ไขโดย {ผู้ส่ง} · {เวลา}\n{การเปลี่ยนแปลง}\n{คนรับงาน}",
   audit_delete: "🗑️ มีการลบข้อความในกลุ่ม\n👤 โดย: {ผู้ส่ง}\n🕐 {เวลา}\n\nข้อความที่ถูกลบ:\n{ข้อความเดิม}\n{คนรับงาน}"
@@ -77,6 +80,7 @@ const OD_TPL_VARS = {
   odol: [ '{เว็บ}', '{รายการยูส}', '{จำนวนยูส}', '{ชื่อ}', '{หมายเหตุ}', '{แท็ก}', '{ผู้ส่ง}', '{วันที่}', '{เวลา}' ],
   big: [ '{เว็บ}', '{ยูส}', '{จำนวนเงิน}', '{แท็ก}', '{ผู้ส่ง}', '{วันที่}', '{เวลา}' ],
   big_na: [ '{เว็บ}', '{ยูส}', '{แท็ก}', '{ผู้ส่ง}', '{วันที่}', '{เวลา}' ],
+  pull: [ '{เว็บ}', '{ยูส}', '{แท็ก}', '{ผู้ส่ง}', '{วันที่}', '{เวลา}' ],
   lock: [ '{เว็บ}', '{ยูส}', '{ธนาคาร}', '{เลขบัญชี}', '{รายการบัญชี}', '{จำนวนบัญชี}', '{หมายเหตุ}', '{แท็ก}', '{ผู้ส่ง}', '{วันที่}', '{เวลา}' ],
   audit_edit: [ '{ผู้ส่ง}', '{เวลา}', '{การเปลี่ยนแปลง}', '{คนรับงาน}' ],
   audit_delete: [ '{ผู้ส่ง}', '{เวลา}', '{ข้อความเดิม}', '{คนรับงาน}' ]
@@ -115,6 +119,14 @@ const OD_TPL_SAMPLE = {
   },
   big_na: {
     '{เว็บ}': 'MK8',
+    '{ยูส}': 'test1',
+    '{แท็ก}': '@somchai @somsri',
+    '{ผู้ส่ง}': 'BIRD',
+    '{วันที่}': '21/08/2569',
+    '{เวลา}': '14:32'
+  },
+  pull: {
+    '{เว็บ}': 'PG688',
     '{ยูส}': 'test1',
     '{แท็ก}': '@somchai @somsri',
     '{ผู้ส่ง}': 'BIRD',
@@ -373,6 +385,7 @@ window.initOdConfig = async function(opts = {}) {
         odol: '',
         big: '',
         big_na: '',
+        pull: '',
         lock: '',
         ...parsed.templates || {}
       };
@@ -464,6 +477,7 @@ window.initOdConfig = async function(opts = {}) {
           odol: '',
           big: '',
           big_na: '',
+          pull: '',
           lock: ''
         }
       };
@@ -555,17 +569,17 @@ window.odCfg_save = async function() {
       }
     };
     odCfgData.bot.token = document.getElementById('odCfgBotToken').value.trim();
-    const tOd = document.getElementById('odCfgTplOd').value, tOdol = document.getElementById('odCfgTplOdol').value, tBig = document.getElementById('odCfgTplBig').value, tBigNa = document.getElementById('odCfgTplBigNa').value, tLock = (document.getElementById('odCfgTplLock') || {
+    const tOd = document.getElementById('odCfgTplOd').value, tOdol = document.getElementById('odCfgTplOdol').value, tBig = document.getElementById('odCfgTplBig').value, tBigNa = document.getElementById('odCfgTplBigNa').value, tPull = (document.getElementById('odCfgTplPull') || { value: '' }).value, tLock = (document.getElementById('odCfgTplLock') || {
       value: ''
     }).value;
-    const badOd = odCfg_tplUnknown('od', tOd), badOdol = odCfg_tplUnknown('odol', tOdol), badBig = odCfg_tplUnknown('big', tBig), badBigNa = odCfg_tplUnknown('big_na', tBigNa), badLock = odCfg_tplUnknown('lock', tLock);
+    const badOd = odCfg_tplUnknown('od', tOd), badOdol = odCfg_tplUnknown('odol', tOdol), badBig = odCfg_tplUnknown('big', tBig), badBigNa = odCfg_tplUnknown('big_na', tBigNa), badPull = odCfg_tplUnknown('pull', tPull), badLock = odCfg_tplUnknown('lock', tLock);
     const badAE = odCfg_tplUnknown('audit_edit', (document.getElementById('odCfgTplAuditEdit') || {
       value: ''
     }).value);
     const badAD = odCfg_tplUnknown('audit_delete', (document.getElementById('odCfgTplAuditDelete') || {
       value: ''
     }).value);
-    const allBad = [ ...badOd, ...badOdol, ...badBig, ...badBigNa, ...badLock, ...badAE, ...badAD ];
+    const allBad = [ ...badOd, ...badOdol, ...badBig, ...badBigNa, ...badPull, ...badLock, ...badAE, ...badAD ];
     if (allBad.length) {
       odCfg_showStatus('❌ รูปแบบข้อความมีตัวแปรที่ไม่รู้จัก: ' + [ ...new Set(allBad) ].join(' '), 'error');
       return false;
@@ -575,6 +589,7 @@ window.odCfg_save = async function() {
       odol: tOdol.trim() && tOdol !== OD_TPL_DEFAULT.odol ? tOdol : '',
       big: tBig.trim() && tBig !== OD_TPL_DEFAULT.big ? tBig : '',
       big_na: tBigNa.trim() && tBigNa !== OD_TPL_DEFAULT.big_na ? tBigNa : '',
+      pull: tPull.trim() && tPull !== OD_TPL_DEFAULT.pull ? tPull : '',
       lock: tLock.trim() && tLock !== OD_TPL_DEFAULT.lock ? tLock : ''
     };
     if (odCfgData.odol.notes.length && !odCfgData.odol.notes.includes(odCfgData.odol.default_note)) {
@@ -645,6 +660,8 @@ function odCfg_renderAll() {
   if (tl) tl.value = odCfgData.templates?.odol || OD_TPL_DEFAULT.odol;
   if (tb) tb.value = odCfgData.templates?.big || OD_TPL_DEFAULT.big;
   if (tbn) tbn.value = odCfgData.templates?.big_na || OD_TPL_DEFAULT.big_na;
+  const tp = document.getElementById('odCfgTplPull');
+  if (tp) tp.value = odCfgData.templates?.pull || OD_TPL_DEFAULT.pull;
   const tlk = document.getElementById('odCfgTplLock');
   if (tlk) tlk.value = odCfgData.templates?.lock || OD_TPL_DEFAULT.lock;
   const tae = document.getElementById('odCfgTplAuditEdit'), tad = document.getElementById('odCfgTplAuditDelete');

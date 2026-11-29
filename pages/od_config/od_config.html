@@ -256,7 +256,7 @@
                     <span class="oc-sec-ic"><span class="material-icons">chat</span></span>
                     <div><h2 class="oc-sec-t">รูปแบบข้อความ</h2><div class="oc-sec-d">แก้ด้านซ้าย เห็นตัวอย่างในกลุ่มด้านขวาทันที · ใส่ {แท็ก} เพื่อแท็กคนตามกะ</div></div>
                 </div>
-                <div class="oc-tabs" id="ocTplTabs"><button type="button" class="oc-tab on" data-tpl="od" onclick="odCfg_tplPick('od')">OD ตัดเครดิต</button><button type="button" class="oc-tab" data-tpl="odol" onclick="odCfg_tplPick('odol')">ODOL หลายยูส</button><button type="button" class="oc-tab" data-tpl="big" onclick="odCfg_tplPick('big')">ยอดถอนใหญ่ · มีจำนวนเงิน</button><button type="button" class="oc-tab" data-tpl="big_na" onclick="odCfg_tplPick('big_na')">ยอดถอนใหญ่ · ไม่มีจำนวนเงิน</button><button type="button" class="oc-tab" data-tpl="lock" onclick="odCfg_tplPick('lock')">ล็อคบัญชีธนาคาร</button><button type="button" class="oc-tab" data-tpl="audit_edit" onclick="odCfg_tplPick('audit_edit')">ตอนแก้ไขข้อความ</button><button type="button" class="oc-tab" data-tpl="audit_delete" onclick="odCfg_tplPick('audit_delete')">ตอนลบข้อความ</button></div>
+                <div class="oc-tabs" id="ocTplTabs"><button type="button" class="oc-tab on" data-tpl="od" onclick="odCfg_tplPick('od')">OD ตัดเครดิต</button><button type="button" class="oc-tab" data-tpl="odol" onclick="odCfg_tplPick('odol')">ODOL หลายยูส</button><button type="button" class="oc-tab" data-tpl="big" onclick="odCfg_tplPick('big')">ยอดถอนใหญ่ · มีจำนวนเงิน</button><button type="button" class="oc-tab" data-tpl="big_na" onclick="odCfg_tplPick('big_na')">ยอดถอนใหญ่ · ไม่มีจำนวนเงิน</button><button type="button" class="oc-tab" data-tpl="pull" onclick="odCfg_tplPick('pull')">💸 ดึงเงินคืน</button><button type="button" class="oc-tab" data-tpl="lock" onclick="odCfg_tplPick('lock')">ล็อคบัญชีธนาคาร</button><button type="button" class="oc-tab" data-tpl="audit_edit" onclick="odCfg_tplPick('audit_edit')">ตอนแก้ไขข้อความ</button><button type="button" class="oc-tab" data-tpl="audit_delete" onclick="odCfg_tplPick('audit_delete')">ตอนลบข้อความ</button></div>
                 <div class="oc-sec-b">
                     <div id="odCfgTplSendView">
                 <div class="oc-tpl" data-tpl="od">
@@ -305,6 +305,18 @@
                     <div class="oc-tpl-pv">
                         <span class="oc-label">ตัวอย่างในกลุ่ม Telegram</span>
                         <div class="oc-tg"><div class="oc-tg-bubble"><div class="oc-tg-name">OD Form Bot</div><pre id="odCfgTplPrevBigNa"></pre></div></div>
+                    </div>
+                </div>
+                <div class="oc-tpl" data-tpl="pull" style="display:none">
+                    <div class="oc-tpl-ed">
+
+                        <div class="oc-row-between"><span class="oc-label">ตัวแปร (กดเพื่อแทรก)</span><button type="button" onclick="odCfg_resetTpl('pull')" class="oc-btn sm ghost">คืนค่าเดิม</button></div>
+                        <div class="oc-vars" id="odCfgTplVarsPull"></div>
+                        <textarea id="odCfgTplPull" rows="9" oninput="odCfg_tplPreview()" class="oc-input oc-mono" aria-label="รูปแบบข้อความ ดึงเงินคืน"></textarea>
+                    </div>
+                    <div class="oc-tpl-pv">
+                        <span class="oc-label">ตัวอย่างในกลุ่ม Telegram</span>
+                        <div class="oc-tg"><div class="oc-tg-bubble"><div class="oc-tg-name">OD Form Bot</div><pre id="odCfgTplPrevPull"></pre></div></div>
                     </div>
                 </div>
                 <div class="oc-tpl" data-tpl="lock" style="display:none">
