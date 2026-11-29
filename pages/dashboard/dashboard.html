@@ -298,31 +298,12 @@
                         <p class="text-[10px] text-orange-400 mt-auto pt-3 border-t border-slate-700 flex items-center gap-1"><span class="material-icons text-[12px]">info</span> นอกเวลานี้ พนักงานจอง/ลบไม่ได้</p>
                     </div>
 
-                    <div class="bg-[#151f32] p-5 rounded-2xl border border-slate-700 shadow-lg">
-                        <h4 class="text-blue-400 font-bold mb-4 flex items-center gap-2 border-b border-slate-700 pb-3"><span class="material-icons text-lg">add_alarm</span> เพิ่มรอบเวลาเอง <span class="text-[10px] font-normal text-gray-500">(แยกเวลา AM / OD)</span></h4>
-                        <div class="grid grid-cols-3 gap-3 mb-3">
-                            <div>
-                                <label class="text-[10px] text-gray-500 mb-1 block">แผนก</label>
-                                <select id="newTimeDept" onchange="renderManualTimeSlots()" class="w-full bg-slate-900 border border-slate-600 text-white p-2 rounded-lg text-xs outline-none focus:border-blue-500"><option value="AM">AM</option><option value="OD">OD</option></select>
-                            </div>
-                            <div>
-                                <label class="text-[10px] text-gray-500 mb-1 block">กะ</label>
-                                <select id="newTimeShift" onchange="renderManualTimeSlots()" class="w-full bg-slate-900 border border-slate-600 text-white p-2 rounded-lg text-xs outline-none focus:border-blue-500"><option value="กะเช้า">เช้า</option><option value="กะกลาง">กลาง</option><option value="กะดึก">ดึก</option></select>
-                            </div>
+                    <div class="bg-[#151f32] p-5 rounded-2xl border border-slate-700 shadow-lg lg:col-span-2">
+                        <h4 class="text-blue-400 font-bold mb-4 flex items-center gap-2 border-b border-slate-700 pb-3"><span class="material-icons text-xl">schedule</span> รอบเวลาพัก <span class="text-[10px] text-gray-500 font-normal">เลือกว่าแต่ละแผนกใช้รอบไหนได้บ้าง</span></h4>
+                        <div id="manualTimeSlotsContainer">
+                            <div class="text-center text-gray-600 text-xs py-4">กำลังโหลด…</div>
                         </div>
-                        <div class="flex items-center gap-2 mb-4">
-                            <input type="time" id="newTimeStart" class="flex-1 bg-slate-900 border border-slate-600 text-white p-2 rounded-lg text-xs outline-none focus:border-blue-500 text-center">
-                            <span class="text-gray-500">-</span>
-                            <input type="time" id="newTimeEnd" class="flex-1 bg-slate-900 border border-slate-600 text-white p-2 rounded-lg text-xs outline-none focus:border-blue-500 text-center">
-                        </div>
-                        <button onclick="addManualTimeSlot()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 rounded-lg text-xs flex items-center justify-center gap-1 shadow-md mb-4"><span class="material-icons text-sm">add_circle</span> เพิ่มรอบเวลา</button>
-                        
-                        <button type="button" onclick="resetTimeSlotsAuto()" class="w-full mb-3 bg-emerald-700/30 hover:bg-emerald-600 border border-emerald-600/60 text-emerald-300 hover:text-white text-[11px] font-bold py-2 rounded-lg flex items-center justify-center gap-1.5 transition"><span class="material-icons text-[14px]">autorenew</span> รีเซ็ตเป็นชุดมาตรฐาน (ตามประกาศ)</button>
-                        <div class="text-[10px] text-gray-500 mb-2">รอบเวลาที่เพิ่มไว้:</div>
-                        <div id="manualTimeSlotsContainer" class="max-h-[150px] overflow-y-auto custom-scrollbar space-y-1.5 bg-slate-900 p-2 rounded-lg border border-slate-700">
-                            <div class="text-center text-gray-600 text-xs py-4">ยังไม่มีการตั้งค่า</div>
-                        </div>
-                    </div> 
+                    </div>
 
                     <div class="bg-[#151f32] p-5 rounded-2xl border border-red-900/50 shadow-lg relative overflow-hidden flex flex-col">
                         <div class="absolute top-0 right-0 p-2 opacity-5 pointer-events-none"><span class="material-icons text-8xl text-red-500">delete_sweep</span></div>

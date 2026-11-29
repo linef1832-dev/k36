@@ -1014,8 +1014,11 @@ window.SHIFT_GROUPS_ALL = {
 };
 
 window._slotsViewerDept = function() {
-  const d = window.currentUser && window.currentUser.department || 'AM';
-  return d === 'OD' ? 'OD' : 'AM';
+  let d = String(window.currentUser && window.currentUser.department || 'AM').toUpperCase();
+  if (d === 'TRAINER') d = 'AMQL';
+  const all = window.SHIFT_GROUPS_ALL || {};
+  if (all[d] && Object.keys(all[d]).length) return d;
+  return /^OD/.test(d) ? 'OD' : 'AM';
 };
 
 window.sortSlotsByShift = function(shift, arr) {
@@ -1058,11 +1061,13 @@ window.applyCustomTimeSlots = function() {
     };
     let parsed = rawData ? typeof rawData === 'string' ? JSON.parse(rawData) : rawData : null;
     if (!parsed) parsed = defaultTimeSlots;
-    if (parsed.AM || parsed.OD) {
-      window.SHIFT_GROUPS_ALL = {
-        AM: _flattenShiftSlots(parsed.AM || {}),
-        OD: _flattenShiftSlots(parsed.OD || {})
-      };
+    const SHIFT_KEYS = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+    const isDeptMap = parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.keys(parsed).some((k => !SHIFT_KEYS.includes(k)));
+    if (isDeptMap) {
+      window.SHIFT_GROUPS_ALL = {};
+      Object.keys(parsed).forEach((d => { window.SHIFT_GROUPS_ALL[d] = _flattenShiftSlots(parsed[d] || {}); }));
+      window.SHIFT_GROUPS_ALL.AM = window.SHIFT_GROUPS_ALL.AM || {};
+      window.SHIFT_GROUPS_ALL.OD = window.SHIFT_GROUPS_ALL.OD || {};
     } else {
       const flat = _flattenShiftSlots(parsed);
       window.SHIFT_GROUPS_ALL = {
@@ -1081,168 +1086,206 @@ window.applyCustomTimeSlots = function() {
   }
 };
 
-window.renderManualTimeSlots = function() {
-  const container = document.getElementById('manualTimeSlotsContainer');
-  if (!container) return;
-  const depEl = document.getElementById('newTimeDept');
-  const dep = depEl && depEl.value === 'OD' ? 'OD' : 'AM';
-  const selShift = (document.getElementById('newTimeShift') || {}).value || '';
-  const groups = window.SHIFT_GROUPS_ALL && window.SHIFT_GROUPS_ALL[dep] || {};
-  const SHIFT_ORDER = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
-  const shiftMeta = {
-    'กะเช้า': {
-      icon: '☀️',
-      color: 'text-orange-400',
-      border: 'rgba(251,146,60,.4)'
-    },
-    'กะกลาง': {
-      icon: '⛅',
-      color: 'text-blue-400',
-      border: 'rgba(96,165,250,.4)'
-    },
-    'กะดึก': {
-      icon: '🌙',
-      color: 'text-purple-400',
-      border: 'rgba(192,132,252,.4)'
-    }
-  };
-  const depColor = !/^OD/i.test(String(dep || '')) ? 'text-emerald-300 border-emerald-500/40 bg-emerald-500/10' : 'text-pink-300 border-pink-500/40 bg-pink-500/10';
-  let html = `<div class="text-[10px] font-black ${depColor} border rounded-lg px-2 py-1 mb-2 inline-block">กำลังดู: แผนก ${dep}</div>`;
-  let count = 0;
-  const shifts = Object.keys(groups).sort(((a, b) => (SHIFT_ORDER.indexOf(a) + 1 || 99) - (SHIFT_ORDER.indexOf(b) + 1 || 99)));
-  for (const shift of shifts) {
-    const slots = groups[shift] || [];
-    if (!slots.length) continue;
-    const m = shiftMeta[shift] || {
-      icon: '⏰',
-      color: 'text-gray-300',
-      border: 'rgba(148,163,184,.4)'
-    };
-    const isSel = shift === selShift;
-    html += `<div class="text-[10px] font-bold ${m.color} mt-2 mb-1 flex items-center gap-1.5">${m.icon} ${shift} <span class="text-gray-600 font-normal">(${slots.length} รอบ)</span>${isSel ? '<span style="font-size:9px;background:rgba(59,130,246,.2);border:1px solid rgba(96,165,250,.5);color:light-dark(#0352aa,#93c5fd);border-radius:99px;padding:1px 7px;font-weight:800">กำลังเพิ่มกะนี้</span>' : ''}</div>\n        <div style="display:flex;flex-wrap:wrap;gap:5px;${isSel ? 'padding:6px;border:1px dashed ' + m.border + ';border-radius:10px;' : ''}">`;
-    slots.forEach((slot => {
-      html += `<span style="display:inline-flex;align-items:center;gap:5px;background:var(--k-panel2);border:1px solid var(--k-line2);border-radius:8px;padding:3px 4px 3px 9px">\n                <span class="text-gray-300 font-mono text-[10.5px] font-bold tracking-wider">${slot}</span>\n                <button type="button" onclick="deleteManualTimeSlot('${dep}', '${shift}', '${slot}')" class="text-red-400 hover:text-white hover:bg-red-600 rounded transition" style="width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;line-height:1" title="ลบเวลานี้">✕</button>\n            </span>`;
-      count++;
-    }));
-    html += `</div>`;
-  }
-  container.innerHTML = count === 0 ? html + `<div class="text-center text-gray-600 text-xs py-4">แผนก ${dep} ยังไม่มีรอบเวลา — เพิ่มจากฟอร์มด้านบนได้เลย</div>` : html;
+// ---------------------------------------------------------------- รอบเวลาพัก: ตารางรอบ × แผนก (ติ๊กว่าแผนกไหนใช้รอบไหน)
+window._ts = window._ts || { shift: 'กะเช้า', work: null, dirty: 0 };
+
+window._tsDepts = function() {
+  const sys = typeof window.getSystemDepts === 'function' ? window.getSystemDepts() : [];
+  const have = Object.keys(window.SHIFT_GROUPS_ALL || {});
+  const all = [ ...new Set([ 'AM', 'OD', ...sys, ...have ]) ];
+  return all.filter((d => d && typeof d === 'string'));
 };
 
-window.addManualTimeSlot = async function() {
+window._tsWork = function() {
+  const T = window._ts;
+  if (!T.work) {
+    T.work = JSON.parse(JSON.stringify(window.SHIFT_GROUPS_ALL || {}));
+    // แผนกที่ยังไม่มีชุดของตัวเอง = ใช้ชุดของ AM (หรือ OD ถ้าชื่อขึ้นต้น OD) อยู่ → แสดงตามที่ใช้จริง
+    window._tsDepts().forEach((d => {
+      if (T.work[d] && Object.keys(T.work[d]).length) return;
+      const fb = /^OD/.test(d) ? 'OD' : 'AM';
+      T.work[d] = JSON.parse(JSON.stringify(T.work[fb] || {}));
+    }));
+    T.dirty = 0;
+  }
+  return T.work;
+};
+
+window.tsPickShift = function(sh) { window._ts.shift = sh; window.renderManualTimeSlots(); };
+
+window.tsToggle = function(dept, slot, on) {
+  const W = window._tsWork();
+  const sh = window._ts.shift;
+  W[dept] = W[dept] || {};
+  const arr = Array.isArray(W[dept][sh]) ? W[dept][sh] : [];
+  const has = arr.includes(slot);
+  if (on && !has) arr.push(slot);
+  if (!on && has) arr.splice(arr.indexOf(slot), 1);
+  W[dept][sh] = window.sortSlotsByShift(sh, arr);
+  window._ts.dirty++;
+  window.renderManualTimeSlots();
+};
+
+window.tsToggleAll = function(slot, on) {
+  const W = window._tsWork();
+  const sh = window._ts.shift;
+  window._tsDepts().forEach((dept => {
+    W[dept] = W[dept] || {};
+    const arr = Array.isArray(W[dept][sh]) ? W[dept][sh] : [];
+    const has = arr.includes(slot);
+    if (on && !has) arr.push(slot);
+    if (!on && has) arr.splice(arr.indexOf(slot), 1);
+    W[dept][sh] = window.sortSlotsByShift(sh, arr);
+  }));
+  window._ts.dirty++;
+  window.renderManualTimeSlots();
+};
+
+window.addManualTimeSlot = function() {
   if (!window.sysRequireAdmin()) return;
-  const depEl = document.getElementById('newTimeDept');
-  const dep = depEl && depEl.value === 'OD' ? 'OD' : 'AM';
-  const shiftSelect = document.getElementById('newTimeShift').value;
-  const start = document.getElementById('newTimeStart').value;
-  const end = document.getElementById('newTimeEnd').value;
+  const start = (document.getElementById('newTimeStart') || {}).value;
+  const end = (document.getElementById('newTimeEnd') || {}).value;
   if (!start || !end) return Swal.fire('เตือน', 'กรุณาระบุเวลาให้ครบ', 'warning');
   if (start === end) return Swal.fire('เตือน', 'เวลาเริ่มกับเวลาจบต้องไม่เท่ากัน', 'warning');
-  const timeSlot = `${start}-${end}`;
-  const G = window.SHIFT_GROUPS_ALL[dep] = window.SHIFT_GROUPS_ALL[dep] || {};
-  if (!Array.isArray(G[shiftSelect])) G[shiftSelect] = [];
-  if (G[shiftSelect].includes(timeSlot)) return Swal.fire('เตือน', `แผนก ${dep} มีรอบเวลานี้อยู่แล้ว`, 'warning');
-  const _before = JSON.parse(JSON.stringify(G[shiftSelect]));
-  G[shiftSelect].push(timeSlot);
-  G[shiftSelect] = window.sortSlotsByShift(shiftSelect, G[shiftSelect]);
-  Swal.fire({
-    title: 'กำลังบันทึก...',
-    allowOutsideClick: false,
-    didOpen: () => Swal.showLoading()
-  });
-  const {error: error} = await appDB.from('settings').upsert([ {
-    key: 'custom_time_slots',
-    value: JSON.stringify(window.SHIFT_GROUPS_ALL)
-  } ]);
-  if (error) {
-    G[shiftSelect] = _before;
-    return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
-  }
-  SETTINGS['custom_time_slots'] = JSON.stringify(window.SHIFT_GROUPS_ALL);
-  SHIFT_GROUPS = window.SHIFT_GROUPS_ALL[window._slotsViewerDept()] || {};
+  const slot = `${start}-${end}`;
+  const W = window._tsWork();
+  const sh = window._ts.shift;
+  const exists = window._tsDepts().some((d => Array.isArray(W[d] && W[d][sh]) && W[d][sh].includes(slot)));
+  if (exists) return Swal.fire('เตือน', `มีรอบ ${slot} อยู่แล้ว`, 'warning');
+  window.tsToggleAll(slot, true);
+  const a = document.getElementById('newTimeStart'), b = document.getElementById('newTimeEnd');
+  if (a) a.value = ''; if (b) b.value = '';
+};
+
+window.deleteManualTimeSlot = function(slot) {
+  if (!window.sysRequireAdmin()) return;
+  window.tsToggleAll(slot, false);
+};
+
+window.tsDiscard = function() { window._ts.work = null; window._ts.dirty = 0; window.renderManualTimeSlots(); };
+
+window.saveManualTimeSlots = async function() {
+  if (!window.sysRequireAdmin()) return;
+  const W = window._tsWork();
+  // ตัดกะ/แผนกที่ว่าง
+  const clean = {};
+  Object.keys(W).forEach((d => { const o = {}; Object.keys(W[d] || {}).forEach((sh => { if (Array.isArray(W[d][sh]) && W[d][sh].length) o[sh] = W[d][sh]; })); if (Object.keys(o).length) clean[d] = o; }));
+  Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  const { error } = await appDB.from('settings').upsert([ { key: 'custom_time_slots', value: JSON.stringify(clean) } ]);
+  if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
+  SETTINGS['custom_time_slots'] = JSON.stringify(clean);
+  window.applyCustomTimeSlots();
   if (typeof window.refreshTimeSlots === 'function') window.refreshTimeSlots();
-  renderManualTimeSlots();
-  document.getElementById('newTimeStart').value = '';
-  document.getElementById('newTimeEnd').value = '';
-  Swal.fire({
-    icon: 'success',
-    title: `เพิ่มให้แผนก ${dep} สำเร็จ`,
-    timer: 1200,
-    showConfirmButton: false
-  });
+  try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่ารอบเวลาพัก', performed_by: window.currentUser?.username || 'admin', target_details: `อัปเดตรอบเวลาพัก (${Object.keys(clean).join(', ')})` } ]); } catch (e) {}
+  window._ts.work = null; window._ts.dirty = 0;
+  window.renderManualTimeSlots();
+  Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', timer: 1200, showConfirmButton: false });
 };
 
 window.resetTimeSlotsAuto = async function() {
   if (!window.sysRequireAdmin()) return;
   const r = await Swal.fire({
-    title: 'รีเซ็ตรอบเวลาเป็นชุดมาตรฐาน?',
-    html: 'รอบเวลาที่เพิ่มเองทั้งหมด (AM และ OD) จะถูกลบ<br>กลับไปใช้ <b class="text-emerald-400">ชุดตามประกาศรอบพักเบรค</b> (เช้า 09-10, 12-14, 16-18:30 · ดึก 21-23:30, 02-04, 05-07)',
-    icon: 'warning',
-    showCancelButton: true,
-    confirmButtonText: 'รีเซ็ตเลย',
-    cancelButtonText: 'ยกเลิก',
-    confirmButtonColor: '#059669'
+    title: 'กลับไปใช้ชุดมาตรฐาน?',
+    html: 'รอบเวลาที่ตั้งเองทั้งหมดของทุกแผนกจะถูกลบ<br>กลับไปใช้ชุดมาตรฐานของระบบ',
+    icon: 'warning', showCancelButton: true, confirmButtonText: 'กลับเป็นมาตรฐาน', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f'
   });
   if (!r.isConfirmed) return;
-  Swal.fire({
-    title: 'กำลังรีเซ็ต...',
-    allowOutsideClick: false,
-    didOpen: () => Swal.showLoading()
-  });
-  const {error: rErr} = await appDB.from('settings').delete().eq('key', 'custom_time_slots');
+  Swal.fire({ title: 'กำลังรีเซ็ต...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  const { error: rErr } = await appDB.from('settings').delete().eq('key', 'custom_time_slots');
   if (rErr) return Swal.fire('รีเซ็ตไม่สำเร็จ', rErr.message, 'error');
   delete SETTINGS['custom_time_slots'];
   window.applyCustomTimeSlots();
   if (typeof window.refreshTimeSlots === 'function') window.refreshTimeSlots();
-  renderManualTimeSlots();
-  Swal.fire({
-    icon: 'success',
-    title: 'รีเซ็ตแล้ว',
-    text: 'ทุกกะใช้รอบตามประกาศแล้ว',
-    timer: 1800,
-    showConfirmButton: false
-  });
+  window._ts.work = null; window._ts.dirty = 0;
+  window.renderManualTimeSlots();
+  Swal.fire({ icon: 'success', title: 'กลับเป็นชุดมาตรฐานแล้ว', timer: 1200, showConfirmButton: false });
 };
 
-window.deleteManualTimeSlot = async function(dep, shift, timeSlot) {
-  if (!window.sysRequireAdmin()) return;
-  const ask = await Swal.fire({
-    title: `ลบรอบ ${timeSlot}?`,
-    text: `แผนก ${dep} · ${shift}`,
-    icon: 'warning',
-    showCancelButton: true,
-    confirmButtonText: 'ลบ',
-    cancelButtonText: 'ยกเลิก',
-    confirmButtonColor: '#dc2626'
-  });
-  if (!ask.isConfirmed) return;
-  const G = window.SHIFT_GROUPS_ALL && window.SHIFT_GROUPS_ALL[dep] || null;
-  const _before = G && Array.isArray(G[shift]) ? G[shift].slice() : null;
-  if (G && Array.isArray(G[shift])) {
-    G[shift] = G[shift].filter((t => t !== timeSlot));
-    if (G[shift].length === 0) delete G[shift];
-  }
-  Swal.fire({
-    title: 'กำลังลบ...',
-    allowOutsideClick: false,
-    didOpen: () => Swal.showLoading()
-  });
-  const {error: error} = await appDB.from('settings').upsert([ {
-    key: 'custom_time_slots',
-    value: JSON.stringify(window.SHIFT_GROUPS_ALL)
-  } ]);
-  if (error) {
-    if (G && _before) G[shift] = _before;
-    return Swal.fire('ลบไม่สำเร็จ', error.message, 'error');
-  }
-  SETTINGS['custom_time_slots'] = JSON.stringify(window.SHIFT_GROUPS_ALL);
-  SHIFT_GROUPS = window.SHIFT_GROUPS_ALL[window._slotsViewerDept()] || {};
-  if (typeof window.refreshTimeSlots === 'function') window.refreshTimeSlots();
-  renderManualTimeSlots();
-  Swal.fire({
-    icon: 'success',
-    title: 'ลบสำเร็จ',
-    timer: 1e3,
-    showConfirmButton: false
-  });
+window.renderManualTimeSlots = function() {
+  const container = document.getElementById('manualTimeSlotsContainer');
+  if (!container) return;
+  const T = window._ts;
+  const W = window._tsWork();
+  const SH = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+  const SH_SHORT = { 'กะเช้า': 'เช้า', 'กะกลาง': 'กลาง', 'กะดึก': 'ดึก' };
+  if (!SH.includes(T.shift)) T.shift = SH[0];
+  const sh = T.shift;
+  const depts = window._tsDepts();
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const isAdmin = typeof window.sysIsAdmin === 'function' ? window.sysIsAdmin() : true;
+  const slots = window.sortSlotsByShift(sh, [ ...new Set(depts.flatMap((d => Array.isArray(W[d] && W[d][sh]) ? W[d][sh] : []))) ]);
+  const has = (d, s) => Array.isArray(W[d] && W[d][sh]) && W[d][sh].includes(s);
+  const rows = slots.map((s => {
+    const n = depts.filter((d => has(d, s))).length;
+    return `<tr class="${n === 0 ? 'none' : ''}">
+      <td class="sl"><b>${esc(s)}</b>${n === 0 ? '<small>ไม่มีแผนกใช้</small>' : ''}</td>
+      ${depts.map((d => `<td class="c"><label class="ck"><input type="checkbox" ${has(d, s) ? 'checked' : ''} ${isAdmin ? '' : 'disabled'} onchange="tsToggle('${esc(d)}','${esc(s)}',this.checked)"><i></i></label></td>`)).join('')}
+      <td class="x">${isAdmin ? `<button type="button" title="ลบรอบนี้ออกจากทุกแผนก" onclick="deleteManualTimeSlot('${esc(s)}')"><span class="material-icons">close</span></button>` : ''}</td>
+    </tr>`;
+  })).join('');
+  container.innerHTML = `
+    <style>
+      .ts{font-size:12.5px;color:var(--k-tx2)}
+      .ts .bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+      .ts .bar .sp{flex:1}
+      .ts .lb{font-size:11px;color:var(--k-mute);font-weight:800}
+      .ts .pill{height:28px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:800;border:1px solid var(--k-line2);color:var(--k-tx3);background:transparent;cursor:pointer}
+      .ts .pill.on{background:#E8C15A;color:#1b1406;border-color:#E8C15A}
+      .ts .btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-btn);color:var(--k-tx2);font-weight:800;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+      .ts .btn:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+      .ts .btn .material-icons{font-size:15px}
+      .ts .btn.primary{background:#E8C15A;border-color:#E8C15A;color:#1b1406}.ts .btn.primary:disabled{opacity:.45;cursor:not-allowed}
+      .ts .btn.ghost{background:transparent}
+      .ts input[type=time]{height:30px;padding:0 8px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:12px;outline:none;width:108px}
+      .ts .wrap{border:1px solid var(--k-line);border-radius:12px;overflow:auto;max-height:340px}
+      .ts table{width:100%;border-collapse:separate;border-spacing:0}
+      .ts th{position:sticky;top:0;z-index:2;font-size:11px;color:var(--k-mute);font-weight:800;text-align:center;padding:7px 6px;background:#0f172a;border-bottom:1px solid var(--k-line);white-space:nowrap}
+      html:not(.dark) .ts th{background:#f1f5f9}
+      .ts th.sl,.ts td.sl{text-align:left;padding-left:12px;position:sticky;left:0;background:#0b1120;z-index:1}
+      .ts th.sl{z-index:3;background:#0f172a}
+      html:not(.dark) .ts td.sl{background:#fff}html:not(.dark) .ts th.sl{background:#f1f5f9}
+      .ts td{padding:5px 6px;border-bottom:1px solid var(--k-line);text-align:center;vertical-align:middle}
+      .ts tr:last-child td{border-bottom:0}
+      .ts td.sl b{color:var(--k-tx-strong);font-size:12.5px;font-family:ui-monospace,monospace}
+      .ts td.sl small{display:block;font-size:10px;color:var(--k-red-tx);font-weight:800}
+      .ts tr.none td.sl b{opacity:.5}
+      .ts .ck{display:inline-flex;cursor:pointer}.ts .ck input{display:none}
+      .ts .ck i{width:18px;height:18px;border-radius:5px;border:1px solid var(--k-line3);background:var(--k-field);display:inline-flex;align-items:center;justify-content:center}
+      .ts .ck input:checked+i{background:#E8C15A;border-color:#E8C15A}
+      .ts .ck input:checked+i::after{content:'';width:5px;height:9px;border:solid #1b1406;border-width:0 2px 2px 0;transform:rotate(45deg);margin-top:-2px}
+      .ts .ck input:disabled+i{opacity:.5;cursor:not-allowed}
+      .ts td.x button{border:0;background:transparent;color:var(--k-mute);cursor:pointer;padding:0}
+      .ts td.x button:hover{color:var(--k-red-tx)}.ts td.x .material-icons{font-size:15px}
+      .ts .add{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px;padding:8px 10px;border:1px dashed var(--k-line2);border-radius:10px;background:var(--k-sunk)}
+      .ts .foot{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap;font-size:11.5px;color:var(--k-mute)}
+      .ts .foot .sp{flex:1}
+      .ts .empty{padding:24px;text-align:center;color:var(--k-mute)}
+    </style>
+    <div class="ts">
+      <div class="bar">
+        <span class="lb">กะ</span>
+        ${SH.map((s => `<button type="button" class="pill${s === sh ? ' on' : ''}" onclick="tsPickShift('${s}')">${SH_SHORT[s]}</button>`)).join('')}
+        <span class="sp"></span>
+        <span class="lb">${slots.length} รอบ · ติ๊ก = แผนกนั้นเห็นรอบนี้ในหน้าลงพัก</span>
+      </div>
+      <div class="wrap">
+        <table>
+          <thead><tr><th class="sl">รอบเวลา</th>${depts.map((d => `<th>${esc(d)}</th>`)).join('')}<th style="width:32px"></th></tr></thead>
+          <tbody>${rows || `<tr><td colspan="${depts.length + 2}" class="empty">ยังไม่มีรอบเวลาของ${esc(sh)}</td></tr>`}</tbody>
+        </table>
+      </div>
+      ${isAdmin ? `<div class="add">
+        <span class="lb">เพิ่มรอบ (${esc(SH_SHORT[sh])})</span>
+        <input type="time" id="newTimeStart"><span class="lb">–</span><input type="time" id="newTimeEnd">
+        <button type="button" class="btn" onclick="addManualTimeSlot()"><span class="material-icons">add</span>เพิ่ม</button>
+        <span class="lb" style="font-weight:700">รอบใหม่จะติ๊กให้ทุกแผนกก่อน แล้วค่อยเอาออกได้</span>
+      </div>` : ''}
+      <div class="foot">
+        <span>${T.dirty ? `มีการแก้ไข ${T.dirty} รายการ ยังไม่บันทึก` : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span>
+        <span class="sp"></span>
+        ${isAdmin ? `<button type="button" class="btn ghost" onclick="resetTimeSlotsAuto()" title="ลบที่ตั้งเองทั้งหมด กลับไปใช้ชุดมาตรฐาน"><span class="material-icons">restart_alt</span>ชุดมาตรฐาน</button>
+        ${T.dirty ? `<button type="button" class="btn ghost" onclick="tsDiscard()">ยกเลิกการแก้</button>` : ''}
+        <button type="button" class="btn primary" onclick="saveManualTimeSlots()" ${T.dirty ? '' : 'disabled'}><span class="material-icons">save</span>บันทึก</button>` : ''}
+      </div>
+    </div>`;
 };
