@@ -1232,161 +1232,229 @@ window.removeWebGroup = async function(dept, idx) {
   await window.renderQuotaSettings();
 };
 
+window._bq = window._bq || { dept: null, shift: 'กะเช้า', date: null, pending: {} };
+
+window.bqPick = function(k, v) {
+  window._bq[k] = v;
+  if (k === 'shift') window._wgShift = v;
+  window.renderQuotaSettings();
+};
+
+window.bqStep = function(key, d, n) {
+  // key = dept|shift|team ; n = คนในกลุ่ม (ไว้คำนวณค่าอัตโนมัติ)
+  const [dept, sh, team] = key.split('|');
+  const P = window._bq.pending;
+  const raw = P[key] !== undefined ? P[key] : window.getBreakMinRemainRaw(dept, sh, team);
+  const autoRemain = n > 0 ? n - Math.min(n, window.breakCapByHeadcount(n)) : 1;
+  let v = raw === null || raw === '' ? autoRemain : parseInt(raw, 10) || 0;
+  v = Math.max(0, Math.min(99, v + d));
+  P[key] = v;
+  window.renderQuotaSettings();
+};
+
+window.bqAuto = function(key) {
+  window._bq.pending[key] = '';
+  window.renderQuotaSettings();
+};
+
+window.bqNewGroup = async function(dept) {
+  if (!window.sysRequireAdmin()) return;
+  const sh = window._bq.shift;
+  const teams = [ ...TEAM_LIST ].sort(((a, b) => a.localeCompare(b)));
+  const inG = new Set(window.getWebGroupsOf(dept, sh).flat());
+  const r = await Swal.fire({
+    title: `<div style="font-size:15px;font-weight:900">รวมเว็บเป็นกลุ่มเดียวกัน</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">แผนก ${dept} · ${sh} — เลือกอย่างน้อย 2 เว็บ</div>`,
+    html: `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:left">${teams.map((t => `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--k-line2);border-radius:9px;cursor:pointer;font-weight:800;font-size:13px;${inG.has(t) ? 'opacity:.5' : ''}"><input type="checkbox" value="${t}" class="bq-gpick" ${inG.has(t) ? 'disabled' : ''}>${t}${inG.has(t) ? '<small style="font-size:10px;color:var(--k-mute);margin-left:auto">มีกลุ่มแล้ว</small>' : ''}</label>`)).join('')}</div>`,
+    width: Math.min(560, window.innerWidth - 24), background: '#0b1120',
+    showCancelButton: true, confirmButtonText: 'รวมกลุ่ม', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f', cancelButtonColor: '#475569',
+    customClass: { popup: 'rounded-3xl border border-slate-700' },
+    preConfirm: () => {
+      const picked = [ ...Swal.getPopup().querySelectorAll('.bq-gpick:checked') ].map((x => x.value));
+      if (picked.length < 2) { Swal.showValidationMessage('เลือกอย่างน้อย 2 เว็บ'); return false; }
+      return picked;
+    }
+  });
+  if (!r.isConfirmed || !r.value) return;
+  const all = JSON.parse(JSON.stringify(window._breakWebGroups || {}));
+  const byShift = window._wgNormalize(all, dept);
+  const groups = Array.isArray(byShift[sh]) ? byShift[sh] : [];
+  groups.push(r.value.slice().sort());
+  byShift[sh] = groups;
+  await window._saveWebGroups(all);
+  await window.renderQuotaSettings();
+};
+
 window.renderQuotaSettings = async function() {
   const container = document.getElementById('quotaSettingsContainer');
   if (!container) return;
-  const dateEl = document.getElementById('capPreviewDate');
+  const B = window._bq;
   const t = new Date;
   const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
-  const dateVal = dateEl && dateEl.value || today;
+  if (!B.date) B.date = today;
   const shifts = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+  const SH_SHORT = { 'กะเช้า': 'เช้า', 'กะกลาง': 'กลาง', 'กะดึก': 'ดึก' };
   const depts = window.getQuotaDepts();
-  const _typed = {};
-  container.querySelectorAll('input[data-brm][data-dirty="1"]').forEach((inp => {
-    _typed[inp.dataset.brm] = inp.value;
-  }));
+  if (!B.dept || !depts.includes(B.dept)) B.dept = depts[0];
+  if (!shifts.includes(B.shift)) B.shift = shifts[0];
+  window._wgShift = B.shift;
+  const dept = B.dept, sh = B.shift;
   await window.loadBreakMinRemainCfg(true);
   await window.loadBreakWebGroups(true);
-  const keys = [];
-  depts.forEach((d => shifts.forEach((sh => keys.push(`duty_roster_${d}_${dateVal}_${sh}`)))));
-  let rows = {};
+  let roster = null;
   try {
-    const {data: data} = await appDB.from('settings').select('key, value').in('key', keys);
-    (data || []).forEach((r => {
-      try {
-        rows[r.key] = JSON.parse(r.value);
-      } catch (e) {}
-    }));
+    const { data } = await appDB.from('settings').select('value').eq('key', `duty_roster_${dept}_${B.date}_${sh}`).maybeSingle();
+    roster = data && data.value ? JSON.parse(data.value) : null;
   } catch (e) {}
+  const cov = roster ? window.buildCoverageMap(roster) : null;
   const allTeams = [ ...TEAM_LIST ].sort(((a, b) => a.localeCompare(b)));
-  const table = dept => {
-    const maps = {};
-    shifts.forEach((sh => {
-      const r = rows[`duty_roster_${dept}_${dateVal}_${sh}`];
-      maps[sh] = r ? window.buildCoverageMap(r) : null;
-    }));
-    const cell = (sh, team) => {
-      const m = maps[sh];
-      const raw = window.getBreakMinRemainRaw(dept, sh, team);
-      const pool = window.getBreakWebPool(dept, team, sh);
-      const n = m ? window.poolMembers(m, dept, team).members.size : 0;
-      const cap = raw === null ? Math.min(n, window.breakCapByHeadcount(n)) : n <= 1 ? n : Math.max(0, n - raw);
-      const autoRemain = n > 0 ? n - Math.min(n, window.breakCapByHeadcount(n)) : 1;
-      const capHtml = m ? `<div class="text-[10px] ${n ? 'text-sky-300' : 'text-slate-600'}">คน ${n} → พักได้ <b class="brm-cap ${cap === 0 && n > 0 ? 'text-red-400' : 'text-emerald-300'}" data-n="${n}">${cap}</b></div>` : `<div class="text-[10px] text-slate-600 py-0.5">ยังไม่จัด</div>`;
-      return `<div class="w-28 shrink-0 text-center ml-2 rounded-lg border ${raw === null ? 'border-slate-600' : 'border-amber-500/60'} bg-slate-900 py-1 leading-tight">\n                ${capHtml}\n                ${pool.grouped ? `<div class="text-[8px] text-amber-300/90 leading-none -mt-0.5" title="กะนี้รวมกับ ${pool.members.filter((x => x !== team)).join(", ")}">🔗 ${pool.members.filter((x => x !== team)).join(", ")}</div>` : ""}\n                <div class="text-[9px] ${raw === null ? 'text-slate-400' : 'text-amber-300'} flex items-center justify-center gap-1 mt-0.5" title="ช่วงเวลาเดียวกัน ต้องเหลือคนเฝ้าเว็บนี้อย่างน้อยเท่านี้">เฝ้า≥\n                    <input type="number" min="0" max="99" value="${raw === null ? '' : raw}" placeholder="${autoRemain}" data-brm="${dept}|${sh}|${team}" oninput="brmPreview(this)"\n                        class="w-9 bg-slate-800 border ${raw === null ? 'border-slate-600' : 'border-amber-500/60'} rounded text-center text-[10px] py-0.5 outline-none focus:border-amber-400"> คน\n                </div>\n            </div>`;
-    };
-    return `\n        \n        <div class="flex-1 overflow-x-auto custom-scrollbar min-h-0">\n            <div class="min-w-max h-full flex flex-col">\n                <div class="flex text-[10px] font-bold text-pink-400 mb-2 shrink-0">\n                    <div class="w-24 shrink-0 text-center">เว็บ</div>\n                    <div class="w-28 shrink-0 text-center text-orange-400 ml-2">เช้า</div>\n                    <div class="w-28 shrink-0 text-center text-blue-400 ml-2">กลาง</div>\n                    <div class="w-28 shrink-0 text-center text-purple-400 ml-2">ดึก</div>\n                </div>\n                <div class="space-y-2 flex-1 overflow-y-auto custom-scrollbar pr-1 min-h-0">\n                    ${allTeams.map((team => `\n                    <div class="flex items-center">\n                        <div class="bg-[#f0fdf4] dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-slate-800 dark:text-emerald-100 font-bold px-3 py-1.5 rounded-lg w-24 text-center text-xs shrink-0">${team}</div>\n                        ${cell('กะเช้า', team)}${cell('กะกลาง', team)}${cell('กะดึก', team)}\n                    </div>`)).join('')}\n                </div>\n            </div>\n        </div>`;
-  };
-  container.innerHTML = `\n        <style>\n            \n            input[data-brm]::placeholder { color:var(--k-mute3); opacity: 1; font-weight: 400; font-style: italic; }\n            input[data-brm] { color:var(--k-amber-tx); font-weight: 700; }   \n        </style>\n        <div class="flex flex-col gap-4 w-full mt-2">\n            <div class="bg-sky-900/20 border border-sky-700/40 rounded-xl p-3 text-[11px] text-sky-200 leading-relaxed flex flex-wrap items-center gap-3">\n                <div class="flex-1 min-w-[260px]">\n                    <b>กติกา:</b> นับรวมทุกคนของเว็บ <b>ไม่สนหลัก/รอง</b> — <b>ไม่ตั้งค่า = เพดานอัตโนมัติตามขั้นบันได:</b>\n                    ≤4→1 · 5-7→2 · 8-10→3 · 11-14→4 · 15-20→5 · 21-25→6 · 26-30→7 · 31-35→8 · 36-40→9 · 41-45→10 · 46-50→11 ·\n                    อยากเข้ม/หลวมกว่านั้นค่อยกรอกช่อง "เฝ้า≥" เอง (ค่าที่กรอกชนะอัตโนมัติ) · ห้ามลงช่วงติดกัน · แยก AM/OD · <b>กดบันทึกถึงมีผล</b>\n                </div>\n                <label class="flex items-center gap-2 text-[11px] text-slate-300 shrink-0">ดูของวันที่\n                    <input type="date" id="capPreviewDate" value="${dateVal}" onchange="renderQuotaSettings()" class="bg-slate-900 border border-slate-600 rounded-lg px-2 py-1 text-white text-[11px] outline-none focus:border-sky-500">\n                </label>\n                <button onclick="saveBreakMinRemain()" class="shrink-0 bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition shadow"><span class="material-icons text-[13px]">save</span> บันทึกค่าเหลือเฝ้า</button>\n                <button onclick="resetBreakMinRemain()" class="shrink-0 bg-slate-700 hover:bg-slate-600 text-slate-300 text-[11px] font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition" title="ลบค่าที่ตั้งเองทั้งหมด กลับไปใช้ค่าเริ่มต้น (เหลือเฝ้า 1)"><span class="material-icons text-[13px]">restart_alt</span> ล้างเป็นอัตโนมัติ</button>\n                <label class="flex items-center gap-2 text-[11px] text-slate-300 shrink-0 border-l border-slate-700 pl-3">เพิ่มแผนก\n                    <select id="quotaDeptPicker" class="bg-slate-900 border border-slate-600 rounded-lg px-2 py-1 text-white text-[11px] outline-none focus:border-emerald-500">\n                        ${(typeof window.getSystemDepts === "function" ? window.getSystemDepts() : []).filter((d => !depts.includes(d))).map((d => `<option value="${d}">${d}</option>`)).join('') || '<option value="">— ครบทุกแผนกแล้ว —</option>'}\n                    </select>\n                </label>\n                <button onclick="addQuotaDept()" class="shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg flex items-center gap-1"><span class="material-icons text-[13px]">add</span> เพิ่ม</button>\n            </div>\n            <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 w-full">\n                ${depts.map(((d, di) => `\n                <div class="bg-[#151f32] rounded-xl border border-slate-700/80 shadow-inner p-4 flex flex-col h-[460px]">\n                    <h5 class="${[ "text-blue-300", "text-pink-300", "text-emerald-300", "text-amber-300", "text-violet-300", "text-cyan-300", "text-rose-300" ][di % 7]} font-bold text-xs flex items-center gap-1.5 mb-3 border-b border-slate-700/50 pb-2 shrink-0">\n                        <span class="material-icons text-[14px]">${[ "domain", "groups", "apartment", "corporate_fare", "store", "workspaces", "hub" ][di % 7]}</span>\n                        แผนก ${d} — คน → พักพร้อมกันได้\n                        <button onclick="removeQuotaDept('${d}')" title="เอาแผนกนี้ออกจากหน้านี้"\n                            class="ml-auto text-slate-500 hover:text-red-400 transition"><span class="material-icons text-[14px]">close</span></button>\n                    </h5>\n                    <div class="mb-2 shrink-0 text-[10px] bg-slate-900/60 border border-slate-700/60 rounded-lg px-2 py-1.5">\n                        <div class="flex items-center gap-1.5 flex-wrap">\n                            <span class="text-slate-400">🔗 กลุ่มเว็บที่รวมกัน (การ์ดจัดเวร + โควตาพัก)</span>\n                            ${shifts.map((sh => `<button onclick="wgPickShift('${sh}')" class="px-1.5 py-0.5 rounded border font-bold ${window._wgShift === sh ? "bg-amber-600 border-amber-500 text-white" : "bg-slate-800 border-slate-600 text-slate-300 hover:border-amber-500"}">${sh.replace("กะ", "")}</button>`)).join('')}\n                            <span class="text-slate-500">:</span>\n                            ${window.getWebGroupsOf(d, window._wgShift).map(((g, gi) => `<span class="inline-flex items-center gap-1 bg-amber-900/30 border border-amber-600/50 text-amber-200 rounded px-1.5 py-0.5">${g.join(" + ")}\n                                    <button onclick="removeWebGroup('${d}', ${gi})" title="แยกกลับเป็นเว็บเดี่ยว" class="hover:text-red-400"><span class="material-icons text-[11px] align-middle">close</span></button>\n                                </span>`)).join('') || '<span class="text-slate-600 italic">ยังไม่มีกลุ่ม</span>'}\n                        </div>\n                        <div class="text-slate-500 mt-1 text-[9px]">ติ๊กเว็บที่อยากรวมเป็น "กลุ่มเดียวกัน" แล้วกด "รวมที่เลือก" · แยกกลุ่มของแต่ละกะได้ (กดเลือกกะด้านบน) · สร้างได้หลายกลุ่ม ทำทีละกลุ่ม เช่น กลุ่มที่ 1 = BT678+F168 แล้วค่อยติ๊กกลุ่มที่ 2 = JL69+Jun88</div>\n                        <div class="flex items-center gap-1 mt-1.5 flex-wrap">\n                            ${allTeams.map((tm => {
-    const inG = window.getWebGroupsOf(d, window._wgShift).some((g => g.includes(tm)));
-    return `<label class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border cursor-pointer select-none ${inG ? "border-amber-600/50 bg-amber-900/20 text-amber-200" : "border-slate-600 bg-slate-800 text-slate-300 hover:border-amber-500"}">\n                                    <input type="checkbox" class="wgpick-${d} accent-amber-500 w-3 h-3" value="${tm}">${tm}\n                                </label>`;
-  })).join('')}\n                            <button onclick="addWebGroup('${d}')" class="bg-amber-600 hover:bg-amber-500 text-white font-bold px-2 py-0.5 rounded ml-1">รวมที่เลือก</button>\n                            <button onclick="copyWebGroupsToAllShifts('${d}')" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold px-2 py-0.5 rounded" title="เอากลุ่มของกะนี้ไปใช้กับอีก 2 กะด้วย">ใช้กับทุกกะ</button>\n                        </div>\n                    </div>\n                    ${table(d)}\n                </div>`)).join('')}\n            </div>\n        </div>`;
-  Object.entries(_typed).forEach((([k, v]) => {
-    const inp = container.querySelector(`input[data-brm="${CSS.escape(k)}"]`);
-    if (inp) {
-      inp.value = v;
-      inp.dataset.dirty = '1';
-      window.brmPreview(inp);
-    }
-  }));
-};
+  const groups = window.getWebGroupsOf(dept, sh);
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const pendCount = Object.keys(B.pending).length;
+  const isAdmin = typeof window.sysIsAdmin === 'function' ? window.sysIsAdmin() : true;
 
-window.brmPreview = function(inp) {
-  inp.dataset.dirty = '1';
-  const capEl = inp.closest('.rounded-lg')?.querySelector('.brm-cap');
-  if (!capEl) return;
-  const n = parseInt(capEl.dataset.n || '0', 10);
-  const cap = String(inp.value).trim() === '' ? Math.min(n, window.breakCapByHeadcount(n)) : n <= 1 ? n : Math.max(0, n - Math.max(0, parseInt(inp.value, 10) || 0));
-  capEl.textContent = cap;
-  capEl.className = 'brm-cap ' + (cap === 0 && n > 0 ? 'text-red-400' : 'text-emerald-300');
-};
+  const rows = allTeams.map((team => {
+    const key = `${dept}|${sh}|${team}`;
+    const pool = window.getBreakWebPool(dept, team, sh);
+    const n = cov ? window.poolMembers(cov, dept, team).members.size : 0;
+    const saved = window.getBreakMinRemainRaw(dept, sh, team);
+    const pend = B.pending[key];
+    const raw = pend !== undefined ? (pend === '' ? null : pend) : saved;
+    const autoCap = Math.min(n, window.breakCapByHeadcount(n));
+    const autoRemain = n > 0 ? n - autoCap : 1;
+    const cap = raw === null ? autoCap : n <= 1 ? n : Math.max(0, n - raw);
+    const remain = raw === null ? autoRemain : raw;
+    const custom = raw !== null;
+    const dirty = pend !== undefined;
+    const gi = groups.findIndex((g => g.includes(team)));
+    const grp = pool.grouped ? `<span class="bq-grp g${gi % 4}" title="นับคนรวมกับ ${esc(pool.members.filter((x => x !== team)).join(', '))}"><span class="material-icons">link</span>${esc(pool.members.filter((x => x !== team)).join(' + '))}</span>` : '<span class="bq-dim">—</span>';
+    const capCls = !cov ? 'bq-dim' : cap === 0 && n > 0 ? 'bq-bad' : 'bq-ok';
+    const capTxt = !cov ? 'ยังไม่จัด' : `${cap}`;
+    return `<tr class="${custom ? 'custom' : ''}${dirty ? ' dirty' : ''}">
+      <td class="w"><b>${esc(team)}</b>${dirty ? '<i class="dot"></i>' : ''}</td>
+      <td>${grp}</td>
+      <td class="n">${cov ? `<b>${n}</b>` : '<span class="bq-dim">—</span>'}</td>
+      <td class="n"><b class="${capCls}">${capTxt}</b></td>
+      <td class="ctl">${isAdmin ? `<span class="bq-q${custom ? ' on' : ''}"><button type="button" onclick="bqStep('${esc(key)}',-1,${n})">−</button><b>${remain}</b><button type="button" onclick="bqStep('${esc(key)}',1,${n})">+</button></span>${custom ? `<button type="button" class="bq-mini" onclick="bqAuto('${esc(key)}')" title="กลับเป็นอัตโนมัติ">อัตโนมัติ</button>` : '<span class="bq-tag">อัตโนมัติ</span>'}` : `<b>${remain}</b> ${custom ? '<span class="bq-tag on">ตั้งเอง</span>' : '<span class="bq-tag">อัตโนมัติ</span>'}`}</td>
+    </tr>`;
+  })).join('');
 
-window.resetBreakMinRemain = async function() {
-  if (!window.sysRequireAdmin()) return;
-  const r = await Swal.fire({
-    title: 'ล้างเป็นอัตโนมัติทั้งหมด?',
-    text: 'ค่า "เฝ้า≥" ที่ตั้งเองไว้ทุกช่องจะถูกลบ ทุกเว็บกลับไปใช้เพดานอัตโนมัติตามตารางขั้นบันได (เว็บมีกี่คน → พักได้กี่คน)',
-    icon: 'question',
-    showCancelButton: true,
-    confirmButtonText: 'ล้างเลย',
-    cancelButtonText: 'ยกเลิก'
-  });
-  if (!r.isConfirmed) return;
-  try {
-    const {error: error} = await appDB.from('settings').upsert([ {
-      key: 'break_min_remain',
-      value: '{}'
-    } ]);
-    if (error) throw error;
-    await window.loadBreakMinRemainCfg(true);
-    await window.loadBreakWebGroups(true);
-    try {
-      await appDB.from('system_logs').insert([ {
-        action_type: 'ตั้งค่าเหลือเฝ้าหน้างาน',
-        performed_by: window.currentUser?.username || 'admin',
-        target_details: 'ล้างค่ากำหนดเองทั้งหมด กลับไปใช้ค่าเริ่มต้น (เหลือเฝ้า 1)'
-      } ]);
-    } catch (e) {}
-    Swal.fire({
-      icon: 'success',
-      title: 'ล้างแล้ว',
-      text: 'ทุกเว็บใช้กฏอัตโนมัติ',
-      timer: 1500,
-      showConfirmButton: false
-    });
-    if (typeof renderQuotaSettings === 'function') renderQuotaSettings();
-  } catch (e) {
-    Swal.fire('ผิดพลาด', e.message, 'error');
-  }
+  container.innerHTML = `
+    <style>
+      .bq{font-size:12.5px;color:var(--k-tx2)}
+      .bq .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+      .bq .bar .sp{flex:1}
+      .bq .lb{font-size:11px;color:var(--k-mute);font-weight:800;white-space:nowrap}
+      .bq .pill{height:28px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:800;border:1px solid var(--k-line2);color:var(--k-tx3);background:transparent;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+      .bq .pill.on{background:#E8C15A;color:#1b1406;border-color:#E8C15A}
+      .bq .pill .x{font-size:13px;opacity:.6}.bq .pill .x:hover{opacity:1;color:var(--k-red-tx)}
+      .bq .btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-btn);color:var(--k-tx2);font-weight:800;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+      .bq .btn:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+      .bq .btn .material-icons{font-size:15px}
+      .bq .btn.primary{background:#E8C15A;border-color:#E8C15A;color:#1b1406}
+      .bq .btn.primary:hover{background:#f0cf6e;color:#1b1406}
+      .bq .btn.primary:disabled{opacity:.45;cursor:not-allowed}
+      .bq .btn.ghost{background:transparent}
+      .bq input[type=date]{height:30px;padding:0 8px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:12px;outline:none}
+      .bq .rule{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px dashed var(--k-line2);border-radius:10px;background:var(--k-sunk);font-size:11.5px;color:var(--k-tx3);margin-bottom:10px;flex-wrap:wrap}
+      .bq .rule b{color:var(--k-tx-strong)}
+      .bq .rule .steps{display:inline-flex;gap:4px;flex-wrap:wrap}
+      .bq .rule .steps span{padding:1px 6px;border-radius:5px;background:var(--k-panel2);border:1px solid var(--k-line);font-weight:800;font-size:10.5px;color:var(--k-tx2)}
+      .bq .grps{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+      .bq .grp-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;font-weight:800;font-size:12px;border:1px solid}
+      .bq .grp-chip .material-icons{font-size:14px;cursor:pointer;opacity:.7}.bq .grp-chip .material-icons:hover{opacity:1}
+      .bq .g0{color:#fbbf24;border-color:rgba(251,191,36,.45);background:rgba(251,191,36,.08)}
+      .bq .g1{color:#38bdf8;border-color:rgba(56,189,248,.45);background:rgba(56,189,248,.08)}
+      .bq .g2{color:#a78bfa;border-color:rgba(167,139,250,.45);background:rgba(167,139,250,.08)}
+      .bq .g3{color:#34d399;border-color:rgba(52,211,153,.45);background:rgba(52,211,153,.08)}
+      .bq table{width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--k-line);border-radius:12px;overflow:hidden}
+      .bq th{font-size:11px;color:var(--k-mute);font-weight:800;text-align:left;padding:8px 12px;background:var(--k-sunk);border-bottom:1px solid var(--k-line);white-space:nowrap}
+      .bq td{padding:8px 12px;border-bottom:1px solid var(--k-line);vertical-align:middle}
+      .bq tr:last-child td{border-bottom:0}
+      .bq td.w b{color:var(--k-tx-strong);font-size:13px}
+      .bq td.w .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#E8C15A;margin-left:6px;vertical-align:middle;box-shadow:0 0 6px #E8C15A}
+      .bq td.n b{color:var(--k-tx-strong);font-size:13px}
+      .bq tr.custom td{background:rgba(232,193,90,.04)}
+      .bq .bq-ok{color:var(--k-green-tx)}.bq .bq-bad{color:var(--k-red-tx)}.bq .bq-dim{color:var(--k-mute3)}
+      .bq .bq-grp{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;padding:2px 8px;border-radius:6px;border:1px solid}
+      .bq .bq-grp .material-icons{font-size:12px}
+      .bq td.ctl{white-space:nowrap}
+      .bq .bq-q{display:inline-flex;align-items:center;border:1px solid var(--k-line2);border-radius:7px;background:var(--k-field);overflow:hidden;vertical-align:middle}
+      .bq .bq-q.on{border-color:rgba(232,193,90,.6)}
+      .bq .bq-q button{width:26px;height:26px;border:0;background:transparent;color:var(--k-tx3);cursor:pointer;font-weight:900;font-size:14px;padding:0}
+      .bq .bq-q button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+      .bq .bq-q b{min-width:26px;text-align:center;font-weight:900;color:var(--k-tx-strong);font-size:13px}
+      .bq .bq-q.on b{color:#E8C15A}
+      .bq .bq-tag{font-size:10px;font-weight:800;color:var(--k-mute);margin-left:8px}
+      .bq .bq-tag.on{color:#E8C15A}
+      .bq .bq-mini{height:22px;padding:0 7px;border-radius:6px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);font-size:10.5px;font-weight:800;cursor:pointer;margin-left:8px}
+      .bq .bq-mini:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+      .bq .foot{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11.5px;color:var(--k-mute);flex-wrap:wrap}
+      .bq .foot .sp{flex:1}
+    </style>
+    <div class="bq">
+      <div class="bar">
+        <span class="lb">แผนก</span>
+        ${depts.map((d => `<button type="button" class="pill${d === dept ? ' on' : ''}" onclick="bqPick('dept','${esc(d)}')">${esc(d)}${isAdmin && depts.length > 1 && d === dept ? `<span class="material-icons x" onclick="event.stopPropagation();removeQuotaDept('${esc(d)}')" title="เอาแผนกนี้ออกจากหน้านี้">close</span>` : ''}</button>`)).join('')}
+        ${isAdmin ? `<select id="quotaDeptPicker" class="pill" style="padding-right:6px" onchange="if(this.value){addQuotaDept()}"><option value="">+ เพิ่มแผนก</option>${(typeof window.getSystemDepts === 'function' ? window.getSystemDepts() : []).filter((d => !depts.includes(d))).map((d => `<option value="${esc(d)}">${esc(d)}</option>`)).join('')}</select>` : ''}
+        <span class="lb" style="margin-left:10px">กะ</span>
+        ${shifts.map((s => `<button type="button" class="pill${s === sh ? ' on' : ''}" onclick="bqPick('shift','${s}')">${SH_SHORT[s]}</button>`)).join('')}
+        <span class="sp"></span>
+        <span class="lb">ดูคนของวันที่</span>
+        <input type="date" id="capPreviewDate" value="${esc(B.date)}" onchange="bqPick('date', this.value)">
+      </div>
+      <div class="rule">
+        <span class="material-icons" style="font-size:15px;color:#E8C15A">info</span>
+        <span>นับคนของเว็บ <b>หลัก + รอง</b> (ถ้าจับกลุ่ม นับรวมทั้งกลุ่ม) → พักพร้อมกันได้:</span>
+        <span class="steps"><span>≤4 → 1</span><span>5–7 → 2</span><span>8–10 → 3</span><span>11–14 → 4</span><span>15–20 → 5</span><span>21–25 → 6</span><span>26–30 → 7</span><span>31+ → 8…</span></span>
+        <span>· ปรับช่อง <b>เฝ้าขั้นต่ำ</b> เองได้ ค่าที่ตั้งชนะอัตโนมัติ</span>
+      </div>
+      <div class="grps">
+        <span class="lb">กลุ่มเว็บร่วมกัน (${SH_SHORT[sh]})</span>
+        ${groups.map(((g, gi) => `<span class="grp-chip g${gi % 4}">${esc(g.join(' + '))}${isAdmin ? `<span class="material-icons" onclick="removeWebGroup('${esc(dept)}', ${gi})" title="แยกกลุ่ม">close</span>` : ''}</span>`)).join('') || '<span class="bq-dim" style="font-size:12px">ยังไม่มีกลุ่ม — นับแยกเว็บใครเว็บมัน</span>'}
+        ${isAdmin ? `<button type="button" class="btn ghost" onclick="bqNewGroup('${esc(dept)}')"><span class="material-icons">add</span>สร้างกลุ่ม</button>${groups.length ? `<button type="button" class="btn ghost" onclick="copyWebGroupsToAllShifts('${esc(dept)}')" title="เอากลุ่มของกะนี้ไปใช้กับอีก 2 กะ">ใช้กับทุกกะ</button>` : ''}` : ''}
+      </div>
+      <table>
+        <thead><tr><th style="width:16%">เว็บ</th><th style="width:26%">นับรวมกับ</th><th style="width:12%">คน (${esc(SH_SHORT[sh])})</th><th style="width:14%">พักพร้อมกันได้</th><th>เฝ้าขั้นต่ำ</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <div class="foot">
+        <span>${cov ? `ตารางหน้าที่ ${esc(dept)} · ${esc(sh)} · ${esc(B.date)}` : `ยังไม่ได้จัดหน้าที่ ${esc(dept)} · ${esc(sh)} · ${esc(B.date)} — ตัวเลขคนจะขึ้นเมื่อจัดแล้ว`}</span>
+        <span class="sp"></span>
+        ${isAdmin ? `<button type="button" class="btn ghost" onclick="resetBreakMinRemain()"><span class="material-icons">restart_alt</span>ล้างเป็นอัตโนมัติทั้งหมด</button>
+        <button type="button" class="btn primary" onclick="saveBreakMinRemain()" ${pendCount ? '' : 'disabled'}><span class="material-icons">save</span>บันทึก${pendCount ? ` (${pendCount})` : ''}</button>` : ''}
+      </div>
+    </div>`;
 };
 
 window.saveBreakMinRemain = async function() {
   if (!window.sysRequireAdmin()) return;
-  const cfg = {};
-  let zeroCap = 0, customCount = 0;
-  document.querySelectorAll('input[data-brm]').forEach((inp => {
-    const [dept, sh, team] = String(inp.dataset.brm).split('|');
+  const P = window._bq.pending;
+  const keys = Object.keys(P);
+  if (!keys.length) return;
+  const cfg = JSON.parse(JSON.stringify(window._breakMinRemainCfg || {}));
+  keys.forEach((key => {
+    const [dept, sh, team] = key.split('|');
     if (!dept || !sh || !team) return;
-    if (String(inp.value).trim() === '') return;
-    const nVal = Math.max(0, Math.min(99, parseInt(inp.value, 10) || 0));
-    ((cfg[dept] = cfg[dept] || {})[sh] = cfg[dept][sh] || {})[team] = nVal;
-    customCount++;
-    const capEl = inp.closest('.rounded-lg')?.querySelector('.brm-cap');
-    if (capEl && parseInt(capEl.dataset.n || '0', 10) > 1 && capEl.textContent === '0') zeroCap++;
+    if (P[key] === '' || P[key] === null) {
+      if (cfg[dept] && cfg[dept][sh]) { delete cfg[dept][sh][team]; if (!Object.keys(cfg[dept][sh]).length) delete cfg[dept][sh]; if (!Object.keys(cfg[dept]).length) delete cfg[dept]; }
+      return;
+    }
+    ((cfg[dept] = cfg[dept] || {})[sh] = cfg[dept][sh] || {})[team] = Math.max(0, Math.min(99, parseInt(P[key], 10) || 0));
   }));
-  if (zeroCap > 0) {
-    const r = await Swal.fire({
-      title: 'มีเว็บที่จะพักไม่ได้เลย',
-      html: `มี <b>${zeroCap} ช่อง</b> ที่ตั้งค่าเหลือเฝ้าจนคน "พักได้ 0"<br>คนเว็บนั้นในกะนั้นจะกดจองพักไม่ได้ทั้งวัน — ยืนยันบันทึก?`,
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonText: 'บันทึกเลย',
-      cancelButtonText: 'กลับไปแก้'
-    });
+  // เตือนถ้ามีช่องที่ตั้งจน "พักได้ 0"
+  const zero = [ ...document.querySelectorAll('#quotaSettingsContainer tr.dirty td.n b.bq-bad') ].length;
+  if (zero > 0) {
+    const r = await Swal.fire({ title: 'มีเว็บที่จะพักไม่ได้เลย', html: `มี <b>${zero} เว็บ</b> ที่ตั้งเฝ้าขั้นต่ำจน "พักได้ 0"<br>คนเว็บนั้นในกะนั้นจะกดจองพักไม่ได้ทั้งวัน — ยืนยันบันทึก?`, icon: 'warning', showCancelButton: true, confirmButtonText: 'บันทึกเลย', cancelButtonText: 'กลับไปแก้' });
     if (!r.isConfirmed) return;
   }
   try {
-    const {error: error} = await appDB.from('settings').upsert([ {
-      key: 'break_min_remain',
-      value: JSON.stringify(cfg)
-    } ]);
+    const { error } = await appDB.from('settings').upsert([ { key: 'break_min_remain', value: JSON.stringify(cfg) } ]);
     if (error) throw error;
+    window._bq.pending = {};
     await window.loadBreakMinRemainCfg(true);
-    await window.loadBreakWebGroups(true);
-    try {
-      await appDB.from('system_logs').insert([ {
-        action_type: 'ตั้งค่าเหลือเฝ้าหน้างาน',
-        performed_by: window.currentUser?.username || 'admin',
-        target_details: 'อัปเดตค่า "พักแล้วต้องเหลือหน้างานกี่คน" (แยกแผนก/กะ/เว็บ)'
-      } ]);
-    } catch (e) {}
-    Swal.fire({
-      icon: 'success',
-      title: 'บันทึกแล้ว',
-      text: 'มีผลกับการจองพักทันที',
-      timer: 1800,
-      showConfirmButton: false
-    });
+    try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าเหลือเฝ้าหน้างาน', performed_by: window.currentUser?.username || 'admin', target_details: `อัปเดตเฝ้าขั้นต่ำ ${keys.length} ช่อง: ${keys.map((k => k.replace(/\|/g, ' '))).join(', ')}` } ]); } catch (e) {}
+    Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', text: 'มีผลกับการจองพักทันที', timer: 1500, showConfirmButton: false });
+    window.renderQuotaSettings();
   } catch (e) {
     Swal.fire('บันทึกไม่สำเร็จ', e.message, 'error');
   }
