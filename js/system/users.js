@@ -196,6 +196,8 @@ function getPeriodForTime(shift, time) {
 }
 
 function checkBookingTime(shiftName) {
+  // กะการทำงานใช้เป็นเวลาเข้า-เลิกงาน ไม่ล็อกการจอง/ลบแล้ว (กฎ "เริ่มจองได้หลังเข้างาน" คุมแทน)
+  return { allowed: true };
   if (canPerm('dashboard_bypass_rules')) return {
     allowed: true
   };
