@@ -685,6 +685,8 @@ async function _doRefreshTimeSlots() {
         const slotB = (bookings || []).filter((b => b.time_slot === time));
         const deptBooked = slotB.filter((b => (b.department || 'AM') === myDep)).length;
         let isFull = false, statusText = '', freeN = null, fullReason = '';
+        const _bk = typeof window.bsrCheckBooking === 'function' && !_bypass ? window.bsrCheckBooking(dateVal, shiftName, time, []) : { ok: true };
+        if (!_bk.ok) { isFull = true; fullReason = _bk.msg; }
         const pr = window._myPairMap && currentUser.check_type !== 'shift' && typeof window.checkPairRule === 'function' ? window.checkPairRule(currentUser.username, window._myPairMap, slotB) : { ok: true, problems: [] };
         if (!pr.ok) {
           isFull = true;
