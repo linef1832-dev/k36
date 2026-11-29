@@ -513,7 +513,7 @@
       for (let i = 0; i < missing; i++) cells += `<span class="bd bd-no miss">ขาด</span>`;
       if (admin && roster && spare.length && missing > 0) cells += `<span class="add" onclick="rosterAddTo('${t}')">+ เพิ่ม</span>`;
       if (!cells) cells = `<span class="dim">—</span>`;
-      // คนจากเว็บอื่นที่มีงานรองเป็นเว็บนี้
+      // คนจากเว็บอื่นที่มีหน้าที่รองเป็นเว็บนี้
       const helpers = [];
       T.forEach((t2 => { if (t2 === t) return; ((roster && roster[t2]) || []).forEach((u => { if (!isPh(u) && u.secondary_team === t) helpers.push(u); })); }));
       let secLine = '';
@@ -569,7 +569,7 @@
       </tr>`);
     }));
     const cg = useSecondary() ? '<col style="width:22%"><col style="width:8%"><col style="width:12%"><col style="width:32%"><col style="width:12%"><col style="width:14%">' : '<col style="width:24%"><col style="width:9%"><col style="width:13%"><col style="width:38%"><col style="width:16%">';
-    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup>${cg}</colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>งานหลัก</th>${useSecondary() ? '<th>งานรอง</th>' : ''}<th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="${useSecondary() ? 6 : 5}" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
+    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup>${cg}</colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>หน้าที่หลัก</th>${useSecondary() ? '<th>หน้าที่รอง</th>' : ''}<th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="${useSecondary() ? 6 : 5}" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
     $('rosterAway').innerHTML = '';
   }
 
@@ -721,9 +721,9 @@
         <div class="card">
           <div class="ic"><span class="material-icons">group_add</span></div>
           <div class="bd">
-            <div class="ttl">ใช้งานรอง (ไปช่วยเว็บอื่น)</div>
+            <div class="ttl">ใช้หน้าที่รอง (ไปช่วยเว็บอื่น)</div>
             <div class="desc">ให้แต่ละคนมีเว็บรองอีก 1 เว็บ นอกจากเว็บหลัก</div>
-            <div class="ex">เปิดแล้ว: มีปุ่ม "จัดหน้าที่รอง" · แสดงงานรองในตาราง · หลักกับรองของเว็บเดียวกันพักพร้อมกันไม่ได้</div>
+            <div class="ex">เปิดแล้ว: มีปุ่ม "จัดหน้าที่รอง" · แสดงหน้าที่รองในตาราง · หลักกับรองของเว็บเดียวกันพักพร้อมกันไม่ได้</div>
           </div>
           <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxUseSec" ${t.secondary ? 'checked' : ''}><i></i></label></div>
         </div>
@@ -1196,7 +1196,7 @@
 
   window.rosterDiscardDraft = function() { S.draft = null; render(); };
 
-  // ---------------------------------------------------------------- งานรอง: ให้แต่ละคนไปช่วยเว็บอื่นอีก 1 เว็บ
+  // ---------------------------------------------------------------- หน้าที่รอง: ให้แต่ละคนไปช่วยเว็บอื่นอีก 1 เว็บ
   // กฎ (ยังไม่รวมเรื่องเวลาพักชน): มีสิทธิ์เว็บนั้น · ไม่ใช่เว็บหลักตัวเอง · เว็บนั้นมีคนประจำ · ไม่เพิ่งทำเว็บนั้นในช่วงเว้นซ้ำ
   // รอบ 1 เติมเว็บที่ยังไม่มีคนช่วยให้ครบก่อน → รอบ 2 กระจายคนที่เหลือไปเว็บที่มีคนช่วยน้อยสุด
   function buildSecondary(roster) {
@@ -1232,12 +1232,12 @@
 
   window.rosterAssignSecondary = async function() {
     if (!window.rosterIsAdmin()) return Swal.fire('ไม่มีสิทธิ์', 'เฉพาะผู้จัดเวรของแท็บนี้เท่านั้น', 'warning');
-    if (!useSecondary()) return Swal.fire('แท็บนี้ปิดหน้าที่รองอยู่', 'เปิดได้ที่ ตั้งค่า → ตัวเลือกการสุ่ม → ใช้งานรอง', 'info');
+    if (!useSecondary()) return Swal.fire('แท็บนี้ปิดหน้าที่รองอยู่', 'เปิดได้ที่ ตั้งค่า → ตัวเลือกการสุ่ม → ใช้หน้าที่รอง', 'info');
     if (!current()) return Swal.fire('ยังไม่ได้จัดหน้าที่หลัก', 'กด "จัดหน้าที่หลัก" ให้ทุกคนมีเว็บหลักก่อน แล้วค่อยจัดหน้าที่รอง', 'info');
     const d = workingCopy();
     const hasAny = teams().some((t => (d[t] || []).some((u => !isPh(u) && u.secondary_team))));
     if (hasAny) {
-      const ok = await Swal.fire({ icon: 'question', title: 'จัดหน้าที่รองใหม่ทั้งหมด?', text: 'งานรองที่มีอยู่จะถูกจัดใหม่ (ยังยกเลิกได้ก่อนบันทึก)', showCancelButton: true, confirmButtonText: 'จัดใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
+      const ok = await Swal.fire({ icon: 'question', title: 'จัดหน้าที่รองใหม่ทั้งหมด?', text: 'หน้าที่รองที่มีอยู่จะถูกจัดใหม่ (ยังยกเลิกได้ก่อนบันทึก)', showCancelButton: true, confirmButtonText: 'จัดใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
       if (!ok.isConfirmed) return;
       teams().forEach((t => (d[t] || []).forEach((u => { if (!isPh(u)) u.secondary_team = null; }))));
     }
@@ -1264,8 +1264,8 @@
       return teamCard(t, { ok: canDo(uid, t), ago: daysAgo(uid, t), sec: e.secondary_team === t, count: members.length, max: 0, names: members.map((x => x.username)) });
     })).join('');
     const r = await Swal.fire({
-      title: `<div style="font-size:15px;font-weight:900">งานรองของ ${esc(u.username)}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">หลัก ${esc(primary || '-')}${e.secondary_team ? ' · รองตอนนี้ ' + esc(e.secondary_team) : ''}</div>`,
-      html: `<div class="${PICK_CSS}">${list}</div><button type="button" data-t="" class="rs-pick rs-wide">ไม่มีงานรอง</button>`,
+      title: `<div style="font-size:15px;font-weight:900">หน้าที่รองของ ${esc(u.username)}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">หลัก ${esc(primary || '-')}${e.secondary_team ? ' · รองตอนนี้ ' + esc(e.secondary_team) : ''}</div>`,
+      html: `<div class="${PICK_CSS}">${list}</div><button type="button" data-t="" class="rs-pick rs-wide soft">ลบหน้าที่รอง</button>`,
       background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'ปิด', cancelButtonColor: '#475569',
       customClass: { popup: 'rounded-3xl border border-slate-700' },
       didOpen: (el) => { el.querySelectorAll('.rs-pick').forEach((b => b.addEventListener('click', (() => Swal.close({ isConfirmed: true, value: b.dataset.t }))))); }
@@ -1335,7 +1335,7 @@
       const lines = teams().map((t => `${t}: ${(clean[t] || []).filter((u => !isPh(u))).map((u => u.username + (u.secondary_team ? ' (รอง ' + u.secondary_team + ')' : ''))).join(', ') || '-'}`));
       if (S.draft && S.draft._secAssigned) {
         const n = teams().reduce(((a, t) => a + (clean[t] || []).filter((u => !isPh(u) && u.secondary_team)).length), 0);
-        try { await appDB.from('system_logs').insert([ { action_type: 'จัดหน้าที่รอง', performed_by: me() && me().username || '', target_details: `จัดหน้าที่รอง (${S.dept}, ${S.shift}, ${S.date}) → ${n} คนมีงานรอง` } ]); } catch (e) {}
+        try { await appDB.from('system_logs').insert([ { action_type: 'จัดหน้าที่รอง', performed_by: me() && me().username || '', target_details: `จัดหน้าที่รอง (${S.dept}, ${S.shift}, ${S.date}) → ${n} คนมีหน้าที่รอง` } ]); } catch (e) {}
       }
       try {
         await appDB.from('system_logs').insert([ { action_type: 'จัดหน้าที่หลัก', performed_by: me() && me().username || '', target_details: `จัดหน้าที่หลัก แผนก ${S.dept} (กะ: ${S.shift}, วันที่: ${S.date}) — ${lines.join(' | ')}` } ]);
@@ -1414,7 +1414,7 @@
 
   // popup เลือกเว็บ (ใช้ร่วมกันระหว่างย้ายคน / เอากลับมาทำงาน) → คืนชื่อเว็บ, '__absent__', หรือ null ถ้าปิด
 
-  // การ์ดเลือกเว็บ (ใช้ร่วมกันในกล่องย้าย/งานรอง/กลับมาทำงาน)
+  // การ์ดเลือกเว็บ (ใช้ร่วมกันในกล่องย้าย/หน้าที่รอง/กลับมาทำงาน)
   function teamCard(t, o) {
     // o: {uid, cur:bool, sec:bool, ok:bool, ago, count, max, names:[]}
     const dis = !o.ok;
