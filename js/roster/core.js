@@ -10,7 +10,8 @@
   // =====================================================================
   // แผนกของแท็บที่เปิดอยู่ (ตั้งได้จาก settings.roster_tabs)
   const DEFAULT_TABS = [ { label: 'AM', dept: 'AM', hide: [], secondary: true } ];
-  const SHIFTS = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+  const SHIFTS = window.getShiftIds ? window.getShiftIds('roster') : [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+  Object.defineProperty(SHIFTS, 'refresh', { value: () => { SHIFTS.length = 0; (window.getShiftIds ? window.getShiftIds('roster') : []).forEach((x => SHIFTS.push(x))); } });
   // ขนาดป๊อปอัพของหน้านี้ให้เท่ากันหมด: กล่องเล็ก 460 / กล่องใหญ่ 960 (สูงคงที่ผ่าน .rs-big)
   const RS_BIG_W = Math.min(960, (window.innerWidth || 1280) - 24);
   const Swal = window.Swal && window.Swal.mixin ? window.Swal.mixin({ width: Math.min(460, (window.innerWidth || 1280) - 24), customClass: { popup: 'rs-pop' } }) : window.Swal;
@@ -20,7 +21,7 @@
 
   const S = window.RS = window.RS || {
     date: null,
-    shift: 'กะเช้า',
+    shift: (window.defaultShiftId ? window.defaultShiftId('roster') : 'กะเช้า'),
     dept: 'AM',
     view: 'web',
     q: '',
@@ -152,7 +153,7 @@
       if (thDate !== S.date) return;
       if (pl.target_shift && pl.target_shift !== 'คงเดิม') {
         S.shiftToday[String(pl.user_id)] = pl.target_shift;
-        if (pl.target_shift === 'กะดึก') swapNight.add(String(pl.user_id));
+        if (window.shiftIsNight(pl.target_shift)) swapNight.add(String(pl.user_id));
       }
     }));
     S.leaves = new Set;
@@ -272,6 +273,9 @@
     S.users = [];
     await loadUsers();
     renderTabs();
+    SHIFTS.refresh();
+    if ($('rosterShiftSeg')) $('rosterShiftSeg').innerHTML = SHIFTS.map((sid => `<button type="button" data-sh="${esc(sid)}" onclick="rosterSetShift('${esc(sid)}')">${esc(window.shiftShort(sid))}</button>`)).join('');
+    if (!SHIFTS.includes(S.shift)) S.shift = SHIFTS[0] || '';
     if ($('rosterShift')) {
       if (!S._shiftInit) {
         const m = me();
@@ -652,7 +656,7 @@
   window.rosterOpenSettings = async function() {
     if (!window.rosterIsAdmin()) return;
     const SH = SHIFTS;
-    const SH_SHORT = { 'กะเช้า': 'เช้า', 'กะกลาง': 'กลาง', 'กะดึก': 'ดึก' };
+    const SH_SHORT = {}; (window.getShifts ? window.getShifts() : []).forEach((sd => { SH_SHORT[sd.id] = sd.short; }));
     const webs = allTeams();
     const depts = systemDepts();
     const normDept = u => { let d = u && u.department || 'AM'; if (d === 'TRAINER') d = 'AMQL'; return String(d).toUpperCase(); };
@@ -704,7 +708,7 @@
     const cameOf = dept => dept === S.dept ? S.active.length : null;
     // คนที่ "ปกติ" อยู่กะนี้ของแผนก (ไม่นับลา) — ไว้เทียบกับขั้นต่ำ/สูงสุด
     const usualOf = (dept, sh) => usersOf(dept).filter((u => u.allowed_shift === sh || u.allowed_shift === 'all')).length;
-    const shPill = sh => { const c = { 'กะเช้า': '#f59e0b', 'กะกลาง': '#38bdf8', 'กะดึก': '#a78bfa' }[sh] || '#94a3b8'; return `<span class="rsx-sh" style="color:${c};border-color:${c}55">${esc(SH_SHORT[sh] || sh || 'ทุกกะ')}</span>`; };
+    const shPill = sh => { const c = window.shiftColor ? window.shiftColor(sh) : '#94a3b8'; return `<span class="rsx-sh" style="color:${c};border-color:${c}55">${esc(SH_SHORT[sh] || sh || 'ทุกกะ')}</span>`; };
     const validTabs = () => D.tabs.filter((t => t.dept));
 
     const deptPills = () => validTabs().map((t => `<button type="button" class="pill${t.dept === D.cfg ? ' on' : ''}" data-cfg="${esc(t.dept)}">${esc(t.label || t.dept)}</button>`)).join('');
@@ -1895,7 +1899,7 @@
             <button type="button" id="rhNext" class="rh-btn"><span class="material-icons" style="font-size:16px">chevron_right</span></button>
             <button type="button" id="rhToday" class="rh-btn">สัปดาห์นี้</button>
             <span style="flex:1"></span>
-            <span style="display:flex;gap:4px">${SHIFTS.map((sh => `<button type="button" class="rh-sh" data-sh="${sh}" style="${pillStyle(sh === H.shift)}">${sh}</button>`)).join('')}</span>
+            <span style="display:flex;gap:4px">${SHIFTS.map((sh => `<button type="button" class="rh-sh" data-sh="${sh}" style="${pillStyle(sh === H.shift)}">${esc(window.shiftLabel(sh))}</button>`)).join('')}</span>
           </div>
           <div id="rhTable" class="rh-body">${weekTable(first)}</div>
         </div>

@@ -90,10 +90,10 @@ window.moveSwapUserToExclude = function(userId, fromDayIndex, direction) {
   const userObj = sourceArray.splice(userIndex, 1)[0];
   if (direction === 'MtoN') {
     if (!excludeMList.some((e => e.id === userObj.id))) excludeMList.push(userObj);
-    renderExcludeTags('กะเช้า');
+    renderExcludeTags('from');
   } else {
     if (!excludeNList.some((e => e.id === userObj.id))) excludeNList.push(userObj);
-    renderExcludeTags('กะดึก');
+    renderExcludeTags('to');
   }
   window.renderSwapPlanPreviewUI();
   Swal.fire({
@@ -133,7 +133,7 @@ window.openAddMissingSwap = async function() {
   }
   const eligibleUsers = GLOBAL_USER_LIST.filter((u => {
     if (existingUserIds.has(String(u.id))) return false;
-    if (![ 'กะเช้า', 'กะดึก' ].includes(u.allowed_shift)) return false;
+    if (!window.isShiftId(u.allowed_shift)) return false;
     const uDept = u.department || 'AM';
     if (activeSwapDeptFilter === 'TRAINER') return uDept !== 'AM' && uDept !== 'OD';
     if (activeSwapDeptFilter !== 'ALL') return uDept === activeSwapDeptFilter;
@@ -198,7 +198,7 @@ window.openAddMissingSwap = async function() {
     let leaveRequest = null;
     const originalShift = user.allowed_shift;
     if (action === 'swap') {
-      const targetShift = originalShift === 'กะเช้า' ? 'กะดึก' : 'กะเช้า';
+      const targetShift = window._swOpposite(originalShift, (window.swapCurrentPair() || {}).to === originalShift ? (window.swapCurrentPair() || {}).from : (window.swapCurrentPair() || {}).to);
       const dispDate = new Date(date).toLocaleDateString('th-TH', {
         day: 'numeric',
         month: 'short'
@@ -208,7 +208,7 @@ window.openAddMissingSwap = async function() {
         day: 'numeric',
         month: 'short'
       });
-      const desc = targetShift === 'กะดึก' ? `ทำเช้าวันสุดท้าย: ${prevDispDate} | เริ่มเข้าดึกวันแรก: ${dispDate}` : `ออกกะเช้าวันที่: ${prevDispDate} (ได้พัก 1 วัน) | เริ่มเข้าเช้าวันที่: ${dispDate}`;
+      const desc = window._swDesc(targetShift, originalShift, prevDispDate, dispDate);
       payload = {
         user_id: user.id,
         user_name: user.username,
@@ -218,7 +218,7 @@ window.openAddMissingSwap = async function() {
       };
       scheduledFor = new Date(`${date}T05:00:00+07:00`).toISOString();
       status = 'pending';
-      const offset = targetShift === 'กะเช้า' ? -1 : 0;
+      const offset = window._swOffset(targetShift, originalShift);
       const xxDate = getSafeDateStr(date, offset);
       leaveRequest = {
         user_id: user.id,
@@ -228,7 +228,7 @@ window.openAddMissingSwap = async function() {
         status: 'approved'
       };
     } else {
-      const desc = originalShift === 'กะเช้า' ? 'อยู่กะเช้าตามเดิม' : 'อยู่กะดึกตามเดิม';
+      const desc = `อยู่${window._swLabel(originalShift)}ตามเดิม`;
       payload = {
         user_id: user.id,
         user_name: user.username,
@@ -320,7 +320,7 @@ window.openSavedSwapMenu = async function(taskId) {
     });
     return;
   }
-  const isPending = task.status === 'pending' && (targetShift === 'กะเช้า' || targetShift === 'กะดึก');
+  const isPending = task.status === 'pending' && window.isShiftId(targetShift);
   const isInfoOnly = task.status === 'info_only' || targetShift === 'คงเดิม';
   let inputOptions = {};
   let titleText = '';
@@ -382,7 +382,7 @@ window.changeSavedSwapDate = async function(taskId) {
   const newDate = result.value;
   if (!newDate || newDate === currentDate) return;
   if (!(await window._swDateGuard(newDate, true))) return;
-  const chkDate = getSafeDateStr(newDate, p.target_shift === 'กะเช้า' ? -1 : 0);
+  const chkDate = getSafeDateStr(newDate, window._swOffset(p.target_shift, p.from_shift));
   const realLv = await window._swRealLeaveOn(p.user_id, chkDate);
   if (realLv.length) {
     const go = await Swal.fire({
@@ -412,10 +412,8 @@ window.changeSavedSwapDate = async function(taskId) {
       month: 'short'
     });
     let newDesc;
-    if (p.target_shift === 'กะดึก') {
-      newDesc = `ทำเช้าวันสุดท้าย: ${prevDateDisplay} | เริ่มเข้าดึกวันแรก: ${newDateDisplay}`;
-    } else if (p.target_shift === 'กะเช้า') {
-      newDesc = `ออกกะเช้าวันที่: ${prevDateDisplay} (ได้พัก 1 วัน) | เริ่มเข้าเช้าวันที่: ${newDateDisplay}`;
+    if (window.isShiftId(p.target_shift)) {
+      newDesc = window._swDesc(p.target_shift, p.from_shift, prevDateDisplay, newDateDisplay);
     } else {
       newDesc = p.display_desc || '';
     }
@@ -428,7 +426,7 @@ window.changeSavedSwapDate = async function(taskId) {
       payload: newPayload
     }).eq('id', taskId);
     if (updErr) throw updErr;
-    const offset = p.target_shift === 'กะเช้า' ? -1 : 0;
+    const offset = window._swOffset(p.target_shift, p.from_shift);
     const oldLeaveDate = getSafeDateStr(currentDate, offset);
     const newLeaveDate = getSafeDateStr(newDate, offset);
     if (p.user_id) {
@@ -466,9 +464,9 @@ window.changeSavedSwapToStay = async function(taskId) {
   } catch (e) {}
   const targetShift = p.target_shift;
   const _stayUser = typeof GLOBAL_USER_LIST !== 'undefined' ? GLOBAL_USER_LIST.find((u => String(u.id) === String(p.user_id))) : null;
-  const _realShift = _stayUser && [ 'กะเช้า', 'กะกลาง', 'กะดึก' ].includes(_stayUser.allowed_shift) ? _stayUser.allowed_shift : '';
-  const _fromShift = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ].includes(p.from_shift) ? p.from_shift : '';
-  const originalShift = _realShift || _fromShift || (targetShift === 'กะดึก' ? 'กะเช้า' : 'กะดึก');
+  const _realShift = _stayUser && window.isShiftId(_stayUser.allowed_shift) ? _stayUser.allowed_shift : '';
+  const _fromShift = window.isShiftId(p.from_shift) ? p.from_shift : '';
+  const originalShift = _realShift || _fromShift || window._swOpposite(targetShift);
   const newDesc = `อยู่${originalShift}ตามเดิม`;
   const confirm = await Swal.fire({
     title: 'ยกเลิกการสลับกะ?',
@@ -496,7 +494,7 @@ window.changeSavedSwapToStay = async function(taskId) {
       status: 'info_only'
     }).eq('id', taskId);
     if (updErr) throw updErr;
-    const offset = targetShift === 'กะเช้า' ? -1 : 0;
+    const offset = window._swOffset(targetShift, originalShift);
     const swapDate = task.scheduled_for ? swapTaskDateTH(task.scheduled_for) : null;
     if (p.user_id && swapDate) {
       const xxDate = getSafeDateStr(swapDate, offset);
@@ -538,8 +536,8 @@ window.reactivateSavedSwap = async function(taskId) {
     });
     return;
   }
-  const newTargetShift = originalShift === 'กะเช้า' ? 'กะดึก' : 'กะเช้า';
-  const directionLabel = originalShift === 'กะเช้า' ? '☀️ → 🌙 เช้าไปดึก' : '🌙 → ☀️ ดึกไปเช้า';
+  const newTargetShift = window._swOpposite(originalShift, p.target_shift && p.target_shift !== 'คงเดิม' ? p.target_shift : '');
+  const directionLabel = `${window._swShort(originalShift)} → ${window._swShort(newTargetShift)}`;
   const today = getTodayStrLocal();
   const result = await Swal.fire({
     title: `เปิดให้ ${p.user_name} สลับกะ`,
@@ -557,7 +555,7 @@ window.reactivateSavedSwap = async function(taskId) {
   if (!result.isConfirmed || !result.value) return;
   const swapDate = result.value;
   if (!(await window._swDateGuard(swapDate, true))) return;
-  const chkDate2 = getSafeDateStr(swapDate, newTargetShift === 'กะเช้า' ? -1 : 0);
+  const chkDate2 = getSafeDateStr(swapDate, window._swOffset(newTargetShift, originalShift));
   const realLv2 = await window._swRealLeaveOn(p.user_id, chkDate2);
   if (realLv2.length) {
     const go2 = await Swal.fire({
@@ -586,7 +584,7 @@ window.reactivateSavedSwap = async function(taskId) {
       day: 'numeric',
       month: 'short'
     });
-    const newDesc = newTargetShift === 'กะดึก' ? `ทำเช้าวันสุดท้าย: ${prevDateDisplay} | เริ่มเข้าดึกวันแรก: ${swapDateDisplay}` : `ออกกะเช้าวันที่: ${prevDateDisplay} (ได้พัก 1 วัน) | เริ่มเข้าเช้าวันที่: ${swapDateDisplay}`;
+    const newDesc = window._swDesc(newTargetShift, originalShift, prevDateDisplay, swapDateDisplay);
     const newPayload = {
       user_id: p.user_id,
       user_name: p.user_name,
@@ -599,7 +597,7 @@ window.reactivateSavedSwap = async function(taskId) {
       status: 'pending'
     }).eq('id', taskId);
     if (updErr) throw updErr;
-    const offset = newTargetShift === 'กะเช้า' ? -1 : 0;
+    const offset = window._swOffset(newTargetShift, originalShift);
     const xxDate = getSafeDateStr(swapDate, offset);
     if (p.user_id) {
       await window._swXXw(appDB.from('leave_requests').delete().eq('user_id', p.user_id).eq('leave_date', xxDate));

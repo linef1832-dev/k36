@@ -271,13 +271,7 @@
                         </label>
                         <label class="sm-field" title="กะ">
                             <span class="material-icons">schedule</span>
-                            <select id="summaryShiftFilter" onchange="renderSummaryDashboard()">
-                                <option value="ALL">ทุกกะ</option>
-                                <option value="กะเช้า">☀️ กะเช้า</option>
-                                <option value="กะกลาง">🌤️ กะกลาง</option>
-                                <option value="กะดึก">🌙 กะดึก</option>
-                                <option value="UNKNOWN">❓ ไม่ระบุกะ</option>
-                            </select>
+                            <select id="summaryShiftFilter" onchange="renderSummaryDashboard()" data-shift-options="summary" data-shift-all="ทุกกะ" data-shift-all-value="ALL" data-shift-extra="UNKNOWN|❓ ไม่ระบุกะ"></select>
                         </label>
                         <label class="sm-field grow">
                             <span class="material-icons">search</span>
@@ -304,13 +298,7 @@
                         </label>
                         <label class="sm-field" title="กะ">
                             <span class="material-icons">schedule</span>
-                            <select id="leaderboardShiftFilter" onchange="fetchLeaderboardData()">
-                                <option value="ALL">ทุกกะ</option>
-                                <option value="กะเช้า">☀️ เช้า</option>
-                                <option value="กะกลาง">🌤️ กลาง</option>
-                                <option value="กะดึก">🌙 ดึก</option>
-                                <option value="UNKNOWN">❓ ไม่ระบุกะ</option>
-                            </select>
+                            <select id="leaderboardShiftFilter" onchange="fetchLeaderboardData()" data-shift-options="summary" data-shift-all="ทุกกะ" data-shift-all-value="ALL" data-shift-short="1" data-shift-extra="UNKNOWN|❓ ไม่ระบุกะ"></select>
                         </label>
                         <label class="sm-field" title="เว็บ">
                             <span class="material-icons">language</span>
@@ -429,9 +417,7 @@
             <div class="v">{{total}} {{totalDiffHtml}}</div>
             <div class="s"><span class="sm-ok">✓ สำเร็จ {{approved}}</span><span class="sm-no">✕ ปฏิเสธ {{reject}}</span></div>
         </div>
-        <div class="sm-kpi"><div class="l"><span class="dot" style="background:#fbbf24"></span>กะเช้า</div><div class="v">{{morning}}</div></div>
-        <div class="sm-kpi"><div class="l"><span class="dot" style="background:#60a5fa"></span>กะกลาง</div><div class="v">{{afternoon}}</div></div>
-        <div class="sm-kpi"><div class="l"><span class="dot" style="background:#a78bfa"></span>กะดึก</div><div class="v">{{night}}</div></div>
+        {{shiftKpis}}
     </template>
     <template id="tpl-history-header"></template>
     <template id="tpl-date-group-start">

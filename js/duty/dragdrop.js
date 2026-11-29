@@ -666,11 +666,12 @@ window.renderDutyAccessTable = function() {
   staff.forEach((u => {
     const uid = String(u.id);
     const shift = String(u.allowed_shift || '');
-    const sc = shift === 'กะเช้า' ? 'm' : shift === 'กะกลาง' ? 'd' : 'n';
+    const sc = { 'text-orange-500': 'm', 'text-blue-500': 'd', 'text-purple-500': 'n' }[window.shiftTextClass(shift)] || 'x';
+    const scStyle = sc === 'x' && window.isShiftId(shift) ? ` style="color:${window.shiftColor(shift)};border-color:${window.shiftColor(shift)}66"` : '';
     const on = sortedTeams.filter((t => has(uid, t))).length;
     const tri = on === sortedTeams.length ? 'all' : on ? 'some' : 'none';
     const warn = on === 0 ? `<span class="ds-warn" title="คนนี้จะถูกข้ามตอนสุ่ม เพราะไม่มีสิทธิ์เว็บไหนเลย">ไม่มีสิทธิ์</span>` : '';
-    let row = `<tr class="${on === 0 ? 'noaccess' : ''}">\n            <td class="ds-namecol"><div class="ds-name">\n                <span class="ds-uname">${window.escapeHtml(u.username)}</span>\n                ${shift ? `<span class="ds-shift ${sc}">${window.escapeHtml(shift.replace('กะ', ''))}</span>` : ''}\n                ${warn}\n                <label class="ds-rowctl" title="ติก/เอาออก ทุกเว็บของ ${window.escapeHtml(u.username)}" style="cursor:pointer">\n                    <span class="ds-rowcnt ${tri === 'all' ? 'full' : ''}">${on}/${sortedTeams.length}</span>\n                    <input type="checkbox" class="ds-ck sm" data-tri="${tri}" onchange="dutyAccessSetRow('${uid}', this.checked)">\n                </label>\n            </div></td>`;
+    let row = `<tr class="${on === 0 ? 'noaccess' : ''}">\n            <td class="ds-namecol"><div class="ds-name">\n                <span class="ds-uname">${window.escapeHtml(u.username)}</span>\n                ${shift ? `<span class="ds-shift ${sc}"${scStyle}>${window.escapeHtml(window.shiftShort(shift))}</span>` : ''}\n                ${warn}\n                <label class="ds-rowctl" title="ติก/เอาออก ทุกเว็บของ ${window.escapeHtml(u.username)}" style="cursor:pointer">\n                    <span class="ds-rowcnt ${tri === 'all' ? 'full' : ''}">${on}/${sortedTeams.length}</span>\n                    <input type="checkbox" class="ds-ck sm" data-tri="${tri}" onchange="dutyAccessSetRow('${uid}', this.checked)">\n                </label>\n            </div></td>`;
     sortedTeams.forEach((team => {
       row += `<td><input type="checkbox" class="ds-ck duty-check" aria-label="${window.escapeHtml(u.username)} ดูแล ${team}" onchange="updateLocalDutyAccess('${uid}', '${team}', this.checked); renderDutyAccessTable();" ${has(uid, team) ? 'checked' : ''}></td>`;
     }));
@@ -1327,8 +1328,8 @@ window.renderTrainerOdMatrix = async function(rosterData) {
     if (shiftFilter !== 'all' && !window.isDutyShiftMatch(u, shiftFilter) && !inRoster.has(String(u.id))) return false;
     return true;
   }));
-  const shOrder = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
-  const shLabel = s => s === 'กะเช้า' ? 'เช้า' : s === 'กะกลาง' ? 'กลาง' : s === 'กะดึก' ? 'ดึก' : '-';
+  const shOrder = window.getShiftIds();
+  const shLabel = s => window.isShiftId(s) ? window.shiftShort(s) : '-';
   trainers.sort(((a, b) => shOrder.indexOf(window.getDutyShiftForToday(a)) - shOrder.indexOf(window.getDutyShiftForToday(b)) || a.username.localeCompare(b.username)));
   const esc = window.escapeHtml;
   const cell = (val, uid, kind, key) => `<td class="oq-c ${val}${canEdit ? ' ed' : ''}" data-uid="${esc(String(uid))}" data-kind="${kind}" data-key="${esc(key)}" ${canEdit ? `onclick="odqlCycle(this)" title="กดเพื่อสลับ: Not → S → Job → Not"` : ''}><span>${val === 'job' ? '✓ Job' : val === 'sup' ? 'S' : 'Not'}</span></td>`;

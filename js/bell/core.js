@@ -387,9 +387,18 @@ function bell_workDate() {
   return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 }
 
+// คืนค่า suffix ของกะ (รหัสกะตัด "กะ" ออก) ตามกะที่ตั้งไว้ในระบบ
 function bell_normShift(v) {
   v = String(v || '');
-  return /เช้า/.test(v) ? 'เช้า' : /กลาง|บ่าย/.test(v) ? 'กลาง' : /ดึก/.test(v) ? 'ดึก' : '';
+  if (!v) return '';
+  const d = (window.getShifts ? window.getShifts() : []).find((x => v === x.id || v === x.label || v === window.shiftSuffix(x.id) || v === x.short || v.includes(x.short)));
+  return d ? window.shiftSuffix(d.id) : '';
+}
+function bell_renderShiftButtons() {
+  const box = document.querySelector('#bellRingControls .bl-quick');
+  if (!box) return;
+  const esc = window.escapeHtml;
+  box.innerHTML = window.getShifts('other').map((d => { const suf = window.shiftSuffix(d.id); return `<button class="bell-shift" data-s="${esc(suf)}" onclick="bell_ringShift('${esc(suf)}')"><span class="ic"><span class="material-icons" style="color:${d.color}">${esc(d.icon)}</span></span><span class="t">เรียก${esc(d.label)}<small>ทุกคนที่เปิดแอป</small></span><span class="n" id="bellShN_${esc(suf)}">0</span></button>`; })).join('');
 }
 
 window.bell_loadShifts = async function() {
@@ -456,7 +465,7 @@ function bell_renderDept(all) {
 function bell_renderGroups(all) {
   bell_renderDept(all);
   all = all.filter(bell_inDept);
-  [ 'เช้า', 'กลาง', 'ดึก' ].forEach((sh => {
+  window.getShifts('other').map((d => window.shiftSuffix(d.id))).forEach((sh => {
     const on = all.filter((r => r.online && bell_shiftOf(r) === sh)).length;
     const n = document.getElementById('bellShN_' + sh);
     if (n) n.textContent = on;
@@ -927,6 +936,7 @@ window.bell_loadRelease = async function() {
 };
 
 window.initBell = async function() {
+  bell_renderShiftButtons();
   window._bellSelected = new Set;
   window._bellSearch = '';
   window._bellFilter = 'all';

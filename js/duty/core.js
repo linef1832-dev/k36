@@ -527,7 +527,7 @@ window.dutyApplyPoolState = function(targetDate, leavesData, tasksData) {
     const uid = String(pl.user_id);
     if (pl.target_shift && pl.target_shift !== 'คงเดิม') {
       window.currentDutyShiftToday[uid] = pl.target_shift;
-      if (pl.target_shift === 'กะดึก') swapToNightIds.add(uid);
+      if (window.shiftIsNight(pl.target_shift)) swapToNightIds.add(uid);
     }
   }));
   currentDutyLeaves = new Set;
@@ -1895,7 +1895,7 @@ window.renderRosterGrid = async function(rosterData) {
     }
   }
   const DUTY_HISTORY_DAYS = Math.max(1, Math.min(7, typeof window.getRotationGapDays === 'function' ? window.getRotationGapDays(currentDutyDept) || 1 : 3));
-  const HIST_SHIFTS = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+  const HIST_SHIFTS = window.getShiftIds('roster');
   let historyTeamOf = {};
   if (targetDate) {
     try {

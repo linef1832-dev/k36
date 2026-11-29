@@ -82,19 +82,8 @@
                         </div>
 
                         <div class="sw-step"><span class="sw-n">2</span>รูปแบบการสลับ</div>
-                        <select id="swapShiftPair" onchange="clearExcludeStaff(); swapSyncPairUI()" class="hidden" aria-hidden="true" tabindex="-1">
-                            <option value="M_N">เช้า ↔ ดึก</option>
-                            <option value="M_A">เช้า ↔ กลาง</option>
-                            <option value="A_N">กลาง ↔ ดึก</option>
-                            <option value="N_M">ดึก → เช้า</option>
-                            <option value="M_only">เช้า → ดึก</option>
-                        </select>
+                        <select id="swapShiftPair" onchange="clearExcludeStaff(); swapSyncPairUI()" class="hidden" aria-hidden="true" tabindex="-1"></select>
                         <div class="sw-pairs" id="swPairs">
-                            <button data-pair="M_N" onclick="swapPickPair('M_N')" class="sw-pair on"><span class="sw-pair-ic">🌅 ⇄ 🌙</span><b>เช้า ↔ ดึก</b><small>สลับกัน (แบบเดิม)</small></button>
-                            <button data-pair="M_A" onclick="swapPickPair('M_A')" class="sw-pair"><span class="sw-pair-ic">🌅 ⇄ 🌤️</span><b>เช้า ↔ กลาง</b><small>สลับกัน</small></button>
-                            <button data-pair="A_N" onclick="swapPickPair('A_N')" class="sw-pair"><span class="sw-pair-ic">🌤️ ⇄ 🌙</span><b>กลาง ↔ ดึก</b><small>สลับกัน</small></button>
-                            <button data-pair="N_M" onclick="swapPickPair('N_M')" class="sw-pair"><span class="sw-pair-ic">🌙 → 🌅</span><b>ดึก → เช้า</b><small>ทางเดียว</small></button>
-                            <button data-pair="M_only" onclick="swapPickPair('M_only')" class="sw-pair"><span class="sw-pair-ic">🌅 → 🌙</span><b>เช้า → ดึก</b><small>ทางเดียว</small></button>
                         </div>
 
                         <div class="sw-step"><span class="sw-n">3</span>ช่วงวันที่ทยอยสลับ <span id="swapTargetMonthLabel" class="sw-month"></span></div>
@@ -112,7 +101,7 @@
                                 <h5 id="excludeMLabel" class="sw-lock-h"><span class="material-icons text-sm">wb_sunny</span> อยู่เช้าต่อ (ไม่ไปดึก)</h5>
                                 <div class="sw-lock-search">
                                     <span class="material-icons">search</span>
-                                    <input type="text" id="searchExcludeM" onkeyup="searchExcludeStaff('กะเช้า')" onclick="searchExcludeStaff('กะเช้า')" placeholder="พิมพ์ชื่อเพื่อเพิ่ม" autocomplete="off">
+                                    <input type="text" id="searchExcludeM" onkeyup="searchExcludeStaff('from')" onclick="searchExcludeStaff('from')" placeholder="พิมพ์ชื่อเพื่อเพิ่ม" autocomplete="off">
                                     <div id="dropdownExcludeM" class="hidden sw-drop custom-scrollbar"></div>
                                 </div>
                                 <div id="tagsExcludeM" class="sw-tags custom-scrollbar">
@@ -120,10 +109,10 @@
                                 </div>
                             </div>
                             <div id="excludeNBlock" class="sw-lock sw-lock-n">
-                                <h5 class="sw-lock-h"><span class="material-icons text-sm">dark_mode</span> อยู่ดึกต่อ (ไม่ไปเช้า)</h5>
+                                <h5 id="excludeNLabel" class="sw-lock-h"><span class="material-icons text-sm">dark_mode</span> อยู่ดึกต่อ (ไม่ไปเช้า)</h5>
                                 <div class="sw-lock-search">
                                     <span class="material-icons">search</span>
-                                    <input type="text" id="searchExcludeN" onkeyup="searchExcludeStaff('กะดึก')" onclick="searchExcludeStaff('กะดึก')" placeholder="พิมพ์ชื่อเพื่อเพิ่ม" autocomplete="off">
+                                    <input type="text" id="searchExcludeN" onkeyup="searchExcludeStaff('to')" onclick="searchExcludeStaff('to')" placeholder="พิมพ์ชื่อเพื่อเพิ่ม" autocomplete="off">
                                     <div id="dropdownExcludeN" class="hidden sw-drop custom-scrollbar"></div>
                                 </div>
                                 <div id="tagsExcludeN" class="sw-tags custom-scrollbar">
@@ -342,8 +331,8 @@ html.dark #swapPage { --sw-mt:#fb923c; --sw-nt:#a78bfa; --sw-okt:#34d399; --sw-y
 #swapPage .sw-drop-dept { font-size:10.5px; color:var(--k-mute); }
 #swapPage .sw-tags { flex:1; min-height:92px; max-height:170px; overflow-y:auto; display:flex; flex-wrap:wrap; align-content:flex-start; gap:6px; padding:9px; border-radius:11px; border:1px dashed var(--k-line3); }
 #swapPage .sw-tag { display:inline-flex; align-items:center; gap:4px; height:28px; padding:0 4px 0 10px; border-radius:999px; font-size:12.5px; font-weight:800; }
-#swapPage .sw-tag[data-shift="กะเช้า"] { background:rgba(var(--sw-m),.14); color:var(--sw-mt); border:1px solid rgba(var(--sw-m),.35); }
-#swapPage .sw-tag[data-shift="กะดึก"] { background:rgba(var(--sw-n),.14); color:var(--sw-nt); border:1px solid rgba(var(--sw-n),.35); }
+#swapPage .sw-tag[data-shift="from"] { background:rgba(var(--sw-m),.14); color:var(--sw-mt); border:1px solid rgba(var(--sw-m),.35); }
+#swapPage .sw-tag[data-shift="to"] { background:rgba(var(--sw-n),.14); color:var(--sw-nt); border:1px solid rgba(var(--sw-n),.35); }
 #swapPage .sw-tag button { width:20px; height:20px; border-radius:50%; display:flex; align-items:center; justify-content:center; opacity:.7; }
 #swapPage .sw-tag button:hover { opacity:1; background:rgba(0,0,0,.12); }
 #swapPage .sw-tag .material-icons { font-size:14px; }

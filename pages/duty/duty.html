@@ -315,11 +315,7 @@
 
                     <label class="duty-admin-only dt-field" title="เลือกกะที่จะจัด">
                         <span class="material-icons">schedule</span>
-                        <select id="dutyShiftSelect" onchange="refreshDutyData()">
-                            <option value="กะเช้า">☀️ กะเช้า</option>
-                            <option value="กะกลาง">🌤️ กะกลาง</option>
-                            <option value="กะดึก">🌙 กะดึก</option>
-                        </select>
+                        <select id="dutyShiftSelect" onchange="refreshDutyData()" data-shift-options="roster"></select>
                     </label>
                     
                     <div id="staffShiftIndicator" class="hidden dt-shiftchip">
@@ -428,13 +424,7 @@
                         <span id="leaveCountBadge" class="lv-badge">0</span>
                     </div>
                     <div class="lv-filters">
-                        <select id="dutyLeaveShiftFilter" onchange="renderDutyLeaveBox()" class="lv-sel" title="กรองกะ">
-                            <option value="all">ทุกกะ</option>
-                            <option value="กะเช้า">☀️ เช้า</option>
-                            <option value="กะกลาง">🌤️ กลาง</option>
-                            <option value="กะดึก">🌙 ดึก</option>
-                            <option value="all_shift">🌐 อิสระ</option>
-                        </select>
+                        <select id="dutyLeaveShiftFilter" onchange="renderDutyLeaveBox()" class="lv-sel" title="กรองกะ" data-shift-options="roster" data-shift-all="ทุกกะ" data-shift-short="1" data-shift-extra="all_shift|🌐 อิสระ"></select>
                         <select id="dutyLeaveTypeFilter" onchange="renderDutyLeaveBox()" class="lv-sel" title="กรองประเภทการลา">
                             <option value="all">ทุกประเภท</option>
                             <option value="X">หยุดปกติ (X)</option>
@@ -638,12 +628,7 @@
                         </div>
                     </div>
                     <div class="ds-tools">
-                        <select id="settingShiftFilter" onchange="renderDutyAccessTable()" class="ds-sel" title="กรองตามกะ">
-                            <option value="all">ทุกกะ</option>
-                            <option value="กะเช้า">☀️ กะเช้า</option>
-                            <option value="กะกลาง">🌤️ กะกลาง</option>
-                            <option value="กะดึก">🌙 กะดึก</option>
-                        </select>
+                        <select id="settingShiftFilter" onchange="renderDutyAccessTable()" class="ds-sel" title="กรองตามกะ" data-shift-options="roster" data-shift-all="ทุกกะ"></select>
                         <div class="ds-search">
                             <span class="material-icons">search</span>
                             <input type="text" id="settingSearchInput" onkeyup="renderDutyAccessTable()" placeholder="ค้นหาชื่อ" class="ds-in">

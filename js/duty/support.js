@@ -129,7 +129,7 @@ window.assignSupportTeam = async function() {
   const shiftFilter = document.getElementById('dutyShiftSelect').value;
   const targetDate = document.getElementById('dutyDate').value;
   const cfg = SHIFT_CONFIG[shiftFilter];
-  if (!cfg) return Swal.fire('เตือน', 'ระบบรองรับแค่กะเช้าและกะดึกครับ', 'warning');
+  if (!cfg) return Swal.fire('เตือน', 'กะนี้ยังไม่ได้ตั้งเวลาเปิด–ปิดในตั้งค่ากะการทำงานครับ', 'warning');
   const srcEl = document.getElementById('supportSourceSel');
   const tgtEl = document.getElementById('supportTargetSel');
   const source = srcEl ? srcEl.value : '';
@@ -310,7 +310,7 @@ window.getSupportForUser = function(userId) {
 window.calcHelpTime = async function() {
   const shiftFilter = document.getElementById('dutyShiftSelect').value;
   const cfg = SHIFT_CONFIG[shiftFilter];
-  if (!cfg) return Swal.fire('เตือน', 'ระบบรองรับแค่กะเช้าและกะดึกครับ', 'warning');
+  if (!cfg) return Swal.fire('เตือน', 'กะนี้ยังไม่ได้ตั้งเวลาเปิด–ปิดในตั้งค่ากะการทำงานครับ', 'warning');
   const targetDate = document.getElementById('dutyDate').value;
   const shiftDuration = cfg.end - cfg.start;
   let roster = {};

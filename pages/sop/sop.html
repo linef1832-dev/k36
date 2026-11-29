@@ -116,12 +116,8 @@
                 <select id="sopCategory" onchange="sop_renderList()" class="bg-slate-100 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white px-3 py-2 rounded-xl outline-none focus:border-rose-500 font-bold text-sm cursor-pointer shadow-inner">
                     <option value="ALL">📂 ทุกหมวดหมู่</option>
                 </select>
-                <select id="sopShiftFilter" onchange="sop_renderList()" class="bg-slate-100 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white px-3 py-2 rounded-xl outline-none focus:border-rose-500 font-bold text-sm cursor-pointer shadow-inner">
-                    <option value="ALL">🌐 ทุกกะ</option>
-                    <option value="morning">🌅 กะเช้า</option>
-                    <option value="mid">☀️ กะกลาง</option>
-                    <option value="night">🌃 กะดึก</option>
-                </select>
+                <select id="sopShiftFilter" onchange="sop_renderList()" data-shift-options="other" data-shift-all="🌐 ทุกกะ" data-shift-all-value="ALL" class="bg-slate-100 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white px-3 py-2 rounded-xl outline-none focus:border-rose-500 font-bold text-sm cursor-pointer shadow-inner">
+</select>
                 <select id="sopPriorityFilter" onchange="sop_renderList()" class="bg-slate-100 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white px-3 py-2 rounded-xl outline-none focus:border-rose-500 font-bold text-sm cursor-pointer shadow-inner">
                     <option value="ALL">⚡ ทุกระดับ</option>
                     <option value="high">🔴 สำคัญมาก</option>

@@ -50,22 +50,18 @@ const SOP_PRIORITY_OPTIONS = [ {
   bg: 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
 } ];
 
-const SOP_SHIFT_OPTIONS = [ {
-  id: 'morning',
-  label: '🌅 กะเช้า',
-  short: 'เช้า',
-  color: 'bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300 border-orange-300 dark:border-orange-700'
-}, {
-  id: 'mid',
-  label: '☀️ กะกลาง',
-  short: 'กลาง',
-  color: 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-700'
-}, {
-  id: 'night',
-  label: '🌃 กะดึก',
-  short: 'ดึก',
-  color: 'bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 border-purple-300 dark:border-purple-700'
-} ];
+// ตัวเลือกกะจากตั้งค่ากะการทำงาน (id = รหัสกะ; รองรับค่าเก่า morning/mid/night)
+const SOP_SHIFT_LEGACY = { morning: 'กะเช้า', mid: 'กะกลาง', night: 'กะดึก' };
+const SOP_SHIFT_OPTIONS = new Proxy([], {
+  get(_, k) {
+    const cls = tc => ({ 'text-orange-500': 'bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300 border-orange-300 dark:border-orange-700', 'text-blue-500': 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-700', 'text-purple-500': 'bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 border-purple-300 dark:border-purple-700' })[tc] || 'bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-slate-600';
+    const arr = (window.getShifts ? window.getShifts('other') : []).map((d => ({ id: d.id, label: d.label, short: d.short, color: cls(window.shiftTextClass(d.id)) })));
+    if (k === 'find') return fn => arr.find((o => fn(o) || Object.keys(SOP_SHIFT_LEGACY).some((lk => SOP_SHIFT_LEGACY[lk] === o.id && fn({ id: lk, label: o.label, short: o.short, color: o.color })))));
+    const v = arr[k];
+    return typeof v === 'function' ? v.bind(arr) : v;
+  }
+});
+window.sopNormShift = s => SOP_SHIFT_LEGACY[s] || s;
 
 window.initSopApp = async function() {
   const hasManagePerm = typeof window.hasUserPerm === 'function' ? window.hasUserPerm('sop_manage') : false;
@@ -582,7 +578,7 @@ window.sop_renderList = function() {
     const matchSearch = (item.title || '').toLowerCase().includes(term) || (item.content || '').toLowerCase().includes(term) || (item.examples || '').toLowerCase().includes(term) || tagText.includes(term);
     const matchCat = cat === 'ALL' || item.category === cat;
     const itemShifts = item.shifts || [ 'all' ];
-    const matchShift = shiftF === 'ALL' || itemShifts.includes('all') || itemShifts.includes(shiftF);
+    const matchShift = shiftF === 'ALL' || itemShifts.includes('all') || itemShifts.map(window.sopNormShift).includes(shiftF);
     const matchPri = pri === 'ALL' || item.priority === pri;
     const matchPin = !sopPinFilterActive || item.pinned;
     return matchSearch && matchCat && matchShift && matchPri && matchPin;

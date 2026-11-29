@@ -294,9 +294,7 @@
                             <select id="filterStaffDept" onchange="renderManagerList()" class="w-[85px] bg-slate-800 border border-slate-600 text-white rounded-xl p-2.5 text-xs outline-none focus:border-sky-500 font-bold">
                                 <option value="ALL">ทุกแผนก</option><option value="AM">AM</option><option value="OD">OD</option>
                             </select>
-                            <select id="filterStaffShift" onchange="renderManagerList()" class="w-[85px] bg-slate-800 border border-slate-600 text-white rounded-xl p-2.5 text-xs outline-none focus:border-sky-500 font-bold">
-                                <option value="ALL">ทุกกะ</option><option value="กะเช้า">เช้า</option><option value="กะกลาง">กลาง</option><option value="กะดึก">ดึก</option>
-                            </select>
+                            <select id="filterStaffShift" onchange="renderManagerList()" class="w-[85px] bg-slate-800 border border-slate-600 text-white rounded-xl p-2.5 text-xs outline-none focus:border-sky-500 font-bold" data-shift-options="discord" data-shift-all="ทุกกะ" data-shift-all-value="ALL" data-shift-short="1"></select>
                         </div>
 
                         <div class="relative mb-3 shrink-0">
@@ -342,9 +340,8 @@
                                 <select id="filterTransferDept" onchange="renderTransferUserList()" class="flex-1 bg-slate-800 border border-slate-600 text-white rounded-xl p-2 text-xs outline-none focus:border-emerald-500 font-bold">
                                     <option value="ALL">แผนก</option><option value="AM">AM</option><option value="OD">OD</option>
                                 </select>
-                                <select id="filterTransferShift" onchange="renderTransferUserList()" class="flex-1 bg-slate-800 border border-slate-600 text-white rounded-xl p-2 text-xs outline-none focus:border-emerald-500 font-bold">
-                                    <option value="ALL">กะ</option><option value="กะเช้า">เช้า</option><option value="กะกลาง">กลาง</option><option value="กะดึก">ดึก</option>
-                                </select>
+                                <select id="filterTransferShift" onchange="renderTransferUserList()" class="flex-1 bg-slate-800 border border-slate-600 text-white rounded-xl p-2 text-xs outline-none focus:border-emerald-500 font-bold" data-shift-options="discord" data-shift-all="กะ" data-shift-all-value="ALL" data-shift-short="1">
+                                    </select>
                                 <button onclick="selectAllVisibleTransfer()" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-xl text-[10px] font-bold transition border border-slate-600 shadow-sm">เลือกทั้งหมด</button>
                             </div>
 
@@ -401,12 +398,8 @@
                 <div class="flex flex-wrap gap-4 mb-6">
                     <input type="date" id="voiceLogDate" onchange="ds_fetchVoiceLogs(true, 1)" class="bg-slate-900 border border-slate-700 text-white px-4 py-2.5 rounded-xl text-sm outline-none focus:border-fuchsia-500">
                     
-                    <select id="voiceLogShiftFilter" onchange="ds_renderVoiceLogs()" class="bg-slate-900 border border-slate-700 text-white px-4 py-2.5 rounded-xl text-sm outline-none focus:border-fuchsia-500 font-bold">
-                        <option value="ALL">🌐 ทุกกะ</option>
-                        <option value="กะเช้า">☀️ กะเช้า</option>
-                        <option value="กะกลาง">🌤️ กะกลาง</option>
-                        <option value="กะดึก">🌙 กะดึก</option>
-                    </select>
+                    <select id="voiceLogShiftFilter" onchange="ds_renderVoiceLogs()" class="bg-slate-900 border border-slate-700 text-white px-4 py-2.5 rounded-xl text-sm outline-none focus:border-fuchsia-500 font-bold" data-shift-options="discord" data-shift-all="🌐 ทุกกะ" data-shift-all-value="ALL">
+</select>
 
                     <select id="voiceLogLateFilter" onchange="ds_renderVoiceLogs()" class="bg-slate-900 border border-slate-700 text-white px-4 py-2.5 rounded-xl text-sm outline-none focus:border-fuchsia-500 font-bold">
                         <option value="ALL">ดูทั้งหมด</option>
@@ -443,11 +436,8 @@
             </h2>
             <div class="flex gap-2 flex-wrap">
               <input type="date" id="breaktrackDate" class="bg-slate-900 border border-slate-600 text-white rounded-xl px-3 py-2 text-sm outline-none focus:border-emerald-500" onchange="window.loadBreaktrack()">
-              <select id="breaktrackShift" class="bg-slate-900 border border-slate-600 text-white rounded-xl px-3 py-2 text-sm outline-none focus:border-emerald-500" onchange="window.loadBreaktrack()">
-                <option value="all">-- ทุกกะ --</option>
-                <option value="กะเช้า">กะเช้า</option>
-                <option value="กะดึก">กะดึก</option>
-              </select>
+              <select id="breaktrackShift" class="bg-slate-900 border border-slate-600 text-white rounded-xl px-3 py-2 text-sm outline-none focus:border-emerald-500" data-shift-options="discord" data-shift-all="-- ทุกกะ --" onchange="window.loadBreaktrack()">
+</select>
               <select id="breaktrackDept" class="bg-slate-900 border border-slate-600 text-white rounded-xl px-3 py-2 text-sm outline-none focus:border-emerald-500" onchange="window.renderBreaktrackTable()">
                 <option value="all">-- ทุกแผนก --</option>
                 <option value="AM">AM</option>

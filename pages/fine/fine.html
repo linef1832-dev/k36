@@ -168,12 +168,7 @@
                             <option value="AMQL">ผู้สอน AM</option>
                             <option value="ODQL">ผู้สอน OD</option>
                         </select>
-                        <select id="fineShiftFilter" onchange="renderFineTable()" class="bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-lg px-2 py-1.5 text-xs font-bold outline-none focus:border-red-500 shadow-inner cursor-pointer view-all-col">
-                            <option value="ALL">ทุกกะ</option>
-                            <option value="กะเช้า">กะเช้า</option>
-                            <option value="กะกลาง">กะกลาง</option>
-                            <option value="กะดึก">กะดึก</option>
-                        </select>
+                        <select id="fineShiftFilter" onchange="renderFineTable()" class="bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-lg px-2 py-1.5 text-xs font-bold outline-none focus:border-red-500 shadow-inner cursor-pointer view-all-col" data-shift-options="fine" data-shift-all="ทุกกะ" data-shift-all-value="ALL"></select>
                         <div class="relative flex-1 w-full sm:w-48">
                             <span class="material-icons absolute left-2 top-1.5 text-gray-400 text-sm">search</span>
                             <input type="text" id="fineSearchInput" onkeyup="onFineSearch()" placeholder="ค้นหาชื่อ, กฎ..." class="w-full pl-7 pr-2 py-1.5 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-white text-xs outline-none focus:border-red-500 shadow-inner transition">
@@ -301,12 +296,7 @@
                             <option value="AMQL">ผู้สอน AM</option>
                             <option value="ODQL">ผู้สอน OD</option>
                         </select>
-                        <select id="fineStatsShift" onchange="renderFineStats()" class="flex-1 md:flex-none bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-xl p-2.5 text-sm font-bold outline-none cursor-pointer shadow-sm focus:border-rose-500 transition admin-col">
-                            <option value="ALL">ทุกกะ</option>
-                            <option value="กะเช้า">กะเช้า</option>
-                            <option value="กะกลาง">กะกลาง</option>
-                            <option value="กะดึก">กะดึก</option>
-                        </select>
+                        <select id="fineStatsShift" onchange="renderFineStats()" class="flex-1 md:flex-none bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-xl p-2.5 text-sm font-bold outline-none cursor-pointer shadow-sm focus:border-rose-500 transition admin-col" data-shift-options="fine" data-shift-all="ทุกกะ" data-shift-all-value="ALL"></select>
                         <select id="fineStatsMonth" onchange="renderFineStats()" class="w-full sm:w-auto bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-xl p-2.5 text-sm font-bold outline-none cursor-pointer shadow-sm focus:border-rose-500 transition">
                             <option value="all">รวมทุกเดือน (All Time)</option>
                         </select>

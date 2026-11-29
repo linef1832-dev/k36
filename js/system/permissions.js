@@ -1059,7 +1059,7 @@ window.applyCustomTimeSlots = function() {
     const defaultTimeSlots = {};
     let parsed = rawData ? typeof rawData === 'string' ? JSON.parse(rawData) : rawData : null;
     if (!parsed) parsed = defaultTimeSlots;
-    const SHIFT_KEYS = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+    const SHIFT_KEYS = window.getShiftIds ? window.getShiftIds() : [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
     const isDeptMap = parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.keys(parsed).some((k => !SHIFT_KEYS.includes(k)));
     if (isDeptMap) {
       window.SHIFT_GROUPS_ALL = {};
@@ -1154,7 +1154,7 @@ window.bsrValidateNewSlot = function(shift, slot, existing) {
 window.bsrValidateSave = function(work, depts) {
   const R = window.getBreakSlotRules();
   const W = JSON.parse(JSON.stringify(work || {}));
-  const SH = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+  const SH = window.getShiftIds();
   for (const sh of SH) {
     const union = [ ...new Set(depts.flatMap((d => Array.isArray(W[d] && W[d][sh]) ? W[d][sh] : []))) ];
     if (R.contiguous && union.length > 1) {
@@ -1278,7 +1278,7 @@ window.openTimeSlotRules = async function() {
 };
 
 // ---------------------------------------------------------------- รอบเวลาพัก: ตารางรอบ × แผนก (ติ๊กว่าแผนกไหนใช้รอบไหน)
-window._ts = window._ts || { shift: 'กะเช้า', work: null, dirty: 0 };
+window._ts = window._ts || { shift: '', work: null, dirty: 0 };
 
 window._tsDepts = function() {
   const sys = typeof window.getSystemDepts === 'function' ? window.getSystemDepts() : [];
@@ -1383,7 +1383,7 @@ window.saveManualTimeSlots = async function() {
   }
   const W = window._tsWork();
   if (!R.dropUnused) {
-    const SHs = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+    const SHs = window.getShiftIds();
     const unused = SHs.flatMap((sh => ((window._ts.extra || {})[sh] || []).filter((sl => !depts.some((d => Array.isArray(W[d] && W[d][sh]) && W[d][sh].includes(sl)))))));
     if (unused.length) { const c = await Swal.fire({ icon: 'warning', title: 'มีรอบที่ไม่มีแผนกใช้', html: `${unused.map((x => `<code>${x}</code>`)).join(' ')}<br><span style="font-size:12px;color:var(--k-mute)">รอบที่ไม่มีแผนกติ๊กจะไม่ถูกเก็บไว้</span>`, showCancelButton: true, confirmButtonText: 'บันทึกต่อ', cancelButtonText: 'กลับไปติ๊ก', confirmButtonColor: '#b8901f' }); if (!c.isConfirmed) return; }
   }
@@ -1408,9 +1408,9 @@ window.renderManualTimeSlots = function() {
   if (!container) return;
   const T = window._ts;
   const W = window._tsWork();
-  const SH = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
-  const SH_SHORT = { 'กะเช้า': 'เช้า', 'กะกลาง': 'กลาง', 'กะดึก': 'ดึก' };
-  if (!SH.includes(T.shift)) T.shift = SH[0];
+  const SH = window.getShiftIds();
+  const SH_SHORT = {}; window.getShifts().forEach((sd => { SH_SHORT[sd.id] = sd.short; }));
+  if (!SH.includes(T.shift)) T.shift = SH[0] || '';
   const sh = T.shift;
   const depts = window._tsDepts();
   const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

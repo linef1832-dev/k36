@@ -82,7 +82,7 @@ window._leaveVerifyBooking = function(myId, uid, dateStr, reason) {
     return u ? u.allowed_shift : '';
   });
   const myShift = shOn(sid, dateStr) || me.allowed_shift;
-  const quota = myShift === 'กะเช้า' ? s.quotaM : myShift === 'กะกลาง' ? s.quotaA : myShift === 'กะดึก' ? s.quotaN : 0;
+  const quota = window.lvQuota(s, myShift);
   if (quota > 0) {
     const sameShift = new Set(users.filter((u => shOn(u.id, dateStr) === myShift)).map((u => String(u.id))));
     const seen = new Set;
@@ -298,21 +298,17 @@ window.executeSaveSettings = async function() {
     });
     const q = document.getElementById('setQuota')?.value || "0";
     const p = document.getElementById('setPersonLimit')?.value || "4";
-    const sM = document.getElementById('setStartM')?.value || '';
-    const eM = document.getElementById('setEndM')?.value || '';
-    const sA = document.getElementById('setStartA')?.value || '';
-    const eA = document.getElementById('setEndA')?.value || '';
-    const sN = document.getElementById('setStartN')?.value || '';
-    const eN = document.getElementById('setEndN')?.value || '';
+    const _ids = window.getShiftIds('leave');
+    const _st = {}, _en = {}, _qt = {};
+    _ids.forEach((id => { _st[id] = document.getElementById(`setStart_${id}`)?.value || ''; _en[id] = document.getElementById(`setEnd_${id}`)?.value || ''; _qt[id] = parseInt(document.getElementById(`setQuota_${id}`)?.value || '0') || 0; }));
+    const sM = _st['กะเช้า'] || '', eM = _en['กะเช้า'] || '', sA = _st['กะกลาง'] || '', eA = _en['กะกลาง'] || '', sN = _st['กะดึก'] || '', eN = _en['กะดึก'] || '';
     const forceOpen = document.getElementById('setForceOpen')?.checked || false;
-    const qM = document.getElementById('setQuotaM')?.value || "0";
-    const qA = document.getElementById('setQuotaA')?.value || "0";
-    const qN = document.getElementById('setQuotaN')?.value || "0";
+    const qM = String(_qt['กะเช้า'] || 0), qA = String(_qt['กะกลาง'] || 0), qN = String(_qt['กะดึก'] || 0);
     const viewMonth = document.getElementById('setAllowedMonth')?.value || '';
     const sDay = document.getElementById('setStartDay')?.value || '';
     const eDay = document.getElementById('setEndDay')?.value || '';
     const dept = typeof currentViewDept !== 'undefined' ? currentViewDept : 'AM';
-    const badPair = [ [ sM, eM, 'เช้า' ], [ sA, eA, 'กลาง' ], [ sN, eN, 'ดึก' ] ].find((([a, b]) => a && b && b <= a));
+    const badPair = _ids.map((id => [ _st[id], _en[id], window.shiftShort(id) ])).find((([a, b]) => a && b && b <= a));
     if (badPair) {
       return Swal.fire({
         icon: 'warning',
@@ -340,6 +336,7 @@ window.executeSaveSettings = async function() {
         quotaM: parseInt(qM),
         quotaA: parseInt(qA),
         quotaN: parseInt(qN),
+        start: _st, end: _en, quota: _qt,
         viewMonth: viewMonth,
         startDay: parseInt(sDay),
         endDay: parseInt(eDay)
@@ -350,36 +347,9 @@ window.executeSaveSettings = async function() {
     }, {
       key: `${dept}_limit`,
       value: String(p)
-    }, {
-      key: `${dept}_startM`,
-      value: sM
-    }, {
-      key: `${dept}_endM`,
-      value: eM
-    }, {
-      key: `${dept}_startA`,
-      value: sA
-    }, {
-      key: `${dept}_endA`,
-      value: eA
-    }, {
-      key: `${dept}_startN`,
-      value: sN
-    }, {
-      key: `${dept}_endN`,
-      value: eN
-    }, {
+    }, ..._ids.flatMap((id => [ { key: `${dept}_${window.lvStartKey(id)}`, value: _st[id] }, { key: `${dept}_${window.lvEndKey(id)}`, value: _en[id] }, { key: `${dept}_${window.lvQuotaKey(id)}`, value: String(_qt[id]) } ])), {
       key: `${dept}_is_open`,
       value: String(forceOpen)
-    }, {
-      key: `${dept}_quota_m`,
-      value: String(qM)
-    }, {
-      key: `${dept}_quota_a`,
-      value: String(qA)
-    }, {
-      key: `${dept}_quota_n`,
-      value: String(qN)
     }, {
       key: `${dept}_view_month`,
       value: viewMonth

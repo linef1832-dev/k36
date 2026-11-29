@@ -55,7 +55,8 @@
       } catch (e) {}
     }
   };
-  const SHIFT_NAMES = [ 'กะเช้า', 'กะบ่าย', 'กะดึก' ];
+  const SHIFT_NAMES = (window.getShifts ? window.getShifts('discord') : []).map((d => d.label));
+  if (!SHIFT_NAMES.length) SHIFT_NAMES.push('กะ 1');
   const newShift = n => ({
     name: n,
     enabled: false,

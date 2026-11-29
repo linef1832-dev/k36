@@ -113,16 +113,16 @@ window.renderLeaveTable = function() {
       const sd = new Date(sw.scheduled_for);
       return sd.getFullYear() === year && sd.getMonth() === monthIdx;
     };
-    const _movedThisMonth = myMonthSwaps.some((sw => (sw.status === 'pending' || sw.status === 'completed') && [ 'กะเช้า', 'กะกลาง', 'กะดึก' ].includes((sw._p || {}).target_shift) && _inMonth(sw)));
+    const _movedThisMonth = myMonthSwaps.some((sw => (sw.status === 'pending' || sw.status === 'completed') && window.isShiftId((sw._p || {}).target_shift) && _inMonth(sw)));
     myMonthSwaps.forEach((sw => {
       const sp = sw._p || {};
       if (_movedThisMonth) return;
       if (sw.status !== 'info_only' && sp.target_shift !== 'คงเดิม') return;
-      if (![ 'กะเช้า', 'กะกลาง', 'กะดึก' ].includes(sp.original_shift)) return;
+      if (!window.isShiftId(sp.original_shift)) return;
       const sd = new Date(sw.scheduled_for);
       if (sd.getFullYear() === year && sd.getMonth() === monthIdx) baseShift = sp.original_shift;
     }));
-    const _SH = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+    const _SH = window.getShiftIds();
     const eff = [];
     for (let i = 0; i < myMonthSwaps.length; i++) {
       const sw = myMonthSwaps[i];
@@ -153,7 +153,7 @@ window.renderLeaveTable = function() {
       } else if (next && next.status === 'completed') {
         let orig = next.p.original_shift;
         if (!_SH.includes(orig)) {
-          if (next.p.target_shift === 'กะดึก') orig = 'กะเช้า'; else if (next.p.target_shift === 'กะเช้า') orig = 'กะดึก'; else orig = 'กะกลาง';
+          { const _o = window.getShifts().find((sd => sd.night !== window.shiftIsNight(next.p.target_shift))); orig = _o ? _o.id : (_SH[0] || ''); }
         }
         dayShift = orig;
       }
@@ -162,7 +162,7 @@ window.renderLeaveTable = function() {
     _tlCache[strUid] = shiftTimeline;
     return shiftTimeline;
   };
-  const _shRank = sh => sh === 'กะดึก' ? 0 : sh === 'กะเช้า' ? 1 : sh === 'กะกลาง' ? 2 : 3;
+  const _shRank = sh => { const i = window.getShiftIds().indexOf(sh); if (i < 0) return 99; return window.shiftIsNight(sh) ? -1 : i; };
   const _sortInfo = {};
   allDeptUsers.forEach((u => {
     const tl = _timelineOf(u);
@@ -252,11 +252,8 @@ window.renderLeaveTable = function() {
   if (currentViewDept === 'SPECIAL') displayDeptText = 'พนักงานใหม่';
   const totalByShiftDay = {};
   for (let d = 1; d <= daysInMonth; d++) {
-    const t = totalByShiftDay[d] = {
-      'กะเช้า': 0,
-      'กะกลาง': 0,
-      'กะดึก': 0
-    };
+    const t = totalByShiftDay[d] = {};
+    window.getShiftIds().forEach((sid => { t[sid] = 0; }));
     const _dStr = `${_monthKey}${String(d).padStart(2, '0')}`;
     allDeptUsers.forEach((u => {
       const sh = xxSet.has(`${u.id}_${_dStr}`) ? _cntShift(u.id, _dStr) : _timelineOf(u)[d];
@@ -267,26 +264,16 @@ window.renderLeaveTable = function() {
   let headerHtml = `\n        <th class="p-2 sticky left-0 z-30 bg-slate-50 dark:bg-slate-800 border-b border-r dark:border-slate-700 w-[40px] min-w-[40px] max-w-[40px] text-center">No.</th>\n        <th class="p-2 sticky left-[39px] z-30 bg-slate-50 dark:bg-slate-800 border-b border-r dark:border-slate-700 w-[140px] min-w-[140px] max-w-[140px] text-left pl-4">\n            รายชื่อ (${displayDeptText})\n        </th>\n    `;
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    const countM = shiftDailyCounts[`${dateStr}_กะเช้า`] || 0;
-    const countA = shiftDailyCounts[`${dateStr}_กะกลาง`] || 0;
-    const countN = shiftDailyCounts[`${dateStr}_กะดึก`] || 0;
     const totalByShift = totalByShiftDay[d];
-    const workM = Math.max(0, totalByShift['กะเช้า'] - (absentCounts[`${dateStr}_กะเช้า`] || 0));
-    const workA = Math.max(0, totalByShift['กะกลาง'] - (absentCounts[`${dateStr}_กะกลาง`] || 0));
-    const workN = Math.max(0, totalByShift['กะดึก'] - (absentCounts[`${dateStr}_กะดึก`] || 0));
-    workingRowHtml += `<th data-col="${d - 1}" class="p-1 border-b border-r dark:border-slate-700 align-middle bg-emerald-50 dark:bg-[#0a1f1a] min-w-[75px]">\n            <div class="flex flex-col gap-0.5">\n                <div class="flex justify-between items-center">\n                    <span class="text-[9px] font-bold text-orange-500">เช้า</span>\n                    <span class="text-[10px] font-mono font-extrabold text-emerald-700 dark:text-emerald-300">${workM}/${totalByShift['กะเช้า']}</span>\n                </div>\n                <div class="flex justify-between items-center">\n                    <span class="text-[9px] font-bold text-blue-500">กลาง</span>\n                    <span class="text-[10px] font-mono font-extrabold text-emerald-700 dark:text-emerald-300">${workA}/${totalByShift['กะกลาง']}</span>\n                </div>\n                <div class="flex justify-between items-center">\n                    <span class="text-[9px] font-bold text-purple-400">ดึก</span>\n                    <span class="text-[10px] font-mono font-extrabold text-emerald-700 dark:text-emerald-300">${workN}/${totalByShift['กะดึก']}</span>\n                </div>\n            </div>\n        </th>`;
-    const isFullM = countM >= (s.quotaM || 0);
-    const isFullA = countA >= (s.quotaA || 0);
-    const isFullN = countN >= (s.quotaN || 0);
-    const textM = isFullM ? 'text-red-500 dark:text-red-400' : 'text-slate-700 dark:text-gray-200';
-    const textA = isFullA ? 'text-red-500 dark:text-red-400' : 'text-slate-700 dark:text-gray-200';
-    const textN = isFullN ? 'text-red-500 dark:text-red-400' : 'text-slate-700 dark:text-gray-200';
+    const _rowsWork = window.getShifts('leave').map((sd => { const w = Math.max(0, (totalByShift[sd.id] || 0) - (absentCounts[`${dateStr}_${sd.id}`] || 0)); return `<div class="flex justify-between items-center"><span class="text-[9px] font-bold" style="color:${sd.color}">${sd.short}</span><span class="text-[10px] font-mono font-extrabold text-emerald-700 dark:text-emerald-300">${w}/${totalByShift[sd.id] || 0}</span></div>`; })).join('');
+    workingRowHtml += `<th data-col="${d - 1}" class="p-1 border-b border-r dark:border-slate-700 align-middle bg-emerald-50 dark:bg-[#0a1f1a] min-w-[75px]"><div class="flex flex-col gap-0.5">${_rowsWork}</div></th>`;
+    const _rowsCnt = window.getShifts('leave').map((sd => { const c = shiftDailyCounts[`${dateStr}_${sd.id}`] || 0; const q = window.lvQuota(s, sd.id); const full = c >= q; return `<div class="flex justify-between items-center"><span class="text-[10px] font-bold" style="color:${sd.color}">${sd.short}</span><span class="text-[11px] font-mono font-bold ${full ? 'text-red-500 dark:text-red-400' : 'text-slate-700 dark:text-gray-200'}">${c}/${q}</span></div>`; })).join('');
     let bgClass = "bg-slate-50 dark:bg-slate-800";
     let isLocked = false;
     if (s.startDay && d < s.startDay) isLocked = true;
     if (s.endDay && d > s.endDay) isLocked = true;
     if (isLocked) bgClass = "locked-day-col bg-gray-200 dark:bg-[#0a1120]";
-    headerHtml += `<th data-col="${d - 1}" class="p-1.5 border-b border-r dark:border-slate-700 min-w-[75px] align-top ${bgClass}">\n            <div class="text-[14px] text-slate-800 dark:text-white font-extrabold text-center mb-1 pb-0.5 border-b border-gray-200 dark:border-slate-600">${d}</div>\n            <div class="flex flex-col gap-1">\n                <div class="flex justify-between items-center">\n                    <span class="text-[10px] font-bold text-orange-500">เช้า</span>\n                    <span class="text-[11px] font-mono font-bold ${textM}">${countM}/${s.quotaM || 0}</span>\n                </div>\n                <div class="flex justify-between items-center">\n                    <span class="text-[10px] font-bold text-blue-500">กลาง</span>\n                    <span class="text-[11px] font-mono font-bold ${textA}">${countA}/${s.quotaA || 0}</span>\n                </div>\n                <div class="flex justify-between items-center">\n                    <span class="text-[10px] font-bold text-purple-400">ดึก</span>\n                    <span class="text-[11px] font-mono font-bold ${textN}">${countN}/${s.quotaN || 0}</span>\n                </div>\n            </div>\n        </th>`;
+    headerHtml += `<th data-col="${d - 1}" class="p-1.5 border-b border-r dark:border-slate-700 min-w-[75px] align-top ${bgClass}">\n            <div class="text-[14px] text-slate-800 dark:text-white font-extrabold text-center mb-1 pb-0.5 border-b border-gray-200 dark:border-slate-600">${d}</div>\n            <div class="flex flex-col gap-1">${_rowsCnt}</div></th>`;
   }
   workingRowHtml += `</tr>`;
   const oldWorkingRow = document.getElementById('tableWorkingRow');
@@ -305,8 +292,7 @@ window.renderLeaveTable = function() {
     };
     const myTotal = myLeaveData.details['X'] || 0;
     const isPersonalFull = myTotal >= s.limit;
-    let targetQuota = s.quotaM || 2;
-    if (u.allowed_shift === 'กะเช้า') targetQuota = s.quotaM; else if (u.allowed_shift === 'กะกลาง') targetQuota = s.quotaA; else if (u.allowed_shift === 'กะดึก') targetQuota = s.quotaN;
+    let targetQuota = window.isShiftId(u.allowed_shift) ? window.lvQuota(s, u.allowed_shift) : (window.lvQuota(s, window.defaultShiftId()) || 2);
     let removeBtn = '';
     if (isAdmin && currentViewDept === 'SPECIAL') {
       removeBtn = `<button onclick="removeFromSpecialDept(${u.id}, '${window.escapeJsAttr(u.username)}')" class="ml-1 text-gray-400 hover:text-red-500 transition"><span class="material-icons text-[10px]">close</span></button>`;
@@ -349,7 +335,7 @@ window.renderLeaveTable = function() {
       const leaveReason = bookedMap.get(`${strUid}_${dateStr}`);
       const isBooked = !!leaveReason;
       const dayShiftQ = shiftTimeline[d] || u.allowed_shift;
-      const dayQuota = dayShiftQ === 'กะเช้า' ? s.quotaM : dayShiftQ === 'กะกลาง' ? s.quotaA : dayShiftQ === 'กะดึก' ? s.quotaN : targetQuota;
+      const dayQuota = window.isShiftId(dayShiftQ) ? window.lvQuota(s, dayShiftQ) : targetQuota;
       const shiftCountKey = `${dateStr}_${dayShiftQ}`;
       const currentShiftCount = shiftDailyCounts[shiftCountKey] || 0;
       const isShiftFull = currentShiftCount >= (dayQuota || 0);
@@ -358,13 +344,9 @@ window.renderLeaveTable = function() {
       if (s.endDay && d > s.endDay) isDateLocked = true;
       let activeShiftForThisDay = shiftTimeline[d];
       let shiftBgColor = '';
-      if (activeShiftForThisDay === 'กะเช้า') {
-        shiftBgColor = 'bg-amber-100 dark:bg-[#4a3615]';
-      } else if (activeShiftForThisDay === 'กะดึก') {
-        shiftBgColor = 'bg-indigo-100 dark:bg-[#3d2c6b]';
-      } else if (activeShiftForThisDay === 'กะกลาง') {
-        shiftBgColor = 'bg-sky-100 dark:bg-[#1e4875]';
-      }
+      const _sbg = { 'กะเช้า': 'bg-amber-100 dark:bg-[#4a3615]', 'กะดึก': 'bg-indigo-100 dark:bg-[#3d2c6b]', 'กะกลาง': 'bg-sky-100 dark:bg-[#1e4875]' }[activeShiftForThisDay];
+      let shiftStyle = '';
+      if (_sbg) shiftBgColor = _sbg; else if (window.isShiftId(activeShiftForThisDay)) shiftStyle = ` style="background:${window.shiftColor(activeShiftForThisDay)}33"`;
       let cellClass = `cursor-pointer ${shiftBgColor}`;
       let cellContent = "";
       let baseDeptColor = 'bg-rose-500';
@@ -411,7 +393,7 @@ window.renderLeaveTable = function() {
           }
         }
       }
-      rowHtml += `<td class="border-r border-b dark:border-slate-700 text-center ${cellClass}" ${clickAttr} ${hoverAttr}>${cellContent}</td>`;
+      rowHtml += `<td class="border-r border-b dark:border-slate-700 text-center ${cellClass}"${shiftStyle} ${clickAttr} ${hoverAttr}>${cellContent}</td>`;
     }
     rowHtml += `</tr>`;
     bodyHtml += rowHtml;

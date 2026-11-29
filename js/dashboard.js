@@ -9,7 +9,7 @@ window.k36WorkDate = function() {
   const now = typeof window.serverNow === 'function' ? window.serverNow() : new Date;
   const d = new Date(now.getTime());
   const sh = window.currentUser && window.currentUser.allowed_shift || '';
-  const dayShift = sh === 'กะเช้า' || sh === 'กะกลาง';
+  const dayShift = window.isShiftId(sh) && !window.shiftIsNight(sh);
   const fmt = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
   if (d.getHours() < 8) {
     const y = new Date(d.getTime());
@@ -115,8 +115,8 @@ window.k36ApplyDutyShift = function(jobs, dateVal, jobsY, ydate) {
   if (!me || !dEl || dEl.value !== dateVal) return;
   const own = me.allowed_shift || '';
   const nowH = (typeof window.serverNow === 'function' ? window.serverNow() : new Date).getHours();
-  const yNight = (jobsY || []).some((j => j.shift === 'กะดึก'));
-  if (nowH < 8 && yNight && own !== 'กะดึก' && ydate && !window._myTodayDate && window._k36NightJump !== dateVal) {
+  const yNight = (jobsY || []).some((j => window.shiftIsNight(j.shift)));
+  if (nowH < 8 && yNight && !window.shiftIsNight(own) && ydate && !window._myTodayDate && window._k36NightJump !== dateVal) {
     window._k36NightJump = dateVal;
     window._k36NightDutyOn = ydate;
     dEl.value = ydate;
@@ -146,7 +146,7 @@ window.renderShiftButtons = function(allowedShift) {
   const container = document.getElementById('shiftContainer');
   if (!container) return;
   container.innerHTML = '';
-  const shifts = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+  const shifts = window.getShiftIds('dashboard');
   let hasChecked = false;
   const shiftRight = allowedShift || 'all';
   const isAdmin = window.hasUserPerm('ds_manage') || window.hasUserPerm('admin');
@@ -175,9 +175,9 @@ window.renderShiftButtons = function(allowedShift) {
         hasChecked = true;
       }
     }
-    let icon = s === 'กะเช้า' ? 'wb_sunny' : s === 'กะกลาง' ? 'cloud' : 'dark_mode';
-    let color = s === 'กะเช้า' ? 'text-orange-500' : s === 'กะกลาง' ? 'text-blue-500' : 'text-purple-500';
-    container.innerHTML += `\n            <label class="relative flex items-center justify-center rounded-xl border-2 ${borderClass} ${bgClass} transition shadow-sm" style="gap:5px;padding:9px 4px;user-select:none">\n                <input type="radio" name="shift" value="${s}" class="peer hidden" onchange="refreshTimeSlots(); if(typeof fetchData==='function') fetchData();" ${isChecked ? 'checked' : ''}>\n                <span class="material-icons ${color} peer-checked:scale-110 transition-transform" style="font-size:16px">${icon}</span>\n                <span class="font-bold ${textClass}" style="font-size:12px;white-space:nowrap">${s}</span>\n                <div class="absolute inset-0 border-2 border-transparent peer-checked:border-blue-500 rounded-xl pointer-events-none transition-colors"></div>\n                <div class="absolute rounded-full bg-blue-500 opacity-0 peer-checked:opacity-100 transition-opacity" style="top:4px;right:5px;width:7px;height:7px"></div>\n            </label>\n        `;
+    let icon = window.shiftIcon(s);
+    let color = window.shiftTextClass(s);
+    container.innerHTML += `\n            <label class="relative flex items-center justify-center rounded-xl border-2 ${borderClass} ${bgClass} transition shadow-sm" style="gap:5px;padding:9px 4px;user-select:none">\n                <input type="radio" name="shift" value="${s}" class="peer hidden" onchange="refreshTimeSlots(); if(typeof fetchData==='function') fetchData();" ${isChecked ? 'checked' : ''}>\n                <span class="material-icons ${color} peer-checked:scale-110 transition-transform" style="font-size:16px">${icon}</span>\n                <span class="font-bold ${textClass}" style="font-size:12px;white-space:nowrap">${window.shiftLabel(s)}</span>\n                <div class="absolute inset-0 border-2 border-transparent peer-checked:border-blue-500 rounded-xl pointer-events-none transition-colors"></div>\n                <div class="absolute rounded-full bg-blue-500 opacity-0 peer-checked:opacity-100 transition-opacity" style="top:4px;right:5px;width:7px;height:7px"></div>\n            </label>\n        `;
   }));
 };
 
@@ -984,7 +984,7 @@ window.subscribeDashboardChanges = function() {
       const tableTeam = document.getElementById('tableTeamFilter') ? document.getElementById('tableTeamFilter').value : 'all';
       if (tableTeam !== 'all') dataToRender = dataToRender.filter((item => item.team === tableTeam));
       if (typeof currentUser !== 'undefined' && !canPerm('dashboard_view_all_shifts')) {
-        if ([ 'กะเช้า', 'กะกลาง', 'กะดึก' ].includes(currentUser.allowed_shift)) {
+        if (window.isShiftId(currentUser.allowed_shift)) {
           dataToRender = dataToRender.filter((item => item.shift_name === currentUser.allowed_shift));
         }
       }
@@ -1142,9 +1142,7 @@ window.renderMissingList = function() {
     htmlChunk += `</div></div>`;
     return htmlChunk;
   };
-  if (shiftFilter === 'all' || shiftFilter === 'กะเช้า') html += renderList('กะเช้า', 'กะเช้า', 'text-orange-500');
-  if (shiftFilter === 'all' || shiftFilter === 'กะกลาง') html += renderList('กะกลาง', 'กะกลาง', 'text-blue-500');
-  if (shiftFilter === 'all' || shiftFilter === 'กะดึก') html += renderList('กะดึก', 'กะดึก', 'text-purple-500');
+  window.getShiftIds().forEach((sid => { if (shiftFilter === 'all' || shiftFilter === sid) html += renderList(sid, window.shiftLabel(sid), window.shiftTextClass(sid)); }));
   if (html === '') {
     html = '<div class="text-center py-10 text-gray-500 text-sm font-bold bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-dashed border-gray-300 dark:border-slate-600 mt-2">ไม่พบรายชื่อในเงื่อนไขที่เลือก</div>';
   }
@@ -1174,11 +1172,8 @@ window.checkMissingLunch = async function() {
     }
     const {data: leaves} = await appDB.from('leave_requests').select('user_name').eq('leave_date', dateVal);
     const onLeaveNames = (leaves || []).map((l => l.user_name));
-    window.tempMissingStaffData = {
-      'กะเช้า': [],
-      'กะกลาง': [],
-      'กะดึก': []
-    };
+    window.tempMissingStaffData = {};
+    window.getShiftIds().forEach((sid => { window.tempMissingStaffData[sid] = []; }));
     let missingCount = 0;
     const dailyQuota = typeof SETTINGS !== 'undefined' && SETTINGS.daily_limit ? parseInt(SETTINGS.daily_limit) : 2;
     const rsm = typeof window.k36RosterShiftMap === 'function' ? await window.k36RosterShiftMap(dateVal) : {};
@@ -1186,7 +1181,7 @@ window.checkMissingLunch = async function() {
       const effShift = typeof window.k36EffShift === 'function' ? window.k36EffShift(u, rsm) : u.allowed_shift;
       if (/QL$/i.test(String(u.department || ''))) return;
       if (u.department === 'TRAINER' || u.department === 'NEW') return;
-      if (![ 'กะเช้า', 'กะกลาง', 'กะดึก' ].includes(effShift)) return;
+      if (!window.isShiftId(effShift)) return;
       if (onLeaveNames.includes(u.username)) return;
       const userBookedTimes = bookingCounts[u.username] || 0;
       if (userBookedTimes < dailyQuota) {
@@ -1211,7 +1206,7 @@ window.checkMissingLunch = async function() {
     const defaultShift = currentShiftEl ? currentShiftEl.value : 'all';
     Swal.fire({
       title: `<div class="text-lg font-black text-slate-800 dark:text-white flex items-center gap-2 border-b border-slate-200 dark:border-slate-700 pb-3"><span class="material-icons text-indigo-500 text-3xl">person_search</span> รายชื่อคนที่ยังไม่ลงเวลา (หรือลงไม่ครบ)</div>`,
-      html: `\n                <div class="text-xs text-gray-500 dark:text-gray-400 text-left mb-3">ระบบคัดกรองพนักงานที่ยังลงเวลา <span class="text-red-500 font-bold underline">ไม่ครบ ${dailyQuota} ครั้ง</span> (รวมที่แสดง: <span id="missingTotalCount" class="text-indigo-500 font-bold">${missingCount}</span> คน)</div>\n                <div class="flex gap-2 mb-3 border-b border-gray-100 dark:border-slate-700 pb-3">\n                    <select id="missingShiftFilter" onchange="renderMissingList()" class="flex-1 bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-xl p-2.5 text-xs font-bold outline-none cursor-pointer shadow-inner focus:border-indigo-500 transition">\n                        <option value="all">🌐 ทุกกะ</option>\n                        <option value="กะเช้า" ${defaultShift === 'กะเช้า' ? 'selected' : ''}>กะเช้า</option>\n                        <option value="กะกลาง" ${defaultShift === 'กะกลาง' ? 'selected' : ''}>กะกลาง</option>\n                        <option value="กะดึก" ${defaultShift === 'กะดึก' ? 'selected' : ''}>กะดึก</option>\n                    </select>\n                    <select id="missingDeptFilter" onchange="renderMissingList()" class="flex-1 bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-xl p-2.5 text-xs font-bold outline-none cursor-pointer shadow-inner focus:border-indigo-500 transition">\n                        <option value="all">🏢 ทุกแผนก</option>\n                        <option value="AM">เฉพาะ AM</option>\n                        <option value="OD">เฉพาะ OD</option>\n                    </select>\n                </div>\n                <div id="missingListContainer" class="text-left max-h-[45vh] overflow-y-auto custom-scrollbar pr-2 pb-2"></div>\n            `,
+      html: `\n                <div class="text-xs text-gray-500 dark:text-gray-400 text-left mb-3">ระบบคัดกรองพนักงานที่ยังลงเวลา <span class="text-red-500 font-bold underline">ไม่ครบ ${dailyQuota} ครั้ง</span> (รวมที่แสดง: <span id="missingTotalCount" class="text-indigo-500 font-bold">${missingCount}</span> คน)</div>\n                <div class="flex gap-2 mb-3 border-b border-gray-100 dark:border-slate-700 pb-3">\n                    <select id="missingShiftFilter" onchange="renderMissingList()" class="flex-1 bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-xl p-2.5 text-xs font-bold outline-none cursor-pointer shadow-inner focus:border-indigo-500 transition">\n                        <option value="all">🌐 ทุกกะ</option>\n                        ${window.getShifts().map((sd => `<option value="${sd.id}" ${defaultShift === sd.id ? 'selected' : ''}>${sd.label}</option>`)).join('')}\n                    </select>\n                    <select id="missingDeptFilter" onchange="renderMissingList()" class="flex-1 bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-xl p-2.5 text-xs font-bold outline-none cursor-pointer shadow-inner focus:border-indigo-500 transition">\n                        <option value="all">🏢 ทุกแผนก</option>\n                        <option value="AM">เฉพาะ AM</option>\n                        <option value="OD">เฉพาะ OD</option>\n                    </select>\n                </div>\n                <div id="missingListContainer" class="text-left max-h-[45vh] overflow-y-auto custom-scrollbar pr-2 pb-2"></div>\n            `,
       showCloseButton: true,
       showConfirmButton: false,
       width: '600px',
@@ -1319,11 +1314,7 @@ function _mtShiftStatus(shift) {
   };
 }
 
-const _mtShiftBadge = shift => ({
-  'กะเช้า': [ 'D', '#fbbf24', '' ],
-  'กะกลาง': [ 'M', '#60a5fa', '' ],
-  'กะดึก': [ 'N', '#a78bfa', '' ]
-}[shift] || [ '-', '#94a3b8', '' ]);
+const _mtShiftBadge = shift => { const d = window.getShiftById(shift); return d ? [ d.short.slice(0, 1).toUpperCase() === d.short.slice(0, 1) && /[A-Za-z]/.test(d.short) ? d.short.slice(0, 1).toUpperCase() : (d.night ? 'N' : d.id === 'กะกลาง' ? 'M' : 'D'), d.color, '' ] : [ '-', '#94a3b8', '' ]; };
 
 window._myTodayTimer = null;
 
@@ -1414,14 +1405,14 @@ window._renderMyTodayNow = async function() {
   const dateVal = window._myTodayDate || dateEl && dateEl.value || todayIso;
   const isToday = dateVal === todayIso;
   const myDep = me.department || 'AM';
-  const myShift = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ].includes(me.allowed_shift) ? me.allowed_shift : document.querySelector('input[name="shift"]:checked')?.value || '';
+  const myShift = window.isShiftId(me.allowed_shift) ? me.allowed_shift : document.querySelector('input[name="shift"]:checked')?.value || '';
   const _yd = new Date(dateVal + 'T00:00:00');
   _yd.setDate(_yd.getDate() - 1);
   const ydate = `${_yd.getFullYear()}-${String(_yd.getMonth() + 1).padStart(2, '0')}-${String(_yd.getDate()).padStart(2, '0')}`;
-  const shiftsToLoad = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+  const shiftsToLoad = window.getShiftIds();
   const dutyDepts = window.k36DutyDepts(me);
   const rosterKeys = dutyDepts.flatMap((dp => [ ...shiftsToLoad.map((s => `duty_roster_${dp}_${dateVal}_${s}`)), ...shiftsToLoad.map((s => `duty_roster_${dp}_${ydate}_${s}`)) ]));
-  const roomKeys = /^OD/i.test(myDep) ? [ 'กะเช้า', 'กะกลาง', 'กะดึก' ].map((s => `duty_od_rooms_${dateVal}_${s}`)) : [];
+  const roomKeys = /^OD/i.test(myDep) ? window.getShiftIds().map((s => `duty_od_rooms_${dateVal}_${s}`)) : [];
   let rosterRows = [], myBreaks = [], myLeaves = [], mySwaps = [];
   try {
     const _swEnd = new Date(dateVal + 'T00:00:00');
@@ -1665,7 +1656,7 @@ window._renderMyTodayNow = async function() {
     const ini = _mtEsc(String(u.username || '?').substring(0, 2).toUpperCase());
     const tg = window._tgLink(u.telegram_id);
     const label = u.label || 'หัวหน้า';
-    return `\n        <div style="display:flex;align-items:flex-start;gap:12px;padding:12px 4px;border-bottom:1px solid rgba(148,163,184,.1)">\n            <div style="width:40px;height:40px;border-radius:50%;background:var(--k-card);border:1px solid var(--k-line2);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;color:var(--k-tx2);flex-shrink:0">${ini}</div>\n            <div style="min-width:0;flex:1">\n                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">\n                    <span style="font-weight:800;color:var(--k-tx);font-size:14px">${_mtEsc(u.username)}</span>\n                    <span style="font-size:10px;color:var(--k-tx3);background:rgba(148,163,184,.12);padding:1px 7px;border-radius:5px">${_mtEsc(u.department || '-')}</span>\n                    <span style="font-size:10px;color:light-dark(#5704a9,#c084fc);background:rgba(192,132,252,.12);padding:1px 7px;border-radius:5px">${_mtEsc(label)}</span>\n                </div>\n                <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap">\n                    ${[ 'กะเช้า', 'กะกลาง', 'กะดึก' ].includes(u.allowed_shift) ? `<span style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:800;color:${b[1]};background:${b[1]}1f;border:1px solid ${b[1]}55;padding:2px 9px;border-radius:999px">${_mtEsc(u.allowed_shift.replace('กะ', ''))}</span>` : `<span style="font-size:11px;color:var(--k-mute)">ทุกกะ</span>`}\n                </div>\n                ${u.note ? `<div style="font-size:11.5px;color:var(--k-tx3);margin-top:5px">${_mtEsc(u.note)}</div>` : ''}\n                <div style="display:flex;gap:12px;margin-top:6px;flex-wrap:wrap;font-size:12px">\n                    ${tg ? `<a href="${_mtEsc(tg)}" target="_blank" style="color:light-dark(#0676a8,#38bdf8);text-decoration:none;display:inline-flex;align-items:center;gap:4px"><span class="material-icons" style="font-size:14px">send</span>${_mtEsc(String(u.telegram_id).startsWith('@') ? u.telegram_id : 'Telegram')}</a>` : `<span style="color:var(--k-mute3)">ไม่มี Telegram</span>`}\n                    ${u.discord_id ? `<span style="color:light-dark(#2f07a6,#a78bfa);display:inline-flex;align-items:center;gap:4px;cursor:pointer" title="กดเพื่อก็อป Discord" onclick="navigator.clipboard&&navigator.clipboard.writeText('${_mtEsc(u.discord_id)}');Swal.fire({toast:true,position:'top-end',icon:'success',title:'ก็อป Discord แล้ว',showConfirmButton:false,timer:1500})"><span class="material-icons" style="font-size:14px">content_copy</span>${_mtEsc(u.discord_id)}</span>` : ''}\n                </div>\n            </div>\n        </div>`;
+    return `\n        <div style="display:flex;align-items:flex-start;gap:12px;padding:12px 4px;border-bottom:1px solid rgba(148,163,184,.1)">\n            <div style="width:40px;height:40px;border-radius:50%;background:var(--k-card);border:1px solid var(--k-line2);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;color:var(--k-tx2);flex-shrink:0">${ini}</div>\n            <div style="min-width:0;flex:1">\n                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">\n                    <span style="font-weight:800;color:var(--k-tx);font-size:14px">${_mtEsc(u.username)}</span>\n                    <span style="font-size:10px;color:var(--k-tx3);background:rgba(148,163,184,.12);padding:1px 7px;border-radius:5px">${_mtEsc(u.department || '-')}</span>\n                    <span style="font-size:10px;color:light-dark(#5704a9,#c084fc);background:rgba(192,132,252,.12);padding:1px 7px;border-radius:5px">${_mtEsc(label)}</span>\n                </div>\n                <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap">\n                    ${window.isShiftId(u.allowed_shift) ? `<span style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:800;color:${b[1]};background:${b[1]}1f;border:1px solid ${b[1]}55;padding:2px 9px;border-radius:999px">${_mtEsc(u.allowed_shift.replace('กะ', ''))}</span>` : `<span style="font-size:11px;color:var(--k-mute)">ทุกกะ</span>`}\n                </div>\n                ${u.note ? `<div style="font-size:11.5px;color:var(--k-tx3);margin-top:5px">${_mtEsc(u.note)}</div>` : ''}\n                <div style="display:flex;gap:12px;margin-top:6px;flex-wrap:wrap;font-size:12px">\n                    ${tg ? `<a href="${_mtEsc(tg)}" target="_blank" style="color:light-dark(#0676a8,#38bdf8);text-decoration:none;display:inline-flex;align-items:center;gap:4px"><span class="material-icons" style="font-size:14px">send</span>${_mtEsc(String(u.telegram_id).startsWith('@') ? u.telegram_id : 'Telegram')}</a>` : `<span style="color:var(--k-mute3)">ไม่มี Telegram</span>`}\n                    ${u.discord_id ? `<span style="color:light-dark(#2f07a6,#a78bfa);display:inline-flex;align-items:center;gap:4px;cursor:pointer" title="กดเพื่อก็อป Discord" onclick="navigator.clipboard&&navigator.clipboard.writeText('${_mtEsc(u.discord_id)}');Swal.fire({toast:true,position:'top-end',icon:'success',title:'ก็อป Discord แล้ว',showConfirmButton:false,timer:1500})"><span class="material-icons" style="font-size:14px">content_copy</span>${_mtEsc(u.discord_id)}</span>` : ''}\n                </div>\n            </div>\n        </div>`;
   };
   const groups = groupOrder.map((d => ({
     d: d,
@@ -1713,7 +1704,7 @@ window.renderHeadContactsEditor = async function() {
   const list = window._headContacts;
   const esc = v => window.escapeHtml ? window.escapeHtml(v) : String(v ?? '');
   const depts = [ 'AM', 'OD', 'ทุกแผนก' ];
-  const shifts = [ '', 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+  const shifts = [ '', ...window.getShiftIds() ];
   if (!list.length) {
     box.innerHTML = `<div class="text-center text-gray-500 text-xs py-8 border border-dashed border-slate-700 rounded-xl">ยังไม่มีรายชื่อ — กด "เพิ่มคน" เพื่อเริ่ม<br><span class="text-[10px]">(ถ้าไม่ตั้ง ระบบจะดึงแอดมิน/หัวหน้าจากรายชื่อพนักงานให้อัตโนมัติ)</span></div>`;
     return;

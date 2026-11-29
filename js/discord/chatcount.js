@@ -755,7 +755,7 @@
     const a = $('ccAsk');
     if (!a) return;
     const sample = webNames();
-    const name = $('ccName').value.trim() || 'กะเช้า รอบที่ 1';
+    const name = $('ccName').value.trim() || `${window.shiftLabel(window.defaultShiftId('discord'))} รอบที่ 1`;
     const time = $('ccTime').value || '12:00';
     const date = thaiDate(thaiToday());
     $('ccPrevAsk').innerHTML = dcMd(render(a.value, {
