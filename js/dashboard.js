@@ -556,7 +556,8 @@ async function _doRefreshTimeSlots() {
               if (String(u.id) === String(currentUser.id)) {
                 if (!assignedTeams.includes(team)) assignedTeams.push(team);
                 if (u.secondary_team && !assignedTeams.includes(u.secondary_team)) assignedTeams.push(u.secondary_team);
-                myJobs = { primary: team, secondary: u.secondary_team || null };
+                if (myJobs && myJobs.primary) { (myJobs.primaries = myJobs.primaries || [ myJobs.primary ]).push(team); if (!myJobs.secondary && u.secondary_team) myJobs.secondary = u.secondary_team; }
+                else myJobs = { primary: team, secondary: u.secondary_team || null };
               }
             }));
           }
@@ -611,7 +612,7 @@ async function _doRefreshTimeSlots() {
         teamSelect.style.display = 'none';
         if (!info) { info = document.createElement('div'); info.id = 'dailyTeamInfo'; box.appendChild(info); }
         info.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;border-radius:10px;background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.35)';
-        info.innerHTML = `<span style="font-size:10px;font-weight:800;color:var(--k-mute);margin-right:2px">จากตารางเวร</span><span style="font-size:12px;font-weight:900;padding:3px 10px;border-radius:7px;background:rgba(232,193,90,.14);border:1px solid rgba(232,193,90,.45);color:var(--k-gold-tx)">หลัก ${window.escapeHtml(myJobs.primary)}</span>${myJobs.secondary ? `<span style="font-size:12px;font-weight:900;padding:3px 10px;border-radius:7px;background:rgba(56,189,248,.10);border:1px solid rgba(56,189,248,.4);color:light-dark(#0369a1,#7dd3fc)">รอง ${window.escapeHtml(myJobs.secondary)}</span>` : '<span style="font-size:11px;color:var(--k-mute)">ไม่มีงานรอง</span>'}`;
+        info.innerHTML = `<span style="font-size:10px;font-weight:800;color:var(--k-mute);margin-right:2px">จากตารางเวร</span><span style="font-size:12px;font-weight:900;padding:3px 10px;border-radius:7px;background:rgba(232,193,90,.14);border:1px solid rgba(232,193,90,.45);color:var(--k-gold-tx)">หลัก ${window.escapeHtml((myJobs.primaries || [ myJobs.primary ]).join(' · '))}</span>${myJobs.secondary ? `<span style="font-size:12px;font-weight:900;padding:3px 10px;border-radius:7px;background:rgba(56,189,248,.10);border:1px solid rgba(56,189,248,.4);color:light-dark(#0369a1,#7dd3fc)">รอง ${window.escapeHtml(myJobs.secondary)}</span>` : '<span style="font-size:11px;color:var(--k-mute)">ไม่มีงานรอง</span>'}`;
       } else {
         // ไม่มีชื่อในเวรกะนี้ → ซ่อน dropdown เหมือนกัน ใช้เว็บประจำเป็นค่าเก็บข้อมูล
         teamSelect.style.display = 'none';

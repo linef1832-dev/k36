@@ -75,7 +75,9 @@
   function allTeams() {
     return Array.isArray(window.TEAM_LIST) ? window.TEAM_LIST.slice() : (typeof TEAM_LIST !== 'undefined' ? TEAM_LIST.slice() : []);
   }
-  function useSecondary() { const t = currentTab(); return !!(t && t.secondary); }
+  function useMulti() { const t = currentTab(); return !!(t && t.multi); }
+  function useSecondary() { const t = currentTab(); return !!(t && t.secondary) && !useMulti(); }
+  function teamsOfUser(roster, uid) { return teams().filter((t => ((roster && roster[t]) || []).some((x => !isPh(x) && String(x.id) === String(uid))))); }
   function currentTab() { return (S.tabs || DEFAULT_TABS)[S.tabIdx] || (S.tabs || DEFAULT_TABS)[0]; }
   function normalizeTabs(raw) {
     const arr = Array.isArray(raw) ? raw : [];
@@ -83,8 +85,10 @@
       label: String(t && t.label || t && t.dept || '').trim(),
       dept: String(t && t.dept || '').trim().toUpperCase(),
       hide: Array.isArray(t && t.hide) ? t.hide.filter(Boolean) : [],
-      secondary: t && t.secondary === undefined ? String(t && t.dept || '').toUpperCase() === 'AM' : !!(t && t.secondary)
+      secondary: t && t.secondary === undefined ? String(t && t.dept || '').toUpperCase() === 'AM' : !!(t && t.secondary),
+      multi: !!(t && t.multi)
     }))).filter((t => t.dept));
+    out.forEach((t => { if (t.multi) t.secondary = false; }));
     out.forEach((t => { if (!t.label) t.label = t.dept; }));
     return out.length ? out : DEFAULT_TABS.map((t => Object.assign({}, t)));
   }
@@ -396,8 +400,9 @@
     const roster = current();
     const admin = window.rosterIsAdmin();
     const T = teams();
-    const teamOf = {};
-    T.forEach((t => ((roster && roster[t]) || []).forEach((u => { if (!isPh(u)) teamOf[String(u.id)] = t; }))));
+    const teamOf = {}, held = {};
+    T.forEach((t => ((roster && roster[t]) || []).forEach((u => { if (!isPh(u)) { teamOf[String(u.id)] = t; held[String(u.id)] = (held[String(u.id)] || 0) + 1; } }))));
+    S._held = held;
     const spare = S.active.filter((u => !teamOf[String(u.id)]));
     const placed = Object.keys(teamOf).length;
     const needTotal = T.reduce(((a, t) => a + S.quota[t].target), 0);
@@ -416,7 +421,8 @@
     $('rosterStats').innerHTML = st + `<span class="r">${r}</span>`;
 
     // ---- แจ้งเตือนคนขาด/เกิน → ล็อกปุ่มสุ่ม
-    const fit = S.active.length >= minTotal && S.active.length <= needTotal;
+    const multi = useMulti();
+    const fit = (multi || S.active.length >= minTotal) && S.active.length <= needTotal;
     S.fit = fit;
     const al = $('rosterAlert');
     const genBtn = document.querySelector('#rosterAdminBar .rs-btn.primary');
@@ -447,7 +453,8 @@
       const onShift = S.active.some(isMe);
       const myCode = (S.leaveByUser || {})[String(m.id)];
       let right = '';
-      if (myTeam) right = `<div><div class="big"><span class="bd bd-web" style="font-size:12.5px;padding:3px 10px">${esc(myTeam)}</span></div><div style="font-size:11.5px;color:var(--k-mute);margin-top:4px">${mates.length ? 'ร่วมกับ ' + esc(mates.join(', ')) : 'คนเดียว'}</div></div>`;
+      if (myTeam && useMulti()) right = `<div><div class="big">${teamsOfUser(roster, m.id).map((tt => `<span class="bd bd-web" style="font-size:12.5px;padding:3px 10px">${esc(tt)}</span>`)).join(' ')}</div><div style="font-size:11.5px;color:var(--k-mute);margin-top:4px">ดู ${teamsOfUser(roster, m.id).length} เว็บ</div></div>`;
+      else if (myTeam) right = `<div><div class="big"><span class="bd bd-web" style="font-size:12.5px;padding:3px 10px">${esc(myTeam)}</span></div><div style="font-size:11.5px;color:var(--k-mute);margin-top:4px">${mates.length ? 'ร่วมกับ ' + esc(mates.join(', ')) : 'คนเดียว'}</div></div>`;
       else if (S.leaves.has(String(m.id))) right = `<span class="bd ${stCls(myCode)}" style="font-size:12px">${esc(STATUS_LB[myCode] || 'ไม่มาวันนี้')}</span>`;
       else if (onShift) right = `<span class="bd bd-no" style="font-size:12px">${roster ? 'ยังไม่ได้ลงเว็บ' : 'ยังไม่ได้จัดเวร'}</span>`;
       else {
@@ -495,7 +502,8 @@
     const tip = rep ? `เพิ่งอยู่ ${team} เมื่อ ${agoText(ago)}` : (ago === Infinity ? 'ไม่เคยทำเว็บนี้' : `ล่าสุด ${agoText(ago)}`);
     const click = admin && !opts.noClick ? ` onclick="rosterMove('${esc(String(u.id))}','${team || ''}')"` : '';
     const style = opts.dim ? ' style="opacity:.35"' : '';
-    return `<span class="${cls}" title="${esc(tip)}"${click}${style}>${rep ? '<span class="material-icons" style="font-size:12px">history</span>' : ''}${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}</span>`;
+    const held = opts.held && opts.held > 1 ? `<em class="xn">×${opts.held}</em>` : '';
+    return `<span class="${cls}" title="${esc(tip)}"${click}${style}>${rep ? '<span class="material-icons" style="font-size:12px">history</span>' : ''}${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}${held}</span>`;
   }
 
   function renderWeb({ roster, admin, T, spare, away, match }) {
@@ -509,7 +517,7 @@
       const phCount = list.length - real.length;
       const missing = roster ? Math.max(phCount, qo.min - real.length, 0) : qo.target;
       const mine = real.some(isMe);
-      let cells = real.map((u => nameBadge(u, t, admin, { dim: q && !match(u) }))).join('');
+      let cells = real.map((u => nameBadge(u, t, admin, { dim: q && !match(u), held: useMulti() ? (S._held || {})[String(u.id)] : 0 }))).join('');
       for (let i = 0; i < missing; i++) cells += `<span class="bd bd-no miss">ขาด</span>`;
       if (admin && roster && spare.length && missing > 0) cells += `<span class="add" onclick="rosterAddTo('${t}')">+ เพิ่ม</span>`;
       if (!cells) cells = `<span class="dim">—</span>`;
@@ -549,7 +557,9 @@
       const last = lastTeamOf(uid);
       let stBadge = isAway ? `<span class="bd ${stCls(code)}">${esc(STATUS_LB[code] || code || 'ไม่มา')}</span>` : team ? `<span class="bd bd-ok">ลงเว็บแล้ว</span>` : `<span class="bd bd-no">ยังไม่ได้ลง</span>`;
       let job = '<span class="dim">—</span>';
-      if (team) {
+      if (team && useMulti()) {
+        job = teamsOfUser(roster, uid).map((tt => `<span class="bd bd-web${admin ? ' click' : ''}"${admin ? ` onclick="rosterMove('${esc(uid)}','${tt}')"` : ''}>${esc(tt)}</span>`)).join(' ') + (admin ? ` <span class="add" onclick="rosterMove('${esc(uid)}','')">+</span>` : '');
+      } else if (team) {
         const mates = (roster[team] || []).filter((x => !isPh(x) && String(x.id) !== uid)).map((x => x.username));
         const ago = daysAgo(uid, team);
         const rep = ago !== Infinity && ago <= S.gap;
@@ -594,7 +604,7 @@
     const depts = systemDepts();
     const normDept = u => { let d = u && u.department || 'AM'; if (d === 'TRAINER') d = 'AMQL'; return String(d).toUpperCase(); };
     const D = {
-      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary }))),
+      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary, multi: !!t.multi }))),
       cfg: S.dept,                 // แท็บ (แผนก) ที่กำลังตั้งค่าในกล่อง
       shift: SH.includes(S.shift) ? S.shift : SH[0],
       quota: {},                   // dept -> shift -> web -> {min,target}
@@ -718,14 +728,23 @@
           </div>
           <div class="ctl"><span class="q"><button type="button" data-gap="-1">−</button><b id="rsxGapV">${g}</b><button type="button" data-gap="1">+</button></span><span class="unit">วัน</span><input type="hidden" id="rsxGap" value="${g}"></div>
         </div>
-        <div class="card">
+        <div class="card${t.multi ? ' off' : ''}" id="rsxSecCard">
           <div class="ic"><span class="material-icons">group_add</span></div>
           <div class="bd">
             <div class="ttl">ใช้หน้าที่รอง (ไปช่วยเว็บอื่น)</div>
             <div class="desc">ให้แต่ละคนมีเว็บรองอีก 1 เว็บ นอกจากเว็บหลัก</div>
             <div class="ex">เปิดแล้ว: มีปุ่ม "จัดหน้าที่รอง" · แสดงหน้าที่รองในตาราง · หลักกับรองของเว็บเดียวกันพักพร้อมกันไม่ได้</div>
           </div>
-          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxUseSec" ${t.secondary ? 'checked' : ''}><i></i></label></div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxUseSec" ${t.secondary && !t.multi ? 'checked' : ''}><i></i></label></div>
+        </div>
+        <div class="card${t.secondary && !t.multi ? ' off' : ''}" id="rsxMultiCard">
+          <div class="ic"><span class="material-icons">groups</span></div>
+          <div class="bd">
+            <div class="ttl">1 คนรับได้หลายเว็บ</div>
+            <div class="desc">คนน้อยกว่าเว็บก็จัดได้ — ทุกคนได้เว็บหลักก่อน แล้ววนให้คนเดิมดูเว็บที่ยังขาดเพิ่ม โดยเฉลี่ยภาระให้เท่ากัน (สำหรับแผนกผู้สอน)</div>
+            <div class="ex" id="rsxMultiEx">${t.multi ? 'เปิดอยู่: ปุ่ม "จัดหน้าที่รอง" ถูกซ่อน · ย้ายชื่อ = ย้ายเฉพาะช่องที่กด · "+ เพิ่ม" เลือกคนที่มีเว็บแล้วได้' : (t.secondary ? 'ปิดอยู่ เพราะเปิด "ใช้หน้าที่รอง" — เปิดได้ทีละอย่าง' : 'เปิดแล้ว "ใช้หน้าที่รอง" จะถูกปิดอัตโนมัติ')}</div>
+          </div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxMulti" ${t.multi ? 'checked' : ''}><i></i></label></div>
         </div>
       </div>`;
     };
@@ -774,7 +793,7 @@
         hc.style.padding = '0'; hc.style.margin = '8px 0 0';
         const collectTabs = () => { el.querySelectorAll('#rsxTabs tr').forEach((row => { const i = +row.dataset.i; D.tabs[i].label = row.querySelector('[data-f=label]').value.trim(); D.tabs[i].dept = String(row.querySelector('[data-f=dept]').value || '').toUpperCase(); })); };
         const collectAccess = () => { el.querySelectorAll('#rsxAccess input[data-u]').forEach((cb => { const uid = cb.dataset.u, t = cb.dataset.t; D.access[uid] = (D.access[uid] || []).filter((x => x !== t)); if (cb.checked) D.access[uid].push(t); })); };
-        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const tt = tabOf(D.cfg); if (sc && tt) tt.secondary = !!sc.checked; };
+        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { if (mc) tt.multi = !!mc.checked; if (sc) tt.secondary = !!sc.checked && !tt.multi; } };
         const fixCfg = () => { if (!tabOf(D.cfg)) { const v = validTabs(); D.cfg = v.length ? v[0].dept : ''; } };
         const repaintAccess = () => { el.querySelector('#rsxAccess').innerHTML = accessHtml(); };
         const repaintCfg = () => {
@@ -822,7 +841,8 @@
           if (ev.target.matches('select[data-f=dept]')) { collectTabs(); D.tabs.forEach((t => ensureQuota(t.dept))); repaintCfg(); return; }
           if (ev.target.matches('input[data-show]')) { collectAccess(); const w = ev.target.closest('tr').dataset.w; const t = tabOf(D.cfg); if (!t) return; if (ev.target.checked) t.hide = t.hide.filter((x => x !== w)); else if (!t.hide.includes(w)) t.hide.push(w); el.querySelector('#rsxQuota').innerHTML = quotaHtml(); repaintAccess(); return; }
           if (ev.target.matches('#rsxAccess input[data-u]')) { collectAccess(); const tr = ev.target.closest('tr'); const uid = tr.dataset.uid; const T = webs.filter((w => !hideOf(D.cfg).includes(w))); const acc = D.access[uid] || []; tr.querySelector('.cnt').textContent = `${T.filter((t => acc.includes(t))).length}/${T.length}`; tr.querySelector('.dot').classList.toggle('on', JSON.stringify((D.access0[uid] || []).slice().sort()) !== JSON.stringify(acc.slice().sort())); return; }
-          if (ev.target.matches('#rsxUseSec')) { collectGap(); }
+          if (ev.target.matches('#rsxUseSec')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) tt.multi = false; collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
+          if (ev.target.matches('#rsxMulti')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) tt.secondary = false; collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
         }));
         el.addEventListener('input', (ev => {
           if (ev.target.matches('#rsxAccQ')) { collectAccess(); D.accQ = ev.target.value.trim(); repaintAccess(); }
@@ -1027,6 +1047,8 @@
       if (!best) break;
       want[best]++; left--;
     }
+    // โหมด 1 คนหลายเว็บ: ทุกเว็บต้องได้อย่างน้อยขั้นต่ำ (ช่องที่เกินจำนวนคนจะถูกวนเติมทีหลัง)
+    if (useMulti()) T.forEach((t => { if (want[t] < S.quota[t].min) want[t] = S.quota[t].min; }));
     return { want: want, spare: left };
   }
 
@@ -1159,6 +1181,26 @@
       }
     }
     swapPass();
+    // โหมด 1 คนหลายเว็บ: ช่องที่ยังขาด → วนให้คนเดิม (ถือเว็บน้อยสุดก่อน, ต้องมีสิทธิ์, ไม่ซ้ำในเว็บเดียวกัน)
+    if (useMulti()) {
+      const held = {};
+      const countHeld = () => { Object.keys(held).forEach((k => delete held[k])); teams().forEach((t => (result[t] || []).forEach((x => { if (!isPh(x)) held[String(x.id)] = (held[String(x.id)] || 0) + 1; })))); };
+      countHeld();
+      let guard = 0;
+      while (guard++ < 500) {
+        let w = null, idx = -1;
+        for (const t of order) { const i = (result[t] || []).findIndex(isPh); if (i >= 0) { w = t; idx = i; break; } }
+        if (!w) break;
+        const inWeb = new Set((result[w] || []).filter((x => !isPh(x))).map((x => String(x.id))));
+        const cands = S.active.filter((u => canDo(u.id, w) && !inWeb.has(String(u.id))));
+        if (!cands.length) { result[w].splice(idx, 1); stat.noAccess = Math.max(0, stat.noAccess - 1); continue; }
+        const minHeld = Math.min(...cands.map((u => held[String(u.id)] || 0)));
+        const pick = pickFor(w, cands.filter((u => (held[String(u.id)] || 0) === minHeld)));
+        result[w][idx] = { id: pick.id, username: pick.username, secondary_team: null, assigned_by: me() && me().username || '', _new: true };
+        held[String(pick.id)] = (held[String(pick.id)] || 0) + 1;
+        stat.noAccess = Math.max(0, stat.noAccess - 1);
+      }
+    }
     return { roster: result, stat: stat, spare: pool.length };
   }
 
@@ -1171,7 +1213,7 @@
       const T0 = teams();
       const minTotal = T0.reduce(((a, t) => a + S.quota[t].min), 0), needTotal = T0.reduce(((a, t) => a + S.quota[t].target), 0);
       if (S.active.length > needTotal) return Swal.fire('คนเกิน', `มา ${S.active.length} คน แต่สูงสุดรวม = ${needTotal} — เพิ่มตัวเลข "สูงสุด" ก่อนแล้วค่อยสุ่ม`, 'error');
-      if (S.active.length < minTotal) return Swal.fire('คนขาด', `มา ${S.active.length} คน แต่ขั้นต่ำรวม = ${minTotal} — ลดตัวเลข "ขั้นต่ำ" ก่อนแล้วค่อยสุ่ม`, 'error');
+      if (!useMulti() && S.active.length < minTotal) return Swal.fire('คนขาด', `มา ${S.active.length} คน แต่ขั้นต่ำรวม = ${minTotal} — ลดตัวเลข "ขั้นต่ำ" ก่อนแล้วค่อยสุ่ม`, 'error');
     }
     const T = teams();
     const noAccess = S.active.filter((u => !T.some((t => canDo(u.id, t)))));
@@ -1462,7 +1504,12 @@
     if (to && !canDo(uid, to)) return;
     const d = workingCopy();
     const prevEntry = userEntry(d, uid);
-    T.forEach((t => { d[t] = (d[t] || []).filter((x => String(x.id) !== String(uid))); }));
+    if (useMulti()) {
+      if (fromTeam) d[fromTeam] = (d[fromTeam] || []).filter((x => String(x.id) !== String(uid)));
+      if ((d[to] || []).some((x => !isPh(x) && String(x.id) === String(uid)))) return Swal.fire('มีชื่อนี้ใน ' + to + ' อยู่แล้ว', '', 'info');
+    } else {
+      T.forEach((t => { d[t] = (d[t] || []).filter((x => String(x.id) !== String(uid))); }));
+    }
     (d._moves = d._moves || []).push(`${u.username}: ${fromTeam || '-'} → ${to}`);
     if (to) {
       // แทนที่ placeholder "ขาดคน" ถ้ามี
@@ -1625,8 +1672,9 @@
     const roster = current() || {};
     const assigned = new Set;
     teams().forEach((t => (roster[t] || []).forEach((u => { if (!isPh(u)) assigned.add(String(u.id)); }))));
-    const spare = S.active.filter((u => !assigned.has(String(u.id))));
-    if (!spare.length) return Swal.fire('ไม่มีคนที่ยังไม่ได้ลงเว็บ', '', 'info');
+    const inThis = new Set((roster[team] || []).filter((x => !isPh(x))).map((x => String(x.id))));
+    const spare = useMulti() ? S.active.filter((u => !inThis.has(String(u.id)))) : S.active.filter((u => !assigned.has(String(u.id))));
+    if (!spare.length) return Swal.fire(useMulti() ? 'ทุกคนอยู่ในเว็บนี้แล้ว' : 'ไม่มีคนที่ยังไม่ได้ลงเว็บ', '', 'info');
     const opts = spare.map((u => {
       const ok = canDo(u.id, team);
       const ago = daysAgo(u.id, team);
