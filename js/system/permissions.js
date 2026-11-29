@@ -1084,11 +1084,11 @@ window.applyCustomTimeSlots = function() {
 // ---------------------------------------------------------------- กฎรอบเวลาพัก (settings.break_slot_rules)
 window.BSR_DEFAULT = {
   // ก. การสร้างรอบ
-  noOverlap: true, inHours: false, midnight: true, fixedLen: false, fixedLenMin: 30, halfHour: true,
+  noOverlap: true, inHours: false, midnight: true, fixedLen: false, fixedLenMin: 30, halfHour: false,
   forbid: false, forbidRanges: [], maxPerShift: false, maxPerShiftN: 20, minGap: false, minGapMin: 0, contiguous: false,
   autoTickAll: true, dropUnused: false,
   // ข. แผนกกับรอบ
-  lockByHours: false, deptMin: false, deptMinN: 1, newDeptFrom: 'AM',
+  lockByHours: false, deptMin: false, deptMinN: 1, newDeptFrom: '',
   // ค. การจองของพนักงาน (dailyLimit/gap ใช้ SETTINGS เดิม)
   advance: false, advanceDays: 1, cutoff: false, cutoffMin: 15, cancelCutoff: false, cancelCutoffMin: 30,
   firstBook: false, firstBookMin: 30,
@@ -1099,7 +1099,10 @@ window.BSR_DEFAULT = {
 window.getBreakSlotRules = function() {
   let r = {};
   try { r = JSON.parse((typeof SETTINGS !== 'undefined' && SETTINGS.break_slot_rules) || '{}') || {}; } catch (e) { r = {}; }
-  return Object.assign({}, window.BSR_DEFAULT, r);
+  const out = Object.assign({}, window.BSR_DEFAULT, r);
+  // กฎที่ตัดออกจากกล่องแล้ว — บังคับค่า
+  out.midnight = true; out.halfHour = false; out.minGap = false; out.contiguous = false; out.forbid = false; out.lockByHours = false; out.deptMin = false; out.newDeptFrom = '';
+  return out;
 };
 
 window._bsrMin = s => { const m = /^(\d{1,2}):(\d{2})/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
@@ -1216,19 +1219,11 @@ window.openTimeSlotRules = async function() {
   const forbidRow = () => `<div class="bsr-row"><div class="t"><b>ห้ามเพิ่มในช่วงต้องห้าม</b><span>เช่น ช่วงพีค — ช่วง: <span id="bsrForbidList">${(D.R.forbidRanges || []).map((x => `<code>${esc(x)}</code>`)).join(' ') || 'ยังไม่มี'}</span></span><div class="fb"><input type="time" id="bsrFbA"><span>–</span><input type="time" id="bsrFbB"><button type="button" class="mini" id="bsrFbAdd">เพิ่มช่วง</button><button type="button" class="mini" id="bsrFbClr">ล้าง</button></div></div><label class="sw"><input type="checkbox" data-key="forbid" ${D.R.forbid ? 'checked' : ''}><i></i></label></div>`;
   const panes = {
     create: `${row('noOverlap', 'ห้ามรอบทับซ้อนกัน', 'เพิ่ม 09:15-09:45 ไม่ได้ถ้ามี 09:00-09:30 อยู่แล้ว (ต่อกันพอดีได้)')}
-      ${row('inHours', 'ต้องอยู่ในเวลาทำการของกะ', 'นอกเวลาทำการเพิ่มไม่ได้')}
-      ${row('midnight', 'อนุญาตข้ามเที่ยงคืน', 'เช่น 23:30-00:00 สำหรับกะดึก')}
-      ${row('fixedLen', 'ความยาวรอบคงที่', 'ทุกรอบต้องยาวเท่ากัน', 'fixedLenMin', 'นาที', 5, 240)}
-      ${row('halfHour', 'นาทีต้องลงท้าย :00 / :30', '09:15 เพิ่มไม่ได้')}
-      ${row('minGap', 'ช่องว่างระหว่างรอบขั้นต่ำ', 'รอบต้องห่างกันอย่างน้อย', 'minGapMin', 'นาที', 0, 120)}
+      ${row('inHours', 'ต้องอยู่ในเวลาทำการของกะ', 'นอกเวลาเข้า-เลิกงานของกะนั้น เพิ่มไม่ได้')}
+      ${row('fixedLen', 'ความยาวรอบคงที่', 'รอบใหม่ต้องยาวเท่านี้ (รอบเดิมไม่กระทบ)', 'fixedLenMin', 'นาที', 5, 240)}
       ${row('maxPerShift', 'จำกัดจำนวนรอบต่อกะ', 'เพิ่มเกินนี้ไม่ได้', 'maxPerShiftN', 'รอบ', 1, 60)}
-      ${row('contiguous', 'รอบต้องเรียงต่อเนื่อง', 'ห้ามมีช่องโหว่ระหว่างรอบแรกกับรอบสุดท้าย (เช็กตอนบันทึก)')}
-      ${forbidRow()}
       ${row('autoTickAll', 'รอบใหม่ติ๊กให้ทุกแผนกอัตโนมัติ', 'ปิด = เพิ่มแล้วยังไม่ติ๊กใคร ไปติ๊กเอง')}
-      ${row('dropUnused', 'ลบรอบที่ไม่มีแผนกใช้ตอนบันทึก', 'ปิด = เก็บไว้เป็นแถวจาง')}`,
-    dept: `${row('lockByHours', 'ติ๊กได้เฉพาะรอบในเวลาทำการของแผนก', 'รอบนอกเวลาทำการของกะ ติ๊กให้แผนกไม่ได้')}
-      ${row('deptMin', 'แผนกต้องมีรอบขั้นต่ำต่อกะ', 'แผนกที่มีรอบ ต้องมีอย่างน้อย', 'deptMinN', 'รอบ', 1, 30)}
-      <div class="bsr-row"><div class="t"><b>แผนกใหม่เริ่มด้วยชุดของ</b><span>ตอนเปิดตารางครั้งแรก แผนกที่ยังไม่เคยตั้งจะคัดลอกจาก</span></div><span class="seg"><button type="button" data-from="AM" class="${D.R.newDeptFrom === 'AM' ? 'on' : ''}">AM</button><button type="button" data-from="OD" class="${D.R.newDeptFrom === 'OD' ? 'on' : ''}">OD</button><button type="button" data-from="" class="${!D.R.newDeptFrom ? 'on' : ''}">ว่าง</button></span></div>`,
+      ${row('dropUnused', 'ลบรอบที่ไม่มีแผนกใช้ตอนบันทึก', 'ปิด = ถามก่อนทุกครั้ง')}`,
     book: `${row('firstBook', 'เริ่มจองครั้งแรกได้หลังเข้างาน', 'ยังไม่มีรายการพักของกะนั้น จะจองได้เมื่อเลยเวลาเข้างานแล้ว — จองแล้วยกเลิก/เลือกใหม่ได้ตลอด', 'firstBookMin', 'นาที', 0, 240)}
       ${row('advance', 'จองล่วงหน้าได้', 'ไม่เกิน', 'advanceDays', 'วัน', 0, 30)}
       ${row('cutoff', 'ปิดจองก่อนรอบเริ่ม', 'ต้องจองก่อนรอบเริ่มอย่างน้อย', 'cutoffMin', 'นาที', 0, 240)}
@@ -1241,7 +1236,6 @@ window.openTimeSlotRules = async function() {
   const html = `<div class="bsr">
     <div class="nav">
       <button type="button" class="on" data-p="create"><span class="material-icons">add_box</span>การสร้างรอบ</button>
-      <button type="button" data-p="dept"><span class="material-icons">apartment</span>แผนกกับรอบ</button>
       <button type="button" data-p="book"><span class="material-icons">event_available</span>การจองของพนักงาน</button>
       <button type="button" data-p="safe"><span class="material-icons">shield</span>ความปลอดภัย</button>
     </div>
