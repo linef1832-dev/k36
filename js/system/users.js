@@ -374,6 +374,10 @@ window.saveData = async function(e) {
     window.resetBtn();
     return Swal.fire('ครบโควตา', `คุณลงครบ ${dailyLimit} รอบต่อวันแล้ว`, 'error');
   }
+  if (!canPerm('dashboard_bypass_rules') && typeof window.bsrCheckBooking === 'function') {
+    const _bk = window.bsrCheckBooking(dateVal, sName, timeVal, myBookings);
+    if (!_bk.ok) { window.resetBtn(); return Swal.fire('ลงไม่ได้', _bk.msg, 'warning'); }
+  }
   if (!canPerm('dashboard_bypass_rules') && currentUser.check_type !== 'shift' && [ 'AM', 'OD' ].includes(myDep)) {
     if (!coverageMap) {
       window.resetBtn();
@@ -819,6 +823,7 @@ async function delSch(id, shiftName) {
   const {data: item} = await appDB.from('schedules').select('*').eq('id', id).single();
   if (!item) return Swal.fire('ไม่พบรายการ', 'รายการนี้อาจถูกลบไปแล้ว', 'info');
   const isOwn = String(item.staff_name || '').toLowerCase() === String(currentUser.username || '').toLowerCase();
+  if (isOwn && !window.sysIsAdmin() && typeof window.bsrCheckCancel === 'function') { const _c = window.bsrCheckCancel(item); if (!_c.ok) return Swal.fire('ยกเลิกไม่ได้', _c.msg, 'warning'); }
   if (!isOwn && !window.sysIsAdmin()) return Swal.fire('ไม่มีสิทธิ์', 'ลบได้เฉพาะรายการของตัวเองครับ', 'error');
   Swal.fire({
     title: 'ยืนยันการลบ?',
