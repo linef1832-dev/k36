@@ -302,6 +302,21 @@ window.renderSlotChips = function() {
   const sel = document.getElementById('tSlot');
   if (!box || !sel) return;
   const opts = [ ...sel.options ].filter((o => o.value));
+  const _vd = typeof window._slotsViewerDept === 'function' ? window._slotsViewerDept() : 'AM';
+  if (!_vd) {
+    window._pickedSlots = [];
+    box.innerHTML = `<div style="border:1px dashed rgba(244,63,94,.45);background:rgba(244,63,94,.06);border-radius:14px;padding:18px 12px;text-align:center"><div style="font-weight:900;font-size:13px;color:var(--k-red-tx)">คุณยังไม่มีแผนก</div><div style="font-size:11.5px;color:var(--k-mute);margin-top:4px">ลงเวลาพักไม่ได้จนกว่าผู้ดูแลจะกำหนดแผนกให้ — แจ้งหัวหน้า/ผู้ดูแลระบบ</div></div>`;
+    const btn = document.getElementById('btnSave');
+    if (btn) btn.innerHTML = '<span class="material-icons" style="font-size:19px">lock</span> ยังไม่มีแผนก';
+    return;
+  }
+  if (!opts.length && document.querySelector('input[name="shift"]:checked')) {
+    window._pickedSlots = [];
+    box.innerHTML = `<div style="border:1px dashed rgba(251,191,36,.45);background:rgba(251,191,36,.06);border-radius:14px;padding:18px 12px;text-align:center"><div style="font-weight:900;font-size:13px;color:var(--k-amber-tx)">แผนก ${window.escapeHtml(_vd)} ยังไม่มีรอบเวลาพักของกะนี้</div><div style="font-size:11.5px;color:var(--k-mute);margin-top:4px">ผู้ดูแลยังไม่ได้ติ๊กรอบเวลาให้แผนกนี้ — แจ้งผู้ดูแลระบบ</div></div>`;
+    const btn = document.getElementById('btnSave');
+    if (btn) btn.innerHTML = '<span class="material-icons" style="font-size:19px">lock</span> ยังไม่มีรอบเวลา';
+    return;
+  }
   if (!opts.length) {
     box.innerHTML = '<div class="slotc-empty">☝️ เลือกกะก่อน แล้วรอบเวลาจะขึ้นให้เลือกตรงนี้</div>';
     return;
