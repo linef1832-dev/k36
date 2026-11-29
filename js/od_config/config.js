@@ -14,6 +14,9 @@ let odCfgData = {
   big: {
     chat_id: ''
   },
+  pull: {
+    chat_id: ''
+  },
   lock: {
     notes: [],
     chat_id: ''
@@ -330,6 +333,10 @@ window.initOdConfig = async function(opts = {}) {
         chat_id: '',
         ...parsed.big || {}
       };
+      odCfgData.pull = {
+        chat_id: '',
+        ...parsed.pull || {}
+      };
       odCfgData.lock = {
         notes: [],
         chat_id: '',
@@ -425,6 +432,9 @@ window.initOdConfig = async function(opts = {}) {
         big: {
           chat_id: ''
         },
+        pull: {
+          chat_id: ''
+        },
         lock: {
           notes: [],
           chat_id: ''
@@ -510,6 +520,8 @@ window.odCfg_save = async function() {
     odCfgData.chat_id = document.getElementById('odCfgChatId').value.trim();
     odCfgData.odol.chat_id = document.getElementById('odCfgOdolChatId').value.trim();
     odCfgData.big.chat_id = document.getElementById('odCfgBigChatId').value.trim();
+    if (!odCfgData.pull) odCfgData.pull = { chat_id: '' };
+    odCfgData.pull.chat_id = (document.getElementById('odCfgPullChatId') || { value: '' }).value.trim();
     odCfgData.lock.chat_id = (document.getElementById('odCfgLockChatId') || {
       value: ''
     }).value.trim();
@@ -604,6 +616,8 @@ function odCfg_renderAll() {
   const ak = document.getElementById('odCfgAdminKey');
   if (oc) oc.value = odCfgData.odol?.chat_id || '';
   if (bc) bc.value = odCfgData.big?.chat_id || '';
+  const pc = document.getElementById('odCfgPullChatId');
+  if (pc) pc.value = odCfgData.pull?.chat_id || '';
   const lc = document.getElementById('odCfgLockChatId');
   if (lc) lc.value = odCfgData.lock?.chat_id || '';
   const tgd = document.getElementById('odCfgTagDay'), tgn = document.getElementById('odCfgTagNight');
