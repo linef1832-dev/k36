@@ -248,6 +248,7 @@
 
   // ---------------------------------------------------------------- init / reload
   window.initRoster = async function() {
+    installTip();
     const page = $('rosterPage');
     if (!page) return;
     const can = (typeof window.canPerm === 'function' && window.canPerm('roster')) || (typeof window.hasUserPerm === 'function' && window.hasUserPerm('roster'));
@@ -381,6 +382,26 @@
     }), 12e4);
     if (typeof window.registerPageInterval === 'function') window.registerPageInterval(iv);
   }
+  function installTip() {
+    if (window._rsTipOn) return;
+    window._rsTipOn = true;
+    let tip = null;
+    const show = (el) => {
+      const txt = el.getAttribute('data-tip');
+      if (!txt) return;
+      if (!tip) { tip = document.createElement('div'); tip.className = 'rs-tip'; document.body.appendChild(tip); }
+      tip.textContent = txt;
+      tip.style.display = 'block';
+      const r = el.getBoundingClientRect();
+      tip.style.left = Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, r.left + r.width / 2 - tip.offsetWidth / 2)) + 'px';
+      tip.style.top = (r.top - tip.offsetHeight - 8 < 4 ? r.bottom + 8 : r.top - tip.offsetHeight - 8) + 'px';
+    };
+    const hide = () => { if (tip) tip.style.display = 'none'; };
+    document.addEventListener('mouseover', (ev => { const el = ev.target.closest && ev.target.closest('#rosterPage [data-tip]'); if (el) show(el); else hide(); }));
+    document.addEventListener('mousedown', hide);
+    document.addEventListener('scroll', hide, true);
+  }
+
   window.rosterRefreshBreaks = async function() {
     if (!$('rosterPage')) return;
     try {
@@ -528,13 +549,13 @@
     opts = opts || {};
     const ago = team ? daysAgo(u.id, team) : Infinity;
     const rep = team && ago !== Infinity && ago <= S.gap;
-    const cls = 'bd ' + (isMe(u) ? 'bd-me' : rep ? 'bd-rep' : 'bd-ok') + (admin && !opts.noClick ? ' click' : '') + (opts.dim ? ' dimmed' : '');
-    const tip = rep ? `เพิ่งอยู่ ${team} เมื่อ ${agoText(ago)}` : (ago === Infinity ? 'ไม่เคยทำเว็บนี้' : `ล่าสุด ${agoText(ago)}`);
+    const cls = 'bd ' + (isMe(u) ? 'bd-me' : 'bd-ok') + (rep ? ' recent' : '') + (admin && !opts.noClick ? ' click' : '') + (opts.dim ? ' dimmed' : '');
+    const tip = rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${S.gap} วัน)` : (ago === Infinity ? `ไม่เคยทำ ${team}` : `ทำ ${team} ล่าสุด ${agoText(ago)}`);
     const click = admin && !opts.noClick ? ` onclick="rosterMove('${esc(String(u.id))}','${team || ''}')"` : '';
     const style = opts.dim ? ' style="opacity:.35"' : '';
     const held = opts.held && opts.held > 1 ? `<em class="xn">×${opts.held}</em>` : '';
     const bk = opts.noBreak ? '' : breakChips(u.username, 'in');
-    return `<span class="${cls}" title="${esc(tip)}"${click}${style}>${rep ? '<span class="material-icons" style="font-size:12px">history</span>' : ''}${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}${held}${bk}</span>`;
+    return `<span class="${cls}" data-tip="${esc(tip)}"${click}${style}>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}${held}${bk}</span>`;
   }
 
   function renderWeb({ roster, admin, T, spare, away, match }) {
@@ -594,7 +615,7 @@
         const mates = (roster[team] || []).filter((x => !isPh(x) && String(x.id) !== uid)).map((x => x.username));
         const ago = daysAgo(uid, team);
         const rep = ago !== Infinity && ago <= S.gap;
-        job = `<span class="bd bd-web${admin ? ' click' : ''}"${admin ? ` onclick="rosterMove('${esc(uid)}','${team}')"` : ''}>${esc(team)}</span>${rep ? ` <span class="bd bd-rep"><span class="material-icons" style="font-size:12px">history</span>เพิ่งทำ ${esc(agoText(ago))}</span>` : ''}<div class="sub">${mates.length ? 'ร่วมกับ ' + esc(mates.slice(0, 4).join(', ')) + (mates.length > 4 ? ` +${mates.length - 4}` : '') : 'คนเดียว'}</div>`;
+        job = `<span class="bd bd-web${rep ? ' recent' : ''}${admin ? ' click' : ''}" data-tip="${esc(rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${S.gap} วัน)` : (ago === Infinity ? `ไม่เคยทำ ${team}` : `ทำ ${team} ล่าสุด ${agoText(ago)}`))}"${admin ? ` onclick="rosterMove('${esc(uid)}','${team}')"` : ''}>${esc(team)}</span>`;
       } else if (!isAway && admin && roster) {
         job = `<span class="add" onclick="rosterMove('${esc(uid)}','')">+ เลือกเว็บ</span>`;
       }
@@ -607,7 +628,7 @@
         <td>${job}</td>
         ${useSecondary() ? `<td>${(() => { if (!team) return '<span class="dim">—</span>'; const e = userEntry(roster, uid); const st = e && e.secondary_team; if (st) return `<span class="bd bd-sec${admin ? ' click' : ''}"${admin ? ` onclick="rosterSetSecondary('${esc(uid)}')"` : ''}>${esc(st)}</span>`; return admin ? `<span class="add" onclick="rosterSetSecondary('${esc(uid)}')">+ เลือก</span>` : '<span class="dim">—</span>'; })()}</td>` : ''}
         <td>${isAway ? '<span class="dim">—</span>' : (breakChips(u.username) || '<span class="dim">ยังไม่ลง</span>')}</td>
-        <td class="dim" style="font-size:11.5px">${last ? esc(last.team) + ' · ' + esc(agoText(last.ago)) : '—'}</td>
+        <td class="lastc">${last ? `<span class="lw">${esc(last.team)}</span><span class="lt${last.ago <= S.gap ? ' hot' : ''}">${esc(agoText(last.ago))}</span>` : '<span class="dim">—</span>'}</td>
       </tr>`);
     }));
     const cg = useSecondary() ? '<col style="width:20%"><col style="width:7%"><col style="width:11%"><col style="width:28%"><col style="width:11%"><col style="width:12%"><col style="width:11%">' : '<col style="width:22%"><col style="width:8%"><col style="width:12%"><col style="width:32%"><col style="width:13%"><col style="width:13%">';
