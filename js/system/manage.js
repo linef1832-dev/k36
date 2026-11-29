@@ -1252,6 +1252,22 @@ window.bqStep = function(key, d, n) {
   window.renderQuotaSettings();
 };
 
+window.bqStepU = function(keysCsv, d, n) {
+  const keys = String(keysCsv).split(',').filter(Boolean);
+  const P = window._bq.pending;
+  const k0 = keys[0];
+  const [dept, sh, team] = k0.split('|');
+  const autoRemain = n > 0 ? n - Math.min(n, window.breakCapByHeadcount(n)) : 1;
+  let saved = null;
+  keys.forEach((k => { const [dd, ss, tt] = k.split('|'); const v = window.getBreakMinRemainRaw(dd, ss, tt); if (v !== null && (saved === null || v > saved)) saved = v; }));
+  const pend = keys.map((k => P[k])).find((v => v !== undefined));
+  const raw = pend !== undefined ? pend : saved;
+  let v = raw === null || raw === '' ? autoRemain : parseInt(raw, 10) || 0;
+  v = Math.max(0, Math.min(99, v + d));
+  keys.forEach((k => { P[k] = v; }));
+  window.renderQuotaSettings();
+};
+
 window.bqAuto = function(key) {
   window._bq.pending[key] = '';
   window.renderQuotaSettings();
@@ -1305,39 +1321,45 @@ window.renderQuotaSettings = async function() {
     const { data } = await appDB.from('settings').select('value').eq('key', `duty_roster_${dept}_${B.date}_${sh}`).maybeSingle();
     roster = data && data.value ? JSON.parse(data.value) : null;
   } catch (e) {}
-  const cov = roster ? window.buildCoverageMap(roster) : null;
+  const cov = roster ? window.buildCoverageMap(roster, dept, sh) : null;
   const allTeams = [ ...TEAM_LIST ].sort(((a, b) => a.localeCompare(b)));
   const groups = window.getWebGroupsOf(dept, sh);
   const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const pendCount = Object.keys(B.pending).length;
   const isAdmin = typeof window.sysIsAdmin === 'function' ? window.sysIsAdmin() : true;
+  window._bq.auto = window._bq.auto || {};
 
-  const rows = allTeams.map((team => {
-    const key = `${dept}|${sh}|${team}`;
-    const pool = window.getBreakWebPool(dept, team, sh);
-    const n = cov ? window.poolMembers(cov, dept, team).members.size : 0;
-    const saved = window.getBreakMinRemainRaw(dept, sh, team);
-    const pend = B.pending[key];
+  // คำนวณค่าของ "หน่วย" (เว็บเดี่ยว หรือทั้งกลุ่ม) — ค่าเฝ้าขั้นต่ำของกลุ่มใช้ค่าเดียวกันทุกเว็บในกลุ่ม
+  const unit = (members, gi) => {
+    const keys = members.map((m => `${dept}|${sh}|${m}`));
+    const n = cov ? window.poolMembers(cov, dept, members[0]).members.size : 0;
+    const own = m => cov && cov.combined && cov.combined[m] ? cov.combined[m].size : 0;
+    let saved = null;
+    members.forEach((m => { const v = window.getBreakMinRemainRaw(dept, sh, m); if (v !== null && (saved === null || v > saved)) saved = v; }));
+    const pend = keys.map((k => B.pending[k])).find((v => v !== undefined));
     const raw = pend !== undefined ? (pend === '' ? null : pend) : saved;
     const autoCap = Math.min(n, window.breakCapByHeadcount(n));
     const autoRemain = n > 0 ? n - autoCap : 1;
+    keys.forEach((k => { window._bq.auto[k] = autoRemain; }));
     const cap = raw === null ? autoCap : n <= 1 ? n : Math.max(0, n - raw);
     const remain = raw === null ? autoRemain : raw;
-    (window._bq.auto = window._bq.auto || {})[key] = autoRemain;
     const custom = raw !== null && raw !== autoRemain;
     const dirty = pend !== undefined;
-    const gi = groups.findIndex((g => g.includes(team)));
-    const grp = pool.grouped ? `<span class="bq-grp g${gi % 4}" title="นับคนรวมกับ ${esc(pool.members.filter((x => x !== team)).join(', '))}"><span class="material-icons">link</span>${esc(pool.members.filter((x => x !== team)).join(' + '))}</span>` : '<span class="bq-dim">—</span>';
     const capCls = !cov ? 'bq-dim' : cap === 0 && n > 0 ? 'bq-bad' : 'bq-ok';
-    const capTxt = !cov ? 'ยังไม่จัด' : `${cap}`;
-    return `<tr class="${custom ? 'custom' : ''}${dirty ? ' dirty' : ''}">
-      <td class="w"><b>${esc(team)}</b>${dirty ? '<i class="dot"></i>' : ''}</td>
-      <td>${grp}</td>
-      <td class="n">${cov ? `<b>${n}</b>` : '<span class="bq-dim">—</span>'}</td>
-      <td class="n"><b class="${capCls}">${capTxt}</b></td>
-      <td class="ctl">${isAdmin ? `<span class="bq-q${custom ? ' on' : ''}"><button type="button" onclick="bqStep('${esc(key)}',-1,${n})">−</button><b>${remain}</b><button type="button" onclick="bqStep('${esc(key)}',1,${n})">+</button></span>${custom ? '<span class="bq-tag on">ตั้งเอง</span>' : ''}` : `<b>${remain}</b>${custom ? ' <span class="bq-tag on">ตั้งเอง</span>' : ''}`}</td>
-    </tr>`;
-  })).join('');
+    const ctl = isAdmin
+      ? `<span class="bq-q${custom ? ' on' : ''}"><button type="button" onclick="bqStepU('${esc(keys.join(','))}',-1,${n})">−</button><b>${remain}</b><button type="button" onclick="bqStepU('${esc(keys.join(','))}',1,${n})">+</button></span>${custom ? '<span class="bq-tag on">ตั้งเอง</span>' : ''}`
+      : `<b>${remain}</b>${custom ? ' <span class="bq-tag on">ตั้งเอง</span>' : ''}`;
+    const nCell = cov ? `<b>${n}</b>` : '<span class="bq-dim">—</span>';
+    const capCell = `<b class="${capCls}">${!cov ? 'ยังไม่จัด' : cap}</b>`;
+    if (members.length === 1) {
+      return `<tr class="${custom ? 'custom' : ''}${dirty ? ' dirty' : ''}"><td class="w"><b>${esc(members[0])}</b>${dirty ? '<i class="dot"></i>' : ''}</td><td class="n">${nCell}</td><td class="n">${capCell}</td><td class="ctl">${ctl}</td></tr>`;
+    }
+    const head = `<tr class="grp g${gi % 4}${custom ? ' custom' : ''}${dirty ? ' dirty' : ''}"><td class="w"><span class="material-icons">link</span><b>${esc(members.join(' + '))}</b>${dirty ? '<i class="dot"></i>' : ''}${isAdmin ? `<button type="button" class="bq-x" onclick="removeWebGroup('${esc(dept)}', ${gi})" title="แยกกลุ่ม"><span class="material-icons">close</span></button>` : ''}</td><td class="n">${nCell}</td><td class="n">${capCell}</td><td class="ctl">${ctl}</td></tr>`;
+    const subs = members.map((m => `<tr class="sub g${gi % 4}"><td class="w"><span class="ind"></span>${esc(m)}</td><td class="n"><span class="bq-dim">${cov ? own(m) : '—'}</span></td><td class="n"><span class="bq-dim">รวมกับกลุ่ม</span></td><td></td></tr>`)).join('');
+    return head + subs;
+  };
+  const grouped = new Set(groups.flat());
+  const rows = groups.map(((g, gi) => unit(g.filter((m => allTeams.includes(m))), gi))).join('') + allTeams.filter((t => !grouped.has(t))).map((t => unit([ t ], 0))).join('');
 
   container.innerHTML = `
     <style>
@@ -1389,6 +1411,18 @@ window.renderQuotaSettings = async function() {
       .bq .bq-tag.on{color:#E8C15A}
       .bq .bq-mini{height:22px;padding:0 7px;border-radius:6px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);font-size:10.5px;font-weight:800;cursor:pointer;margin-left:8px}
       .bq .bq-mini:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+      .bq tr.grp td{background:rgba(255,255,255,.025);border-top:1px solid var(--k-line2)}
+      .bq tr.grp td.w{border-left:3px solid;padding-left:9px}
+      .bq tr.grp td.w .material-icons{font-size:14px;vertical-align:-3px;margin-right:6px}
+      .bq tr.grp.g0 td.w{border-left-color:#fbbf24}.bq tr.grp.g1 td.w{border-left-color:#38bdf8}.bq tr.grp.g2 td.w{border-left-color:#a78bfa}.bq tr.grp.g3 td.w{border-left-color:#34d399}
+      .bq tr.grp.g0 td.w .material-icons{color:#fbbf24}.bq tr.grp.g1 td.w .material-icons{color:#38bdf8}.bq tr.grp.g2 td.w .material-icons{color:#a78bfa}.bq tr.grp.g3 td.w .material-icons{color:#34d399}
+      .bq tr.sub td{padding-top:4px;padding-bottom:4px;font-size:11.5px;color:var(--k-tx3)}
+      .bq tr.sub td.w{border-left:3px solid;padding-left:9px}
+      .bq tr.sub.g0 td.w{border-left-color:rgba(251,191,36,.35)}.bq tr.sub.g1 td.w{border-left-color:rgba(56,189,248,.35)}.bq tr.sub.g2 td.w{border-left-color:rgba(167,139,250,.35)}.bq tr.sub.g3 td.w{border-left-color:rgba(52,211,153,.35)}
+      .bq tr.sub .ind{display:inline-block;width:14px;height:1px;border-top:1px dashed var(--k-line3);margin:0 8px 3px 6px}
+      .bq .bq-x{border:0;background:transparent;color:var(--k-mute);cursor:pointer;margin-left:8px;vertical-align:middle;padding:0}
+      .bq .bq-x .material-icons{font-size:14px;margin:0}
+      .bq .bq-x:hover{color:var(--k-red-tx)}
       .bq .foot{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11.5px;color:var(--k-mute);flex-wrap:wrap}
       .bq .foot .sp{flex:1}
     </style>
@@ -1410,12 +1444,11 @@ window.renderQuotaSettings = async function() {
         <span>· ระบบคิด <b>เฝ้าขั้นต่ำ</b> ให้เอง ถ้าอยากต่างจากนี้กด −/+ แล้วบันทึก</span>
       </div>
       <div class="grps">
-        <span class="lb">กลุ่มเว็บร่วมกัน (${SH_SHORT[sh]})</span>
-        ${groups.map(((g, gi) => `<span class="grp-chip g${gi % 4}">${esc(g.join(' + '))}${isAdmin ? `<span class="material-icons" onclick="removeWebGroup('${esc(dept)}', ${gi})" title="แยกกลุ่ม">close</span>` : ''}</span>`)).join('') || '<span class="bq-dim" style="font-size:12px">ยังไม่มีกลุ่ม — นับแยกเว็บใครเว็บมัน</span>'}
+        <span class="lb">กลุ่มเว็บร่วมกัน (${SH_SHORT[sh]}): ${groups.length ? groups.length + ' กลุ่ม — นับคนรวมกัน ผลัดกันพัก' : 'ยังไม่มี — นับแยกเว็บใครเว็บมัน'}</span>
         ${isAdmin ? `<button type="button" class="btn ghost" onclick="bqNewGroup('${esc(dept)}')"><span class="material-icons">add</span>สร้างกลุ่ม</button>${groups.length ? `<button type="button" class="btn ghost" onclick="copyWebGroupsToAllShifts('${esc(dept)}')" title="เอากลุ่มของกะนี้ไปใช้กับอีก 2 กะ">ใช้กับทุกกะ</button>` : ''}` : ''}
       </div>
       <table>
-        <thead><tr><th style="width:16%">เว็บ</th><th style="width:26%">นับรวมกับ</th><th style="width:12%">คน (${esc(SH_SHORT[sh])})</th><th style="width:14%">พักพร้อมกันได้</th><th>เฝ้าขั้นต่ำ</th></tr></thead>
+        <thead><tr><th style="width:42%">เว็บ / กลุ่ม</th><th style="width:14%">คน (${esc(SH_SHORT[sh])})</th><th style="width:18%">พักพร้อมกันได้</th><th>เฝ้าขั้นต่ำ</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       <div class="foot">
