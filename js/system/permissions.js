@@ -1091,7 +1091,7 @@ window.BSR_DEFAULT = {
   lockByHours: false, deptMin: false, deptMinN: 1, newDeptFrom: 'AM',
   // ค. การจองของพนักงาน (dailyLimit/gap ใช้ SETTINGS เดิม)
   advance: false, advanceDays: 1, cutoff: false, cutoffMin: 15, cancelCutoff: false, cancelCutoffMin: 30,
-  afterStart: false, afterStartMin: 60, beforeEnd: false, beforeEndMin: 30,
+  firstBook: false, firstBookMin: 30,
   // ง. ความปลอดภัย
   confirmSave: false, protectBooked: true
 };
@@ -1178,13 +1178,14 @@ window.bsrCheckBooking = function(dateVal, shiftName, slot, myBookings) {
     const nowMin = now.getHours() * 60 + now.getMinutes();
     if (R.cutoff) { let start = rg.s; if (nowMin > start + 720) start += 1440; if (nowMin > start - R.cutoffMin) return { ok: false, msg: `ต้องจองก่อนรอบเริ่มอย่างน้อย ${R.cutoffMin} นาที (รอบ ${slot})` }; }
   }
-  if (rg) {
+  if (R.firstBook && dateVal === today && !(myBookings || []).some((b => b.shift_name === shiftName))) {
     const H = window._bsrShiftHours(shiftName);
     if (H) {
-      const norm = x => { let v = x; while (v < H.s) v += 1440; return v; };
-      const s = norm(rg.s), e = s + (rg.e - rg.s);
-      if (R.afterStart && s < H.s + R.afterStartMin) return { ok: false, msg: `จองได้เฉพาะรอบที่เริ่มหลังเข้างานแล้ว ${R.afterStartMin} นาที` };
-      if (R.beforeEnd && e > H.e - R.beforeEndMin) return { ok: false, msg: `รอบที่จบภายใน ${R.beforeEndMin} นาทีก่อนเลิกงาน จองไม่ได้` };
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+      const openAt = (H.s + R.firstBookMin) % 1440;
+      // อยู่ในกะไหม (รองรับข้ามคืน) แล้วเลย openAt หรือยัง
+      let n = nowMin; if (n < H.s) n += 1440;
+      if (n < H.s + R.firstBookMin) return { ok: false, msg: `เริ่มจองครั้งแรกได้ตั้งแต่ ${String(Math.floor(openAt / 60)).padStart(2, '0')}:${String(openAt % 60).padStart(2, '0')} (หลังเข้างาน ${R.firstBookMin} นาที)` };
     }
   }
   return { ok: true };
@@ -1209,7 +1210,7 @@ window.openTimeSlotRules = async function() {
   if (!window.sysRequireAdmin()) return;
   const R = window.getBreakSlotRules();
   const S = typeof SETTINGS !== 'undefined' && SETTINGS ? SETTINGS : {};
-  const D = { R: JSON.parse(JSON.stringify(R)), dailyLimit: parseInt(S.daily_limit || 2), gapMin: typeof window.getBreakGapMin === 'function' ? window.getBreakGapMin() : 0 };
+  const D = { R: JSON.parse(JSON.stringify(R)) };
   const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const row = (key, title, desc, numKey, unit, min, max) => `<div class="bsr-row"><div class="t"><b>${title}</b><span>${desc}</span></div>${numKey ? `<span class="num" data-num="${numKey}"><button type="button" data-d="-1">−</button><b>${esc(D.R[numKey] !== undefined ? D.R[numKey] : D[numKey])}</b><small>${unit}</small><button type="button" data-d="1">+</button></span>` : ''}${key ? `<label class="sw"><input type="checkbox" data-key="${key}" ${D.R[key] ? 'checked' : ''}><i></i></label>` : ''}</div>`;
   const forbidRow = () => `<div class="bsr-row"><div class="t"><b>ห้ามเพิ่มในช่วงต้องห้าม</b><span>เช่น ช่วงพีค — ช่วง: <span id="bsrForbidList">${(D.R.forbidRanges || []).map((x => `<code>${esc(x)}</code>`)).join(' ') || 'ยังไม่มี'}</span></span><div class="fb"><input type="time" id="bsrFbA"><span>–</span><input type="time" id="bsrFbB"><button type="button" class="mini" id="bsrFbAdd">เพิ่มช่วง</button><button type="button" class="mini" id="bsrFbClr">ล้าง</button></div></div><label class="sw"><input type="checkbox" data-key="forbid" ${D.R.forbid ? 'checked' : ''}><i></i></label></div>`;
@@ -1228,13 +1229,11 @@ window.openTimeSlotRules = async function() {
     dept: `${row('lockByHours', 'ติ๊กได้เฉพาะรอบในเวลาทำการของแผนก', 'รอบนอกเวลาทำการของกะ ติ๊กให้แผนกไม่ได้')}
       ${row('deptMin', 'แผนกต้องมีรอบขั้นต่ำต่อกะ', 'แผนกที่มีรอบ ต้องมีอย่างน้อย', 'deptMinN', 'รอบ', 1, 30)}
       <div class="bsr-row"><div class="t"><b>แผนกใหม่เริ่มด้วยชุดของ</b><span>ตอนเปิดตารางครั้งแรก แผนกที่ยังไม่เคยตั้งจะคัดลอกจาก</span></div><span class="seg"><button type="button" data-from="AM" class="${D.R.newDeptFrom === 'AM' ? 'on' : ''}">AM</button><button type="button" data-from="OD" class="${D.R.newDeptFrom === 'OD' ? 'on' : ''}">OD</button><button type="button" data-from="" class="${!D.R.newDeptFrom ? 'on' : ''}">ว่าง</button></span></div>`,
-    book: `<div class="bsr-row"><div class="t"><b>จองได้กี่รอบต่อวัน</b><span>โควตาต่อคนต่อวัน (ค่าเดิมของระบบ)</span></div><span class="num" data-num="dailyLimit"><button type="button" data-d="-1">−</button><b>${D.dailyLimit}</b><small>รอบ</small><button type="button" data-d="1">+</button></span></div>
-      <div class="bsr-row"><div class="t"><b>รอบที่จองต้องห่างกัน</b><span>2 รอบของคนเดียวกันต้องห่างอย่างน้อย (0 = ห้ามติดกันเฉยๆ)</span></div><span class="num" data-num="gapMin"><button type="button" data-d="-1">−</button><b>${D.gapMin}</b><small>นาที</small><button type="button" data-d="1">+</button></span></div>
+    book: `${row('firstBook', 'เริ่มจองครั้งแรกได้หลังเข้างาน', 'ยังไม่มีรายการพักของกะนั้น จะจองได้เมื่อเลยเวลาเข้างานแล้ว — จองแล้วยกเลิก/เลือกใหม่ได้ตลอด', 'firstBookMin', 'นาที', 0, 240)}
       ${row('advance', 'จองล่วงหน้าได้', 'ไม่เกิน', 'advanceDays', 'วัน', 0, 30)}
       ${row('cutoff', 'ปิดจองก่อนรอบเริ่ม', 'ต้องจองก่อนรอบเริ่มอย่างน้อย', 'cutoffMin', 'นาที', 0, 240)}
       ${row('cancelCutoff', 'ยกเลิกได้ถึงเมื่อไหร่', 'ยกเลิกได้ก่อนรอบเริ่มอย่างน้อย', 'cancelCutoffMin', 'นาที', 0, 240)}
-      ${row('afterStart', 'รอบแรกต้องเลยเวลาเริ่มงาน', 'จองได้เฉพาะรอบที่เริ่มหลังเข้างานแล้ว', 'afterStartMin', 'นาที', 0, 480)}
-      ${row('beforeEnd', 'ห้ามจองรอบท้ายก่อนเลิกงาน', 'รอบที่จบภายในช่วงนี้ก่อนเลิกงาน จองไม่ได้', 'beforeEndMin', 'นาที', 0, 480)}`,
+      <div class="bsr-row"><div class="t"><b>โควตาต่อวัน · ช่องว่างระหว่างรอบ</b><span>ตั้งที่แผง "ขีดจำกัดการจอง" ในหน้าตั้งค่า</span></div></div>`,
     safe: `${row('confirmSave', 'บันทึกต้องยืนยัน', 'ก่อนบันทึกตารางรอบ ถามยืนยันพร้อมสรุปการเปลี่ยนแปลง')}
       ${row('protectBooked', 'ห้ามลบรอบที่มีคนจองอยู่วันนี้', 'ปิด = ลบได้ การจองเดิมยังอยู่')}`
   };
@@ -1260,7 +1259,7 @@ window.openTimeSlotRules = async function() {
         const nav = ev.target.closest('.bsr .nav button');
         if (nav) { el.querySelectorAll('.bsr .nav button').forEach((b => b.classList.toggle('on', b === nav))); el.querySelectorAll('.bsr .pane').forEach((p => p.classList.toggle('on', p.dataset.p === nav.dataset.p))); return; }
         const nb = ev.target.closest('.num button');
-        if (nb) { const box = nb.closest('.num'); const k = box.dataset.num; const b = box.querySelector('b'); const lim = { fixedLenMin: [ 5, 240 ], minGapMin: [ 0, 120 ], maxPerShiftN: [ 1, 60 ], deptMinN: [ 1, 30 ], dailyLimit: [ 1, 10 ], gapMin: [ 0, 240 ], advanceDays: [ 0, 30 ], cutoffMin: [ 0, 240 ], cancelCutoffMin: [ 0, 240 ], afterStartMin: [ 0, 480 ], beforeEndMin: [ 0, 480 ] }[k] || [ 0, 999 ]; const step = /Min$|gapMin/.test(k) && k !== 'fixedLenMin' ? 5 : k === 'fixedLenMin' ? 5 : 1; let v = (parseInt(b.textContent) || 0) + (+nb.dataset.d) * step; v = Math.max(lim[0], Math.min(lim[1], v)); b.textContent = v; if (k in D.R) D.R[k] = v; else D[k] = v; return; }
+        if (nb) { const box = nb.closest('.num'); const k = box.dataset.num; const b = box.querySelector('b'); const lim = { fixedLenMin: [ 5, 240 ], minGapMin: [ 0, 120 ], maxPerShiftN: [ 1, 60 ], deptMinN: [ 1, 30 ], advanceDays: [ 0, 30 ], cutoffMin: [ 0, 240 ], cancelCutoffMin: [ 0, 240 ], firstBookMin: [ 0, 240 ] }[k] || [ 0, 999 ]; const step = /Min$|gapMin/.test(k) && k !== 'fixedLenMin' ? 5 : k === 'fixedLenMin' ? 5 : 1; let v = (parseInt(b.textContent) || 0) + (+nb.dataset.d) * step; v = Math.max(lim[0], Math.min(lim[1], v)); b.textContent = v; if (k in D.R) D.R[k] = v; else D[k] = v; return; }
         const sg = ev.target.closest('.seg button');
         if (sg) { D.R.newDeptFrom = sg.dataset.from; sg.parentElement.querySelectorAll('button').forEach((b => b.classList.toggle('on', b === sg))); return; }
         if (ev.target.closest('#bsrFbAdd')) { const a = el.querySelector('#bsrFbA').value, b = el.querySelector('#bsrFbB').value; if (!a || !b || a === b) return; D.R.forbidRanges = [ ...new Set([ ...(D.R.forbidRanges || []), `${a}-${b}` ]) ]; el.querySelector('#bsrForbidList').innerHTML = D.R.forbidRanges.map((x => `<code>${esc(x)}</code>`)).join(' '); return; }
@@ -1272,10 +1271,10 @@ window.openTimeSlotRules = async function() {
   });
   if (!r.isConfirmed) return;
   Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-  const ups = [ { key: 'break_slot_rules', value: JSON.stringify(D.R) }, { key: 'daily_limit', value: String(D.dailyLimit) }, { key: 'break_gap_min', value: String(D.gapMin) } ];
+  const ups = [ { key: 'break_slot_rules', value: JSON.stringify(D.R) } ];
   const { error } = await appDB.from('settings').upsert(ups);
   if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
-  SETTINGS.break_slot_rules = JSON.stringify(D.R); SETTINGS.daily_limit = D.dailyLimit; SETTINGS.break_gap_min = String(D.gapMin);
+  SETTINGS.break_slot_rules = JSON.stringify(D.R);
   if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
   try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่ารอบเวลาพัก', performed_by: window.currentUser?.username || 'admin', target_details: 'อัปเดตกฎรอบเวลาพัก' } ]); } catch (e) {}
   if (typeof window.renderManualTimeSlots === 'function') window.renderManualTimeSlots();
