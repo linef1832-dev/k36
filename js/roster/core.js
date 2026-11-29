@@ -366,16 +366,35 @@
     })).subscribe();
     if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(S.sub);
     S.sub._rsCleanup = true;
+    // เวลาพักเปลี่ยน (ลง/ยกเลิก/ย้าย) → อัปเดตเฉพาะเวลาพักแบบเรียลไทม์
+    let bt = null;
+    S.subBreaks = appDB.channel('roster-breaks-' + Date.now().toString(36)).on('postgres_changes', { event: '*', schema: 'public', table: 'schedules' }, (payload => {
+      const row = payload.new && payload.new.work_date ? payload.new : payload.old || {};
+      if (row.work_date && row.work_date !== S.date) return;
+      clearTimeout(bt);
+      bt = setTimeout(window.rosterRefreshBreaks, 350);
+    })).subscribe();
+    if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(S.subBreaks);
     const iv = setInterval((() => {
       if (!$('rosterPage')) { clearInterval(iv); S.sub = null; return; }
       if (!document.hidden && !S.draft && !S.loading) window.rosterReload();
     }), 12e4);
     if (typeof window.registerPageInterval === 'function') window.registerPageInterval(iv);
   }
+  window.rosterRefreshBreaks = async function() {
+    if (!$('rosterPage')) return;
+    try {
+      const { data } = await appDB.from('schedules').select('staff_name, time_slot').eq('work_date', S.date).eq('shift_name', S.shift);
+      const b = {};
+      (data || []).forEach((x => { if (!x.staff_name) return; (b[x.staff_name] = b[x.staff_name] || []).push(x.time_slot); }));
+      S.breaks = b;
+      render();
+    } catch (e) { console.warn('[roster] refresh breaks', e); }
+  };
   // showPage() จะ removeChannel ให้ตอนออกจากหน้า → เคลียร์ตัวแปรไว้ให้ subscribe ใหม่ได้
   const _origCleanup = window.cleanupPageSubscriptions;
   if (_origCleanup && !_origCleanup._rsWrapped) {
-    const w = function() { S.sub = null; return _origCleanup.apply(this, arguments); };
+    const w = function() { S.sub = null; S.subBreaks = null; return _origCleanup.apply(this, arguments); };
     w._rsWrapped = true;
     window.cleanupPageSubscriptions = w;
   }
@@ -486,6 +505,17 @@
     else renderWeb({ roster, admin, T, spare, away, match });
   }
 
+  function breaksOf(username) {
+    const arr = ((S.breaks || {})[username] || []).slice();
+    arr.sort();
+    return arr;
+  }
+  function slotShort(sl) { const m = String(sl || '').match(/^(\d{1,2}:\d{2})/); return m ? m[1] : String(sl || ''); }
+  function breakChips(username, cls) {
+    const b = breaksOf(username);
+    if (!b.length) return '';
+    return `<span class="bk${cls ? ' ' + cls : ''}" title="เวลาพัก: ${esc(b.join(', '))}"><span class="material-icons">restaurant</span>${b.map((x => esc(slotShort(x)))).join(' · ')}</span>`;
+  }
   function teamOfUser(roster, uid) {
     for (const t of teams()) if (((roster && roster[t]) || []).some((x => !isPh(x) && String(x.id) === String(uid)))) return t;
     return null;
@@ -503,7 +533,8 @@
     const click = admin && !opts.noClick ? ` onclick="rosterMove('${esc(String(u.id))}','${team || ''}')"` : '';
     const style = opts.dim ? ' style="opacity:.35"' : '';
     const held = opts.held && opts.held > 1 ? `<em class="xn">×${opts.held}</em>` : '';
-    return `<span class="${cls}" title="${esc(tip)}"${click}${style}>${rep ? '<span class="material-icons" style="font-size:12px">history</span>' : ''}${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}${held}</span>`;
+    const bk = opts.noBreak ? '' : breakChips(u.username, 'in');
+    return `<span class="${cls}" title="${esc(tip)}"${click}${style}>${rep ? '<span class="material-icons" style="font-size:12px">history</span>' : ''}${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}${held}${bk}</span>`;
   }
 
   function renderWeb({ roster, admin, T, spare, away, match }) {
@@ -575,11 +606,12 @@
         <td>${stBadge}</td>
         <td>${job}</td>
         ${useSecondary() ? `<td>${(() => { if (!team) return '<span class="dim">—</span>'; const e = userEntry(roster, uid); const st = e && e.secondary_team; if (st) return `<span class="bd bd-sec${admin ? ' click' : ''}"${admin ? ` onclick="rosterSetSecondary('${esc(uid)}')"` : ''}>${esc(st)}</span>`; return admin ? `<span class="add" onclick="rosterSetSecondary('${esc(uid)}')">+ เลือก</span>` : '<span class="dim">—</span>'; })()}</td>` : ''}
+        <td>${isAway ? '<span class="dim">—</span>' : (breakChips(u.username) || '<span class="dim">ยังไม่ลง</span>')}</td>
         <td class="dim" style="font-size:11.5px">${last ? esc(last.team) + ' · ' + esc(agoText(last.ago)) : '—'}</td>
       </tr>`);
     }));
-    const cg = useSecondary() ? '<col style="width:22%"><col style="width:8%"><col style="width:12%"><col style="width:32%"><col style="width:12%"><col style="width:14%">' : '<col style="width:24%"><col style="width:9%"><col style="width:13%"><col style="width:38%"><col style="width:16%">';
-    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup>${cg}</colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>หน้าที่หลัก</th>${useSecondary() ? '<th>หน้าที่รอง</th>' : ''}<th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="${useSecondary() ? 6 : 5}" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
+    const cg = useSecondary() ? '<col style="width:20%"><col style="width:7%"><col style="width:11%"><col style="width:28%"><col style="width:11%"><col style="width:12%"><col style="width:11%">' : '<col style="width:22%"><col style="width:8%"><col style="width:12%"><col style="width:32%"><col style="width:13%"><col style="width:13%">';
+    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup>${cg}</colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>หน้าที่หลัก</th>${useSecondary() ? '<th>หน้าที่รอง</th>' : ''}<th>เวลาพัก</th><th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="${useSecondary() ? 7 : 6}" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
     $('rosterAway').innerHTML = '';
   }
 
