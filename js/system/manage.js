@@ -1028,7 +1028,7 @@ window.loadSettings = async function() {
         SETTINGS[row.key] = row.value;
       }));
     }
-    if (document.getElementById('dailyLimitInput')) document.getElementById('dailyLimitInput').value = SETTINGS.daily_limit || 2;
+
     const _g = parseInt(SETTINGS.break_gap_min) || 0;
     const gEl = document.getElementById('gapValueInput'), uEl = document.getElementById('gapUnitInput');
     if (gEl && uEl) {
