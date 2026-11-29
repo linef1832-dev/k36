@@ -1057,7 +1057,8 @@ window.buildPairMap = function(roster) {
       const n = String(u.username);
       (primariesOf[team] = primariesOf[team] || []).push(n);
       roleOf[n] = roleOf[n] || {};
-      roleOf[n].primary = team;
+      roleOf[n].primary = roleOf[n].primary || team;
+      (roleOf[n].primaries = roleOf[n].primaries || []).push(team);
       if (u.secondary_team) {
         (helpersOf[u.secondary_team] = helpersOf[u.secondary_team] || []).push(n);
         roleOf[n].secondary = u.secondary_team;
@@ -1080,13 +1081,13 @@ window.checkPairRule = function(username, pairMap, slotBookings) {
     const prims = (pairMap.primariesOf[me.secondary] || []).filter((n => onBreak.has(n)));
     if (prims.length) problems.push({ kind: 'need_cover', team: me.secondary, names: prims });
   }
-  if (me.primary) {
-    const helpers = pairMap.helpersOf[me.primary] || [];
+  (me.primaries || (me.primary ? [ me.primary ] : [])).forEach((pt => {
+    const helpers = pairMap.helpersOf[pt] || [];
     if (helpers.length) {
       const free = helpers.filter((n => !onBreak.has(n)));
-      if (!free.length) problems.push({ kind: 'no_cover', team: me.primary, names: helpers });
+      if (!free.length) problems.push({ kind: 'no_cover', team: pt, names: helpers });
     }
-  }
+  }));
   return { ok: problems.length === 0, problems: problems };
 };
 
