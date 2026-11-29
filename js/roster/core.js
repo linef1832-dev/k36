@@ -1694,8 +1694,10 @@
 
   // ---------------------------------------------------------------- ย้อนหลัง
   window.rosterOpenHistory = async function() {
-    const T = teams();
-    const H = { view: 'roster', week: 0, shift: SHIFTS.includes(S.shift) ? S.shift : SHIFTS[0], cache: {}, logs: null, fDay: '', fType: '', q: '' };
+    const H = { view: 'roster', week: 0, dept: S.dept, shift: SHIFTS.includes(S.shift) ? S.shift : SHIFTS[0], cache: {}, logs: null, fDay: '', fType: '', q: '' };
+    const tabsAll = S.tabs || DEFAULT_TABS;
+    const tabByDept = d => tabsAll.find((t => t.dept === d)) || { label: d, dept: d, hide: [] };
+    const teamsOf = d => { const hide = tabByDept(d).hide || []; return allTeams().filter((t => !hide.includes(t))); };
     const DAY_TH = [ 'อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัส', 'ศุกร์', 'เสาร์' ];
     const weekStart = off => {
       const base = new Date(S.date + 'T00:00:00');
@@ -1710,7 +1712,7 @@
     const loadWeek = async () => {
       const start = weekStart(H.week);
       const days = []; for (let i = 0; i < 7; i++) days.push(addDays(start, i));
-      const keys = days.map((d => `duty_roster_${S.dept}_${d}_${H.shift}`));
+      const keys = days.map((d => `duty_roster_${H.dept}_${d}_${H.shift}`));
       const ck = keys.join('|');
       if (!H.cache[ck]) {
         const { data } = await appDB.from('settings').select('key, value').in('key', keys);
@@ -1721,9 +1723,10 @@
       return { days: days, map: H.cache[ck], start: start };
     };
     const weekTable = ({ days, map }) => {
+      const T = teamsOf(H.dept);
       const today = todayStr();
       const rows = days.map(((d, i) => {
-        const ro = map[`duty_roster_${S.dept}_${d}_${H.shift}`];
+        const ro = map[`duty_roster_${H.dept}_${d}_${H.shift}`];
         const isToday = d === today, isSel = d === S.date;
         const line = u => `<div class="rh-nm${isMe(u) ? ' me' : ''}">${esc(u.username)}${u.secondary_team ? `<small>รอง ${esc(u.secondary_team)}</small>` : ''}</div>`;
         const cells = ro ? T.map((t => `<td>${(ro[t] || []).filter((u => !isPh(u))).map(line).join('') || '<span class="rh-none">-</span>'}</td>`)).join('') : `<td colspan="${T.length}" class="rh-empty">ไม่มีตาราง</td>`;
@@ -1734,16 +1737,17 @@
     const rangeText = start => `${fmtShort(start)} – ${fmtShort(addDays(start, 6))}`;
 
     // ---------- มุมมอง 2: ประวัติระบบ (ใครทำอะไร) — รวมของหน้าเดิม + หน้าใหม่
-    const LOG_TYPES = [ 'จัดหน้าที่หลัก', 'จัดหน้าที่รอง', 'สุ่มจัดหน้าที่', 'จัดหน้าที่', 'ย้ายหน้าที่', 'ล้างตารางงาน', 'กู้คืนตารางงาน', 'แจกงานรอง', 'ล้างงานรอง', 'ล็อกอยู่ต่อ', 'จัดซัพพอร์ต', 'รวมห้อง Discord', 'ประเมินงานผู้สอน', 'เปลี่ยนสถานะพนักงาน', 'ตั้งค่าจัดหน้าที่', 'ตั้งค่าแท็บจัดหน้าที่', 'ตั้งค่าสิทธิ์เว็บ (' + S.dept + ')', 'ตั้งค่าเว้นซ้ำเว็บ (' + S.dept + ')' ];
+    const LOG_TYPES = [ 'จัดหน้าที่หลัก', 'จัดหน้าที่รอง', 'สุ่มจัดหน้าที่', 'จัดหน้าที่', 'ย้ายหน้าที่', 'ล้างตารางงาน', 'กู้คืนตารางงาน', 'แจกงานรอง', 'ล้างงานรอง', 'ล็อกอยู่ต่อ', 'จัดซัพพอร์ต', 'รวมห้อง Discord', 'ประเมินงานผู้สอน', 'เปลี่ยนสถานะพนักงาน', 'ตั้งค่าจัดหน้าที่', 'ตั้งค่าแท็บจัดหน้าที่', 'ตั้งค่าสิทธิ์เว็บ (' + H.dept + ')', 'ตั้งค่าเว้นซ้ำเว็บ (' + H.dept + ')' ];
     const TAG = { 'จัดหน้าที่หลัก': ['#16a34a', 'จัดหน้าที่หลัก'], 'จัดหน้าที่รอง': ['#0ea5e9', 'จัดหน้าที่รอง'], 'สุ่มจัดหน้าที่': ['#16a34a', 'จัดหน้าที่หลัก'], 'จัดหน้าที่': ['#16a34a', 'จัดหน้าที่'], 'ย้ายหน้าที่': ['#7c3aed', 'ย้ายหน้าที่'], 'ล้างตารางงาน': ['#dc2626', 'ล้างตาราง'], 'กู้คืนตารางงาน': ['#0891b2', 'กู้คืนตาราง'], 'แจกงานรอง': ['#0ea5e9', 'จัดหน้าที่รอง'], 'ล้างงานรอง': ['#0369a1', 'ล้างงานรอง'], 'ล็อกอยู่ต่อ': ['#6366f1', 'ล็อกอยู่ต่อ'], 'จัดซัพพอร์ต': ['#0d9488', 'ซัพพอร์ต'], 'รวมห้อง Discord': ['#4f46e5', 'ห้อง Discord'], 'ประเมินงานผู้สอน': ['#d97706', 'ประเมินผู้สอน'], 'เปลี่ยนสถานะพนักงาน': ['#f59e0b', 'เปลี่ยนสถานะ'] };
     const tagOf = t => TAG[t] || ['#475569', t.replace(/ \(.*\)$/, '')];
     const ALIAS = { 'สุ่มจัดหน้าที่': 'จัดหน้าที่หลัก', 'แจกงานรอง': 'จัดหน้าที่รอง' };
     const canon = t => ALIAS[t] || t;
     const loadLogs = async () => {
-      if (H.logs) return H.logs;
+      if (H.logs && H.logsDept === H.dept) return H.logs;
+      H.logsDept = H.dept;
       const { data } = await appDB.from('system_logs').select('id, action_type, performed_by, target_details, created_at').in('action_type', LOG_TYPES).order('created_at', { ascending: false }).limit(300);
       // กรองให้เหลือของแผนกนี้ (log เก่าระบุแผนกใน text)
-      const dept = S.dept;
+      const dept = H.dept;
       H.logs = (data || []).filter((l => {
         const d = String(l.target_details || '');
         if (/ตั้งค่า/.test(l.action_type)) return true;
@@ -1777,7 +1781,8 @@
 
     const first = await loadWeek();
     Swal.fire({
-      title: `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:15px;font-weight:900"><span class="material-icons" style="font-size:18px;vertical-align:-4px;color:#818cf8">history</span> ประวัติ · ${esc(currentTab().label)}</span>
+      title: `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:15px;font-weight:900"><span class="material-icons" style="font-size:18px;vertical-align:-4px;color:#818cf8">history</span> ประวัติ</span>
+        <span id="rhDept" style="display:flex;gap:4px">${tabsAll.map((t => `<button type="button" class="rh-dp" data-d="${esc(t.dept)}" style="${pillStyle(t.dept === H.dept)}">${esc(t.label)}</button>`)).join('')}</span>
         <span id="rhSwitch" style="margin-left:auto;display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--k-sunk);border:1px solid var(--k-line)">
           <button type="button" data-v="roster" style="height:30px;padding:0 14px;border-radius:9px;border:0;background:#E8C15A;color:#1b1406;font-size:12.5px;font-weight:800;cursor:pointer">ประวัติหน้าที่</button>
           <button type="button" data-v="log" style="height:30px;padding:0 14px;border-radius:9px;border:0;background:transparent;color:var(--k-tx3);font-size:12.5px;font-weight:800;cursor:pointer">ประวัติระบบ</button>
@@ -1817,12 +1822,18 @@
         el.querySelector('#rhNext').addEventListener('click', (() => { H.week++; repaintWeek(); }));
         el.querySelector('#rhToday').addEventListener('click', (() => { H.week = 0; repaintWeek(); }));
         el.querySelectorAll('.rh-sh').forEach((b => b.addEventListener('click', (() => { H.shift = b.dataset.sh; repaintWeek(); }))));
+        el.querySelectorAll('.rh-dp').forEach((b => b.addEventListener('click', (async () => {
+          H.dept = b.dataset.d;
+          el.querySelectorAll('.rh-dp').forEach((x => { x.style.cssText = pillStyle(x === b); }));
+          await repaintWeek();
+          if (H.view === 'log') { H.logs = null; H.fDay = ''; H.fType = ''; await loadLogs(); el.querySelector('#rhDay').innerHTML = dayOptions(); el.querySelector('#rhType').innerHTML = typeOptions(); repaintLog(); } else { H.logs = null; }
+        }))));
         el.querySelectorAll('#rhSwitch button').forEach((b => b.addEventListener('click', (async () => {
           H.view = b.dataset.v;
           el.querySelectorAll('#rhSwitch button').forEach((x => { const on = x === b; x.style.background = on ? '#E8C15A' : 'transparent'; x.style.color = on ? '#1b1406' : 'var(--k-tx3)'; }));
           el.querySelector('#rhRoster').style.display = H.view === 'roster' ? '' : 'none';
           el.querySelector('#rhLog').style.display = H.view === 'log' ? '' : 'none';
-          if (H.view === 'log' && !H.logs) {
+          if (H.view === 'log' && (!H.logs || H.logsDept !== H.dept)) {
             await loadLogs();
             el.querySelector('#rhDay').innerHTML = dayOptions();
             el.querySelector('#rhType').innerHTML = typeOptions();
