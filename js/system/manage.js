@@ -1323,7 +1323,8 @@ window.renderQuotaSettings = async function() {
     const autoRemain = n > 0 ? n - autoCap : 1;
     const cap = raw === null ? autoCap : n <= 1 ? n : Math.max(0, n - raw);
     const remain = raw === null ? autoRemain : raw;
-    const custom = raw !== null;
+    (window._bq.auto = window._bq.auto || {})[key] = autoRemain;
+    const custom = raw !== null && raw !== autoRemain;
     const dirty = pend !== undefined;
     const gi = groups.findIndex((g => g.includes(team)));
     const grp = pool.grouped ? `<span class="bq-grp g${gi % 4}" title="นับคนรวมกับ ${esc(pool.members.filter((x => x !== team)).join(', '))}"><span class="material-icons">link</span>${esc(pool.members.filter((x => x !== team)).join(' + '))}</span>` : '<span class="bq-dim">—</span>';
@@ -1334,7 +1335,7 @@ window.renderQuotaSettings = async function() {
       <td>${grp}</td>
       <td class="n">${cov ? `<b>${n}</b>` : '<span class="bq-dim">—</span>'}</td>
       <td class="n"><b class="${capCls}">${capTxt}</b></td>
-      <td class="ctl">${isAdmin ? `<span class="bq-q${custom ? ' on' : ''}"><button type="button" onclick="bqStep('${esc(key)}',-1,${n})">−</button><b>${remain}</b><button type="button" onclick="bqStep('${esc(key)}',1,${n})">+</button></span>${custom ? `<button type="button" class="bq-mini" onclick="bqAuto('${esc(key)}')" title="กลับเป็นอัตโนมัติ">อัตโนมัติ</button>` : '<span class="bq-tag">อัตโนมัติ</span>'}` : `<b>${remain}</b> ${custom ? '<span class="bq-tag on">ตั้งเอง</span>' : '<span class="bq-tag">อัตโนมัติ</span>'}`}</td>
+      <td class="ctl">${isAdmin ? `<span class="bq-q${custom ? ' on' : ''}"><button type="button" onclick="bqStep('${esc(key)}',-1,${n})">−</button><b>${remain}</b><button type="button" onclick="bqStep('${esc(key)}',1,${n})">+</button></span>${custom ? '<span class="bq-tag on">ตั้งเอง</span>' : ''}` : `<b>${remain}</b>${custom ? ' <span class="bq-tag on">ตั้งเอง</span>' : ''}`}</td>
     </tr>`;
   })).join('');
 
@@ -1406,7 +1407,7 @@ window.renderQuotaSettings = async function() {
         <span class="material-icons" style="font-size:15px;color:#E8C15A">info</span>
         <span>นับคนของเว็บ <b>หลัก + รอง</b> (ถ้าจับกลุ่ม นับรวมทั้งกลุ่ม) → พักพร้อมกันได้:</span>
         <span class="steps"><span>≤4 → 1</span><span>5–7 → 2</span><span>8–10 → 3</span><span>11–14 → 4</span><span>15–20 → 5</span><span>21–25 → 6</span><span>26–30 → 7</span><span>31+ → 8…</span></span>
-        <span>· ปรับช่อง <b>เฝ้าขั้นต่ำ</b> เองได้ ค่าที่ตั้งชนะอัตโนมัติ</span>
+        <span>· ระบบคิด <b>เฝ้าขั้นต่ำ</b> ให้เอง ถ้าอยากต่างจากนี้กด −/+ แล้วบันทึก</span>
       </div>
       <div class="grps">
         <span class="lb">กลุ่มเว็บร่วมกัน (${SH_SHORT[sh]})</span>
@@ -1420,8 +1421,7 @@ window.renderQuotaSettings = async function() {
       <div class="foot">
         <span>${cov ? `ตารางหน้าที่ ${esc(dept)} · ${esc(sh)} · ${esc(B.date)}` : `ยังไม่ได้จัดหน้าที่ ${esc(dept)} · ${esc(sh)} · ${esc(B.date)} — ตัวเลขคนจะขึ้นเมื่อจัดแล้ว`}</span>
         <span class="sp"></span>
-        ${isAdmin ? `<button type="button" class="btn ghost" onclick="resetBreakMinRemain()"><span class="material-icons">restart_alt</span>ล้างเป็นอัตโนมัติทั้งหมด</button>
-        <button type="button" class="btn primary" onclick="saveBreakMinRemain()" ${pendCount ? '' : 'disabled'}><span class="material-icons">save</span>บันทึก${pendCount ? ` (${pendCount})` : ''}</button>` : ''}
+        ${isAdmin ? `<button type="button" class="btn primary" onclick="saveBreakMinRemain()" ${pendCount ? '' : 'disabled'}><span class="material-icons">save</span>บันทึก${pendCount ? ` (${pendCount})` : ''}</button>` : ''}
       </div>
     </div>`;
 };
@@ -1432,10 +1432,11 @@ window.saveBreakMinRemain = async function() {
   const keys = Object.keys(P);
   if (!keys.length) return;
   const cfg = JSON.parse(JSON.stringify(window._breakMinRemainCfg || {}));
+  const autoOf = window._bq.auto || {};
   keys.forEach((key => {
     const [dept, sh, team] = key.split('|');
     if (!dept || !sh || !team) return;
-    if (P[key] === '' || P[key] === null) {
+    if (P[key] === '' || P[key] === null || (autoOf[key] !== undefined && parseInt(P[key], 10) === autoOf[key])) {
       if (cfg[dept] && cfg[dept][sh]) { delete cfg[dept][sh][team]; if (!Object.keys(cfg[dept][sh]).length) delete cfg[dept][sh]; if (!Object.keys(cfg[dept]).length) delete cfg[dept]; }
       return;
     }
