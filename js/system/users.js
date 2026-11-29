@@ -417,7 +417,7 @@ window.saveData = async function(e) {
       return Swal.fire({
         icon: 'error',
         title: `ช่วง ${timeVal} ลงไม่ได้`,
-        html: `${lines}<br><br><span class="text-xs text-gray-500">คู่หลัก–รองของเว็บเดียวกันห้ามพักรอบเดียวกัน — เลือกช่วงอื่น</span>`
+        html: `${lines}<br><br><span class="text-xs text-gray-500">หลักและรองของแต่ละเว็บมีโควตาพักพร้อมกันตามจำนวนคน — เลือกช่วงอื่น</span>`
       });
     }
   }
