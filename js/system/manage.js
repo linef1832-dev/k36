@@ -1334,6 +1334,12 @@ window.renderQuotaSettings = async function() {
     const keys = members.map((m => `${dept}|${sh}|${m}`));
     const n = cov ? window.poolMembers(cov, dept, members[0]).members.size : 0;
     const own = m => cov && cov.combined && cov.combined[m] ? cov.combined[m].size : 0;
+    const primSet = new Set, secSet = new Set;
+    if (roster) members.forEach((m => { (roster[m] || []).forEach((u => { if (u && u.username && !String(u.username).includes('ขาดคน')) primSet.add(u.username); })); for (const t in roster) (roster[t] || []).forEach((u => { if (u && u.secondary_team === m && u.username) secSet.add(u.username); })); }));
+    const np = primSet.size, ns = secSet.size;
+    const capP = Math.min(np, window.breakCapByHeadcount(np)), capS = Math.min(ns, window.breakCapByHeadcount(ns));
+    const roleTxt = cov && ns ? `<div class="bq-role">หลัก ${np} · รอง ${ns}</div>` : '';
+    const roleCap = cov && ns ? `<div class="bq-role">หลัก ${capP} · รอง ${capS}</div>` : '';
     let saved = null;
     members.forEach((m => { const v = window.getBreakMinRemainRaw(dept, sh, m); if (v !== null && (saved === null || v > saved)) saved = v; }));
     const pend = keys.map((k => B.pending[k])).find((v => v !== undefined));
@@ -1349,8 +1355,8 @@ window.renderQuotaSettings = async function() {
     const ctl = isAdmin
       ? `<span class="bq-q${custom ? ' on' : ''}"><button type="button" onclick="bqStepU('${esc(keys.join(','))}',-1,${n})">−</button><b>${remain}</b><button type="button" onclick="bqStepU('${esc(keys.join(','))}',1,${n})">+</button></span>${custom ? '<span class="bq-tag on">ตั้งเอง</span>' : ''}`
       : `<b>${remain}</b>${custom ? ' <span class="bq-tag on">ตั้งเอง</span>' : ''}`;
-    const nCell = cov ? `<b>${n}</b>` : '<span class="bq-dim">—</span>';
-    const capCell = `<b class="${capCls}">${!cov ? 'ยังไม่จัด' : cap}</b>`;
+    const nCell = cov ? `<b>${n}</b>${roleTxt}` : '<span class="bq-dim">—</span>';
+    const capCell = `<b class="${capCls}">${!cov ? 'ยังไม่จัด' : cap}</b>${roleCap}`;
     if (members.length === 1) {
       return `<tr class="${custom ? 'custom' : ''}${dirty ? ' dirty' : ''}"><td class="w"><b>${esc(members[0])}</b>${dirty ? '<i class="dot"></i>' : ''}</td><td class="n">${nCell}</td><td class="n">${capCell}</td><td class="ctl">${ctl}</td></tr>`;
     }
@@ -1423,6 +1429,7 @@ window.renderQuotaSettings = async function() {
       .bq .bq-x{border:0;background:transparent;color:var(--k-mute);cursor:pointer;margin-left:8px;vertical-align:middle;padding:0}
       .bq .bq-x .material-icons{font-size:14px;margin:0}
       .bq .bq-x:hover{color:var(--k-red-tx)}
+      .bq .bq-role{font-size:10.5px;color:var(--k-mute);font-weight:700;margin-top:2px;white-space:nowrap}
       .bq .foot{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11.5px;color:var(--k-mute);flex-wrap:wrap}
       .bq .foot .sp{flex:1}
     </style>
@@ -1441,7 +1448,7 @@ window.renderQuotaSettings = async function() {
         <span class="material-icons" style="font-size:15px;color:#E8C15A">info</span>
         <span>นับคนของเว็บ <b>หลัก + รอง</b> (ถ้าจับกลุ่ม นับรวมทั้งกลุ่ม) → พักพร้อมกันได้:</span>
         <span class="steps"><span>≤4 → 1</span><span>5–7 → 2</span><span>8–10 → 3</span><span>11–14 → 4</span><span>15–20 → 5</span><span>21–25 → 6</span><span>26–30 → 7</span><span>31+ → 8…</span></span>
-        <span>· ระบบคิด <b>เฝ้าขั้นต่ำ</b> ให้เอง ถ้าอยากต่างจากนี้กด −/+ แล้วบันทึก</span>
+        <span>· ถ้ามีหน้าที่รอง คิดโควตาแยก <b>หลัก/รอง</b> ด้วยขั้นเดียวกัน · ระบบคิด <b>เฝ้าขั้นต่ำ</b> ให้เอง ถ้าอยากต่างกด −/+ แล้วบันทึก</span>
       </div>
       <div class="grps">
         <span class="lb">กลุ่มเว็บร่วมกัน (${SH_SHORT[sh]}): ${groups.length ? groups.length + ' กลุ่ม — นับคนรวมกัน ผลัดกันพัก' : 'ยังไม่มี — นับแยกเว็บใครเว็บมัน'}</span>

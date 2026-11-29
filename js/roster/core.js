@@ -765,7 +765,7 @@
           <div class="bd">
             <div class="ttl">ใช้หน้าที่รอง (ไปช่วยเว็บอื่น)</div>
             <div class="desc">ให้แต่ละคนมีเว็บรองอีก 1 เว็บ นอกจากเว็บหลัก</div>
-            <div class="ex">เปิดแล้ว: มีปุ่ม "จัดหน้าที่รอง" · แสดงหน้าที่รองในตาราง · หลักกับรองของเว็บเดียวกันพักพร้อมกันไม่ได้</div>
+            <div class="ex">เปิดแล้ว: มีปุ่ม "จัดหน้าที่รอง" · แสดงหน้าที่รองในตาราง · เวลาพักคิดโควตาแยก หลัก/รอง ของแต่ละเว็บ</div>
           </div>
           <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxUseSec" ${t.secondary && !t.multi ? 'checked' : ''}><i></i></label></div>
         </div>
@@ -1379,20 +1379,19 @@
             const pr = window.checkPairRule(b.staff_name, pm, list);
             if (pr.ok) return;
             pr.problems.forEach((pb => {
-              const prim = pb.kind === 'need_cover' ? pb.names : [ b.staff_name ];
-              const sec = pb.kind === 'need_cover' ? [ b.staff_name ] : pb.names;
-              const k = `${sl}|${pb.team}|${prim.slice().sort().join(',')}|${sec.slice().sort().join(',')}`;
+              const who = pb.names.concat([ b.staff_name ]).sort();
+              const k = `${sl}|${pb.team}|${pb.kind}`;
               if (seen.has(k)) return;
               seen.add(k);
-              lines.push(`${sl} — ${prim.join(', ')} กับ ${sec.join(', ')} (${pb.team})`);
+              lines.push(`${sl} — ${pb.kind === 'primary' ? 'หลัก' : 'รอง'}ของ ${pb.team} พัก ${who.length} คน เกินโควตา ${pb.cap} (${who.join(', ')})`);
             }));
           }));
         }));
         if (lines.length) {
           await Swal.fire({
             icon: 'error',
-            title: 'บันทึกไม่ได้ — หลักกับรองพักพร้อมกัน',
-            html: `<div style="text-align:left;font-size:13px;line-height:1.8;max-height:40vh;overflow:auto">${lines.slice(0, 12).map((x => '• ' + esc(x))).join('<br>')}${lines.length > 12 ? `<br>… อีก ${lines.length - 12} รายการ` : ''}</div><div style="font-size:12px;color:var(--k-tx3);margin-top:12px">แจ้งให้คนใดคนหนึ่งเลื่อนเวลาพัก แล้วกดบันทึกใหม่</div>`,
+            title: 'บันทึกไม่ได้ — เวลาพักเกินโควตาตามหน้าที่ใหม่',
+            html: `<div style="text-align:left;font-size:13px;line-height:1.8;max-height:40vh;overflow:auto">${lines.slice(0, 12).map((x => '• ' + esc(x))).join('<br>')}${lines.length > 12 ? `<br>… อีก ${lines.length - 12} รายการ` : ''}</div><div style="font-size:12px;color:var(--k-tx3);margin-top:12px">แจ้งให้บางคนเลื่อนเวลาพัก แล้วกดบันทึกใหม่</div>`,
             confirmButtonText: 'ตกลง'
           });
           return;

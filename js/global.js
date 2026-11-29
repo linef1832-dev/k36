@@ -1068,32 +1068,35 @@ window.buildPairMap = function(roster) {
   return { primariesOf: primariesOf, helpersOf: helpersOf, roleOf: roleOf };
 };
 
-// คืน { ok, problems:[{kind:'need_cover'|'no_cover', team, names}] }
-//  need_cover : ฉันเป็นคนรองของเว็บ T และมีคนหลักของ T พักรอบนี้ → ฉันต้องอยู่ดูแทน
-//  no_cover   : ฉันเป็นคนหลักของเว็บ T ที่มีคนรอง และคนรองทุกคนพักรอบนี้ → ไม่มีใครดูแทนฉัน
+// กฎโควตาพักแยกบทบาท: ต่อเว็บ ต่อช่วง — หลักพักได้ไม่เกิน cap(จำนวนหลัก), รองพักได้ไม่เกิน cap(จำนวนรอง)
+// (โควตารวมทั้งเว็บเช็กแยกใน checkCoverage) คืน { ok, problems:[{kind:'primary'|'secondary', team, cap, used, names}] }
 window.checkPairRule = function(username, pairMap, slotBookings) {
   const problems = [];
   if (!pairMap || !pairMap.roleOf) return { ok: true, problems: problems };
   const me = pairMap.roleOf[String(username)];
   if (!me) return { ok: true, problems: problems };
   const onBreak = new Set((slotBookings || []).map((b => b.staff_name)).filter((n => n && n !== username)));
-  if (me.secondary) {
-    const prims = (pairMap.primariesOf[me.secondary] || []).filter((n => onBreak.has(n)));
-    if (prims.length) problems.push({ kind: 'need_cover', team: me.secondary, names: prims });
-  }
+  const capOf = n => window.breakCapByHeadcount(n);
   (me.primaries || (me.primary ? [ me.primary ] : [])).forEach((pt => {
-    const helpers = pairMap.helpersOf[pt] || [];
-    if (helpers.length) {
-      const free = helpers.filter((n => !onBreak.has(n)));
-      if (!free.length) problems.push({ kind: 'no_cover', team: pt, names: helpers });
-    }
+    const prims = (pairMap.primariesOf[pt] || []).filter((n => n !== username));
+    const total = prims.length + 1;
+    const cap = Math.min(total, capOf(total));
+    const used = prims.filter((n => onBreak.has(n)));
+    if (used.length >= cap) problems.push({ kind: 'primary', team: pt, cap: cap, used: used.length, names: used });
   }));
+  if (me.secondary) {
+    const helpers = (pairMap.helpersOf[me.secondary] || []).filter((n => n !== username));
+    const total = helpers.length + 1;
+    const cap = Math.min(total, capOf(total));
+    const used = helpers.filter((n => onBreak.has(n)));
+    if (used.length >= cap) problems.push({ kind: 'secondary', team: me.secondary, cap: cap, used: used.length, names: used });
+  }
   return { ok: problems.length === 0, problems: problems };
 };
 
 window.pairRuleText = function(pb) {
-  if (pb.kind === 'need_cover') return `ชนกับ ${pb.names.join(', ')} (หลัก ${pb.team}) ที่คุณต้องดูแทน`;
-  return `คนที่ดูแทนคุณที่ ${pb.team} (${pb.names.join(', ')}) พักรอบนี้`;
+  const role = pb.kind === 'primary' ? 'หลัก' : 'รอง';
+  return `${role}ของ ${pb.team} พักครบโควตาแล้ว (${pb.used}/${pb.cap}${pb.names && pb.names.length ? ': ' + pb.names.join(', ') : ''})`;
 };
 
 window.checkCoverage = function(username, covMap, slotBookings) {
