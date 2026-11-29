@@ -1013,11 +1013,13 @@ window.SHIFT_GROUPS_ALL = {
   OD: {}
 };
 
+// แผนกของผู้ใช้สำหรับรอบเวลาพัก: ไม่มีแผนก → '' (หน้าลงพักจะแจ้งให้ติดต่อผู้ดูแล) · มีแผนกแต่ยังไม่เคยตั้งชุดเอง → ใช้ชุดเดิม (AM / OD*)
 window._slotsViewerDept = function() {
-  let d = String(window.currentUser && window.currentUser.department || 'AM').toUpperCase();
+  let d = String(window.currentUser && window.currentUser.department || '').trim().toUpperCase();
+  if (!d) return '';
   if (d === 'TRAINER') d = 'AMQL';
   const all = window.SHIFT_GROUPS_ALL || {};
-  if (all[d] && Object.keys(all[d]).length) return d;
+  if (Object.prototype.hasOwnProperty.call(all, d)) return d;
   return /^OD/.test(d) ? 'OD' : 'AM';
 };
 
@@ -1080,7 +1082,8 @@ window.applyCustomTimeSlots = function() {
         window.SHIFT_GROUPS_ALL[dep] = JSON.parse(JSON.stringify(defaultTimeSlots));
       }
     }
-    SHIFT_GROUPS = window.SHIFT_GROUPS_ALL[window._slotsViewerDept()] || {};
+    const vd = window._slotsViewerDept();
+    SHIFT_GROUPS = vd ? window.SHIFT_GROUPS_ALL[vd] || {} : {};
   } catch (e) {
     console.error('Error applying custom time slots:', e);
   }
