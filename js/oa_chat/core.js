@@ -1716,9 +1716,20 @@ function oa_subscribeRead() {
     try {
         let t = null;
         const ch = window.appDB.channel('oa-views-live-' + Date.now())
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_views' }, () => {
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_views' }, (p) => {
+                // (AP89) เอาแถวที่เปลี่ยนมาอัปเดตหน้าจอทันที ไม่ต้องรอโหลดทั้งชุด (ช่วงวันกว้างโหลดหลายวิ) แล้วค่อยโหลดเต็มตามหลัง
+                try {
+                    const R = window._oaRead, row = p && p.new;
+                    if (R && R.loaded && row && row.id != null) {
+                        const i = R.rows.findIndex(r => r.id === row.id);
+                        if (p.eventType === 'DELETE') { if (i >= 0) R.rows.splice(i, 1); }
+                        else if (i >= 0) R.rows[i] = Object.assign({}, R.rows[i], row);
+                        else R.rows.push(row);
+                        if (oa_isCurrent()) oa_renderRead();
+                    }
+                } catch (e) {}
                 clearTimeout(t);
-                t = setTimeout(() => { if (oa_isCurrent()) oa_loadRead(true); }, 400);   // รวมหลาย event ที่มาติดกันเป็นโหลดครั้งเดียว
+                t = setTimeout(() => { if (oa_isCurrent()) oa_loadRead(true); }, 1500);   // รวมหลาย event ที่มาติดกันเป็นโหลดครั้งเดียว
             })
             .subscribe();
         if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(ch);
