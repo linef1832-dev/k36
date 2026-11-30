@@ -486,6 +486,9 @@ window.toggleGalleryDrawer = async function(show) {
       const res = await fetch(`./pages/gallery/gallery.html?v=${window._APP_VERSION || Date.now()}`);
       if (!res.ok) throw new Error('โหลดหน้าคลังรูปไม่สำเร็จ');
       body.innerHTML = await res.text();
+      try { if (typeof window.applyShiftOptions === 'function') window.applyShiftOptions(body); } catch (e) {}
+      try { if (typeof window.applyTeamOptions === 'function') window.applyTeamOptions(body); } catch (e) {}
+      try { if (typeof window.applyDeptOptions === 'function') window.applyDeptOptions(body); } catch (e) {}
       body.querySelectorAll('[onclick*="showPage"]').forEach((btn => {
         btn.setAttribute('onclick', 'toggleGalleryDrawer(false)');
         btn.innerHTML = '<span class="material-icons">close</span> ปิด';
