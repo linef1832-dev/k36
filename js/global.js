@@ -61,6 +61,8 @@ window.teamsChanged = function() {
   else if (pg === 'roster') call('initRoster');
   else if (pg === 'duty') call('refreshDutyData');
   else if (pg === 'summary') call('renderSummaryDashboard');
+  else if (pg === 'sheet') call('initCalculator');
+  else if (pg === 'od_config') call('odCfg_renderWebs');
   window.dispatchEvent(new CustomEvent('k36:teams-changed'));
 };
 

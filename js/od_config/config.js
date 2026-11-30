@@ -925,6 +925,7 @@ function odCfg_syncWebs() {
   odCfgData.promos = odCfgData.promos || {};
   names.forEach((n => { if (!odCfgData.promos[n]) { const k = Object.keys(odCfgData.promos).find((x => x.toLowerCase() === n.toLowerCase())); odCfgData.promos[n] = k ? odCfgData.promos[k] : []; } }));
 }
+window.odCfg_renderWebs = odCfg_renderWebs;
 function odCfg_renderWebs() {
   odCfg_syncWebs();
   const list = document.getElementById('odCfgWebList');

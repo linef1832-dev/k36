@@ -210,22 +210,17 @@ window.togglePin = function(e, id) {
   renderSheetMenu();
 };
 
-const CALC_STORAGE_KEY = 'calc_local_team_list';
 
 window.initCalculator = async function() {
   const teamSelect = document.getElementById('calcTeamSelect');
   const deductInput = document.getElementById('calcDeductAmount');
   const saveBtn = document.getElementById('btnSaveCalc');
   const lockIcon = document.getElementById('calcLockIcon');
-  const addBtn = document.getElementById('btnCalcAdd');
-  const delBtn = document.getElementById('btnCalcDelete');
   let isAdmin = canPerm('sheet_manage');
   if (teamSelect) {
     teamSelect.innerHTML = '';
-    const teamNames = window.GLOBAL_SHEETS.filter((s => !s.owner && s.group_name !== 'วันหยุด / เปลี่ยนกะ' && s.group_name !== 'แก้ไขข้อมูล' && s.group_name !== 'งาน OD')).map((s => s.name || s.title)).filter(Boolean);
-    let uniqueTeams = [ ...new Set(teamNames) ];
-    const localTeams = JSON.parse(localStorage.getItem(CALC_STORAGE_KEY) || '[]');
-    uniqueTeams = [ ...new Set([ ...uniqueTeams, ...localTeams ]) ];
+    // รายชื่อเว็บมาจาก ตั้งค่าระบบ → รายการเว็บ เท่านั้น
+    const uniqueTeams = typeof TEAM_LIST !== 'undefined' ? TEAM_LIST.slice() : [];
     if (uniqueTeams.length > 0) {
       teamSelect.innerHTML = uniqueTeams.map(t => `<option value="${window.shEsc(t)}">${window.shEsc(t)}</option>`).join('');
     } else {
@@ -244,8 +239,6 @@ window.initCalculator = async function() {
       lockIcon.innerText = 'lock_open';
       lockIcon.classList.remove('text-red-400', 'opacity-50');
       lockIcon.classList.add('text-green-500', 'opacity-100');
-      if (addBtn) addBtn.classList.remove('hidden');
-      if (delBtn) delBtn.classList.remove('hidden');
     } else {
       deductInput.disabled = true;
       deductInput.className = "sh-in deduct";
@@ -253,8 +246,6 @@ window.initCalculator = async function() {
       lockIcon.innerText = 'lock';
       lockIcon.classList.remove('text-green-500', 'opacity-100');
       lockIcon.classList.add('text-red-400', 'opacity-50');
-      if (addBtn) addBtn.classList.add('hidden');
-      if (delBtn) delBtn.classList.add('hidden');
     }
   }
   loadCalcSettings();
@@ -331,44 +322,7 @@ window.saveCalcSettings = async function() {
   }
 };
 
-window.addNewCalcTeam = async function() {
-  const {value: newTeam} = await Swal.fire({
-    title: 'เพิ่มชื่อเว็บ/ทีม',
-    input: 'text',
-    inputPlaceholder: 'พิมพ์ชื่อเว็บตรงนี้...',
-    showCancelButton: true
-  });
-  if (newTeam) {
-    let localTeams = JSON.parse(localStorage.getItem(CALC_STORAGE_KEY) || '[]');
-    if (!localTeams.includes(newTeam)) {
-      localTeams.push(newTeam);
-      window.safeSetItem(CALC_STORAGE_KEY, JSON.stringify(localTeams));
-      await initCalculator();
-      document.getElementById('calcTeamSelect').value = newTeam;
-      loadCalcSettings();
-    }
-  }
-};
 
-window.deleteCalcTeam = async function() {
-  const team = document.getElementById('calcTeamSelect').value;
-  if (!team) return;
-  const local = JSON.parse(localStorage.getItem(CALC_STORAGE_KEY) || '[]');
-  if (!local.includes(team)) return Swal.fire('ลบไม่ได้', `"${team}" มาจากรายการชีตของทีม ลบได้เฉพาะชื่อที่เพิ่มเองด้วยปุ่ม +`, 'info');
-  const result = await Swal.fire({
-    title: `ลบ ${team}?`,
-    text: "คุณต้องการลบรายชื่อนี้ออกจากเครื่องคิดเลขใช่หรือไม่?",
-    icon: 'warning',
-    showCancelButton: true,
-    confirmButtonColor: '#ef4444'
-  });
-  if (result.isConfirmed) {
-    let localTeams = JSON.parse(localStorage.getItem(CALC_STORAGE_KEY) || '[]');
-    localTeams = localTeams.filter((t => t !== team));
-    window.safeSetItem(CALC_STORAGE_KEY, JSON.stringify(localTeams));
-    await initCalculator();
-  }
-};
 
 window.copyCalcResult = function() {
   const amount = parseFloat(document.getElementById('calcInputAmount').value) || 0;
