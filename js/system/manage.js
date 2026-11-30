@@ -347,14 +347,13 @@ window._tlPropagate = async function(renames, removed, userMoves) {
   const gone = n => removed.includes(n);
   const put = async (key, obj) => { const v = JSON.stringify(obj); const { error } = await appDB.from('settings').upsert([ { key: key, value: v } ]); if (error) throw error; SETTINGS[key] = v; };
   const getJ = async key => { if (SETTINGS[key] !== undefined) { try { return JSON.parse(SETTINGS[key]); } catch (e) { return null; } } const { data } = await appDB.from('settings').select('value').eq('key', key).maybeSingle(); if (!data || !data.value) return null; try { return JSON.parse(data.value); } catch (e) { return null; } };
-  // 1) users.team / secondary_team
+  // 1) users.team (หน้าที่รองอยู่ในตารางหน้าที่ ไม่ใช่คอลัมน์ของผู้ใช้)
+  const upd = async (table, patch, col, val) => { try { const { error } = await appDB.from(table).update(patch).eq(col, val); if (error) console.warn('propagate', table, error.message); } catch (e) { console.warn('propagate', table, e); } };
   for (const r of Object.keys(renames)) {
-    await appDB.from('users').update({ team: renames[r] }).eq('team', r);
-    await appDB.from('users').update({ secondary_team: renames[r] }).eq('secondary_team', r);
+    await upd('users', { team: renames[r] }, 'team', r);
     log.push(`ผู้ใช้: ${r} → ${renames[r]}`);
   }
-  for (const uid of Object.keys(userMoves || {})) { await appDB.from('users').update({ team: userMoves[uid] || null }).eq('id', uid); }
-  for (const w of removed) { await appDB.from('users').update({ secondary_team: null }).eq('secondary_team', w); }
+  for (const uid of Object.keys(userMoves || {})) { await upd('users', { team: userMoves[uid] || null }, 'id', uid); }
   // 2) duty_access_matrix {username:[webs]}
   const am = await getJ('duty_access_matrix');
   if (am && typeof am === 'object') { let ch = false; Object.keys(am).forEach((u => { if (!Array.isArray(am[u])) return; const nx = [ ...new Set(am[u].map(mapName).filter((w => !gone(w)))) ]; if (nx.join('|') !== am[u].join('|')) { am[u] = nx; ch = true; } })); if (ch) { await put('duty_access_matrix', am); log.push('สิทธิ์ดูแลเว็บ'); } }
@@ -412,7 +411,7 @@ window._tlPropagate = async function(renames, removed, userMoves) {
     }
     if (n) log.push(`ตารางหน้าที่ ${n} รายการ`);
     // การจองเวลาพัก วันนี้และอนาคต
-    for (const r of Object.keys(renames)) { await appDB.from('schedules').update({ team: renames[r] }).eq('team', r).gte('work_date', today); }
+    for (const r of Object.keys(renames)) { try { await appDB.from('schedules').update({ team: renames[r] }).eq('team', r).gte('work_date', today); } catch (e) { console.warn('propagate schedules', e); } }
     // หมวดเว็บในคลังรูป / กลุ่ม Telegram / ชีท
     for (const r of Object.keys(renames)) {
       try { await appDB.from('image_gallery').update({ category: renames[r] }).eq('category', r); } catch (e) {}
