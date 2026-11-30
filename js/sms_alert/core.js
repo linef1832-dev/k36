@@ -336,7 +336,6 @@ function _saFillSettings() {
   set('saCfgTgToken', saConfig.tg_token);
   set('saCfgTgChat', saConfig.tg_chat_id);
   set('saCfgTwilioNumber', saConfig.twilio_number);
-  set('saCfgCallEvent', saConfig.call_event || 'ไฟดับ');
   const cb = document.getElementById('saCfgAcceptUnknown');
   if (cb) cb.checked = !!saConfig.accept_unknown;
   const base = (typeof DB_URL !== 'undefined' ? DB_URL : '') + '/functions/v1/sms-alert';
@@ -371,7 +370,6 @@ window.saSaveConfig = async function() {
     tg_chat_id: document.getElementById('saCfgTgChat').value.trim(),
     twilio_number: _saNormPhone(document.getElementById('saCfgTwilioNumber').value),
     accept_unknown: !!document.getElementById('saCfgAcceptUnknown').checked,
-    call_event: (document.getElementById('saCfgCallEvent').value || '').trim() || 'ไฟดับ',
     keywords: keywords.length ? keywords : JSON.parse(JSON.stringify(SA_DEFAULT_KEYWORDS))
   };
   try {

@@ -21,7 +21,6 @@ type Config = {
   tg_chat_id?: string;
   twilio_number?: string;
   accept_unknown?: boolean;
-  call_event?: string;
   keywords?: Keyword[];
 };
 
@@ -144,14 +143,14 @@ Deno.serve(async (req) => {
   }
 
   const keywords = Array.isArray(cfg.keywords) && cfg.keywords.length ? cfg.keywords : DEFAULT_KEYWORDS;
-  const event = isVoice ? (String(cfg.call_event || "").trim() || "ไฟดับ") : classify(body, keywords);
+  const event = isVoice ? "โทรแจ้ง (สัญญาณฉุกเฉิน)" : classify(body, keywords);
   const who = username || `เบอร์ไม่รู้จัก ${from}`;
 
   const icon = event.includes("ไฟดับ") ? "⚡" : event.includes("เน็ต") ? "📵" : event.includes("กลับมา") ? "✅" : isVoice ? "📞" : "📩";
   const lines = [
     `${icon} <b>${esc(event)}</b> — <b>${esc(who)}</b>`,
     `🕒 ${bkk()} (เวลาไทย)`,
-    `📱 ${esc(from)}${isVoice ? " · โทรแจ้ง (ระบบตัดสายอัตโนมัติ)" : ""}`,
+    `📱 ${esc(from)}${isVoice ? " · โทรเข้าแล้วระบบตัดสาย" : ""}`,
   ];
   if (!isVoice && body.trim()) lines.push(`💬 ${esc(body.trim()).slice(0, 300)}`);
   const tg = await sendTelegram(cfg, lines.join("\n"));
