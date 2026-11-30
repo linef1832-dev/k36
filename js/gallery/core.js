@@ -134,7 +134,7 @@ window.switchGalleryMode = function(mode) {
 };
 
 window.syncUploadCategory = function() {
-  const viewVal = document.getElementById('galleryFilter').value;
+  const viewVal = document.getElementById('galleryFilter').value || 'all';
   const uploadSelect = document.getElementById('uploadCategory');
   if (viewVal !== 'all' && uploadSelect) {
     uploadSelect.value = viewVal;
@@ -218,7 +218,7 @@ window.fetchGalleryImages = async function() {
 function _renderGalleryGrid() {
   const grid = document.getElementById('galleryGrid');
   if (!grid) return;
-  const filterVal = document.getElementById('galleryFilter').value;
+  const filterVal = document.getElementById('galleryFilter').value || 'all'; // ช่องยังว่าง = ทุกเว็บ
   const searchVal = document.getElementById('gallerySearch').value.toLowerCase();
   const countSpan = document.getElementById('galleryCount');
   const data = _galleryAllData;
