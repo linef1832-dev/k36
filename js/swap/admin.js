@@ -155,16 +155,23 @@ window.openAddMissingSwap = async function() {
   })).join('');
   const result = await Swal.fire({
     title: 'เพิ่มพนักงานที่ตกหล่น',
-    html: `\n            <div style="text-align:left">\n                <label style="font-size:12px; font-weight:bold; color:var(--k-mute3); display:block; margin-bottom:4px;">เลือกพนักงาน:</label>\n                <select id="addSwapUser" class="swal2-select" style="width:100%; margin: 0 0 12px; display:block;">\n                    <option value="">-- กรุณาเลือก --</option>\n                    ${userOpts}\n                </select>\n\n                <label style="font-size:12px; font-weight:bold; color:var(--k-mute3); display:block; margin-bottom:4px;">ประเภท:</label>\n                <select id="addSwapAction" class="swal2-select" style="width:100%; margin: 0 0 12px; display:block;">\n                    <option value="swap">✨ สลับกะ (เช้า↔ดึก)</option>\n                    <option value="stay">⏸️ ไม่สลับ (อยู่กะเดิม)</option>\n                </select>\n\n                <label style="font-size:12px; font-weight:bold; color:var(--k-mute3); display:block; margin-bottom:4px;">วันที่:</label>\n                <input id="addSwapDate" type="date" value="${today}" class="swal2-input" style="width:100%; margin: 0; display:block;">\n            </div>\n        `,
+    html: `\n            <div style="text-align:left">\n                <label style="font-size:12px; font-weight:bold; color:var(--k-mute3); display:block; margin-bottom:4px;">เลือกพนักงาน:</label>\n                <select id="addSwapUser" class="swal2-select" style="width:100%; margin: 0 0 12px; display:block;">\n                    <option value="">-- กรุณาเลือก --</option>\n                    ${userOpts}\n                </select>\n\n                <label style="font-size:12px; font-weight:bold; color:var(--k-mute3); display:block; margin-bottom:4px;">ประเภท:</label>\n                <select id="addSwapAction" class="swal2-select" style="width:100%; margin: 0 0 12px; display:block;">\n                    <option value="swap">✨ สลับไปกะตรงข้าม</option>\n                    <option value="to">➡️ เปลี่ยนไปกะที่เลือก</option>\n                    <option value="stay">⏸️ ไม่สลับ (อยู่กะเดิม)</option>\n                </select>\n                <div id="addSwapToWrap" style="display:none">\n                    <label style="font-size:12px; font-weight:bold; color:var(--k-mute3); display:block; margin-bottom:4px;">กะปลายทาง:</label>\n                    <select id="addSwapTo" class="swal2-select" style="width:100%; margin: 0 0 12px; display:block;">${window.shiftOptionsHtml('swap')}</select>\n                </div>\n                <label id="addSwapXXWrap" style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:bold; color:var(--k-tx2); margin:0 0 12px; cursor:pointer;">\n                    <input id="addSwapXX" type="checkbox" checked style="width:16px;height:16px;accent-color:#10b981"> ลงวันหยุด XX ให้ด้วย (ตามกฎสลับกะ)\n                </label>\n\n                <label style="font-size:12px; font-weight:bold; color:var(--k-mute3); display:block; margin-bottom:4px;">วันที่:</label>\n                <input id="addSwapDate" type="date" value="${today}" class="swal2-input" style="width:100%; margin: 0; display:block;">\n            </div>\n        `,
     showCancelButton: true,
     confirmButtonText: 'เพิ่ม',
     cancelButtonText: 'ยกเลิก',
     confirmButtonColor: '#10b981',
     focusConfirm: false,
+    didOpen: el => {
+      const act = el.querySelector('#addSwapAction'), toWrap = el.querySelector('#addSwapToWrap'), xxWrap = el.querySelector('#addSwapXXWrap');
+      const sync = () => { toWrap.style.display = act.value === 'to' ? '' : 'none'; xxWrap.style.display = act.value === 'stay' ? 'none' : 'flex'; };
+      act.addEventListener('change', sync); sync();
+    },
     preConfirm: () => {
       const userId = document.getElementById('addSwapUser').value;
       const action = document.getElementById('addSwapAction').value;
       const date = document.getElementById('addSwapDate').value;
+      const toShift = document.getElementById('addSwapTo').value;
+      const withXX = document.getElementById('addSwapXX').checked;
       if (!userId) {
         Swal.showValidationMessage('กรุณาเลือกพนักงาน');
         return false;
@@ -177,16 +184,23 @@ window.openAddMissingSwap = async function() {
         Swal.showValidationMessage('กรุณาเลือกวันที่');
         return false;
       }
+      if (action === 'to') {
+        const u = GLOBAL_USER_LIST.find((x => String(x.id) === String(userId)));
+        if (!toShift || !window.isShiftId(toShift)) { Swal.showValidationMessage('กรุณาเลือกกะปลายทาง'); return false; }
+        if (u && u.allowed_shift === toShift) { Swal.showValidationMessage('พนักงานอยู่กะนี้อยู่แล้ว'); return false; }
+      }
       return {
         userId: userId,
         action: action,
-        date: date
+        date: date,
+        toShift: toShift,
+        withXX: withXX
       };
     }
   });
   if (!result.isConfirmed || !result.value) return;
-  const {userId: userId, action: action, date: date} = result.value;
-  if (!(await window._swDateGuard(date, action === 'swap'))) return;
+  const {userId: userId, action: action, date: date, toShift: toShift, withXX: withXX} = result.value;
+  if (!(await window._swDateGuard(date, action !== 'stay'))) return;
   const user = GLOBAL_USER_LIST.find((u => String(u.id) === String(userId)));
   if (!user) return;
   Swal.fire({
@@ -197,8 +211,8 @@ window.openAddMissingSwap = async function() {
     let payload, scheduledFor, status;
     let leaveRequest = null;
     const originalShift = user.allowed_shift;
-    if (action === 'swap') {
-      const targetShift = window._swOpposite(originalShift, (window.swapCurrentPair() || {}).to === originalShift ? (window.swapCurrentPair() || {}).from : (window.swapCurrentPair() || {}).to);
+    if (action === 'swap' || action === 'to') {
+      const targetShift = action === 'to' ? toShift : window._swOpposite(originalShift, (window.swapCurrentPair() || {}).to === originalShift ? (window.swapCurrentPair() || {}).from : (window.swapCurrentPair() || {}).to);
       const dispDate = new Date(date).toLocaleDateString('th-TH', {
         day: 'numeric',
         month: 'short'
@@ -208,7 +222,7 @@ window.openAddMissingSwap = async function() {
         day: 'numeric',
         month: 'short'
       });
-      const desc = window._swDesc(targetShift, originalShift, prevDispDate, dispDate);
+      const desc = withXX ? window._swDesc(targetShift, originalShift, prevDispDate, dispDate) : `เปลี่ยนเป็น${window._swLabel(targetShift)} ${dispDate} (ไม่มี XX)`;
       payload = {
         user_id: user.id,
         user_name: user.username,
@@ -220,7 +234,7 @@ window.openAddMissingSwap = async function() {
       status = 'pending';
       const offset = window._swOffset(targetShift, originalShift);
       const xxDate = getSafeDateStr(date, offset);
-      leaveRequest = {
+      if (withXX) leaveRequest = {
         user_id: user.id,
         user_name: user.username,
         leave_date: xxDate,
@@ -266,7 +280,7 @@ window.openAddMissingSwap = async function() {
       await window._swXXw(appDB.from('leave_requests').insert(leaveRequest));
     }
     if (typeof logAction === 'function') {
-      const actionDesc = action === 'swap' ? 'สลับกะ' : 'ไม่สลับ (อยู่กะเดิม)';
+      const actionDesc = action === 'stay' ? 'ไม่สลับ (อยู่กะเดิม)' : `${action === 'to' ? 'เปลี่ยนไป' + window._swLabel(toShift) : 'สลับกะ'}${withXX ? '' : ' (ไม่มี XX)'}`;
       await logAction('Add Missing Swap', `เพิ่ม ${user.username} เข้าตาราง: ${actionDesc} วันที่ ${date}`);
     }
     (window._swXXErr ? (o => Swal.fire({ icon: 'warning', title: 'บันทึกคิวแล้ว แต่ลง XX ไม่ครบ', text: 'ตารางวันหยุดอาจไม่ตรง กรุณาตรวจ XX ของคนนี้ (' + (window._swXXErr.message || '') + ')' })) : Swal.fire.bind(Swal))({
