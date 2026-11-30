@@ -393,16 +393,17 @@ function renderOperatingHours() {
       .sm-empty{padding:28px 16px;text-align:center;color:var(--k-mute);border:1px dashed var(--k-line2);border-radius:12px}
       .sm-empty .material-icons{font-size:30px;display:block;margin:0 auto 6px;opacity:.6}
       /* จอแคบ: 2 บรรทัด — ชื่อ+คน+ปุ่ม / เวลา */
-      @container (max-width: 560px){
+      /* จอแคบ: 3 บรรทัด — ไอคอน+ชื่อ / เวลา / คน+ปุ่ม */
+      @container (max-width: 600px){
         .sm-head{display:none}
-        .sm-row{grid-template-columns:34px minmax(0,1fr) auto auto;grid-template-areas:"ic name n act" "ic time time time";row-gap:6px}
-        .sm-ic{grid-area:ic;align-self:start}
+        .sm-row{grid-template-columns:34px minmax(0,1fr) auto;grid-template-areas:"ic name name" "time time time" "n n act";row-gap:8px;padding:10px 12px}
+        .sm-ic{grid-area:ic}
         .sm-f-name{grid-area:name}
-        .sm-f-time{grid-area:time}
-        .sm-f-time label{flex:0 0 auto}
-        .sm-f-time input{width:96px}
-        .sm-n{grid-area:n}
-        .sm-act{grid-area:act}
+        .sm-f-time{grid-area:time;white-space:normal}
+        .sm-f-time label{flex:1 1 0;min-width:0}
+        .sm-f-time input{width:100%}
+        .sm-n{grid-area:n;justify-self:start}
+        .sm-act{grid-area:act;justify-self:end}
       }
     </style>
     <div class="sm">
