@@ -1,180 +1,10 @@
-window.addToPendingList = function() {
-  const shift = document.getElementById('indivTargetShift').value;
-  const dateVal = document.getElementById('indivDate').value;
-  const checkedBoxes = document.querySelectorAll('.indiv-user-cb:checked');
-  if (checkedBoxes.length === 0) return Swal.fire('ไม่ได้เลือก', 'กรุณาติ๊กเลือกพนักงานอย่างน้อย 1 คน', 'warning');
-  if (!dateVal) return Swal.fire('ไม่ได้เลือกเวลา', 'กรุณาระบุวัน/เวลาที่มีผล', 'warning');
-  let addedCount = 0, dupCount = 0;
-  const whenIso = new Date(dateVal).toISOString();
-  checkedBoxes.forEach((cb => {
-    let userId = cb.value;
-    if (!isNaN(Number(userId))) userId = Number(userId);
-    const userName = cb.dataset.name;
-    if (pendingSchedules.some((p => String(p.user_id) === String(userId) && p.scheduled_for === whenIso))) {
-      cb.checked = false;
-      dupCount++;
-      return;
-    }
-    pendingSchedules.push({
-      user_id: userId,
-      user_name: userName,
-      target_shift: shift,
-      scheduled_for: whenIso
-    });
-    cb.checked = false;
-    addedCount++;
-  }));
-  renderPendingTable();
-  const selectAllCb = document.querySelector('input[onchange="toggleSelectAllIndiv(this)"]');
-  if (selectAllCb) selectAllCb.checked = false;
-  const Toast = Swal.mixin({
-    toast: true,
-    position: 'top-end',
-    showConfirmButton: false,
-    timer: 2e3
-  });
-  Toast.fire({
-    icon: addedCount ? 'success' : 'info',
-    title: `เพิ่ม ${addedCount} รายการรอรันแล้ว${dupCount ? ` (ข้าม ${dupCount} ที่ซ้ำ)` : ''}`
-  });
-};
-
-window.renderPendingTable = function() {
-  const tbody = document.getElementById('pendingTableBody');
-  const container = document.getElementById('pendingListContainer');
-  const countSpan = document.getElementById('pendingCount');
-  if (!tbody || !container) return;
-  if (pendingSchedules.length > 0) {
-    container.classList.remove('hidden');
-    container.classList.add('flex');
-  } else {
-    container.classList.add('hidden');
-    container.classList.remove('flex');
-  }
-  if (countSpan) countSpan.innerText = pendingSchedules.length;
-  tbody.innerHTML = pendingSchedules.map(((item, index) => `\n        <tr class="border-b border-gray-600/50">\n            <td class="p-1.5">${window.escapeHtml(item.user_name)}</td>\n            <td class="p-1.5 font-bold text-yellow-200">${item.target_shift}</td>\n            <td class="p-1.5 font-mono">${new Date(item.scheduled_for).toLocaleString('th-TH')}</td>\n            <td class="p-1.5 text-center">\n                <button onclick="removeFromPendingList(${index})" class="text-red-400 hover:text-red-300 font-bold bg-slate-800 px-2 py-0.5 rounded transition">x</button>\n            </td>\n        </tr>\n    `)).join('');
-};
-
-window.removeFromPendingList = function(index) {
-  pendingSchedules.splice(index, 1);
-  renderPendingTable();
-};
-
-async function commitIndividualSchedules() {
-  if (!window.sysRequireAdmin()) return;
-  if (pendingSchedules.length === 0) return;
-  Swal.fire({
-    title: 'กำลังบันทึก...',
-    didOpen: () => Swal.showLoading()
-  });
-  const insertData = pendingSchedules.map((item => ({
-    task_type: 'individual_shift_update',
-    payload: {
-      user_id: item.user_id,
-      user_name: item.user_name,
-      target_shift: item.target_shift
-    },
-    scheduled_for: item.scheduled_for,
-    status: 'pending'
-  })));
-  const {error: error} = await appDB.from('scheduled_tasks').insert(insertData);
-  if (error) {
-    Swal.fire('Error', error.message, 'error');
-  } else {
-    pendingSchedules = [];
-    renderPendingTable();
-    if (typeof fetchIndividualTasks === 'function') await fetchIndividualTasks();
-    Swal.fire('สำเร็จ', 'บันทึกรายการเปลี่ยนกะล่วงหน้าเรียบร้อย', 'success');
-  }
-}
-
-async function manualRefreshIndiv() {
-  if (typeof fetchIndividualTasks === 'function') await fetchIndividualTasks();
-  const Toast = Swal.mixin({
-    toast: true,
-    position: 'top-end',
-    showConfirmButton: false,
-    timer: 1500,
-    timerProgressBar: true
-  });
-  Toast.fire({
-    icon: 'success',
-    title: 'รีเฟรชประวัติแล้ว'
-  });
-}
-
+// รันงานเปลี่ยนกะที่ถึงเวลาแล้ว (เรียกตอนแอดมินเปิดตั้งค่า)
 async function fetchIndividualTasks() {
   try {
     if (typeof processPendingTasks === 'function') await processPendingTasks();
   } catch (e) {
     console.warn('[fetchIndividualTasks] processPendingTasks error:', e);
   }
-  const base = () => appDB.from('scheduled_tasks').select('*').eq('task_type', 'individual_shift_update');
-  const [pend, done] = await Promise.all([ base().eq('status', 'pending').order('scheduled_for', {
-    ascending: true
-  }).limit(1e3), base().eq('status', 'completed').order('scheduled_for', {
-    ascending: false
-  }).limit(300) ]);
-  GLOBAL_INDIV_TASKS = [ ...pend.data || [], ...(done.data || []).slice().reverse() ];
-  renderIndivTaskLog(GLOBAL_INDIV_TASKS);
-}
-
-window.renderIndivTaskLog = renderIndivTaskLog;
-function renderIndivTaskLog(data) {
-  const pendingContainer = document.getElementById('indivTaskLogPending');
-  const completedContainer = document.getElementById('indivTaskLogCompleted');
-  if (!pendingContainer || !completedContainer) return;
-  let counts = {};
-  window.getShiftIds().forEach((sid => { counts[sid] = 0; }));
-  if (data) {
-    data.forEach((t => {
-      if (t.payload && t.payload.target_shift && counts[t.payload.target_shift] !== undefined) {
-        counts[t.payload.target_shift]++;
-      }
-    }));
-  }
-  const _fb = document.getElementById('indivShiftFilterBtns');
-  if (_fb) _fb.innerHTML = window.getShifts().map((sd => `<button onclick="filterIndivTaskLog('${sd.id}')" class="px-2 py-1 rounded transition border" style="color:${sd.color};border-color:${sd.color}66;background:${sd.color}1f">${window.escapeHtml(sd.short)}: <span>${counts[sd.id] || 0}</span></button>`)).join(' ');
-  if (!data || data.length === 0) {
-    pendingContainer.innerHTML = '<span class="text-gray-500 italic">ไม่มีข้อมูล</span>';
-    completedContainer.innerHTML = '<span class="text-gray-500 italic">ไม่มีข้อมูล</span>';
-    return;
-  }
-  const pendingHTML = data.filter((t => t.status === 'pending')).map((t => createIndivLogItem(t))).join('');
-  const completedHTML = data.filter((t => t.status === 'completed')).map((t => createIndivLogItem(t, true))).join('');
-  pendingContainer.innerHTML = pendingHTML || '<span class="text-gray-500 italic">ไม่มีรายการรอ</span>';
-  completedContainer.innerHTML = completedHTML || '<span class="text-gray-500 italic">ไม่มีประวัติ</span>';
-}
-
-function createIndivLogItem(t, isCompleted = false) {
-  const time = new Date(t.scheduled_for).toLocaleString('th-TH');
-  let p = t.payload || {};
-  if (typeof p === 'string') {
-    try {
-      p = JSON.parse(p);
-    } catch (e) {
-      p = {};
-    }
-  }
-  const statusBadge = isCompleted ? '<span class="text-[9px] bg-green-900 text-green-300 px-1 rounded">สำเร็จ</span>' : '';
-  const shiftClass = window.shiftTextClass(p.target_shift).replace('-500', '-300');
-  return `<div class="flex justify-between border-b border-gray-700 py-1 indiv-log-item" data-shift="${p.target_shift}">\n        <span><span class="text-white font-bold user-name-span">${window.escapeHtml(p.user_name || '-')}</span> -> <span class="${shiftClass}">${p.target_shift}</span> <span class="text-[9px] text-gray-500">[${time}]</span> ${statusBadge}</span>\n        <span onclick="deleteTask(${t.id})" class="text-red-400 cursor-pointer material-icons text-xs hover:text-red-200">delete</span>\n     </div>`;
-}
-
-function filterIndivTaskLog(shiftFilter = "") {
-  const searchInput = document.getElementById('indivHistorySearch');
-  const nameFilter = searchInput ? searchInput.value.toLowerCase() : '';
-  const items = document.querySelectorAll('.indiv-log-item');
-  items.forEach((item => {
-    const nameSpan = item.querySelector('.user-name-span');
-    const itemShift = item.dataset.shift;
-    let show = true;
-    if (nameFilter && nameSpan) {
-      if (nameSpan.innerText.toLowerCase().indexOf(nameFilter) === -1) show = false;
-    }
-    if (shiftFilter && itemShift !== shiftFilter) show = false;
-    if (show) item.classList.remove('hidden'); else item.classList.add('hidden');
-  }));
 }
 
 async function deleteTask(id) {
@@ -215,8 +45,8 @@ async function deleteTask(id) {
             console.error('ลบ XX:', e);
           }
         }
-        if (typeof fetchIndividualTasks === 'function') fetchIndividualTasks();
         if (typeof fetchLeaveData === 'function') fetchLeaveData();
+        if (typeof fetchPublicSwapSchedule === 'function') fetchPublicSwapSchedule();
         Swal.fire('ลบสำเร็จ!', 'ลบรายการและวันหยุด XX ที่เกี่ยวข้องเรียบร้อยแล้ว', 'success');
       }
     }
@@ -269,7 +99,6 @@ window.processPendingTasks = async function() {
         if (bulkErr) console.error('[processPendingTasks] อัปเดต status=completed ไม่สำเร็จ:', bulkErr);
       }
       window._procTasksRunning = false;
-      if (typeof fetchIndividualTasks === 'function') fetchIndividualTasks();
       if (typeof fetchUsers === 'function') await fetchUsers();
       if (updateCount && typeof window.k36AutoSyncOdTags === 'function') await window.k36AutoSyncOdTags();
       if (updateCount) {
@@ -404,6 +233,132 @@ function renderOperatingHours() {
     if (b.dataset.act === 'del') { await window.deleteOperatingShift(L[i].id); }
   }));
 }
+
+
+// ===== รายการเว็บ (TEAM_LIST) =====
+window._tl = window._tl || { work: null, dirty: 0 };
+window._tlWork = function() {
+  const W = window._tl;
+  if (!W.work) { W.work = JSON.parse(JSON.stringify(window.loadTeamList())); W.dirty = 0; }
+  return W.work;
+};
+window.TEAM_SYSTEMS = [ 'K36', 'WG', 'TCG' ];
+window.renderTeamList = renderTeamList;
+function renderTeamList() {
+  const container = document.getElementById('teamListContainer');
+  if (!container) return;
+  const list = window._tlWork();
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const isAdmin = typeof window.sysIsAdmin === 'function' ? window.sysIsAdmin() : true;
+  const sysOpts = cur => [ '', ...window.TEAM_SYSTEMS ].map((v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${v || '—'}</option>`)).join('');
+  const rows = list.map(((t, i) => `<div class="tl-row" data-i="${i}">
+      <span class="tl-n">${i + 1}</span>
+      <input type="text" class="tl-name" data-f="name" value="${esc(t.name)}" placeholder="ชื่อเว็บ" ${isAdmin ? '' : 'disabled'}>
+      <select class="tl-sys" data-f="system" ${isAdmin ? '' : 'disabled'}>${sysOpts(t.system)}</select>
+      ${isAdmin ? `<span class="tl-act">
+        <button type="button" data-act="up" title="เลื่อนขึ้น" ${i === 0 ? 'disabled' : ''}><span class="material-icons">expand_less</span></button>
+        <button type="button" data-act="down" title="เลื่อนลง" ${i === list.length - 1 ? 'disabled' : ''}><span class="material-icons">expand_more</span></button>
+        <button type="button" data-act="del" class="d" title="ลบเว็บ"><span class="material-icons">delete_outline</span></button>
+      </span>` : ''}
+    </div>`)).join('');
+  container.innerHTML = `
+    <style>
+      .tl{font-size:12.5px;color:var(--k-tx2)}
+      .tl-head,.tl-row{display:grid;grid-template-columns:24px minmax(0,1fr) 84px 92px;gap:8px;align-items:center}
+      .tl-head{padding:0 10px 6px;font-size:10.5px;font-weight:800;color:var(--k-mute);text-transform:uppercase}
+      .tl-head span:last-child{text-align:center}
+      .tl-row{padding:6px 10px;border:1px solid var(--k-line);border-radius:10px;margin-bottom:5px;background:var(--k-sunk);transition:background .15s}
+      .tl-row:hover{background:var(--k-panel);border-color:var(--k-line2)}
+      .tl-n{font-size:10.5px;font-weight:900;color:var(--k-mute);text-align:center}
+      .tl-name,.tl-sys{height:30px;padding:0 9px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:12.5px;outline:none;width:100%;min-width:0}
+      .tl-name:focus,.tl-sys:focus{border-color:var(--k-gold);box-shadow:0 0 0 3px rgba(232,193,90,.15)}
+      .tl-act{display:inline-flex;gap:3px;justify-content:center}
+      .tl-act button{width:26px;height:26px;border-radius:7px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center}
+      .tl-act button .material-icons{font-size:16px}
+      .tl-act button:hover:not(:disabled){background:var(--k-btn-h);color:var(--k-tx-strong)}
+      .tl-act button:disabled{opacity:.3;cursor:default}
+      .tl-act button.d{color:var(--k-red-tx);border-color:rgba(239,68,68,.35);margin-left:3px}
+      .tl-foot{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11px;color:var(--k-mute)}
+      .tl-foot .material-icons{font-size:14px}
+      .tl-foot.dirty{color:var(--k-amber-tx);font-weight:800}
+      .tl-foot button{margin-left:auto;height:26px;padding:0 10px;border-radius:8px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);font-weight:800;font-size:11px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+      .tl-foot button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+    </style>
+    <div class="tl">
+      ${rows ? `<div class="tl-head"><span>#</span><span>เว็บ</span><span>ระบบ</span><span>จัดการ</span></div>${rows}` : '<div class="sm-empty"><span class="material-icons">language</span>ยังไม่มีเว็บ</div>'}
+      <div class="tl-foot${window._tl.dirty ? ' dirty' : ''}"><span class="material-icons">${window._tl.dirty ? 'edit' : 'check_circle'}</span><span>${window._tl.dirty ? `มีการแก้ไข ${window._tl.dirty} รายการ ยังไม่บันทึก` : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span>${window._tl.dirty ? '<button type="button" onclick="discardTeamList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>' : ''}</div>
+    </div>`;
+  if (container._tlBound) return;
+  container._tlBound = true;
+  const collect = () => {
+    const L = window._tlWork();
+    container.querySelectorAll('.tl-row').forEach((row => {
+      const t = L[+row.dataset.i]; if (!t) return;
+      const n = row.querySelector('[data-f="name"]'), sy = row.querySelector('[data-f="system"]');
+      if (n) t.name = n.value.trim();
+      if (sy) t.system = sy.value;
+    }));
+  };
+  container._tlCollect = collect;
+  container.addEventListener('input', (() => { window._tl.dirty++; const ft = container.querySelector('.tl-foot'); if (ft) { ft.classList.add('dirty'); ft.innerHTML = `<span class="material-icons">edit</span><span>มีการแก้ไข ${window._tl.dirty} รายการ ยังไม่บันทึก</span><button type="button" onclick="discardTeamList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>`; } }));
+  container.addEventListener('click', (async ev => {
+    const b = ev.target.closest('button[data-act]'); if (!b) return;
+    const row = b.closest('.tl-row'); const i = +row.dataset.i; const L = window._tlWork();
+    collect();
+    if (b.dataset.act === 'up' && i > 0) { [L[i - 1], L[i]] = [ L[i], L[i - 1] ]; window._tl.dirty++; renderTeamList(); return; }
+    if (b.dataset.act === 'down' && i < L.length - 1) { [L[i + 1], L[i]] = [ L[i], L[i + 1] ]; window._tl.dirty++; renderTeamList(); return; }
+    if (b.dataset.act === 'del') {
+      const t = L[i];
+      const live = TEAM_LIST.includes(t.name);
+      if (live) {
+        const r = await Swal.fire({ icon: 'warning', title: `ลบเว็บ ${t.name}?`, html: `<div style="font-size:12.5px;text-align:left;line-height:1.7">เว็บนี้จะหายจากทุกหน้าหลังกด "บันทึก"<br>• ตารางหน้าที่/สิทธิ์ดูแลเว็บ/โควตา ที่ผูกกับเว็บนี้จะไม่ถูกแสดง (ข้อมูลเก่ายังอยู่ดูในประวัติได้)</div>`, showCancelButton: true, confirmButtonText: 'ลบ', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#dc2626' });
+        if (!r.isConfirmed) return;
+      }
+      L.splice(i, 1); window._tl.dirty++; renderTeamList();
+    }
+  }));
+}
+window.discardTeamList = function() { window._tl.work = null; window._tl.dirty = 0; renderTeamList(); };
+window.addTeam = async function() {
+  if (!window.sysRequireAdmin()) return;
+  const r = await Swal.fire({
+    title: '<div style="font-size:15px;font-weight:900">เพิ่มเว็บ</div>',
+    html: `<div style="text-align:left;font-size:12.5px;display:flex;flex-direction:column;gap:10px">
+      <label>ชื่อเว็บ<br><input id="tlNewName" type="text" placeholder="เช่น AB99" autocomplete="off" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"></label>
+      <label>ระบบ<br><select id="tlNewSys" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"><option value="">—</option>${window.TEAM_SYSTEMS.map((v => `<option value="${v}">${v}</option>`)).join('')}</select></label>
+    </div>`,
+    showCancelButton: true, confirmButtonText: 'เพิ่ม', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f',
+    didOpen: el => setTimeout((() => el.querySelector('#tlNewName').focus()), 50),
+    preConfirm: () => {
+      const name = (document.getElementById('tlNewName').value || '').trim();
+      if (!name) { Swal.showValidationMessage('ใส่ชื่อเว็บ'); return false; }
+      if (/[\s"'<>|_]/.test(name)) { Swal.showValidationMessage('ชื่อเว็บห้ามมีช่องว่างหรือเครื่องหมาย " \' < > | _'); return false; }
+      if (window._tlWork().some((t => t.name.toLowerCase() === name.toLowerCase()))) { Swal.showValidationMessage('มีเว็บนี้อยู่แล้ว'); return false; }
+      return { name: name, system: document.getElementById('tlNewSys').value };
+    }
+  });
+  if (!r.isConfirmed || !r.value) return;
+  window._tlWork().push(r.value); window._tl.dirty++; renderTeamList();
+};
+window.saveTeamList = async function() {
+  if (!window.sysRequireAdmin()) return;
+  const c = document.getElementById('teamListContainer');
+  if (c && c._tlCollect) c._tlCollect();
+  const L = window._tlWork();
+  if (!L.length) return Swal.fire('ต้องมีอย่างน้อย 1 เว็บ', '', 'warning');
+  const names = L.map((t => t.name.trim()));
+  if (names.some((n => !n))) return Swal.fire('ชื่อว่าง', 'มีเว็บที่ยังไม่มีชื่อ', 'warning');
+  const dup = names.find(((n, i) => names.findIndex((x => x.toLowerCase() === n.toLowerCase())) !== i));
+  if (dup) return Swal.fire('ชื่อซ้ำ', `เว็บ "${dup}" มีมากกว่า 1 รายการ`, 'warning');
+  const value = JSON.stringify(L.map((t => ({ name: t.name.trim(), system: t.system || '' }))));
+  const { error } = await appDB.from('settings').upsert([ { key: 'team_list', value: value } ]);
+  if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
+  SETTINGS.team_list = value;
+  try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่ารายการเว็บ', performed_by: window.currentUser?.username || 'admin', target_details: names.join(', ') } ]); } catch (e) {}
+  window._tl.work = null; window._tl.dirty = 0;
+  window.teamsChanged();
+  Swal.fire({ icon: 'success', title: 'บันทึกรายการเว็บแล้ว', text: 'มีผลทุกหน้าทันที', timer: 1500, showConfirmButton: false });
+};
 
 window.discardOperatingShifts = function() {
   window._sm.work = null; window._sm.dirty = 0;
@@ -675,58 +630,6 @@ async function addUsersBulk() {
   }
 }
 
-function populateIndivUserSelect(filter = "") {
-  const container = document.getElementById('indivUserListContainer');
-  if (!container) return;
-  container.innerHTML = '';
-  const sortedData = [ ...GLOBAL_USER_LIST ].sort(((a, b) => a.username.localeCompare(b.username)));
-  let count = 0;
-  sortedData.forEach((u => {
-    if (filter === "" || u.username.toLowerCase().includes(filter.toLowerCase())) {
-      const shiftColor = window.shiftTextClass(u.allowed_shift).replace('-500', '-600');
-      const itemDiv = document.createElement('div');
-      itemDiv.className = "flex items-center gap-2 px-2 py-1.5 hover:bg-blue-50 border-b border-gray-100 last:border-0 cursor-pointer select-none transition";
-      itemDiv.innerHTML = `\n                <input type="checkbox" class="indiv-user-cb w-4 h-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500 cursor-pointer" value="${u.id}" data-name="${window.escapeHtml(u.username)}">\n                <div class="flex-1 text-xs flex justify-between items-center">\n                    <span class="font-bold text-slate-700">${window.escapeHtml(u.username)}</span>${window.getTagBadge ? window.getTagBadge(u.tag, u.department) : ""}\n                    <span class="text-[9px] ${shiftColor} bg-gray-100 px-1.5 py-0.5 rounded ml-1 font-bold">${u.allowed_shift}</span>\n                </div>\n            `;
-      itemDiv.onclick = e => {
-        if (e.target.type !== 'checkbox') {
-          const cb = itemDiv.querySelector('input');
-          cb.checked = !cb.checked;
-        }
-      };
-      container.appendChild(itemDiv);
-      count++;
-    }
-  }));
-  if (count === 0) container.innerHTML = '<div class="text-center text-gray-400 text-xs py-4">ไม่พบรายชื่อ</div>';
-}
-
-function filterIndivUserSelect() {
-  const q = (document.getElementById('indivSearchUser').value || '').trim().toLowerCase();
-  const container = document.getElementById('indivUserListContainer');
-  if (!container) return;
-  if (!container.querySelector('.indiv-user-cb')) {
-    populateIndivUserSelect();
-  }
-  let shown = 0;
-  container.querySelectorAll('.indiv-user-cb').forEach((cb => {
-    const row = cb.closest('div');
-    const ok = !q || String(cb.dataset.name || '').toLowerCase().includes(q);
-    if (row) row.style.display = ok ? '' : 'none';
-    if (ok) shown++;
-  }));
-  let empty = container.querySelector('.indiv-empty');
-  if (!shown) {
-    if (!empty) container.insertAdjacentHTML('beforeend', '<div class="indiv-empty text-center text-gray-400 text-xs py-4">ไม่พบรายชื่อ</div>');
-  } else if (empty) empty.remove();
-}
-
-window.toggleSelectAllIndiv = function(source) {
-  document.querySelectorAll('.indiv-user-cb').forEach((cb => {
-    const row = cb.closest('div');
-    if (!row || row.style.display !== 'none') cb.checked = source.checked;
-  }));
-};
-
 let isFetchingUsers = false;
 
 async function fetchUsers(forceRefresh = false) {
@@ -739,7 +642,6 @@ async function fetchUsers(forceRefresh = false) {
     const box = document.getElementById('userTableBody');
     if (box) box.innerHTML = '';
     GLOBAL_USER_LIST = data || [];
-    if (typeof populateIndivUserSelect === 'function') populateIndivUserSelect();
     if (typeof populateAdminDeptSelects === 'function') populateAdminDeptSelects();
     requestAnimationFrame((() => {
       if (typeof fastRecalculateStats === 'function') fastRecalculateStats();
@@ -1190,6 +1092,7 @@ window.loadSettings = async function() {
         SETTINGS[row.key] = row.value;
       }));
     }
+    if (typeof window.loadTeamList === 'function') window.loadTeamList();
     if (typeof window.loadShiftDefs === 'function') window.loadShiftDefs();
     if (typeof window.applyShiftOptions === 'function') window.applyShiftOptions();
     if (typeof window.subscribeShiftChanges === 'function') window.subscribeShiftChanges();

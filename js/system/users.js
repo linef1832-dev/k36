@@ -80,7 +80,6 @@ async function loadAssignmentMapForDate(dateVal) {
   }
 }
 
-let GLOBAL_INDIV_TASKS = [];
 
 let ACTIVE_SHIFTS_CONFIG = [];
 Object.defineProperty(window, 'ACTIVE_SHIFTS_CONFIG_DYN', { get: () => typeof window.getShiftIds === 'function' ? window.getShiftIds() : ACTIVE_SHIFTS_CONFIG });
@@ -884,6 +883,7 @@ async function refreshAdminData() {
   if (typeof renderQuotaSettings === 'function') renderQuotaSettings();
   if (typeof populateTeamSelects === 'function') populateTeamSelects();
   if (typeof renderOperatingHours === 'function') renderOperatingHours();
+  if (typeof renderTeamList === 'function') renderTeamList();
   setTimeout((() => {
     if (btn) btn.classList.remove('animate-spin');
   }), 800);

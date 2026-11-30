@@ -75,14 +75,23 @@ window.selectAllSchedulesByDate = async function(dateVal) {
 window.populateClearScheduleDept = function() {
   const sel = document.getElementById('clearScheduleDept');
   if (!sel) return;
-  const keep = sel.value || 'all';
+  const keep = sel.value || '';
   const depts = typeof window.getSystemDepts === 'function' ? window.getSystemDepts() : [ 'AM', 'OD', 'AMQL' ];
-  let html = '<option value="all">🌐 ทุกแผนก</option>';
+  let html = '<option value="">-- เลือกแผนก --</option>';
   depts.forEach((d => {
-    html += `<option value="${d}">เฉพาะ ${d}</option>`;
+    html += `<option value="${d}">${d}</option>`;
   }));
   sel.innerHTML = html;
-  sel.value = [ ...sel.options ].some((o => o.value === keep)) ? keep : 'all';
+  sel.value = [ ...sel.options ].some((o => o.value === keep)) ? keep : '';
+  window.clearScheduleSync();
+};
+
+// ปุ่มล้างกดได้เมื่อเลือก วันที่ + แผนก + กะ ครบ
+window.clearScheduleSync = function() {
+  const btn = document.getElementById('clearScheduleBtn');
+  if (!btn) return;
+  const v = id => (document.getElementById(id) || {}).value || '';
+  btn.disabled = !(v('clearScheduleDate') && v('clearScheduleDept') && v('clearScheduleShift'));
 };
 
 window._schBackupStack = function() {
@@ -265,11 +274,9 @@ function _boardPayload(rows, dateVal, deptVal, shiftVal) {
   };
 }
 
+// ไม่ตั้งวันที่ให้อัตโนมัติ — ผู้ใช้ต้องเลือกเอง (กันล้างผิดวัน)
 window.setClearScheduleDefaultDate = function() {
-  const el = document.getElementById('clearScheduleDate');
-  if (!el || el.value) return;
-  const d = new Date;
-  el.value = new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().split('T')[0];
+  if (typeof window.clearScheduleSync === 'function') window.clearScheduleSync();
 };
 
 window.clearAllSchedules = async function() {
@@ -278,9 +285,9 @@ window.clearAllSchedules = async function() {
   const deptInput = document.getElementById('clearScheduleDept');
   const shiftInput = document.getElementById('clearScheduleShift');
   const dateVal = dateInput ? dateInput.value : '';
-  const deptVal = deptInput ? deptInput.value : 'all';
-  const shiftVal = shiftInput ? shiftInput.value : 'all';
-  if (!dateVal) return Swal.fire('แจ้งเตือน', 'กรุณาเลือกวันที่ ที่ต้องการล้างข้อมูลก่อนครับ', 'warning');
+  const deptVal = deptInput ? deptInput.value : '';
+  const shiftVal = shiftInput ? shiftInput.value : '';
+  if (!dateVal || !deptVal || !shiftVal) return Swal.fire('แจ้งเตือน', 'กรุณาเลือกวันที่ แผนก และกะ ให้ครบก่อนล้างข้อมูล', 'warning');
   let targetText = `วันที่: <b class="text-red-500">${dateVal}</b>`;
   if (deptVal !== 'all') targetText += `<br>แผนก: <b class="text-sky-400">${deptVal}</b>`; else targetText += `<br>แผนก: <b class="text-gray-300">ทั้งหมด</b>`;
   if (shiftVal !== 'all') targetText += `<br>กะ: <b class="text-orange-400">${shiftVal}</b>`; else targetText += `<br>กะ: <b class="text-gray-300">ทั้งหมด</b>`;
