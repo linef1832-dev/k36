@@ -88,7 +88,7 @@ const OD_TPL_VARS = {
 
 const OD_TPL_SAMPLE = {
   od: {
-    '{เว็บ}': 'Jun88',
+    '{เว็บ}': 'WEB',
     '{ยูส}': 'kaewoon1990',
     '{โปร}': 'KM68',
     '{สาเหตุ}': 'ตรวจพบหลายยูสเซอร์รับโปรโมชั่น',
@@ -98,7 +98,7 @@ const OD_TPL_SAMPLE = {
     '{เวลา}': '14:32'
   },
   odol: {
-    '{เว็บ}': 'PG688',
+    '{เว็บ}': 'WEB',
     '{รายการยูส}': '1. 0993728365\n2. es181147\n3. es18112547',
     '{จำนวนยูส}': '3',
     '{ชื่อ}': 'พีระพงศ์ ขวัญเกื้อ',
@@ -109,7 +109,7 @@ const OD_TPL_SAMPLE = {
     '{เวลา}': '14:32'
   },
   big: {
-    '{เว็บ}': 'MK8',
+    '{เว็บ}': 'WEB',
     '{ยูส}': 'test1',
     '{จำนวนเงิน}': '50,000',
     '{แท็ก}': '@somchai @somsri',
@@ -118,7 +118,7 @@ const OD_TPL_SAMPLE = {
     '{เวลา}': '14:32'
   },
   big_na: {
-    '{เว็บ}': 'MK8',
+    '{เว็บ}': 'WEB',
     '{ยูส}': 'test1',
     '{แท็ก}': '@somchai @somsri',
     '{ผู้ส่ง}': 'BIRD',
@@ -126,7 +126,7 @@ const OD_TPL_SAMPLE = {
     '{เวลา}': '14:32'
   },
   pull: {
-    '{เว็บ}': 'PG688',
+    '{เว็บ}': 'WEB',
     '{ยูส}': 'test1',
     '{แท็ก}': '@somchai @somsri',
     '{ผู้ส่ง}': 'BIRD',
@@ -134,7 +134,7 @@ const OD_TPL_SAMPLE = {
     '{เวลา}': '14:32'
   },
   lock: {
-    '{เว็บ}': 'Jun88',
+    '{เว็บ}': 'WEB',
     '{ยูส}': 'kaewoon1990',
     '{ธนาคาร}': 'กสิกรไทย',
     '{เลขบัญชี}': '1234567890 กสิกรไทย',
@@ -391,49 +391,8 @@ window.initOdConfig = async function(opts = {}) {
       };
     } else {
       odCfgData = {
-        webs: [ {
-          name: 'Jun88',
-          color: '#2481cc'
-        }, {
-          name: 'MK8',
-          color: '#888888'
-        }, {
-          name: 'F168',
-          color: '#e67e22'
-        }, {
-          name: 'PG688',
-          color: '#9b59b6'
-        }, {
-          name: 'JL69',
-          color: '#f1c40f'
-        }, {
-          name: 'BT678',
-          color: '#aaaaaa'
-        }, {
-          name: 'K188',
-          color: '#c9a84c'
-        }, {
-          name: 'VV72',
-          color: '#f1c40f'
-        }, {
-          name: 'NM9',
-          color: '#e74c3c'
-        }, {
-          name: 'TH26',
-          color: '#e67e22'
-        } ],
-        promos: {
-          Jun88: [ 'KM68', 'LA100', 'FAK200', 'USDT', 'BN' ],
-          MK8: [ 'KM28', 'LA20', 'FAK200', 'USDT', 'BN' ],
-          F168: [ 'KM68', 'LA100', 'FAK200', 'USDT', 'BN' ],
-          PG688: [ 'KM28', 'FAK188', 'FAK200', 'USDT', 'BN' ],
-          JL69: [ 'KM26', 'FAK188', 'FAK200', 'USDT', 'BN' ],
-          NM9: [ 'KM26', 'FAK188', 'FAK200', 'USDT', 'BN' ],
-          BT678: [ 'KM28', 'FAK188', 'FAK200', 'USDT', 'BN' ],
-          VV72: [ 'KM28', 'FAK188', 'FAK200', 'USDT', 'BN' ],
-          K188: [ 'FREE28', 'FAK188', 'FAK200', 'USDT', 'BN' ],
-          TH26: [ 'FREE28', 'FAK188', 'FAK200', 'USDT', 'BN' ]
-        },
+        webs: [],
+        promos: {},
         reasons: [ 'ตรวจพบหลายยูสเซอร์รับโปรโมชั่น' ],
         server_url: 'https://od-form-bot-production.up.railway.app',
         chat_id: '',
@@ -958,84 +917,27 @@ window.odCfg_botTest = async function(form) {
   setTimeout((() => odCfg_hideStatus()), 5e3);
 };
 
+// รายชื่อเว็บของ OD มาจาก ตั้งค่าระบบ → รายการเว็บ (เก็บสี/โปรต่อเว็บไว้ที่นี่)
+function odCfg_syncWebs() {
+  const names = typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : [];
+  const old = Array.isArray(odCfgData.webs) ? odCfgData.webs : [];
+  odCfgData.webs = names.map((n => { const hit = old.find((w => String(w.name).toLowerCase() === n.toLowerCase())); return { name: n, color: hit && hit.color || '#2481cc' }; }));
+  odCfgData.promos = odCfgData.promos || {};
+  names.forEach((n => { if (!odCfgData.promos[n]) { const k = Object.keys(odCfgData.promos).find((x => x.toLowerCase() === n.toLowerCase())); odCfgData.promos[n] = k ? odCfgData.promos[k] : []; } }));
+}
 function odCfg_renderWebs() {
+  odCfg_syncWebs();
   const list = document.getElementById('odCfgWebList');
   if (!list) return;
   if (odCfgData.webs.length === 0) {
     list.innerHTML = '<p class="text-gray-400 text-xs text-center py-4">ยังไม่มีเว็บ</p>';
     return;
   }
-  list.innerHTML = odCfgData.webs.map(((w, i) => `\n        <div class="flex items-center gap-2 bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl px-3 py-2">\n            <span class="w-3 h-3 rounded-full shrink-0" style="background:${odCfg_h(w.color)}"></span>\n            <span class="flex-1 font-bold text-sm text-slate-800 dark:text-white">${window.escapeHtml(w.name)}</span>\n            <input type="color" value="${odCfg_h(w.color)}" title="เปลี่ยนสี"\n                onchange="odCfgData.webs[${i}].color=this.value; odCfg_renderWebs(); odCfg_renderPromoWebSel(); odCfg_markDirty();"\n                class="w-7 h-7 rounded border-none cursor-pointer p-0">\n            <button onclick="odCfg_editWeb(${i})" class="text-sky-400 hover:text-sky-300 text-xs px-2 py-1 rounded border border-sky-500/30 hover:bg-sky-900/20 transition">✏️</button>\n            <button onclick="odCfg_delWeb(${i})" class="text-red-400 hover:text-red-300 text-xs px-2 py-1 rounded border border-red-500/30 hover:bg-red-900/20 transition">🗑️</button>\n        </div>`)).join('');
+  list.innerHTML = odCfgData.webs.map(((w, i) => `\n        <div class="flex items-center gap-2 bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl px-3 py-2">\n            <span class="w-3 h-3 rounded-full shrink-0" style="background:${odCfg_h(w.color)}"></span>\n            <span class="flex-1 font-bold text-sm text-slate-800 dark:text-white">${window.escapeHtml(w.name)}</span>\n            <input type="color" value="${odCfg_h(w.color)}" title="เปลี่ยนสี"\n                onchange="odCfgData.webs[${i}].color=this.value; odCfg_renderWebs(); odCfg_renderPromoWebSel(); odCfg_markDirty();"\n                class="w-7 h-7 rounded border-none cursor-pointer p-0">\n        </div>`)).join('');
 }
 
-window.odCfg_addWeb = async function() {
-  const {value: name} = await Swal.fire({
-    title: 'เพิ่มเว็บใหม่',
-    input: 'text',
-    inputPlaceholder: 'ชื่อเว็บ เช่น KK789',
-    showCancelButton: true,
-    confirmButtonText: 'เพิ่ม',
-    cancelButtonText: 'ยกเลิก',
-    customClass: {
-      popup: 'dark:bg-slate-800 dark:text-white rounded-2xl'
-    }
-  });
-  const nm = odCfg_clean(name).toUpperCase();
-  if (!nm) return;
-  if (odCfgData.webs.some((w => String(w.name).toUpperCase() === nm))) return Swal.fire('มีอยู่แล้ว', `เว็บ ${nm} มีอยู่แล้ว`, 'info');
-  odCfgData.webs.push({
-    name: nm,
-    color: '#2481cc'
-  });
-  if (!odCfgData.promos[nm]) odCfgData.promos[nm] = [];
-  odCfg_renderWebs();
-  odCfg_renderPromoWebSel();
-  odCfg_refreshPreview();
-};
 
-window.odCfg_editWeb = async function(i) {
-  const {value: name} = await Swal.fire({
-    title: 'แก้ไขชื่อเว็บ',
-    input: 'text',
-    inputValue: odCfgData.webs[i].name,
-    showCancelButton: true,
-    confirmButtonText: 'บันทึก',
-    customClass: {
-      popup: 'dark:bg-slate-800 dark:text-white rounded-2xl'
-    }
-  });
-  const nm = odCfg_clean(name).toUpperCase();
-  if (!nm) return;
-  const old = odCfgData.webs[i].name;
-  if (nm !== old && odCfgData.webs.some(((w, j) => j !== i && String(w.name).toUpperCase() === nm))) return Swal.fire('ชื่อซ้ำ', `มีเว็บ ${nm} อยู่แล้ว`, 'warning');
-  odCfgData.webs[i].name = nm;
-  if (odCfgData.promos[old] && old !== nm) {
-    odCfgData.promos[nm] = odCfgData.promos[old];
-    delete odCfgData.promos[old];
-  }
-  odCfg_renderWebs();
-  odCfg_renderPromoWebSel();
-  odCfg_refreshPreview();
-};
 
-window.odCfg_delWeb = async function(i) {
-  const {isConfirmed: isConfirmed} = await Swal.fire({
-    title: `ลบเว็บ "${odCfgData.webs[i].name}"?`,
-    icon: 'warning',
-    showCancelButton: true,
-    confirmButtonText: 'ลบ',
-    confirmButtonColor: '#ef4444',
-    customClass: {
-      popup: 'dark:bg-slate-800 dark:text-white rounded-2xl'
-    }
-  });
-  if (!isConfirmed) return;
-  delete odCfgData.promos[odCfgData.webs[i].name];
-  odCfgData.webs.splice(i, 1);
-  odCfg_renderWebs();
-  odCfg_renderPromoWebSel();
-  odCfg_refreshPreview();
-};
 
 function odCfg_renderPromoWebSel() {
   const sel = document.getElementById('odCfgPromoWebSel');

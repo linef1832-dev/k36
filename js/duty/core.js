@@ -300,18 +300,8 @@ window.loadDutyAccessAndRoles = async function() {
           } ]).then((() => {}), (() => {}));
         }
       } else {
-        customDutyRoles = {
-          Jun88: [],
-          MK8: [],
-          VV72: [],
-          TH26: [],
-          K188: [],
-          BT678: [],
-          PG688: [],
-          JL69: [],
-          NM9: [],
-          F168: []
-        };
+        customDutyRoles = {};
+        (typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : []).forEach((t => { customDutyRoles[t] = []; }));
         appDB.from('settings').upsert([ {
           key: 'duty_custom_roles',
           value: JSON.stringify(customDutyRoles)

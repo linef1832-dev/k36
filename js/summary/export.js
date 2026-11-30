@@ -68,7 +68,7 @@ window.exportSummaryToExcel = async function() {
       if (shiftFilter !== 'ALL') filteredData = filteredData.filter((item => smShiftMatch(item, shiftFilter)));
       if (odFilter !== 'ALL') filteredData = filteredData.filter((item => item.odType === odFilter || item.odType === undefined && odFilter === 'ปกติ'));
       if (typeof summaryActiveWebFilter !== 'undefined' && summaryActiveWebFilter !== 'ALL') filteredData = filteredData.filter((item => item.website === summaryActiveWebFilter));
-      const targetWebOrder = [ 'Jun88', 'MK8', 'VV72', 'TH26', 'F168', 'PG688', 'JL69', 'NM9', 'BT678', 'K188' ];
+      const targetWebOrder = (typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : []).slice();
       smWebList().concat(filteredData.map((x => x.website))).forEach((w => {
         if (w && !targetWebOrder.some((t => t.toLowerCase() === String(w).toLowerCase()))) targetWebOrder.push(w);
       }));

@@ -774,7 +774,7 @@
     const rulesHtml = () => {
       const t = tabOf(D.cfg) || {};
       const g = gapOf(D.cfg);
-      const ex = g > 0 ? `ทำ ${esc(webs[0] || 'Jun88')} วันนี้ → กลับไปทำ ${esc(webs[0] || 'Jun88')} ได้อีกครั้งเร็วสุด ${esc(fmtDate(addDays(S.date, g + 1)))}` : 'ไม่เว้น — วันพรุ่งนี้ทำเว็บเดิมซ้ำได้';
+      const ex = g > 0 ? `ทำ ${esc(webs[0] || 'เว็บ A')} วันนี้ → กลับไปทำ ${esc(webs[0] || 'เว็บ A')} ได้อีกครั้งเร็วสุด ${esc(fmtDate(addDays(S.date, g + 1)))}` : 'ไม่เว้น — วันพรุ่งนี้ทำเว็บเดิมซ้ำได้';
       return `<div class="rsx-cards">
         <div class="card">
           <div class="ic"><span class="material-icons">event_repeat</span></div>
