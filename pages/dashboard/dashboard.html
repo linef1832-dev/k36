@@ -315,29 +315,24 @@
                         <div class="flex flex-col gap-3 relative z-10">
                             <div>
                                 <label class="block text-[10px] text-gray-500 mb-1">วันที่</label>
-                                <input type="date" id="clearScheduleDate" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-sm font-bold outline-none focus:border-red-500 shadow-inner">
+                                <input type="date" id="clearScheduleDate" onchange="clearScheduleSync()" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-sm font-bold outline-none focus:border-red-500 shadow-inner">
                             </div>
                             <div class="grid grid-cols-2 gap-3">
                                 <div>
                                     <label class="block text-[10px] text-gray-500 mb-1">แผนก</label>
-                                    <select id="clearScheduleDept" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-[11px] font-bold outline-none focus:border-red-500 shadow-inner cursor-pointer">
-                                        <option value="all">🌐 ทุกแผนก</option>
-                                        <option value="AM">เฉพาะ AM</option>
-                                        <option value="OD">เฉพาะ OD</option>
-                                        <option value="AMQL">เฉพาะ AMQL</option>
-                                        
+                                    <select id="clearScheduleDept" onchange="clearScheduleSync()" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-[11px] font-bold outline-none focus:border-red-500 shadow-inner cursor-pointer">
+                                        <option value="">-- เลือกแผนก --</option>
                                     </select>
                                 </div>
                                 <div>
                                     <label class="block text-[10px] text-gray-500 mb-1">กะ</label>
-                                    <select id="clearScheduleShift" data-shift-options="any" data-shift-all="ทุกกะ" data-shift-short="1" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-[11px] font-bold outline-none focus:border-red-500 shadow-inner cursor-pointer">
-                                        <option value="all">ทุกกะ</option>
-                                    </select>
+                                    <select id="clearScheduleShift" data-shift-options="any" data-shift-blank="-- เลือกกะ --" data-shift-short="1" onchange="clearScheduleSync()" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-[11px] font-bold outline-none focus:border-red-500 shadow-inner cursor-pointer">
+</select>
                                 </div>
                             </div>
                             
                             <div class="mt-2 flex flex-col gap-2">
-                                <button type="button" onclick="clearAllSchedules()" class="w-full bg-red-600 hover:bg-red-500 text-white text-sm font-bold py-3 rounded-lg shadow-md transition flex items-center justify-center gap-1 active:scale-95 border border-red-500">
+                                <button type="button" id="clearScheduleBtn" onclick="clearAllSchedules()" disabled class="w-full bg-red-600 hover:bg-red-500 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-red-600 text-white text-sm font-bold py-3 rounded-lg shadow-md transition flex items-center justify-center gap-1 active:scale-95 border border-red-500">
                                     <span class="material-icons text-base">warning</span> ล้างข้อมูล
                                 </button>
                                <button type="button" id="undoScheduleBtn" onclick="undoClearSchedules()" class="hidden w-full bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold py-3 rounded-lg shadow-md transition flex items-center justify-center gap-2 active:scale-95 ring-2 ring-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.4)]">
