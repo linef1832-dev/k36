@@ -250,7 +250,7 @@ function renderTeamList() {
   const list = window._tlWork();
   const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const isAdmin = typeof window.sysIsAdmin === 'function' ? window.sysIsAdmin() : true;
-  const sysOpts = cur => [ '', ...window.TEAM_SYSTEMS ].map((v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${v || '—'}</option>`)).join('');
+  const sysOpts = cur => [ ...window.TEAM_SYSTEMS, '' ].map((v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${v || 'ไม่ระบุ'}</option>`)).join('');
   const rows = list.map(((t, i) => `<div class="tl-row" data-i="${i}">
       <span class="tl-n">${i + 1}</span>
       <input type="text" class="tl-name" data-f="name" value="${esc(t.name)}" placeholder="ชื่อเว็บ" ${isAdmin ? '' : 'disabled'}>
@@ -325,7 +325,7 @@ window.addTeam = async function() {
     title: '<div style="font-size:15px;font-weight:900">เพิ่มเว็บ</div>',
     html: `<div style="text-align:left;font-size:12.5px;display:flex;flex-direction:column;gap:10px">
       <label>ชื่อเว็บ<br><input id="tlNewName" type="text" placeholder="เช่น AB99" autocomplete="off" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"></label>
-      <label>ระบบ<br><select id="tlNewSys" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"><option value="">—</option>${window.TEAM_SYSTEMS.map((v => `<option value="${v}">${v}</option>`)).join('')}</select></label>
+      <label>ระบบ<br><select id="tlNewSys" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none">${window.TEAM_SYSTEMS.map((v => `<option value="${v}">${v}</option>`)).join('')}<option value="">ไม่ระบุ (ไม่ขึ้นในสรุปยอด)</option></select></label>
     </div>`,
     showCancelButton: true, confirmButtonText: 'เพิ่ม', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f',
     didOpen: el => setTimeout((() => el.querySelector('#tlNewName').focus()), 50),
@@ -399,7 +399,32 @@ window._tlPropagate = async function(renames, removed, userMoves) {
       log.push('บอทนับแชท');
     }
   } catch (e) { console.warn('propagate chatcount_settings', e); }
-  // 10) คีย์เก่าที่เลิกใช้
+  // 10) ตารางหน้าที่ วันนี้และอนาคต (duty_roster_<dept>_<date>_<shift> = {web:[คน]}) — เปลี่ยนชื่อเท่านั้น (ลบ = ปล่อยไว้เป็นประวัติ)
+  if (Object.keys(renames).length) {
+    const today = (() => { const d = new Date; return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); })();
+    const { data: rk } = await appDB.from('settings').select('key,value').like('key', 'duty_roster_%');
+    let n = 0;
+    for (const row of rk || []) {
+      const m = /^duty_roster_.+_(\d{4}-\d{2}-\d{2})_/.exec(row.key); if (!m || m[1] < today) continue;
+      let o; try { o = JSON.parse(row.value); } catch (e) { continue; } if (!o || typeof o !== 'object' || Array.isArray(o)) continue;
+      let ch = false; const nx = {}; Object.keys(o).forEach((w => { const t = mapName(w); if (t !== w) ch = true; nx[t] = o[w]; }));
+      if (ch) { await put(row.key, nx); n++; }
+    }
+    if (n) log.push(`ตารางหน้าที่ ${n} รายการ`);
+    // การจองเวลาพัก วันนี้และอนาคต
+    for (const r of Object.keys(renames)) { await appDB.from('schedules').update({ team: renames[r] }).eq('team', r).gte('work_date', today); }
+    // หมวดเว็บในคลังรูป / กลุ่ม Telegram / ชีท
+    for (const r of Object.keys(renames)) {
+      try { await appDB.from('image_gallery').update({ category: renames[r] }).eq('category', r); } catch (e) {}
+      try { await appDB.from('telegram_links').update({ category: renames[r] }).eq('category', r); } catch (e) {}
+      try { await appDB.from('sheets').update({ group_name: renames[r] }).eq('group_name', r); } catch (e) {}
+    }
+    log.push('คลังรูป/Telegram/ชีท');
+  }
+  // 11) โลโก้เว็บในสรุปยอด {web:url}
+  const lg = await getJ('summary_web_logos');
+  if (lg && typeof lg === 'object') { let ch = false; const nx = {}; Object.keys(lg).forEach((w => { if (gone(w)) { ch = true; return; } const t = mapName(w); if (t !== w) ch = true; nx[t] = lg[w]; })); if (ch) { await put('summary_web_logos', nx); window.summaryWebLogos = nx; } }
+  // 12) คีย์เก่าที่เลิกใช้
   try { await appDB.from('settings').delete().eq('key', 'summary_web_systems'); delete SETTINGS.summary_web_systems; } catch (e) {}
   if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
   return log;

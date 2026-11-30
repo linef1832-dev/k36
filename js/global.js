@@ -41,6 +41,7 @@ let currentUser = {};
 // รายการเว็บทั้งระบบมาจาก ตั้งค่าระบบ → รายการเว็บ (SETTINGS.team_list = [{name, system}]) ที่เดียว
 // TEAM_LIST ถูกเติมโดย loadTeamList() — อ้างอิงเดิมยังใช้ได้เพราะแก้ในตัว array เดิม
 let TEAM_LIST = [];
+window.TEAM_LIST = TEAM_LIST; // อ้างอิงตัวเดียวกัน (แก้ในตัว array เสมอ)
 window.TEAM_DEFS = null;
 window.loadTeamList = function() {
   const S = typeof SETTINGS !== 'undefined' && SETTINGS ? SETTINGS : {};
@@ -78,6 +79,7 @@ window.ensureTeamList = function(force) {
     const before = TEAM_LIST.join('|');
     window.loadTeamList();
     if (before !== TEAM_LIST.join('|') && before) window.teamsChanged();
+    if (typeof window.subscribeShiftChanges === 'function') window.subscribeShiftChanges(); // realtime กะ/เว็บ ทุกหน้า ไม่ต้องรอแดชบอร์ด
   })();
   return window._teamListLoaded;
 };
