@@ -298,6 +298,18 @@
                         <p class="text-[10px] text-gray-500 mt-auto pt-3 border-t border-slate-700 flex items-center gap-1"><span class="material-icons text-[12px]">info</span> เวลาเข้า-เลิกงานใช้เป็นฐานของกฎรอบเวลาพัก (เช่น เริ่มจองได้หลังเข้างาน) — ตั้งกฎที่แผงรอบเวลาพัก → ตั้งค่า</p>
                     </div>
 
+                    <div class="bg-[#151f32] p-5 rounded-2xl border border-slate-700 shadow-lg flex flex-col">
+                        <div class="flex justify-between items-center mb-4 border-b border-slate-700 pb-3">
+                            <h4 class="text-sky-400 font-bold flex items-center gap-2"><span class="material-icons text-lg">language</span> รายการเว็บ <span class="text-[10px] text-gray-500 font-normal">เพิ่ม/ลบเว็บ และลำดับที่แสดง</span></h4>
+                            <button onclick="saveTeamList()" class="bg-sky-600 hover:bg-sky-500 text-white text-[10px] px-3 py-1.5 rounded-lg shadow font-bold">บันทึก</button>
+                        </div>
+                        <div class="flex justify-between items-center mb-3">
+                            <span class="text-xs text-gray-500">เว็บทั้งหมดของระบบ · ใช้ในจัดหน้าที่ สิทธิ์ดูแลเว็บ เพดานพัก และสรุปยอด</span>
+                            <button onclick="addTeam()" class="text-[10px] text-sky-400 border border-sky-500/50 hover:bg-sky-900/30 px-3 py-1 rounded-lg transition flex items-center gap-1"><span class="material-icons text-[12px]">add</span> เพิ่ม</button>
+                        </div>
+                        <div id="teamListContainer" class="min-h-[80px] max-h-[360px] overflow-y-auto custom-scrollbar pr-1 flex-1"></div>
+                    </div>
+
                     <div class="bg-[#151f32] p-5 rounded-2xl border border-slate-700 shadow-lg lg:col-span-2">
                         <h4 class="text-blue-400 font-bold mb-4 flex items-center gap-2 border-b border-slate-700 pb-3"><span class="material-icons text-xl">schedule</span> รอบเวลาพัก <span class="text-[10px] text-gray-500 font-normal">เลือกว่าแต่ละแผนกใช้รอบไหนได้บ้าง</span></h4>
                         <div id="manualTimeSlotsContainer">

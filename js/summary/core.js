@@ -64,6 +64,8 @@ function smWebList() {
 
 function smSystemOf(web, customSystems) {
   if (customSystems && customSystems[web]) return customSystems[web];
+  const _ts = window.teamSystem ? window.teamSystem(web) : '';
+  if (_ts) return _ts;
   if ([ 'Jun88', 'MK8', 'VV72', 'TH26', 'BT678', 'K188' ].includes(web)) return 'K36';
   if (web === 'F168') return 'WG';
   if ([ 'PG688', 'JL69', 'NM9' ].includes(web)) return 'TCG';

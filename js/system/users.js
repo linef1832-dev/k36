@@ -883,6 +883,7 @@ async function refreshAdminData() {
   if (typeof renderQuotaSettings === 'function') renderQuotaSettings();
   if (typeof populateTeamSelects === 'function') populateTeamSelects();
   if (typeof renderOperatingHours === 'function') renderOperatingHours();
+  if (typeof renderTeamList === 'function') renderTeamList();
   setTimeout((() => {
     if (btn) btn.classList.remove('animate-spin');
   }), 800);

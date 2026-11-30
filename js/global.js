@@ -39,6 +39,31 @@ let appDB;
 let currentUser = {};
 
 let TEAM_LIST = [ 'Jun88', 'MK8', 'F168', 'PG688', 'JL69', 'NM9', 'VV72', 'TH26', 'BT678', 'K188' ];
+// รายการเว็บ: SETTINGS.team_list = [{name, system}] — โหลดแล้วแทนที่ TEAM_LIST ในตัวเดิม (อ้างอิงเดิมยังใช้ได้)
+window.TEAM_DEFAULT = TEAM_LIST.slice();
+window.TEAM_DEFS = null;
+window.loadTeamList = function() {
+  const S = typeof SETTINGS !== 'undefined' && SETTINGS ? SETTINGS : {};
+  let arr = null;
+  try { arr = JSON.parse(S.team_list || 'null'); } catch (e) { arr = null; }
+  if (!Array.isArray(arr) || !arr.length) arr = window.TEAM_DEFAULT.map((n => ({ name: n })));
+  const LEGACY_SYS = n => [ 'Jun88', 'MK8', 'VV72', 'TH26', 'BT678', 'K188' ].includes(n) ? 'K36' : n === 'F168' ? 'WG' : [ 'PG688', 'JL69', 'NM9' ].includes(n) ? 'TCG' : '';
+  window.TEAM_DEFS = arr.filter((t => t && String(t.name || '').trim())).map((t => ({ name: String(t.name).trim(), system: String(t.system || LEGACY_SYS(String(t.name).trim()) || '').trim() })));
+  TEAM_LIST.length = 0;
+  window.TEAM_DEFS.forEach((t => TEAM_LIST.push(t.name)));
+  return window.TEAM_DEFS;
+};
+window.teamSystem = name => { if (!window.TEAM_DEFS) window.loadTeamList(); const t = window.TEAM_DEFS.find((x => x.name === name)); return t ? t.system : ''; };
+window.teamsChanged = function() {
+  window.loadTeamList();
+  const call = fn => { if (typeof window[fn] === 'function') { try { const r = window[fn](); if (r && r.catch) r.catch((() => {})); } catch (e) {} } };
+  const pg = window._currentPageName || '';
+  if (pg === 'dashboard') { call('renderTeamList'); call('renderQuotaSettings'); call('refreshTimeSlots'); call('_myTodayRefresh'); }
+  else if (pg === 'roster') call('initRoster');
+  else if (pg === 'duty') call('refreshDutyData');
+  else if (pg === 'summary') call('renderSummaryDashboard');
+  window.dispatchEvent(new CustomEvent('k36:teams-changed'));
+};
 
 // ================================================================
 // กะการทำงาน (ศูนย์กลาง) — settings.shifts
@@ -160,6 +185,7 @@ window.subscribeShiftChanges = function() {
   try {
     window._shiftRtSub = appDB.channel('shift-defs').on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, (payload => {
       const key = payload.new && payload.new.key || payload.old && payload.old.key || '';
+      if (key === 'team_list') { if (typeof SETTINGS !== 'undefined') { if (payload.new) SETTINGS[key] = payload.new.value; else delete SETTINGS[key]; } if (window._tl && window._tl.dirty) return; return window.teamsChanged(); }
       if (key !== 'shifts' && !key.startsWith('open_time_') && !key.startsWith('close_time_')) return;
       if (typeof SETTINGS !== 'undefined') { if (payload.new) SETTINGS[key] = payload.new.value; else delete SETTINGS[key]; }
       if (window._shiftRtT) clearTimeout(window._shiftRtT);

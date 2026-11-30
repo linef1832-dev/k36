@@ -234,6 +234,132 @@ function renderOperatingHours() {
   }));
 }
 
+
+// ===== รายการเว็บ (TEAM_LIST) =====
+window._tl = window._tl || { work: null, dirty: 0 };
+window._tlWork = function() {
+  const W = window._tl;
+  if (!W.work) { W.work = JSON.parse(JSON.stringify(window.loadTeamList())); W.dirty = 0; }
+  return W.work;
+};
+window.TEAM_SYSTEMS = [ 'K36', 'WG', 'TCG' ];
+window.renderTeamList = renderTeamList;
+function renderTeamList() {
+  const container = document.getElementById('teamListContainer');
+  if (!container) return;
+  const list = window._tlWork();
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const isAdmin = typeof window.sysIsAdmin === 'function' ? window.sysIsAdmin() : true;
+  const sysOpts = cur => [ '', ...window.TEAM_SYSTEMS ].map((v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${v || '—'}</option>`)).join('');
+  const rows = list.map(((t, i) => `<div class="tl-row" data-i="${i}">
+      <span class="tl-n">${i + 1}</span>
+      <input type="text" class="tl-name" data-f="name" value="${esc(t.name)}" placeholder="ชื่อเว็บ" ${isAdmin ? '' : 'disabled'}>
+      <select class="tl-sys" data-f="system" ${isAdmin ? '' : 'disabled'}>${sysOpts(t.system)}</select>
+      ${isAdmin ? `<span class="tl-act">
+        <button type="button" data-act="up" title="เลื่อนขึ้น" ${i === 0 ? 'disabled' : ''}><span class="material-icons">expand_less</span></button>
+        <button type="button" data-act="down" title="เลื่อนลง" ${i === list.length - 1 ? 'disabled' : ''}><span class="material-icons">expand_more</span></button>
+        <button type="button" data-act="del" class="d" title="ลบเว็บ"><span class="material-icons">delete_outline</span></button>
+      </span>` : ''}
+    </div>`)).join('');
+  container.innerHTML = `
+    <style>
+      .tl{font-size:12.5px;color:var(--k-tx2)}
+      .tl-head,.tl-row{display:grid;grid-template-columns:24px minmax(0,1fr) 84px 92px;gap:8px;align-items:center}
+      .tl-head{padding:0 10px 6px;font-size:10.5px;font-weight:800;color:var(--k-mute);text-transform:uppercase}
+      .tl-head span:last-child{text-align:center}
+      .tl-row{padding:6px 10px;border:1px solid var(--k-line);border-radius:10px;margin-bottom:5px;background:var(--k-sunk);transition:background .15s}
+      .tl-row:hover{background:var(--k-panel);border-color:var(--k-line2)}
+      .tl-n{font-size:10.5px;font-weight:900;color:var(--k-mute);text-align:center}
+      .tl-name,.tl-sys{height:30px;padding:0 9px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:12.5px;outline:none;width:100%;min-width:0}
+      .tl-name:focus,.tl-sys:focus{border-color:var(--k-gold);box-shadow:0 0 0 3px rgba(232,193,90,.15)}
+      .tl-act{display:inline-flex;gap:3px;justify-content:center}
+      .tl-act button{width:26px;height:26px;border-radius:7px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center}
+      .tl-act button .material-icons{font-size:16px}
+      .tl-act button:hover:not(:disabled){background:var(--k-btn-h);color:var(--k-tx-strong)}
+      .tl-act button:disabled{opacity:.3;cursor:default}
+      .tl-act button.d{color:var(--k-red-tx);border-color:rgba(239,68,68,.35);margin-left:3px}
+      .tl-foot{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11px;color:var(--k-mute)}
+      .tl-foot .material-icons{font-size:14px}
+      .tl-foot.dirty{color:var(--k-amber-tx);font-weight:800}
+      .tl-foot button{margin-left:auto;height:26px;padding:0 10px;border-radius:8px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);font-weight:800;font-size:11px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+      .tl-foot button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+    </style>
+    <div class="tl">
+      ${rows ? `<div class="tl-head"><span>#</span><span>เว็บ</span><span>ระบบ</span><span>จัดการ</span></div>${rows}` : '<div class="sm-empty"><span class="material-icons">language</span>ยังไม่มีเว็บ</div>'}
+      <div class="tl-foot${window._tl.dirty ? ' dirty' : ''}"><span class="material-icons">${window._tl.dirty ? 'edit' : 'check_circle'}</span><span>${window._tl.dirty ? `มีการแก้ไข ${window._tl.dirty} รายการ ยังไม่บันทึก` : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span>${window._tl.dirty ? '<button type="button" onclick="discardTeamList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>' : ''}</div>
+    </div>`;
+  if (container._tlBound) return;
+  container._tlBound = true;
+  const collect = () => {
+    const L = window._tlWork();
+    container.querySelectorAll('.tl-row').forEach((row => {
+      const t = L[+row.dataset.i]; if (!t) return;
+      const n = row.querySelector('[data-f="name"]'), sy = row.querySelector('[data-f="system"]');
+      if (n) t.name = n.value.trim();
+      if (sy) t.system = sy.value;
+    }));
+  };
+  container._tlCollect = collect;
+  container.addEventListener('input', (() => { window._tl.dirty++; const ft = container.querySelector('.tl-foot'); if (ft) { ft.classList.add('dirty'); ft.innerHTML = `<span class="material-icons">edit</span><span>มีการแก้ไข ${window._tl.dirty} รายการ ยังไม่บันทึก</span><button type="button" onclick="discardTeamList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>`; } }));
+  container.addEventListener('click', (async ev => {
+    const b = ev.target.closest('button[data-act]'); if (!b) return;
+    const row = b.closest('.tl-row'); const i = +row.dataset.i; const L = window._tlWork();
+    collect();
+    if (b.dataset.act === 'up' && i > 0) { [L[i - 1], L[i]] = [ L[i], L[i - 1] ]; window._tl.dirty++; renderTeamList(); return; }
+    if (b.dataset.act === 'down' && i < L.length - 1) { [L[i + 1], L[i]] = [ L[i], L[i + 1] ]; window._tl.dirty++; renderTeamList(); return; }
+    if (b.dataset.act === 'del') {
+      const t = L[i];
+      const live = TEAM_LIST.includes(t.name);
+      if (live) {
+        const r = await Swal.fire({ icon: 'warning', title: `ลบเว็บ ${t.name}?`, html: `<div style="font-size:12.5px;text-align:left;line-height:1.7">เว็บนี้จะหายจากทุกหน้าหลังกด "บันทึก"<br>• ตารางหน้าที่/สิทธิ์ดูแลเว็บ/โควตา ที่ผูกกับเว็บนี้จะไม่ถูกแสดง (ข้อมูลเก่ายังอยู่ดูในประวัติได้)</div>`, showCancelButton: true, confirmButtonText: 'ลบ', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#dc2626' });
+        if (!r.isConfirmed) return;
+      }
+      L.splice(i, 1); window._tl.dirty++; renderTeamList();
+    }
+  }));
+}
+window.discardTeamList = function() { window._tl.work = null; window._tl.dirty = 0; renderTeamList(); };
+window.addTeam = async function() {
+  if (!window.sysRequireAdmin()) return;
+  const r = await Swal.fire({
+    title: '<div style="font-size:15px;font-weight:900">เพิ่มเว็บ</div>',
+    html: `<div style="text-align:left;font-size:12.5px;display:flex;flex-direction:column;gap:10px">
+      <label>ชื่อเว็บ<br><input id="tlNewName" type="text" placeholder="เช่น AB99" autocomplete="off" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"></label>
+      <label>ระบบ<br><select id="tlNewSys" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"><option value="">—</option>${window.TEAM_SYSTEMS.map((v => `<option value="${v}">${v}</option>`)).join('')}</select></label>
+    </div>`,
+    showCancelButton: true, confirmButtonText: 'เพิ่ม', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f',
+    didOpen: el => setTimeout((() => el.querySelector('#tlNewName').focus()), 50),
+    preConfirm: () => {
+      const name = (document.getElementById('tlNewName').value || '').trim();
+      if (!name) { Swal.showValidationMessage('ใส่ชื่อเว็บ'); return false; }
+      if (/[\s"'<>|_]/.test(name)) { Swal.showValidationMessage('ชื่อเว็บห้ามมีช่องว่างหรือเครื่องหมาย " \' < > | _'); return false; }
+      if (window._tlWork().some((t => t.name.toLowerCase() === name.toLowerCase()))) { Swal.showValidationMessage('มีเว็บนี้อยู่แล้ว'); return false; }
+      return { name: name, system: document.getElementById('tlNewSys').value };
+    }
+  });
+  if (!r.isConfirmed || !r.value) return;
+  window._tlWork().push(r.value); window._tl.dirty++; renderTeamList();
+};
+window.saveTeamList = async function() {
+  if (!window.sysRequireAdmin()) return;
+  const c = document.getElementById('teamListContainer');
+  if (c && c._tlCollect) c._tlCollect();
+  const L = window._tlWork();
+  if (!L.length) return Swal.fire('ต้องมีอย่างน้อย 1 เว็บ', '', 'warning');
+  const names = L.map((t => t.name.trim()));
+  if (names.some((n => !n))) return Swal.fire('ชื่อว่าง', 'มีเว็บที่ยังไม่มีชื่อ', 'warning');
+  const dup = names.find(((n, i) => names.findIndex((x => x.toLowerCase() === n.toLowerCase())) !== i));
+  if (dup) return Swal.fire('ชื่อซ้ำ', `เว็บ "${dup}" มีมากกว่า 1 รายการ`, 'warning');
+  const value = JSON.stringify(L.map((t => ({ name: t.name.trim(), system: t.system || '' }))));
+  const { error } = await appDB.from('settings').upsert([ { key: 'team_list', value: value } ]);
+  if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
+  SETTINGS.team_list = value;
+  try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่ารายการเว็บ', performed_by: window.currentUser?.username || 'admin', target_details: names.join(', ') } ]); } catch (e) {}
+  window._tl.work = null; window._tl.dirty = 0;
+  window.teamsChanged();
+  Swal.fire({ icon: 'success', title: 'บันทึกรายการเว็บแล้ว', text: 'มีผลทุกหน้าทันที', timer: 1500, showConfirmButton: false });
+};
+
 window.discardOperatingShifts = function() {
   window._sm.work = null; window._sm.dirty = 0;
   renderOperatingHours();
@@ -966,6 +1092,7 @@ window.loadSettings = async function() {
         SETTINGS[row.key] = row.value;
       }));
     }
+    if (typeof window.loadTeamList === 'function') window.loadTeamList();
     if (typeof window.loadShiftDefs === 'function') window.loadShiftDefs();
     if (typeof window.applyShiftOptions === 'function') window.applyShiftOptions();
     if (typeof window.subscribeShiftChanges === 'function') window.subscribeShiftChanges();
