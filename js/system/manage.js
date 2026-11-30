@@ -390,6 +390,9 @@ function renderOperatingHours() {
       .sm-foot{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11px;color:var(--k-mute)}
       .sm-foot .material-icons{font-size:14px}
       .sm-foot.dirty{color:var(--k-amber-tx);font-weight:800}
+      .sm-foot button{margin-left:auto;height:26px;padding:0 10px;border-radius:8px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);font-weight:800;font-size:11px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+      .sm-foot button .material-icons{font-size:14px}
+      .sm-foot button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
       .sm-empty{padding:28px 16px;text-align:center;color:var(--k-mute);border:1px dashed var(--k-line2);border-radius:12px}
       .sm-empty .material-icons{font-size:30px;display:block;margin:0 auto 6px;opacity:.6}
       /* จอแคบ: 2 บรรทัด — ชื่อ+คน+ปุ่ม / เวลา */
@@ -408,7 +411,7 @@ function renderOperatingHours() {
     </style>
     <div class="sm">
       ${rows ? `<div class="sm-head"><span></span><span>กะ</span><span>เวลาเข้า → เลิกงาน</span><span>พนักงาน</span><span>จัดการ</span></div>${rows}` : '<div class="sm-empty"><span class="material-icons">schedule</span>ยังไม่มีกะ — กด "+ เพิ่ม" เพื่อสร้างกะแรก</div>'}
-      <div class="sm-foot${window._sm.dirty ? ' dirty' : ''}"><span class="material-icons">${window._sm.dirty ? 'edit' : 'check_circle'}</span><span>${window._sm.dirty ? `มีการแก้ไข ${window._sm.dirty} รายการ ยังไม่บันทึก` : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span></div>
+      <div class="sm-foot${window._sm.dirty ? ' dirty' : ''}"><span class="material-icons">${window._sm.dirty ? 'edit' : 'check_circle'}</span><span>${window._sm.dirty ? `มีการแก้ไข ${window._sm.dirty} รายการ ยังไม่บันทึก` : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span>${window._sm.dirty ? '<button type="button" onclick="discardOperatingShifts()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>' : ''}</div>
     </div>`;
   if (container._smBound) return;
   container._smBound = true;
@@ -422,7 +425,7 @@ function renderOperatingHours() {
     }));
   };
   container._smCollect = collect;
-  container.addEventListener('input', (() => { window._sm.dirty++; const ft = container.querySelector('.sm-foot'); if (ft) { ft.classList.add('dirty'); ft.innerHTML = `<span class="material-icons">edit</span><span>มีการแก้ไข ${window._sm.dirty} รายการ ยังไม่บันทึก</span>`; } }));
+  container.addEventListener('input', (() => { window._sm.dirty++; const ft = container.querySelector('.sm-foot'); if (ft) { ft.classList.add('dirty'); ft.innerHTML = `<span class="material-icons">edit</span><span>มีการแก้ไข ${window._sm.dirty} รายการ ยังไม่บันทึก</span><button type="button" onclick="discardOperatingShifts()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>`; } }));
   container.addEventListener('click', (async ev => {
     const b = ev.target.closest('button[data-act]'); if (!b) return;
     const row = b.closest('.sm-row'); const i = +row.dataset.i; const L = window._smWork();
@@ -432,6 +435,11 @@ function renderOperatingHours() {
     if (b.dataset.act === 'del') { await window.deleteOperatingShift(L[i].id); }
   }));
 }
+
+window.discardOperatingShifts = function() {
+  window._sm.work = null; window._sm.dirty = 0;
+  renderOperatingHours();
+};
 
 async function addOperatingShift() {
   if (!window.sysRequireAdmin()) return;
