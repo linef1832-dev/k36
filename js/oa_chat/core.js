@@ -1852,7 +1852,9 @@ window.oa_renderRead = function () {
     const card = g => {
         const nm = oa_realName(g.name) ? g.name : ('ไม่ทราบชื่อ · …' + String(g.chat_id).slice(-6));
         const st = g.state;
-        const ageTxt = st === 'late' ? '⏱ ค้าง ' + oa_readAge(g.age) + ' แล้วค่อยมีคนตอบ · ' + tm(g.resolved_at)
+        const gone = st === 'late' && g.resolved_by === 'oa_gone';   // ไลน์ OA ปลิว/ถูกถอนสิทธิ์ → ปิดรายการด้วยป้าย oa_gone (SQL หรือส่วนเสริม)
+        const ageTxt = gone ? '🚫 ไลน์ปลิว · ค้างไว้ ' + oa_readAge(g.age) + ' · ปิดเมื่อ ' + tm(g.resolved_at)
+            : st === 'late' ? '⏱ ค้าง ' + oa_readAge(g.age) + ' แล้วค่อยมีคนตอบ · ' + tm(g.resolved_at)
             : (st === 'read' ? '⏱ ค้างมา ' : 'เพิ่งเปิด ') + oa_readAge(g.age);
         // แต่ละคนที่เปิดอ่าน: ถ้าเป็นคนเดียวกับที่มาตอบ → "เปิดแล้วตอบ" (เขียว) · ไม่ใช่ → "เปิดแล้วไม่ตอบ" (แดง/เหลือง)
         const readers = g.readers.map(r => {
@@ -1860,19 +1862,21 @@ window.oa_renderRead = function () {
             const isResolver = st === 'late' && g.resolved_by && String(r.username).toLowerCase() === String(g.resolved_by).toLowerCase();
             // ป้ายแดง "ไม่ตอบ" เฉพาะคนที่ "ตัวเอง" ปล่อยไว้เกินกำหนด · เปิดแล้วมีคนอื่นตอบภายในเวลา = ไม่ใช่ความผิด (เทา)
             let badge, note;
-            if (isResolver) { badge = `<span class="pc-badge done">👁 เปิดอ่าน → ตอบเอง</span>`; note = 'ตอบหลังเปิด ' + oa_readAge(a); }
+            if (gone) { badge = `<span class="pc-badge read">👁 เปิดอ่าน ไม่ตอบ</span>`; note = 'ปล่อยไว้ ' + oa_readAge(a) + ' จนไลน์ปลิว'; }
+            else if (isResolver) { badge = `<span class="pc-badge done">👁 เปิดอ่าน → ตอบเอง</span>`; note = 'ตอบหลังเปิด ' + oa_readAge(a); }
             else if (a >= MIN) { badge = `<span class="pc-badge ${st === 'late' ? 'read' : st}">👁 เปิดอ่าน ไม่ตอบ</span>`; note = 'ปล่อยไว้ ' + oa_readAge(a); }
             else if (st === 'late') { badge = `<span class="pc-badge wait">👁 เปิดอ่าน</span>`; note = 'มีคนตอบหลังเปิด ' + oa_readAge(a); }
             else { badge = `<span class="pc-badge ${st}">👁 เปิดอ่าน</span>`; note = oa_readAge(a); }
             return `<div class="pc-ev">${badge}<b>${esc(r.username)}</b><span class="pc-t">${tm(r.opened_at)} · ${note}</span></div>`;
         }).join('');
         const resolverOpened = st === 'late' && g.resolved_by && g.readers.some(r => String(r.username).toLowerCase() === String(g.resolved_by).toLowerCase());
-        const tail = st === 'late' ? `<div class="pc-ev"><span class="pc-badge done">✅ ${resolverOpened ? 'ตอบแล้ว' : 'มาตอบให้'}</span><b>${esc(g.resolved_by || 'ไม่ทราบชื่อ')}</b><span class="pc-t">${tm(g.resolved_at)}</span></div>`
+        const tail = gone ? `<div class="pc-ev"><span class="pc-badge read">🚫 ไลน์ปลิว</span><b>ตอบไม่ได้อีก — OA ถูกปิด/ถูกถอนสิทธิ์</b><span class="pc-t">${tm(g.resolved_at)}</span></div>`
+            : st === 'late' ? `<div class="pc-ev"><span class="pc-badge done">✅ ${resolverOpened ? 'ตอบแล้ว' : 'มาตอบให้'}</span><b>${esc(g.resolved_by || 'ไม่ทราบชื่อ')}</b><span class="pc-t">${tm(g.resolved_at)}</span></div>`
             : `<div class="pc-ev pc-wait"><span class="pc-badge wait">⏳</span>ยังไม่มีใครตอบ</div>`;
         const cls = st === 'read' ? 'pc-read' : st === 'soon' ? 'pc-read-soon' : 'pc-read-late';
         // ลิงก์เปิดแชทใน LINE ด้วยรหัสแชท — ลูกค้าเปลี่ยนชื่อ/บล็อก ก็ยังเปิดถูกแชท
         const url = 'https://chat.line.biz/' + encodeURIComponent(g.oa_id) + '/chat/' + encodeURIComponent(g.chat_id);
-        const openBtn = `<a class="pc-open" href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="เปิดแชทนี้ใน LINE OA"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>เปิดแชท</a>`;
+        const openBtn = gone ? '' : `<a class="pc-open" href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="เปิดแชทนี้ใน LINE OA"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>เปิดแชท</a>`;
         return `<div class="pc ${cls}"><div class="pc-head"><div class="pc-name"><button class="pc-copy" onclick="oa_copyName(event,'${esc(nm).replace(/'/g, "\\'")}')" title="คัดลอกชื่อ"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>${esc(nm)}${g.oa ? `<span class="pc-oa">${esc(g.oa)}</span>` : ''}${openBtn}</div><div class="pc-age ${st}">${ageTxt}</div></div><div class="pc-body">${readers}${tail}</div></div>`;
     };
     const PER = window.OA_READ_PER || 30;
