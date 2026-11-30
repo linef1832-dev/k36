@@ -1718,19 +1718,23 @@ function oa_subscribeRead() {
         const ch = window.appDB.channel('oa-views-live-' + Date.now())
             .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_views' }, (p) => {
                 // (AP89) เอาแถวที่เปลี่ยนมาอัปเดตหน้าจอทันที ไม่ต้องรอโหลดทั้งชุด (ช่วงวันกว้างโหลดหลายวิ) แล้วค่อยโหลดเต็มตามหลัง
+                const T = () => new Date().toLocaleTimeString('th-TH', { hour12: false }) + '.' + String(Date.now() % 1000).padStart(3, '0');
                 try {
                     const R = window._oaRead, row = p && p.new;
+                    const tag = row ? (p.eventType + ' ' + (row.chat_name || row.chat_id) + ' ' + (row.username || '') + (row.resolved_by ? ' → ตอบโดย ' + row.resolved_by : '')) : p.eventType;
                     if (R && R.loaded && row && row.id != null) {
                         const i = R.rows.findIndex(r => r.id === row.id);
                         if (p.eventType === 'DELETE') { if (i >= 0) R.rows.splice(i, 1); }
                         else if (i >= 0) R.rows[i] = Object.assign({}, R.rows[i], row);
                         else R.rows.push(row);
+                        const t0 = Date.now();
                         if (oa_isCurrent()) oa_renderRead();
-                    }
-                } catch (e) {}
+                        console.log('[OA อ่านไม่ตอบ] 📡 ' + T() + ' realtime ' + tag + ' · วาดใหม่ ' + (Date.now() - t0) + ' ms · แถวในหน่วยความจำ ' + (i >= 0 ? 'อัปเดต' : 'เพิ่มใหม่'));
+                    } else console.log('[OA อ่านไม่ตอบ] 📡 ' + T() + ' realtime ' + tag + ' · ยังไม่โหลด/ไม่มี id → ข้าม');
+                } catch (e) { console.warn('[OA อ่านไม่ตอบ] realtime handler error', e); }
                 // โหลดเต็มตามหลัง "อย่างมากทุก 3 วิ" (throttle) — ห้ามใช้แบบรอให้เงียบ (debounce) เพราะตารางนี้มีสัญญาณเข้าทุก 1–2 วิ จากพนักงานทุกคน
                 // แบบเดิมรอเงียบ 0.4 วิ → ไม่เคยเงียบ → ไม่เคยโหลด → ไปรอรอบ 30 วิ (นี่คือสาเหตุที่การ์ดย้ายช้า)
-                if (!t) t = setTimeout(() => { t = null; if (oa_isCurrent()) oa_loadRead(true); }, 3000);
+                if (!t) t = setTimeout(async () => { t = null; if (!oa_isCurrent()) return; const a = Date.now(); await oa_loadRead(true); console.log('[OA อ่านไม่ตอบ] 🔄 ' + T() + ' โหลดเต็มหลัง realtime เสร็จ ใช้เวลา ' + (Date.now() - a) + ' ms · แถว ' + window._oaRead.rows.length); }, 3000);
             })
             .subscribe();
         if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(ch);
