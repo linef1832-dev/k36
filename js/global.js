@@ -66,7 +66,7 @@ window._shiftNorm = s => {
   const toM = v => { const m = /^(\d{1,2}):(\d{2})/.exec(String(v || '')); return m ? +m[1] * 60 + +m[2] : null; };
   const o = toM(open), c = toM(close);
   const pages = {};
-  window.SHIFT_PAGES.forEach((([k]) => { pages[k] = s.pages && typeof s.pages === 'object' && k in s.pages ? !!s.pages[k] : true; }));
+  window.SHIFT_PAGES.forEach((([k]) => { pages[k] = true; })); // ทุกกะขึ้นทุกหน้า
   return {
     id: s.id, label: s.label || s.id, short: s.short || suf, order: +s.order || 0, color: s.color || '#94a3b8', icon: s.icon || 'schedule',
     open: open, close: close, night: o !== null && c !== null ? c <= o : /ดึก/.test(s.id), pages: pages, active: s.active !== false

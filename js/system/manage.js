@@ -340,18 +340,13 @@ function renderOperatingHours() {
   const users = Array.isArray(window.GLOBAL_USER_LIST) ? window.GLOBAL_USER_LIST : [];
   const rows = list.map(((s, i) => {
     const n = users.filter((u => u.allowed_shift === s.id)).length;
-    const onPages = window.SHIFT_PAGES.filter((([k]) => s.pages[k] !== false)).length;
     return `<div class="sm-row${s.active ? '' : ' off'}" data-i="${i}">
       <div class="sm-main">
         <span class="sm-ic" style="color:${esc(s.color)}"><span class="material-icons">${esc(s.icon)}</span></span>
         <input type="text" class="sm-name" data-f="label" value="${esc(s.label)}" placeholder="ชื่อกะ" ${isAdmin ? '' : 'disabled'}>
         <span class="sm-time"><input type="time" data-f="open" value="${esc(s.open)}" ${isAdmin ? '' : 'disabled'}><span>–</span><input type="time" data-f="close" value="${esc(s.close)}" ${isAdmin ? '' : 'disabled'}>${s.night ? '<em title="ข้ามเที่ยงคืน">ข้ามคืน</em>' : ''}</span>
-        <span class="sm-meta">${n} คน · ใช้ ${onPages}/${window.SHIFT_PAGES.length} หน้า</span>
-        ${isAdmin ? `<span class="sm-act"><button type="button" data-act="up" title="เลื่อนขึ้น">▲</button><button type="button" data-act="down" title="เลื่อนลง">▼</button><button type="button" data-act="pages" title="หน้าที่ใช้กะนี้"><span class="material-icons">tune</span></button><button type="button" data-act="del" class="d" title="ลบกะ"><span class="material-icons">close</span></button></span>` : ''}
-      </div>
-      <div class="sm-pages" style="display:none">
-        <span class="lb">แสดงกะนี้ที่หน้า:</span>
-        ${window.SHIFT_PAGES.map((([k, lb]) => `<label class="sm-ck"><input type="checkbox" data-page="${k}" ${s.pages[k] !== false ? 'checked' : ''}><i></i>${esc(lb)}</label>`)).join('')}
+        <span class="sm-meta">${n} คน</span>
+        ${isAdmin ? `<span class="sm-act"><button type="button" data-act="up" title="เลื่อนขึ้น">▲</button><button type="button" data-act="down" title="เลื่อนลง">▼</button><button type="button" data-act="del" class="d" title="ลบกะ"><span class="material-icons">close</span></button></span>` : ''}
       </div>
     </div>`;
   })).join('');
@@ -373,8 +368,6 @@ function renderOperatingHours() {
       .sm-act button .material-icons{font-size:14px}
       .sm-act button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
       .sm-act button.d{color:var(--k-red-tx);border-color:rgba(239,68,68,.4)}
-      .sm-pages{display:flex;flex-wrap:wrap;gap:6px 10px;padding:6px 10px 9px 36px;border-top:1px dashed var(--k-line);align-items:center}
-      .sm-pages .lb{font-size:10.5px;color:var(--k-mute);font-weight:800;width:100%}
       .sm-ck{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;cursor:pointer;color:var(--k-tx2)}
       .sm-ck input{display:none}
       .sm-ck i{width:15px;height:15px;border-radius:4px;border:1px solid var(--k-line3);background:var(--k-field);display:inline-flex;align-items:center;justify-content:center}
@@ -395,17 +388,14 @@ function renderOperatingHours() {
       const g = f => { const e = row.querySelector(`[data-f="${f}"]`); return e ? e.value : undefined; };
       const label = (g('label') || '').trim(); if (label) s.label = label;
       s.open = g('open') || ''; s.close = g('close') || '';
-      row.querySelectorAll('input[data-page]').forEach((cb => { s.pages[cb.dataset.page] = cb.checked; }));
     }));
   };
   container._smCollect = collect;
   container.addEventListener('input', (() => { window._sm.dirty++; const f = container.querySelector('.sm-foot span'); if (f) f.textContent = `มีการแก้ไข ${window._sm.dirty} รายการ ยังไม่บันทึก`; }));
-  container.addEventListener('change', (ev => { if (ev.target.matches('input[data-page]')) { collect(); window._sm.dirty++; } }));
   container.addEventListener('click', (async ev => {
     const b = ev.target.closest('button[data-act]'); if (!b) return;
     const row = b.closest('.sm-row'); const i = +row.dataset.i; const L = window._smWork();
     collect();
-    if (b.dataset.act === 'pages') { const p = row.querySelector('.sm-pages'); p.style.display = p.style.display === 'none' ? 'flex' : 'none'; return; }
     if (b.dataset.act === 'up' && i > 0) { [L[i - 1], L[i]] = [ L[i], L[i - 1] ]; window._sm.dirty++; renderOperatingHours(); return; }
     if (b.dataset.act === 'down' && i < L.length - 1) { [L[i + 1], L[i]] = [ L[i], L[i + 1] ]; window._sm.dirty++; renderOperatingHours(); return; }
     if (b.dataset.act === 'del') { await window.deleteOperatingShift(L[i].id); }
@@ -438,8 +428,7 @@ async function addOperatingShift() {
   if (!r.isConfirmed || !r.value) return;
   const v = r.value;
   const L = window._smWork();
-  const pages = {}; window.SHIFT_PAGES.forEach((([k]) => { pages[k] = true; }));
-  L.push({ id: 'กะ' + v.suf, label: v.label, short: v.suf, order: L.length + 1, color: v.color, icon: v.icon, open: v.open, close: v.close, night: false, pages: pages, active: true });
+  L.push({ id: 'กะ' + v.suf, label: v.label, short: v.suf, order: L.length + 1, color: v.color, icon: v.icon, open: v.open, close: v.close, night: false, pages: {}, active: true });
   window._sm.dirty++;
   renderOperatingHours();
 }
@@ -499,7 +488,7 @@ async function deleteOperatingShift(id) {
     [ 'custom_time_slots', 'break_min_remain', 'break_web_groups' ].forEach(stripShift);
     // 3. รายการกะ
     L.splice(L.findIndex((x => x.id === id)), 1);
-    ups.push({ key: 'shifts', value: JSON.stringify(L.map(((x, i) => ({ id: x.id, label: x.label, short: x.short, order: i + 1, color: x.color, icon: x.icon, pages: x.pages, active: x.active !== false })))) });
+    ups.push({ key: 'shifts', value: JSON.stringify(L.map(((x, i) => ({ id: x.id, label: x.label, short: x.short, order: i + 1, color: x.color, icon: x.icon, active: x.active !== false })))) });
     const { error: e1 } = await appDB.from('settings').delete().in('key', delKeys); if (e1) throw e1;
     const { error: e2 } = await appDB.from('settings').upsert(ups); if (e2) throw e2;
     delKeys.forEach((k => delete SETTINGS[k]));
@@ -522,7 +511,7 @@ async function saveTimeSettings() {
     if (!s.label) return Swal.fire('ชื่อว่าง', `กะ ${s.id} ยังไม่มีชื่อ`, 'warning');
     if (!s.open || !s.close) return Swal.fire('เวลาไม่ครบ', `${s.label} ยังใส่เวลาเข้า/เลิกงานไม่ครบ`, 'warning');
   }
-  const ups = [ { key: 'shifts', value: JSON.stringify(L.map(((x, i) => ({ id: x.id, label: x.label, short: x.short, order: i + 1, color: x.color, icon: x.icon, pages: x.pages, active: x.active !== false })))) } ];
+  const ups = [ { key: 'shifts', value: JSON.stringify(L.map(((x, i) => ({ id: x.id, label: x.label, short: x.short, order: i + 1, color: x.color, icon: x.icon, active: x.active !== false })))) } ];
   L.forEach((s => { const suf = window.shiftSuffix(s.id); ups.push({ key: `open_time_${suf}`, value: s.open }); ups.push({ key: `close_time_${suf}`, value: s.close }); }));
   const { error } = await appDB.from('settings').upsert(ups);
   if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
