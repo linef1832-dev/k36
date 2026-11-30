@@ -51,57 +51,22 @@ function smShiftMatch(item, f) {
   return item.shift === f;
 }
 
-const SM_DEFAULT_WEBS = [];
-
+// รายชื่อเว็บ + ระบบหลังบ้าน (K36/WG/TCG) มาจาก ตั้งค่าระบบ → รายการเว็บ ที่เดียว
 function smWebList() {
-  const base = typeof TEAM_LIST !== 'undefined' && TEAM_LIST.length > 0 ? TEAM_LIST : SM_DEFAULT_WEBS;
-  const out = [ ...base ];
-  Object.keys(window.smWebSystems || {}).forEach((w => {
-    if (w && !out.some((x => x.toLowerCase() === w.toLowerCase()))) out.push(w);
-  }));
-  return out;
+  return typeof TEAM_LIST !== 'undefined' ? TEAM_LIST.slice() : [];
 }
 
-function smSystemOf(web, customSystems) {
-  if (customSystems && customSystems[web]) return customSystems[web];
-  const _ts = window.teamSystem ? window.teamSystem(web) : '';
-  return _ts || 'SYSTEM';
+function smSystemOf(web) {
+  const t = window.teamSystem ? window.teamSystem(web) : '';
+  return t || 'SYSTEM';
 }
 
 function smCustomSystems() {
-  if (window.smWebSystems) return window.smWebSystems;
-  try {
-    return JSON.parse(localStorage.getItem('custom_web_systems') || '{}');
-  } catch (e) {
-    return {};
-  }
+  const o = {};
+  (window.TEAM_DEFS || []).forEach((t => { if (t.system) o[t.name] = t.system; }));
+  return o;
 }
-
-window.smLoadWebSystems = async function(force) {
-  try {
-    if (force && window.clearQueryCache) window.clearQueryCache('sum_websys');
-    const q = () => appDB.from('settings').select('value').eq('key', 'summary_web_systems').maybeSingle();
-    const {data: data} = await (window.cachedQuery ? window.cachedQuery('sum_websys', q, 3e5) : q());
-    let v = data && data.value;
-    if (typeof v === 'string') {
-      try {
-        v = JSON.parse(v);
-      } catch (e) {
-        v = null;
-      }
-    }
-    if (v && typeof v === 'object') window.smWebSystems = v; else {
-      try {
-        window.smWebSystems = JSON.parse(localStorage.getItem('custom_web_systems') || '{}');
-      } catch (e) {
-        window.smWebSystems = {};
-      }
-    }
-  } catch (e) {
-    if (!window.smWebSystems) window.smWebSystems = {};
-  }
-  smRenderDropLabels();
-};
+window.smLoadWebSystems = async function() { smRenderDropLabels(); };
 
 function smRenderDropLabels() {
   const cs = smCustomSystems();
