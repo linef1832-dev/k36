@@ -453,6 +453,32 @@ const PERM_GROUPS = [ {
     isSub: true
   } ]
 }, {
+  id: 'page_sms_alert',
+  name: 'แจ้งไฟดับ / เน็ตล่ม (SMS)',
+  icon: 'sms_failed',
+  theme: 'amber',
+  items: [ {
+    id: 'sms_alert',
+    name: 'เข้าหน้าแจ้งไฟดับ (ดูประวัติใครแจ้งอะไร)',
+    isSub: false
+  }, {
+    id: 'sms_alert_ack',
+    name: 'กดรับทราบรายการแจ้ง',
+    isSub: true
+  }, {
+    id: 'sms_alert_toggle',
+    name: 'เปิด/ปิดระบบรับแจ้ง',
+    isSub: true
+  }, {
+    id: 'sms_alert_contacts',
+    name: 'จัดการเบอร์พนักงาน',
+    isSub: true
+  }, {
+    id: 'sms_alert_settings',
+    name: 'ตั้งค่า Telegram / Twilio / คำตีความ',
+    isSub: true
+  } ]
+}, {
   id: 'page_discord',
   name: 'เครื่องมือ DISCORD',
   icon: 'discord',
