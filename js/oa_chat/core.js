@@ -1777,7 +1777,14 @@ window.oa_renderRead = function () {
         return;
     }
     // ลูกค้าบล็อก/ออกจากห้อง/ลบบัญชี (ส่วนขยายปิดให้ด้วย resolved_by='blocked') → ตอบไม่ได้อยู่แล้ว ไม่แสดงเลย
-    const rows = R.rows.filter(r => r.resolved_by !== 'blocked');
+    // (AP92) ช่วงวันที่ใช้กับทุกอย่าง รวมแถวที่ยังไม่ตอบด้วย (นับตามวันทำงานที่เปิดอ่าน) — เดิม "ยังไม่ตอบ" โผล่ทุกวันไม่สนช่วงที่เลือก
+    const { from, to } = oa_readRange();
+    const rangeTxt = from === to ? from : from + ' ถึง ' + to;
+    const inRange = r => r.work_date >= from && r.work_date <= to;
+    const rows0 = R.rows.filter(r => r.resolved_by !== 'blocked');
+    const rows = rows0.filter(inRange);
+    // ยังไม่ตอบที่อยู่นอกช่วง (ค้างจากวันก่อน) — นับไว้บอกผู้ใช้ให้ขยายช่วงดู
+    const outChats = new Set(rows0.filter(r => !r.resolved_at && !inRange(r)).map(r => r.oa_id + '|' + r.chat_id)).size;
     // รวมเป็นราย "แชท": 1 การ์ด = ลูกค้า 1 คน ใน OA 1 ตัว · ข้างในลิสต์ทุกคนที่เปิดอ่าน
     const byChat = {};
     rows.forEach(r => {
@@ -1821,17 +1828,15 @@ window.oa_renderRead = function () {
     const all0 = all.filter(g => g.state !== 'ontime');
     const nRead = all0.filter(g => g.state === 'read').length, nLate = all0.filter(g => g.state === 'late').length, nSoon = all0.filter(g => g.state === 'soon').length;
     S('oaReadPend', nRead); S('oaReadLate', nLate);
-    S('oaReadPendSub', 'ยังไม่มีใครตอบ · แสดงเสมอทุกวัน' + (nSoon ? ' · เพิ่งเปิด ยังไม่ถึง ' + (window.OA_READ_MIN || 10) + ' นาที อีก ' + nSoon : ''));
+    S('oaReadPendSub', 'ยังไม่มีใครตอบ ในช่วงวันที่ที่เลือก' + (outChats ? ' · ค้างจากวันก่อนหน้าอีก ' + outChats + ' แชท (เลือก 7 วัน เพื่อดู)' : '') + (nSoon ? ' · เพิ่งเปิด ยังไม่ถึง ' + (window.OA_READ_MIN || 10) + ' นาที อีก ' + nSoon : ''));
 
     document.querySelectorAll('#oaReadTabs .oa-kpi-tab').forEach(b => b.classList.toggle('on', b.dataset.view === view));
-    const { from, to } = oa_readRange();
-    const rangeTxt = from === to ? from : from + ' ถึง ' + to;
     S('oaReadLateSub', 'ประวัติ ' + rangeTxt);
     // ไฮไลต์ปุ่มลัดที่ตรงกับช่วงที่เลือกอยู่ (ถ้าเลือกเองไม่ตรงปุ่มไหน = ไม่ไฮไลต์)
     document.querySelectorAll('#oaReadQuick .oa-chip').forEach(b => {
         b.classList.toggle('on', from === oa_workDate(-Number(b.dataset.from || 0)) && to === oa_workDate(-Number(b.dataset.to || 0)));
     });
-    S('oaReadTitle', view === 'read' ? 'อ่านไม่ตอบเกิน ' + (window.OA_READ_MIN || 10) + ' นาที ยังไม่มีใครตอบ (แสดงเสมอทุกวัน)' : 'อ่านไม่ตอบเกิน ' + (window.OA_READ_MIN || 10) + ' นาที แล้วมีคนมาเคลียร์ให้ · ' + rangeTxt);
+    S('oaReadTitle', view === 'read' ? 'อ่านไม่ตอบเกิน ' + (window.OA_READ_MIN || 10) + ' นาที ยังไม่มีใครตอบ · ' + rangeTxt : 'อ่านไม่ตอบเกิน ' + (window.OA_READ_MIN || 10) + ' นาที แล้วมีคนมาเคลียร์ให้ · ' + rangeTxt);
     const badge = document.getElementById('oaReadBadge');
     if (badge) { badge.textContent = nRead; badge.style.display = nRead ? '' : 'none'; }
     S('oaReadUpd', (R._at ? 'อัปเดต ' + new Date(R._at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '') + (R._cut ? ' · ช่วงวันที่กว้างเกิน แสดงประวัติได้ไม่ครบ ลองเลือกช่วงสั้นลง' : ''));
