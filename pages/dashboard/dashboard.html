@@ -271,108 +271,116 @@
             </div>
         </div>
 
-        <div id="adminView_settings" class="hidden flex-col gap-6 w-full animate-fade-in">
-            <div class="flex items-center gap-3 bg-[#151f32] p-4 rounded-2xl border border-slate-700/50">
-                <div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-amber-400 to-orange-500 flex items-center justify-center shadow-inner">
-                    <span class="material-icons text-3xl text-white drop-shadow-md">tune</span>
-                </div>
-                <div>
-                    <h3 class="font-extrabold text-xl text-white tracking-wide">ตั้งค่าระบบ (System Settings)</h3>
-                    <p class="text-xs text-gray-400">จัดการเวลาทำงาน ขีดจำกัด และโควตาพนักงาน</p>
-                </div>
+        <div id="adminView_settings" class="hidden flex-col w-full animate-fade-in st">
+            <style>
+              #adminView_settings.st{--a:232,193,90;gap:12px;font-size:13px;color:var(--k-tx)}
+              .st .st-panel{background:var(--k-panel);border:1px solid var(--k-line);border-radius:14px;box-shadow:var(--k-shadow);display:flex;flex-direction:column;min-width:0}
+              .st .st-top{display:flex;flex-direction:row;align-items:center;gap:12px;padding:12px 16px}
+              .st .st-top .ic{width:38px;height:38px;border-radius:11px;background:rgba(var(--a),.16);border:1px solid rgba(var(--a),.4);color:var(--k-gold-tx);display:flex;align-items:center;justify-content:center;flex:none}
+              .st .st-top h1{margin:0;font-size:16px;font-weight:900;color:var(--k-tx-strong)}
+              .st .st-top p{margin:1px 0 0;font-size:11.5px;color:var(--k-mute)}
+              .st .st-head{display:flex;align-items:center;gap:8px;padding:11px 16px;border-bottom:1px solid var(--k-line);flex-wrap:wrap}
+              .st .st-head .material-icons{font-size:18px;color:var(--k-gold-tx)}
+              .st .st-head h4{margin:0;font-size:13.5px;font-weight:900;color:var(--k-tx-strong)}
+              .st .st-head small{font-size:11px;color:var(--k-mute);font-weight:600}
+              .st .st-head .sp{flex:1}
+              .st .st-head.danger .material-icons{color:var(--k-red-tx)}
+              .st .st-body{padding:12px 16px;display:flex;flex-direction:column;gap:10px;flex:1;min-width:0}
+              .st .st-note{font-size:11px;color:var(--k-mute);display:flex;align-items:flex-start;gap:5px;line-height:1.5}
+              .st .st-note .material-icons{font-size:13px;margin-top:1px;flex:none}
+              .st .st-foot{padding:9px 16px;border-top:1px solid var(--k-line);background:var(--k-sunk);border-radius:0 0 14px 14px;font-size:11px;color:var(--k-mute);display:flex;align-items:center;gap:5px}
+              .st .st-foot .material-icons{font-size:13px}
+              .st .st-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:30px;padding:0 14px;border-radius:999px;font-size:12.5px;font-weight:900;white-space:nowrap;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);cursor:pointer;transition:background .12s,color .12s,filter .12s}
+              .st .st-btn .material-icons{font-size:15px;color:inherit}
+              .st .st-btn:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+              .st .st-btn:active{transform:scale(.97)}
+              .st .st-btn.primary{background:rgb(var(--a));border-color:rgb(var(--a));color:var(--k-gold-ink)}
+              .st .st-btn.primary:hover{filter:brightness(1.06);color:var(--k-gold-ink)}
+              .st .st-btn.danger{background:rgba(239,68,68,.10);border-color:rgba(239,68,68,.35);color:var(--k-red-tx)}
+              .st .st-btn.danger:hover{background:rgba(239,68,68,.18);color:var(--k-red-tx)}
+              .st .st-btn.success{background:#16a34a;border-color:#16a34a;color:#fff}
+              .st .st-btn.sm{height:28px;padding:0 12px;font-size:12px}
+              .st .st-btn[disabled]{opacity:.45;cursor:not-allowed;transform:none}
+              .st .st-f{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:var(--k-mute)}
+              .st .st-ctl{height:32px;border:1px solid var(--k-line2);border-radius:8px;background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:12.5px;padding:0 10px;outline:none;width:100%;font-family:inherit}
+              .st .st-ctl:focus{border-color:rgba(var(--a),.7);box-shadow:0 0 0 3px rgba(var(--a),.14)}
+              .st .st-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+              .st .st-scroll{overflow-y:auto;max-height:420px;padding-right:2px}
+              .st .st-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;align-items:start}
+              .st .st-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+              @media (max-width:1100px){.st .st-cols{grid-template-columns:1fr}}
+              /* ให้แผงย่อยที่สคริปต์วาดเองกลมกลืน */
+              .st .sm-row,.st .tl-row{background:var(--k-sunk)}
+            </style>
+
+            <div class="st-panel st-top">
+                <div class="ic"><span class="material-icons">tune</span></div>
+                <div><h1>ตั้งค่าระบบ</h1><p>กะการทำงาน · รายการเว็บ · รอบเวลาพัก · เพดานพัก</p></div>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                
-                <div class="flex flex-col gap-6">
-                    <div class="bg-[#151f32] p-5 rounded-2xl border border-slate-700 shadow-lg flex flex-col">
-                        <div class="flex justify-between items-center mb-4 border-b border-slate-700 pb-3">
-                            <h4 class="text-emerald-400 font-bold flex items-center gap-2"><span class="material-icons text-lg">work_history</span> กะการทำงาน <span class="text-[10px] text-gray-500 font-normal">เพิ่ม/ลบกะ และเวลาเข้า-เลิกงาน</span></h4>
-                            <button onclick="saveTimeSettings()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] px-3 py-1.5 rounded-lg shadow font-bold">บันทึก</button>
+            <div class="st-cols">
+                <div class="st-col">
+
+                    <div class="st-panel">
+                        <div class="st-head"><span class="material-icons">work_history</span><h4>กะการทำงาน</h4><small>เพิ่ม/ลบกะ และเวลาเข้า-เลิกงาน</small><span class="sp"></span>
+                            <button onclick="addOperatingShift()" class="st-btn sm"><span class="material-icons">add</span>เพิ่ม</button>
+                            <button onclick="saveTimeSettings()" class="st-btn sm primary"><span class="material-icons">save</span>บันทึก</button>
                         </div>
-                        <div class="flex justify-between items-center mb-3">
-                            <span class="text-xs text-gray-500">กะทั้งหมดของระบบ · ตั้งชื่อและเวลาเข้า-เลิกงาน · กะที่เพิ่มจะใช้ได้ทุกหน้า</span>
-                            <button onclick="addOperatingShift()" class="text-[10px] text-emerald-400 border border-emerald-500/50 hover:bg-emerald-900/30 px-3 py-1 rounded-lg transition flex items-center gap-1">+ เพิ่ม</button>
+                        <div class="st-body">
+                            <div id="operatingTimeContainer" class="st-scroll"></div>
                         </div>
-                        <div id="operatingTimeContainer" class="mb-4 min-h-[120px] max-h-[360px] overflow-y-auto custom-scrollbar pr-1 flex-1"></div>
-                        <p class="text-[10px] text-gray-500 mt-auto pt-3 border-t border-slate-700 flex items-center gap-1"><span class="material-icons text-[12px]">info</span> เวลาเข้า-เลิกงานใช้เป็นฐานของกฎรอบเวลาพัก (เช่น เริ่มจองได้หลังเข้างาน) — ตั้งกฎที่แผงรอบเวลาพัก → ตั้งค่า</p>
+                        <div class="st-foot"><span class="material-icons">info</span>เวลาเข้า-เลิกงานเป็นฐานของกฎรอบเวลาพัก (เช่น เริ่มจองได้หลังเข้างาน) — ตั้งกฎที่แผงรอบเวลาพัก → ตั้งค่า</div>
                     </div>
 
-                    <div class="bg-[#151f32] p-5 rounded-2xl border border-slate-700 shadow-lg flex flex-col">
-                        <div class="flex justify-between items-center mb-4 border-b border-slate-700 pb-3">
-                            <h4 class="text-sky-400 font-bold flex items-center gap-2"><span class="material-icons text-lg">language</span> รายการเว็บ <span class="text-[10px] text-gray-500 font-normal">เพิ่ม/ลบเว็บ และลำดับที่แสดง</span></h4>
-                            <button onclick="saveTeamList()" class="bg-sky-600 hover:bg-sky-500 text-white text-[10px] px-3 py-1.5 rounded-lg shadow font-bold">บันทึก</button>
+                    <div class="st-panel">
+                        <div class="st-head"><span class="material-icons">language</span><h4>รายการเว็บ</h4><small>เว็บทั้งหมดของระบบ และลำดับที่แสดง</small><span class="sp"></span>
+                            <button onclick="addTeam()" class="st-btn sm"><span class="material-icons">add</span>เพิ่ม</button>
+                            <button onclick="saveTeamList()" class="st-btn sm primary"><span class="material-icons">save</span>บันทึก</button>
                         </div>
-                        <div class="flex justify-between items-center mb-3">
-                            <span class="text-xs text-gray-500">เว็บทั้งหมดของระบบ · ใช้ในจัดหน้าที่ สิทธิ์ดูแลเว็บ เพดานพัก และสรุปยอด</span>
-                            <button onclick="addTeam()" class="text-[10px] text-sky-400 border border-sky-500/50 hover:bg-sky-900/30 px-3 py-1 rounded-lg transition flex items-center gap-1"><span class="material-icons text-[12px]">add</span> เพิ่ม</button>
+                        <div class="st-body">
+                            <div id="teamListContainer" class="st-scroll"></div>
                         </div>
-                        <div id="teamListContainer" class="min-h-[80px] max-h-[360px] overflow-y-auto custom-scrollbar pr-1 flex-1"></div>
+                        <div class="st-foot"><span class="material-icons">info</span>เพิ่ม/ลบเว็บได้ที่นี่ที่เดียว · ใช้ในจัดหน้าที่ สิทธิ์ดูแลเว็บ เพดานพัก สรุปยอด นับแชท และ OD</div>
                     </div>
 
-                    <div class="bg-[#151f32] p-5 rounded-2xl border border-slate-700 shadow-lg lg:col-span-2">
-                        <h4 class="text-blue-400 font-bold mb-4 flex items-center gap-2 border-b border-slate-700 pb-3"><span class="material-icons text-xl">schedule</span> รอบเวลาพัก <span class="text-[10px] text-gray-500 font-normal">เลือกว่าแต่ละแผนกใช้รอบไหนได้บ้าง</span></h4>
-                        <div id="manualTimeSlotsContainer">
-                            <div class="text-center text-gray-600 text-xs py-4">กำลังโหลด…</div>
+                    <div class="st-panel">
+                        <div class="st-head danger"><span class="material-icons">delete_sweep</span><h4>ล้างกระดาน</h4><small>ลบการจองเวลาพักของวัน/แผนก/กะ ที่เลือก ให้จองใหม่</small></div>
+                        <div class="st-body">
+                            <label class="st-f">วันที่<input type="date" id="clearScheduleDate" onchange="clearScheduleSync()" class="st-ctl"></label>
+                            <div class="st-grid">
+                                <label class="st-f">แผนก<select id="clearScheduleDept" onchange="clearScheduleSync()" class="st-ctl"><option value="">-- เลือกแผนก --</option></select></label>
+                                <label class="st-f">กะ<select id="clearScheduleShift" data-shift-options="any" data-shift-blank="-- เลือกกะ --" data-shift-short="1" onchange="clearScheduleSync()" class="st-ctl"></select></label>
+                            </div>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                                <button type="button" id="clearScheduleBtn" onclick="clearAllSchedules()" disabled class="st-btn danger"><span class="material-icons">warning</span>ล้างข้อมูล</button>
+                                <button type="button" id="undoScheduleBtn" onclick="undoClearSchedules()" class="hidden st-btn success"><span class="material-icons">restore</span>กู้คืนล่าสุด<span class="undo-count"></span></button>
+                            </div>
                         </div>
+                        <div class="st-foot"><span class="material-icons">info</span>ต้องเลือกวันที่ แผนก และกะ ให้ครบก่อน · ก่อนลบระบบสำรองไว้ กู้คืนได้</div>
                     </div>
 
-                    <div class="bg-[#151f32] p-5 rounded-2xl border border-red-900/50 shadow-lg relative overflow-hidden flex flex-col">
-                        <div class="absolute top-0 right-0 p-2 opacity-5 pointer-events-none"><span class="material-icons text-8xl text-red-500">delete_sweep</span></div>
-                        <h4 class="text-red-500 font-bold mb-3 flex items-center gap-2 border-b border-red-900/30 pb-2 relative z-10">
-                            <span class="material-icons text-xl">delete_sweep</span> ล้างกระดาน (ลบเวลา)
-                        </h4>
-                        <p class="text-[10px] text-gray-400 mb-4 relative z-10">เลือกลบข้อมูลการลงเวลา เพื่อให้พนักงานกลุ่มนั้นจองใหม่</p>
-                        
-                        <div class="flex flex-col gap-3 relative z-10">
-                            <div>
-                                <label class="block text-[10px] text-gray-500 mb-1">วันที่</label>
-                                <input type="date" id="clearScheduleDate" onchange="clearScheduleSync()" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-sm font-bold outline-none focus:border-red-500 shadow-inner">
-                            </div>
-                            <div class="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label class="block text-[10px] text-gray-500 mb-1">แผนก</label>
-                                    <select id="clearScheduleDept" onchange="clearScheduleSync()" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-[11px] font-bold outline-none focus:border-red-500 shadow-inner cursor-pointer">
-                                        <option value="">-- เลือกแผนก --</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label class="block text-[10px] text-gray-500 mb-1">กะ</label>
-                                    <select id="clearScheduleShift" data-shift-options="any" data-shift-blank="-- เลือกกะ --" data-shift-short="1" onchange="clearScheduleSync()" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-[11px] font-bold outline-none focus:border-red-500 shadow-inner cursor-pointer">
-</select>
-                                </div>
-                            </div>
-                            
-                            <div class="mt-2 flex flex-col gap-2">
-                                <button type="button" id="clearScheduleBtn" onclick="clearAllSchedules()" disabled class="w-full bg-red-600 hover:bg-red-500 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-red-600 text-white text-sm font-bold py-3 rounded-lg shadow-md transition flex items-center justify-center gap-1 active:scale-95 border border-red-500">
-                                    <span class="material-icons text-base">warning</span> ล้างข้อมูล
-                                </button>
-                               <button type="button" id="undoScheduleBtn" onclick="undoClearSchedules()" class="hidden w-full bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold py-3 rounded-lg shadow-md transition flex items-center justify-center gap-2 active:scale-95 ring-2 ring-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.4)]">
-                                    <span class="material-icons text-base">restore</span> กู้คืนข้อมูลล่าสุด<span class="undo-count"></span>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
+                </div>
+                <div class="st-col">
 
-                </div> 
-                
-                <div class="lg:col-span-2 flex flex-col gap-6">
-                    
-                    <div class="bg-[#151f32] p-5 rounded-2xl border border-slate-700 shadow-lg flex-1 flex flex-col">
-                        <div class="flex justify-between items-center mb-4 border-b border-slate-700 pb-3">
-                            <h4 class="text-yellow-400 font-bold flex items-center gap-2"><span class="material-icons text-lg">shield</span> เพดานพักต่อเว็บ</h4>
-                            <div class="flex gap-2 items-center">
-                            </div>
-                        </div>
-
-                        <div id="quotaSettingsContainer" class="flex-1 overflow-y-auto custom-scrollbar p-1">
+                    <div class="st-panel">
+                        <div class="st-head"><span class="material-icons">shield</span><h4>เพดานพักต่อเว็บ</h4><small>พักพร้อมกันได้กี่คน ต่อเว็บ/กลุ่ม</small></div>
+                        <div class="st-body">
+                            <div id="quotaSettingsContainer" class="flex-1 overflow-y-auto custom-scrollbar p-1">
                             <div class="text-center py-10 text-gray-500"><span class="material-icons animate-spin mb-2 text-2xl">sync</span><br>กำลังโหลดข้อมูลโควตา...</div>
                         </div>
                     </div>
 
+                    <div class="st-panel">
+                        <div class="st-head"><span class="material-icons">schedule</span><h4>รอบเวลาพัก</h4><small>เลือกว่าแต่ละแผนกใช้รอบไหนได้บ้าง</small></div>
+                        <div class="st-body">
+                            <div id="manualTimeSlotsContainer"><div class="st-note">กำลังโหลด…</div></div>
+                        </div>
+                    </div>
+
                 </div>
             </div>
-        </div> 
+        </div>
+        </div>
 
         <div id="adminView_users" class="hidden flex-col gap-5 w-full animate-fade-in">
             
