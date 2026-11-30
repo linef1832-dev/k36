@@ -215,34 +215,12 @@ async function deleteTask(id) {
             console.error('ลบ XX:', e);
           }
         }
-        if (typeof fetchTasks === 'function') fetchTasks();
         if (typeof fetchIndividualTasks === 'function') fetchIndividualTasks();
         if (typeof fetchLeaveData === 'function') fetchLeaveData();
         Swal.fire('ลบสำเร็จ!', 'ลบรายการและวันหยุด XX ที่เกี่ยวข้องเรียบร้อยแล้ว', 'success');
       }
     }
   }));
-}
-
-async function fetchTasks() {
-  const {data: data} = await appDB.from('scheduled_tasks').select('*').neq('task_type', 'individual_shift_update').order('created_at', {
-    ascending: false
-  }).limit(5);
-  const taskLog = document.getElementById('taskLog');
-  if (taskLog) {
-    const pl = t => {
-      let p = t.payload || {};
-      if (typeof p === 'string') {
-        try {
-          p = JSON.parse(p);
-        } catch (e) {
-          p = {};
-        }
-      }
-      return p;
-    };
-    taskLog.innerHTML = (data || []).map((t => `<div class="flex justify-between border-b border-gray-700 py-1"><span>${new Date(t.scheduled_for).toLocaleString('th-TH')} ${pl(t).from || '-'} → ${pl(t).to || '-'}${t.status === 'completed' ? ' ✓' : ''}</span><span onclick="deleteTask(${t.id})" class="text-red-400 cursor-pointer material-icons text-xs">delete</span></div>`)).join('');
-  }
 }
 
 window.processPendingTasks = async function() {
@@ -265,15 +243,7 @@ window.processPendingTasks = async function() {
           }
         }
         let okTask = true;
-        if (t.task_type === 'move_shift') {
-          const {error: mErr} = await appDB.from('users').update({
-            allowed_shift: p.to
-          }).eq('allowed_shift', p.from);
-          if (mErr) {
-            okTask = false;
-            console.error('ย้ายกะทั้งกลุ่มไม่สำเร็จ:', mErr);
-          }
-        } else if (t.task_type === 'individual_shift_update') {
+        if (t.task_type === 'individual_shift_update') {
           const targetName = p.user_name;
           const targetShift = p.target_shift;
           if ((p.user_id || targetName) && targetShift && targetShift !== 'คงเดิม') {
@@ -299,7 +269,6 @@ window.processPendingTasks = async function() {
         if (bulkErr) console.error('[processPendingTasks] อัปเดต status=completed ไม่สำเร็จ:', bulkErr);
       }
       window._procTasksRunning = false;
-      if (typeof fetchTasks === 'function') fetchTasks();
       if (typeof fetchIndividualTasks === 'function') fetchIndividualTasks();
       if (typeof fetchUsers === 'function') await fetchUsers();
       if (updateCount && typeof window.k36AutoSyncOdTags === 'function') await window.k36AutoSyncOdTags();
