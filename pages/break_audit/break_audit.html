@@ -146,7 +146,7 @@
         <span class="text-[11px] text-gray-500 self-end pb-2 mr-1">ตัวกรอง (เลือกแล้วเปลี่ยนทันที)</span>
         <div><div class="ba-lbl">แผนก</div><select id="baDept" class="ba-sel" onchange="baCompute()"><option value="all">ทุกแผนก</option></select></div>
         <div><div class="ba-lbl">กะ</div><select id="baShift" class="ba-sel" onchange="baCompute()"><option value="all">ทุกกะ</option></select></div>
-        <div><div class="ba-lbl">เว็บ</div><select id="baTeam" class="ba-sel" onchange="baCompute()"><option value="all">ทุกเว็บ</option></select></div>
+        <div><div class="ba-lbl">เว็บ</div><select id="baTeam" class="ba-sel" onchange="baCompute()" data-team-options data-team-all="ทุกเว็บ" data-team-sort="1"></select></div>
         <div><div class="ba-lbl">ดูเฉพาะหมวด</div><select id="baKind" class="ba-sel" onchange="baRender()">
             <option value="all">ทุกหมวด</option>
             <option value="meal">กินข้าว</option>

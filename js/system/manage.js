@@ -239,7 +239,7 @@ function renderOperatingHours() {
 window._tl = window._tl || { work: null, dirty: 0 };
 window._tlWork = function() {
   const W = window._tl;
-  if (!W.work) { W.work = JSON.parse(JSON.stringify(window.loadTeamList())); W.dirty = 0; }
+  if (!W.work) { W.work = JSON.parse(JSON.stringify(window.loadTeamList())).map((t => ({ ...t, _orig: t.name }))); W.dirty = 0; }
   return W.work;
 };
 window.TEAM_SYSTEMS = [ 'K36', 'WG', 'TCG' ];
@@ -250,7 +250,7 @@ function renderTeamList() {
   const list = window._tlWork();
   const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const isAdmin = typeof window.sysIsAdmin === 'function' ? window.sysIsAdmin() : true;
-  const sysOpts = cur => [ '', ...window.TEAM_SYSTEMS ].map((v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${v || '—'}</option>`)).join('');
+  const sysOpts = cur => [ ...window.TEAM_SYSTEMS, '' ].map((v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${v || 'ไม่ระบุ'}</option>`)).join('');
   const rows = list.map(((t, i) => `<div class="tl-row" data-i="${i}">
       <span class="tl-n">${i + 1}</span>
       <input type="text" class="tl-name" data-f="name" value="${esc(t.name)}" placeholder="ชื่อเว็บ" ${isAdmin ? '' : 'disabled'}>
@@ -325,7 +325,7 @@ window.addTeam = async function() {
     title: '<div style="font-size:15px;font-weight:900">เพิ่มเว็บ</div>',
     html: `<div style="text-align:left;font-size:12.5px;display:flex;flex-direction:column;gap:10px">
       <label>ชื่อเว็บ<br><input id="tlNewName" type="text" placeholder="เช่น AB99" autocomplete="off" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"></label>
-      <label>ระบบ<br><select id="tlNewSys" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"><option value="">—</option>${window.TEAM_SYSTEMS.map((v => `<option value="${v}">${v}</option>`)).join('')}</select></label>
+      <label>ระบบ<br><select id="tlNewSys" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none">${window.TEAM_SYSTEMS.map((v => `<option value="${v}">${v}</option>`)).join('')}<option value="">ไม่ระบุ (ไม่ขึ้นในสรุปยอด)</option></select></label>
     </div>`,
     showCancelButton: true, confirmButtonText: 'เพิ่ม', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f',
     didOpen: el => setTimeout((() => el.querySelector('#tlNewName').focus()), 50),
@@ -338,8 +338,98 @@ window.addTeam = async function() {
     }
   });
   if (!r.isConfirmed || !r.value) return;
-  window._tlWork().push(r.value); window._tl.dirty++; renderTeamList();
+  window._tlWork().push({ ...r.value, _orig: '' }); window._tl.dirty++; renderTeamList();
 };
+// ---- เปลี่ยนชื่อ/ลบเว็บ → ปรับทุกที่ที่อ้างชื่อเว็บ (ตั้งค่า, ผู้ใช้, config บอท)
+window._tlPropagate = async function(renames, removed, userMoves) {
+  const log = [];
+  const mapName = n => renames[n] !== undefined ? renames[n] : n;
+  const gone = n => removed.includes(n);
+  const put = async (key, obj) => { const v = JSON.stringify(obj); const { error } = await appDB.from('settings').upsert([ { key: key, value: v } ]); if (error) throw error; SETTINGS[key] = v; };
+  const getJ = async key => { if (SETTINGS[key] !== undefined) { try { return JSON.parse(SETTINGS[key]); } catch (e) { return null; } } const { data } = await appDB.from('settings').select('value').eq('key', key).maybeSingle(); if (!data || !data.value) return null; try { return JSON.parse(data.value); } catch (e) { return null; } };
+  // 1) users.team / secondary_team
+  for (const r of Object.keys(renames)) {
+    await appDB.from('users').update({ team: renames[r] }).eq('team', r);
+    await appDB.from('users').update({ secondary_team: renames[r] }).eq('secondary_team', r);
+    log.push(`ผู้ใช้: ${r} → ${renames[r]}`);
+  }
+  for (const uid of Object.keys(userMoves || {})) { await appDB.from('users').update({ team: userMoves[uid] || null }).eq('id', uid); }
+  for (const w of removed) { await appDB.from('users').update({ secondary_team: null }).eq('secondary_team', w); }
+  // 2) duty_access_matrix {username:[webs]}
+  const am = await getJ('duty_access_matrix');
+  if (am && typeof am === 'object') { let ch = false; Object.keys(am).forEach((u => { if (!Array.isArray(am[u])) return; const nx = [ ...new Set(am[u].map(mapName).filter((w => !gone(w)))) ]; if (nx.join('|') !== am[u].join('|')) { am[u] = nx; ch = true; } })); if (ch) { await put('duty_access_matrix', am); log.push('สิทธิ์ดูแลเว็บ'); } }
+  // 3) duty_custom_roles {web:[roles]}
+  const cr = await getJ('duty_custom_roles');
+  if (cr && typeof cr === 'object') { let ch = false; const nx = {}; Object.keys(cr).forEach((w => { if (gone(w)) { ch = true; return; } const m = mapName(w); if (m !== w) ch = true; nx[m] = cr[w]; })); if (ch) { await put('duty_custom_roles', nx); log.push('หน้าที่ประจำเว็บ'); } }
+  // 4) break_min_remain {dept:{shift:{web:n}}}
+  const mr = await getJ('break_min_remain');
+  if (mr && typeof mr === 'object') { let ch = false; Object.keys(mr).forEach((d => Object.keys(mr[d] || {}).forEach((sh => { const o = mr[d][sh] || {}; const nx = {}; Object.keys(o).forEach((w => { if (gone(w)) { ch = true; return; } const m = mapName(w); if (m !== w) ch = true; nx[m] = o[w]; })); mr[d][sh] = nx; })))); if (ch) { await put('break_min_remain', mr); log.push('เฝ้าขั้นต่ำ'); } }
+  // 5) break_web_groups {dept:{shift:[[webs]]}} (รูปแบบผ่าน _wgNormalize)
+  const wg = await getJ('break_web_groups');
+  if (wg && typeof wg === 'object') { let ch = false; const walk = o => { Object.keys(o).forEach((k => { const v = o[k]; if (Array.isArray(v)) { o[k] = v.map((g => Array.isArray(g) ? [ ...new Set(g.map(mapName).filter((w => !gone(w)))) ] : g)).filter((g => !Array.isArray(g) || g.length > 1)); if (JSON.stringify(o[k]) !== JSON.stringify(v)) ch = true; } else if (v && typeof v === 'object') walk(v); })); }; walk(wg); if (ch) { await put('break_web_groups', wg); log.push('กลุ่มเว็บร่วมพัก'); } }
+  // 6) roster_quota_<dept>_<shift> {web:{min,target}}
+  const { data: qk } = await appDB.from('settings').select('key,value').like('key', 'roster_quota_%');
+  for (const row of qk || []) { let o; try { o = JSON.parse(row.value); } catch (e) { continue; } if (!o || typeof o !== 'object') continue; let ch = false; const nx = {}; Object.keys(o).forEach((w => { if (gone(w)) { ch = true; return; } const m = mapName(w); if (m !== w) ch = true; nx[m] = o[w]; })); if (ch) await put(row.key, nx); }
+  // 7) roster_tabs[].hide
+  const rt = await getJ('roster_tabs');
+  if (Array.isArray(rt)) { let ch = false; rt.forEach((t => { if (!Array.isArray(t.hide)) return; const nx = [ ...new Set(t.hide.map(mapName).filter((w => !gone(w)))) ]; if (nx.join('|') !== t.hide.join('|')) { t.hide = nx; ch = true; } })); if (ch) await put('roster_tabs', rt); }
+  // 8) od_form_config: webs[{name,color}], promos{web}, odol.promos{web}  (บอท OD อ่านจากนี่)
+  try {
+    const { data: od } = await appDB.from('settings').select('value').eq('key', 'od_form_config').maybeSingle();
+    if (od && od.value) {
+      const cfg = typeof od.value === 'string' ? JSON.parse(od.value) : od.value;
+      const names = TEAM_LIST;
+      const oldWebs = Array.isArray(cfg.webs) ? cfg.webs : [];
+      const pick = (n) => { const o = n; const src = Object.keys(renames).find((k => renames[k] === n)) || n; return oldWebs.find((w => String(w.name).toLowerCase() === src.toLowerCase() || String(w.name).toLowerCase() === o.toLowerCase())); };
+      cfg.webs = names.map((n => { const h = pick(n); return { name: n, color: h && h.color || '#2481cc' }; }));
+      const remap = o => { if (!o || typeof o !== 'object') return o; const nx = {}; Object.keys(o).forEach((w => { if (gone(w)) return; nx[mapName(w)] = o[w]; })); names.forEach((n => { if (!nx[n]) { const k = Object.keys(nx).find((x => x.toLowerCase() === n.toLowerCase())); nx[n] = k ? nx[k] : []; } })); return nx; };
+      cfg.promos = remap(cfg.promos || {});
+      if (cfg.odol && cfg.odol.promos) cfg.odol.promos = remap(cfg.odol.promos);
+      await appDB.from('settings').upsert([ { key: 'od_form_config', value: JSON.stringify(cfg) } ]);
+      log.push('OD Form Bot');
+    }
+  } catch (e) { console.warn('propagate od_form_config', e); }
+  // 9) chatcount_settings.webs [{name,emoji}]  (บอทนับแชทอ่านจากนี่)
+  try {
+    const { data: cc } = await appDB.from('chatcount_settings').select('webs').eq('id', 1).maybeSingle();
+    if (cc) {
+      const old = Array.isArray(cc.webs) ? cc.webs.map((w => typeof w === 'string' ? { name: w } : w)) : [];
+      const webs = TEAM_LIST.map((n => { const src = Object.keys(renames).find((k => renames[k] === n)) || n; const h = old.find((w => String(w.name).toLowerCase() === src.toLowerCase() || String(w.name).toLowerCase() === n.toLowerCase())); return { name: n, emoji: h && h.emoji || '' }; }));
+      await appDB.from('chatcount_settings').update({ webs: webs }).eq('id', 1);
+      log.push('บอทนับแชท');
+    }
+  } catch (e) { console.warn('propagate chatcount_settings', e); }
+  // 10) ตารางหน้าที่ วันนี้และอนาคต (duty_roster_<dept>_<date>_<shift> = {web:[คน]}) — เปลี่ยนชื่อเท่านั้น (ลบ = ปล่อยไว้เป็นประวัติ)
+  if (Object.keys(renames).length) {
+    const today = (() => { const d = new Date; return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); })();
+    const { data: rk } = await appDB.from('settings').select('key,value').like('key', 'duty_roster_%');
+    let n = 0;
+    for (const row of rk || []) {
+      const m = /^duty_roster_.+_(\d{4}-\d{2}-\d{2})_/.exec(row.key); if (!m || m[1] < today) continue;
+      let o; try { o = JSON.parse(row.value); } catch (e) { continue; } if (!o || typeof o !== 'object' || Array.isArray(o)) continue;
+      let ch = false; const nx = {}; Object.keys(o).forEach((w => { const t = mapName(w); if (t !== w) ch = true; nx[t] = o[w]; }));
+      if (ch) { await put(row.key, nx); n++; }
+    }
+    if (n) log.push(`ตารางหน้าที่ ${n} รายการ`);
+    // การจองเวลาพัก วันนี้และอนาคต
+    for (const r of Object.keys(renames)) { await appDB.from('schedules').update({ team: renames[r] }).eq('team', r).gte('work_date', today); }
+    // หมวดเว็บในคลังรูป / กลุ่ม Telegram / ชีท
+    for (const r of Object.keys(renames)) {
+      try { await appDB.from('image_gallery').update({ category: renames[r] }).eq('category', r); } catch (e) {}
+      try { await appDB.from('telegram_links').update({ category: renames[r] }).eq('category', r); } catch (e) {}
+      try { await appDB.from('sheets').update({ group_name: renames[r] }).eq('group_name', r); } catch (e) {}
+    }
+    log.push('คลังรูป/Telegram/ชีท');
+  }
+  // 11) โลโก้เว็บในสรุปยอด {web:url}
+  const lg = await getJ('summary_web_logos');
+  if (lg && typeof lg === 'object') { let ch = false; const nx = {}; Object.keys(lg).forEach((w => { if (gone(w)) { ch = true; return; } const t = mapName(w); if (t !== w) ch = true; nx[t] = lg[w]; })); if (ch) { await put('summary_web_logos', nx); window.summaryWebLogos = nx; } }
+  // 12) คีย์เก่าที่เลิกใช้
+  try { await appDB.from('settings').delete().eq('key', 'summary_web_systems'); delete SETTINGS.summary_web_systems; } catch (e) {}
+  if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
+  return log;
+};
+
 window.saveTeamList = async function() {
   if (!window.sysRequireAdmin()) return;
   const c = document.getElementById('teamListContainer');
@@ -349,14 +439,46 @@ window.saveTeamList = async function() {
   if (names.some((n => !n))) return Swal.fire('ชื่อว่าง', 'มีเว็บที่ยังไม่มีชื่อ', 'warning');
   const dup = names.find(((n, i) => names.findIndex((x => x.toLowerCase() === n.toLowerCase())) !== i));
   if (dup) return Swal.fire('ชื่อซ้ำ', `เว็บ "${dup}" มีมากกว่า 1 รายการ`, 'warning');
+  const bad = names.find((n => /[\s"'<>|_]/.test(n)));
+  if (bad) return Swal.fire('ชื่อใช้ไม่ได้', `"${bad}" ห้ามมีช่องว่างหรือเครื่องหมาย " ' < > | _`, 'warning');
+  // เปลี่ยนชื่อ / ลบ
+  const renames = {}; L.forEach((t => { if (t._orig && t._orig !== t.name.trim()) renames[t._orig] = t.name.trim(); }));
+  const kept = new Set(L.map((t => t._orig)).filter(Boolean));
+  const removed = (window.TEAM_DEFS || []).map((t => t.name)).filter((n => !kept.has(n)));
+  const esc = v => window.escapeHtml ? window.escapeHtml(v) : String(v ?? '');
+  const userMoves = {};
+  if (removed.length) {
+    const users = (window.GLOBAL_USER_LIST || []).filter((u => removed.includes(u.team)));
+    const remain = names.filter((n => !removed.includes(n)));
+    const opts = remain.map((n => `<option value="${esc(n)}">${esc(n)}</option>`)).join('');
+    const rows = users.map((u => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--k-line)"><b style="flex:1;color:var(--k-tx-strong)">${esc(u.username)}</b><small style="color:var(--k-mute)">${esc(u.team)}</small><select class="tlUserTo" data-uid="${esc(u.id)}" style="height:30px;padding:0 8px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800"><option value="">— ไม่มีเว็บหลัก —</option>${opts}</select></div>`)).join('');
+    const r = await Swal.fire({
+      icon: 'warning',
+      title: `ลบเว็บ ${removed.join(', ')}?`,
+      html: `<div style="text-align:left;font-size:12.5px;line-height:1.7">
+        <div>จะถูกเอาออกจาก: สิทธิ์ดูแลเว็บ · หน้าที่ประจำเว็บ · เพดานพัก/กลุ่มเว็บ · โควตาจัดหน้าที่ · แท็บจัดหน้าที่ · OD Form Bot · บอทนับแชท<br><span style="color:var(--k-mute)">ตารางหน้าที่/ประวัติเก่ายังอยู่ ดูย้อนหลังได้</span></div>
+        ${users.length ? `<div style="margin-top:10px;font-weight:800">พนักงานที่มีเว็บหลักเป็นเว็บนี้ (${users.length} คน) — ย้ายไปเว็บไหน:</div><div style="max-height:40vh;overflow:auto;margin-top:4px">${rows}</div>` : '<div style="margin-top:8px;color:var(--k-mute)">ไม่มีพนักงานที่ใช้เว็บนี้เป็นเว็บหลัก</div>'}
+      </div>`,
+      width: Math.min(560, window.innerWidth - 24),
+      showCancelButton: true, confirmButtonText: 'ลบและบันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#dc2626',
+      preConfirm: () => { const o = {}; Swal.getPopup().querySelectorAll('.tlUserTo').forEach((sel => { o[sel.dataset.uid] = sel.value; })); return o; }
+    });
+    if (!r.isConfirmed) return;
+    Object.assign(userMoves, r.value || {});
+  }
+  Swal.fire({ title: 'กำลังบันทึก…', didOpen: () => Swal.showLoading(), allowOutsideClick: false });
   const value = JSON.stringify(L.map((t => ({ name: t.name.trim(), system: t.system || '' }))));
   const { error } = await appDB.from('settings').upsert([ { key: 'team_list', value: value } ]);
   if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
   SETTINGS.team_list = value;
-  try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่ารายการเว็บ', performed_by: window.currentUser?.username || 'admin', target_details: names.join(', ') } ]); } catch (e) {}
+  window.loadTeamList();
+  let touched = [];
+  try { touched = await window._tlPropagate(renames, removed, userMoves); } catch (e) { console.error('propagate', e); Swal.fire('บันทึกรายการเว็บแล้ว แต่ปรับส่วนอื่นไม่ครบ', e.message || String(e), 'warning'); }
+  try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่ารายการเว็บ', performed_by: window.currentUser?.username || 'admin', target_details: names.join(', ') + (Object.keys(renames).length ? ` · เปลี่ยนชื่อ ${Object.keys(renames).map((k => k + '→' + renames[k])).join(', ')}` : '') + (removed.length ? ` · ลบ ${removed.join(', ')}` : '') } ]); } catch (e) {}
+  if (typeof window.fetchUsers === 'function' && (removed.length || Object.keys(renames).length)) { try { await window.fetchUsers(true); } catch (e) {} }
   window._tl.work = null; window._tl.dirty = 0;
   window.teamsChanged();
-  Swal.fire({ icon: 'success', title: 'บันทึกรายการเว็บแล้ว', text: 'มีผลทุกหน้าทันที', timer: 1500, showConfirmButton: false });
+  Swal.fire({ icon: 'success', title: 'บันทึกรายการเว็บแล้ว', text: touched.length ? `ปรับให้แล้ว: ${touched.join(', ')}` : 'มีผลทุกหน้าทันที', timer: 2200, showConfirmButton: false });
 };
 
 window.discardOperatingShifts = function() {

@@ -490,13 +490,7 @@
     const t = new Date;
     if (t.getHours() < 8) t.setDate(t.getDate() - 1);
     if (!$('wDate').value) $('wDate').value = iso(t);
-    const ts = $('btTeam');
-    if (ts && ts.options.length <= 1 && typeof TEAM_LIST !== 'undefined') [ ...TEAM_LIST ].sort().forEach((x => {
-      const o = document.createElement('option');
-      o.value = x;
-      o.textContent = x;
-      ts.appendChild(o);
-    }));
+    // ตัวเลือกเว็บ: data-team-options (เติมอัตโนมัติ)
     if (typeof window.applyCustomTimeSlots === 'function' && (!window.SHIFT_GROUPS_ALL || !Object.keys(window.SHIFT_GROUPS_ALL.AM || {}).length)) {
       try {
         await window.applyCustomTimeSlots();

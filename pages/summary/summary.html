@@ -192,7 +192,6 @@
         <div class="sm-ico"><span class="material-icons">query_stats</span></div>
         <h1 class="sm-title">สรุปยอดทำรายการ</h1>
         <button onclick="exportSummaryToExcel()" class="sm-btn sm green" title="โหลดสรุปรายบุคคลเป็น Excel (ตามตัวกรองที่เลือก)"><span class="material-icons">download</span><span>โหลด Excel</span></button>
-        <button onclick="openManageSystemModal()" class="sm-btn sm ghost" title="ตั้งค่าว่าแต่ละเว็บใช้หลังบ้านไหน"><span class="material-icons">settings</span><span>จัดการหลังบ้าน</span></button>
         <button onclick="openManageLogoModal()" class="sm-btn sm ghost"><span class="material-icons">image</span><span>จัดการโลโก้</span></button>
         <button onclick="showPage('dashboard')" class="sm-btn sm"><span class="material-icons">arrow_back</span><span>กลับ</span></button>
     </div>
@@ -302,9 +301,7 @@
                         </label>
                         <label class="sm-field" title="เว็บ">
                             <span class="material-icons">language</span>
-                            <select id="leaderboardWebFilter" onchange="fetchLeaderboardData()">
-                                <option value="ALL">ทุกเว็บ</option>
-                            </select>
+                            <select id="leaderboardWebFilter" onchange="fetchLeaderboardData()" data-team-options data-team-all="ทุกเว็บ" data-team-all-value="ALL"></select>
                         </label>
                         <label class="sm-field grow">
                             <span class="material-icons">search</span>

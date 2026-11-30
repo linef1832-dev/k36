@@ -284,6 +284,9 @@
               .st .st-head h4{margin:0;font-size:13.5px;font-weight:900;color:var(--k-tx-strong)}
               .st .st-head small{font-size:11px;color:var(--k-mute);font-weight:600}
               .st .st-head .sp{flex:1}
+              .st .st-head .st-btn{flex:none}
+              .st .st-head small{flex:1 1 100%;order:9;margin-top:-2px}
+              @media (min-width:1400px){.st .st-head small{flex:0 1 auto;order:0;margin:0}}
               .st .st-head.danger .material-icons{color:var(--k-red-tx)}
               .st .st-body{padding:12px 16px;display:flex;flex-direction:column;gap:10px;flex:1;min-width:0}
               .st .st-note{font-size:11px;color:var(--k-mute);display:flex;align-items:flex-start;gap:5px;line-height:1.5}
@@ -551,9 +554,7 @@
                 <div>
                     <label class="block text-[10px] text-gray-400 mb-1">เว็บ:</label>
                     
-                    <select id="logTeam" onchange="fetchLogs()" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-xs outline-none focus:border-blue-500 shadow-inner cursor-pointer">
-                        <option value="">ทุกเว็บ</option>
-                    </select>
+                    <select id="logTeam" onchange="fetchLogs()" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-xs outline-none focus:border-blue-500 shadow-inner cursor-pointer" data-team-options data-team-all="ทุกเว็บ" data-team-all-value="" data-team-sort="1"></select>
                 </div>
                 <div>
                     <label class="block text-[10px] text-gray-400 mb-1">ค้นหาคนทำ (พิมพ์แล้วขึ้นเลย):</label>

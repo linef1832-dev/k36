@@ -206,11 +206,7 @@ window.initDutyApp = async function() {
       initFetches.push(fetchUsers());
     }
     await Promise.all(initFetches);
-    const teamSelect = document.getElementById('roleEditorTeam');
-    if (teamSelect) {
-      let opts = TEAM_LIST.map((t => `<option value="${t}">${t}</option>`));
-      teamSelect.innerHTML = opts.join('');
-    }
+    if (window.applyTeamOptions) window.applyTeamOptions();
     window.syncTeamOrder();
     window.ensureDutyExtraButtons();
     window.applyDutyRoleUI();
