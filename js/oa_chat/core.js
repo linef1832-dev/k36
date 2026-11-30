@@ -1638,10 +1638,24 @@ function oa_readRange() {
     const today = oa_workDate(0);
     if (f && !f.value) f.value = today;
     if (t && !t.value) t.value = today;
+    if (f && f.max !== today) f.max = today; if (t && t.max !== today) t.max = today;   // เลือกวันอนาคตไม่ได้
     let from = (f && f.value) || today, to = (t && t.value) || today;
     if (from > to) { const x = from; from = to; to = x; }
     return { from, to };
 }
+// (AP94) ผู้ใช้แก้วันที่เอง: ห้าม "จาก" เลย "ถึง" และห้ามเกินวันทำงานวันนี้ — ปรับอีกช่องให้ตามอัตโนมัติ แล้วค่อยโหลด
+window.oa_readDateChanged = function (which) {
+    const f = document.getElementById('oaReadFrom'), t = document.getElementById('oaReadTo');
+    if (!f || !t) return oa_loadRead(true);
+    const today = oa_workDate(0);
+    if (f.max !== today) f.max = today; if (t.max !== today) t.max = today;
+    if (f.value > today) f.value = today;
+    if (t.value > today) t.value = today;
+    if (!f.value) f.value = t.value || today;
+    if (!t.value) t.value = f.value || today;
+    if (f.value > t.value) { if (which === 'from') t.value = f.value; else f.value = t.value; }
+    oa_loadRead(true);
+};
 // ปุ่มลัด: ย้อนกี่วันทำงาน (จาก, ถึง) — วันนี้ = (0,0) · เมื่อวาน = (1,1) · 7 วัน = (6,0)
 window.oa_readQuickRange = function (fromBack, toBack) {
     const f = document.getElementById('oaReadFrom'), t = document.getElementById('oaReadTo');

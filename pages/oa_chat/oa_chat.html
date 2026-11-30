@@ -136,9 +136,9 @@
                     <div class="oa-flabel"><span class="material-icons">event</span>ช่วงวันที่</div>
                     <div class="oa-read-dates" id="oaReadDates">
                         <div class="oa-read-daterange">
-                            <label class="oa-read-datefield"><span>จาก</span><input type="date" id="oaReadFrom" onchange="oa_loadRead(true)"></label>
+                            <label class="oa-read-datefield"><span>จาก</span><input type="date" id="oaReadFrom" onchange="oa_readDateChanged('from')"></label>
                             <span class="oa-read-datesep">→</span>
-                            <label class="oa-read-datefield"><span>ถึง</span><input type="date" id="oaReadTo" onchange="oa_loadRead(true)"></label>
+                            <label class="oa-read-datefield"><span>ถึง</span><input type="date" id="oaReadTo" onchange="oa_readDateChanged('to')"></label>
                         </div>
                         <div class="oa-read-quick" id="oaReadQuick">
                             <button type="button" class="oa-chip" data-from="0" data-to="0" onclick="oa_readQuickRange(0, 0)">วันนี้</button>
