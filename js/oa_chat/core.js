@@ -1747,6 +1747,8 @@ function oa_readAge(ms) {
     return Math.floor(h / 24) + ' วัน ' + (h % 24) + ' ชม.';
 }
 
+// ชื่อลูกค้า "จริง" ไหม — ตัด * ช่องว่าง และเครื่องหมายนำหน้าออกแล้วต้องเหลือตัวอักษร
+const oa_realName = n => /[\p{L}\p{N}]/u.test(String(n || ''));
 window.oa_renderRead = function () {
     const o = window._oa, R = window._oaRead;
     const L = document.getElementById('oaReadList'); if (!L) return;
@@ -1766,7 +1768,8 @@ window.oa_renderRead = function () {
         const k = r.oa_id + '|' + r.chat_id + '|' + (r.resolved_at ? 'done:' + r.resolved_at : 'open');
         let g = byChat[k];
         if (!g) g = byChat[k] = { key: k, oa_id: r.oa_id, chat_id: r.chat_id, name: r.chat_name, oa: r.oa_name, readers: [], firstAt: r.opened_at, resolved_at: r.resolved_at, resolved_by: r.resolved_by };
-        if (!g.name && r.chat_name) g.name = r.chat_name;
+        // ชื่อที่มีแต่เครื่องหมาย (เช่น "*" ตอน LINE ยังโหลดชื่อเล่นไม่เสร็จ) = ไม่มีชื่อ → ใช้ชื่อจากแถวอื่นในแชทเดียวกันที่สมบูรณ์กว่า
+        if (!oa_realName(g.name) && oa_realName(r.chat_name)) g.name = r.chat_name;
         if (!g.oa && r.oa_name) g.oa = r.oa_name;
         if (r.opened_at < g.firstAt) g.firstAt = r.opened_at;
         g.readers.push(r);
@@ -1826,7 +1829,7 @@ window.oa_renderRead = function () {
     }
     const tm = ts => { try { const d = new Date(ts); return d.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
     const card = g => {
-        const nm = g.name || ('ลูกค้า ' + String(g.chat_id).slice(-6));
+        const nm = oa_realName(g.name) ? g.name : ('ไม่ทราบชื่อ · …' + String(g.chat_id).slice(-6));
         const st = g.state;
         const ageTxt = st === 'late' ? '⏱ ค้าง ' + oa_readAge(g.age) + ' แล้วค่อยมีคนตอบ · ' + tm(g.resolved_at)
             : (st === 'read' ? '⏱ ค้างมา ' : 'เพิ่งเปิด ') + oa_readAge(g.age);
