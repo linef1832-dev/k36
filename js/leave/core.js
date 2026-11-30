@@ -390,7 +390,6 @@ window.initLeaveTable = async function() {
   if (typeof window.registerPageInterval === 'function') window.registerPageInterval(window.leaveSyncInterval);
 };
 
-window.loadLeaveSettings = (...a) => loadLeaveSettings(...a);
 async function loadLeaveSettings(skipRender = false) {
   const suffixes = [ 'limit', 'is_open', 'view_month', 'lock_start', 'lock_end', ...window.getShiftIds().flatMap((id => [ window.lvStartKey(id), window.lvEndKey(id), window.lvQuotaKey(id) ])) ];
   const wantKeys = [ 'leave_special_users' ];
