@@ -80,7 +80,6 @@ async function loadAssignmentMapForDate(dateVal) {
   }
 }
 
-let GLOBAL_INDIV_TASKS = [];
 
 let ACTIVE_SHIFTS_CONFIG = [];
 Object.defineProperty(window, 'ACTIVE_SHIFTS_CONFIG_DYN', { get: () => typeof window.getShiftIds === 'function' ? window.getShiftIds() : ACTIVE_SHIFTS_CONFIG });

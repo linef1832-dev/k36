@@ -140,7 +140,7 @@ window.shiftsChanged = function(opts) {
   if (pg === 'dashboard') {
     if (!opts.skipPanel) call('renderOperatingHours');
     call('renderManualTimeSlots'); call('renderQuotaSettings'); call('fastRecalculateStats'); call('renderUserTableDirectly');
-    call('renderIndivTaskLog', typeof GLOBAL_INDIV_TASKS !== 'undefined' ? GLOBAL_INDIV_TASKS : []); call('refreshTimeSlots'); call('_myTodayRefresh');
+    call('refreshTimeSlots'); call('_myTodayRefresh');
   } else if (pg === 'roster') call('initRoster');
   else if (pg === 'breaktable') call('initBreakTable');
   else if (pg === 'break_audit') call('initBreakAudit');
