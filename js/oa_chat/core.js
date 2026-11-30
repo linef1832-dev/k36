@@ -1462,8 +1462,6 @@ window.initOaChat = async function() {
   }
   oa_loadRead();
   oa_subscribeRead();
-  oa_loadExt(); oa_subscribeExt();
-  if (typeof window.registerPageInterval === 'function') window.registerPageInterval(setInterval(() => { if (oa_isCurrent() && !document.hidden) oa_loadExt(); }, 60000));
   const today = oa_workDate(0);
   const hasToday = () => !!o._loadedFrom && o._loadedFrom <= today && o._loadedTo >= today;
   if (!hasToday() && oa_applyCache(await oa_cacheGet())) oa_setUpdated('กำลังอัปเดต…');
@@ -1748,78 +1746,6 @@ function oa_subscribeRead() {
                 // แบบเดิมรอเงียบ 0.4 วิ → ไม่เคยเงียบ → ไม่เคยโหลด → ไปรอรอบ 30 วิ (นี่คือสาเหตุที่การ์ดย้ายช้า)
                 if (!t) t = setTimeout(async () => { t = null; if (!oa_isCurrent()) return; const a = Date.now(); await oa_loadRead(true); console.log('[OA อ่านไม่ตอบ] 🔄 ' + T() + ' โหลดเต็มหลัง realtime เสร็จ ใช้เวลา ' + (Date.now() - a) + ' ms · แถว ' + window._oaRead.rows.length); }, 3000);
             })
-            .subscribe();
-        if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(ch);
-    } catch (e) {}
-}
-
-// ===================== (AP96) สถานะส่วนเสริมรายเครื่อง (oa_ext_status) =====================
-// ส่วนเสริม ≥3.6.1 รายงานทุก 60 วิ: เวอร์ชัน · ชื่อที่ใช้เขียน · ได้ชื่อจากไหน · BIZ Checker เปิดไหม · เห็นล่าสุด
-// ใช้ดูว่า ใครยังไม่อัปเดต (เวอร์ชันเก่าไม่ส่งสถานะ → "ไม่พบส่วนเสริม") · ใครติดแล้วแต่ไม่มีชื่อ (ไม่ได้ล็อกอิน BIZ/ส่วนเสริม) = เขียนข้อมูลไม่ได้
-window._oaExt = window._oaExt || { rows: [], open: false, loaded: false };
-const oa_semver = v => String(v || '0').split('.').map(n => parseInt(n, 10) || 0);
-const oa_verCmp = (a, b) => { const x = oa_semver(a), y = oa_semver(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
-window.oa_toggleExt = function () {
-    const E = window._oaExt; E.open = !E.open;
-    const box = document.getElementById('oaExtBox'), ch = document.getElementById('oaExtChev');
-    if (box) box.style.display = E.open ? '' : 'none';
-    if (ch) ch.textContent = E.open ? 'expand_less' : 'expand_more';
-    if (E.open) oa_loadExt(true);
-};
-window.oa_loadExt = async function (force) {
-    const E = window._oaExt;
-    if (!window.appDB) return;
-    if (!force && E.loaded && Date.now() - (E._at || 0) < 20000) { oa_renderExt(); return; }
-    try {
-        const { data, error } = await window.appDB.from('oa_ext_status').select('machine_id, username, name_source, version, app_ok, oa_name, last_seen').order('last_seen', { ascending: false }).limit(500);
-        if (error) throw error;
-        E.rows = data || []; E.loaded = true; E._at = Date.now(); E._err = null;
-    } catch (e) { E._err = e && (e.message || String(e)); }
-    oa_renderExt();
-};
-window.oa_renderExt = function () {
-    const E = window._oaExt, sum = document.getElementById('oaExtSum'), box = document.getElementById('oaExtBox');
-    if (!sum || !box) return;
-    if (E._err) { sum.textContent = 'โหลดไม่ได้'; box.innerHTML = `<div class="text-xs text-red-400">ยังไม่ได้สร้างตาราง oa_ext_status (รัน sql/oa_ext_status.sql ใน Supabase) · ${oa_esc(E._err)}</div>`; return; }
-    const now = Date.now(), esc = oa_esc;
-    const rows = E.rows.slice();
-    // เวอร์ชันล่าสุด = สูงสุดที่มีเครื่องรายงานมา (override ได้ด้วย window.OA_EXT_LATEST)
-    const latest = window.OA_EXT_LATEST || rows.reduce((m, r) => oa_verCmp(r.version, m) > 0 ? r.version : m, '0');
-    const ago = ts => { const m = Math.floor((now - new Date(ts).getTime()) / 60000); return m < 1 ? 'เมื่อกี้' : m < 60 ? m + ' นาที' : m < 1440 ? Math.floor(m / 60) + ' ชม.' : Math.floor(m / 1440) + ' วัน'; };
-    const fresh = r => now - new Date(r.last_seen).getTime() < 24 * 3600e3;          // เห็นภายใน 1 วัน = เครื่องที่ใช้งานอยู่
-    const live = rows.filter(fresh);
-    const nOld = live.filter(r => oa_verCmp(r.version, latest) < 0).length;
-    const nNoName = live.filter(r => !r.username).length;
-    // คนที่มีกิจกรรม "อ่านไม่ตอบ" ในช่วงที่เลือก แต่ไม่มีเครื่องไหนรายงานสถานะในชื่อนั้น = ยังใช้เวอร์ชันเก่า (ก่อน 3.6.1) หรือส่วนเสริมไม่ทำงาน
-    const seen = new Set(live.map(r => String(r.username || '').toUpperCase()));
-    const active = new Set((window._oaRead && window._oaRead.rows || []).map(r => String(r.username || '').toUpperCase()).filter(Boolean));
-    const missing = [...active].filter(u => !seen.has(u)).sort();
-    sum.textContent = live.length ? `ล่าสุด ${latest} · อัปเดตแล้ว ${live.length - nOld} · เวอร์ชันเก่า ${nOld} · ไม่มีชื่อ ${nNoName}` + (missing.length ? ` · ไม่พบส่วนเสริม ${missing.length} คน` : '') : 'ยังไม่มีเครื่องไหนรายงาน (ต้อง ≥3.6.1)';
-    if (!E.open) return;
-    const row = r => {
-        const stale = now - new Date(r.last_seen).getTime() > 10 * 60e3;
-        const vOld = oa_verCmp(r.version, latest) < 0;
-        const src = r.name_source === 'bizchecker' ? 'จาก BIZ' : r.name_source === 'login' ? 'ล็อกอินเอง' : '—';
-        return `<tr>
-            <td><b>${r.username ? esc(r.username) : '<span class="oa-ext-bad">ไม่มีชื่อ</span>'}</b></td>
-            <td class="${vOld ? 'oa-ext-bad' : 'oa-ext-ok'}">${esc(r.version || '?')}${vOld ? ' ⚠' : ''}</td>
-            <td class="${r.username ? 'oa-ext-dim' : 'oa-ext-bad'}">${r.username ? src : 'ยังไม่ล็อกอิน BIZ/ส่วนเสริม'}</td>
-            <td class="${r.app_ok ? 'oa-ext-ok' : 'oa-ext-warn'}">${r.app_ok ? 'เปิด' : 'ปิด/ไม่ล็อกอิน'}</td>
-            <td class="oa-ext-dim">${esc(r.oa_name || '')}</td>
-            <td class="${stale ? 'oa-ext-dim' : 'oa-ext-ok'}">${ago(r.last_seen)}${stale ? ' (ไม่ได้เปิด LINE)' : ''}</td>
-        </tr>`;
-    };
-    rows.sort((a, b) => String(a.username || 'ￜ').localeCompare(String(b.username || 'ￜ')) || String(b.last_seen).localeCompare(String(a.last_seen)));
-    box.innerHTML = `<table class="oa-ext-t"><thead><tr><th>ชื่อที่ใช้</th><th>เวอร์ชัน</th><th>ได้ชื่อจาก</th><th>BIZ Checker</th><th>OA ที่เปิด</th><th>เห็นล่าสุด</th></tr></thead><tbody>${rows.map(row).join('') || '<tr><td colspan="6" class="oa-ext-dim">ยังไม่มีข้อมูล</td></tr>'}</tbody></table>`
-        + (missing.length ? `<div class="text-xs text-slate-400 mt-2">มีกิจกรรมในช่วงวันที่ที่เลือก แต่ไม่มีเครื่องไหนรายงานสถานะในชื่อนี้ (เวอร์ชันเก่ากว่า 3.6.1 หรือส่วนเสริมไม่ทำงาน):</div><div class="oa-ext-miss">${missing.map(u => `<span>${esc(u)}</span>`).join('')}</div>` : '')
-        + `<div class="text-xs text-slate-500 mt-2">เวอร์ชันล่าสุด = เลขสูงสุดที่มีเครื่องไหนรายงานมา (ติดเวอร์ชันใหม่ที่เครื่องเดียว เครื่องอื่นจะกลายเป็น "เก่า" เอง) · เครื่องที่ไม่เห็นเกิน 10 นาที = ไม่ได้เปิดหน้า chat.line.biz อยู่ · แถวสีแดง "ไม่มีชื่อ" = ส่วนเสริมเขียนข้อมูลไม่ได้ ต้องเปิด BIZ Checker หรือล็อกอินในส่วนเสริม</div>`;
-};
-function oa_subscribeExt() {
-    if (!window.appDB || typeof window.appDB.channel !== 'function') return;
-    try {
-        let t = null;
-        const ch = window.appDB.channel('oa-ext-live-' + Date.now())
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_ext_status' }, () => { if (!t) t = setTimeout(() => { t = null; if (oa_isCurrent()) oa_loadExt(true); }, 5000); })
             .subscribe();
         if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(ch);
     } catch (e) {}
