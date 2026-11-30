@@ -23,3 +23,8 @@ do $$ begin
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'oa_ext_status')
   then alter publication supabase_realtime add table public.oa_ext_status; end if;
 end $$;
+
+-- ประกาศเวอร์ชันล่าสุด (ทำทุกครั้งที่ออกเวอร์ชันใหม่ — แก้เลขแล้วรันซ้ำได้)
+-- ทุกเครื่องที่เก่ากว่าจะเห็นแถบเตือนใน LINE ภายใน 1 นาที · กล่องสถานะใน K36 ใช้เลขนี้เทียบ
+insert into public.settings (key, value) values ('oa_ext_latest', '3.6.1')
+  on conflict (key) do update set value = excluded.value;
