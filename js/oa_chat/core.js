@@ -969,17 +969,15 @@ window.oa_setTab = function(tb) {
   const o = window._oa;
   o.tab = tb;
   document.querySelectorAll('.oa-tabs button').forEach((b => b.classList.toggle('on', b.dataset.t === tb)));
-  const vl = document.getElementById('oaViewList'), vr = document.getElementById('oaViewRank'), va = document.getElementById('oaViewAct'), vd = document.getElementById('oaViewRead'), vi = document.getElementById('oaViewIdle');
+  const vl = document.getElementById('oaViewList'), vr = document.getElementById('oaViewRank'), va = document.getElementById('oaViewAct'), vd = document.getElementById('oaViewRead');
   if (vl) vl.style.display = tb === 'list' ? '' : 'none';
   if (vr) vr.style.display = tb === 'rank' ? '' : 'none';
   if (va) va.style.display = tb === 'act' ? '' : 'none';
   if (vd) vd.style.display = tb === 'read' ? '' : 'none';
-  if (vi) vi.style.display = tb === 'idle' ? '' : 'none';
   const fp = document.querySelector('#oaApp .oa-fp');
-  if (fp) fp.style.display = tb === 'act' || tb === 'read' || tb === 'idle' ? 'none' : '';
+  if (fp) fp.style.display = tb === 'act' || tb === 'read' ? 'none' : '';
   if (tb === 'act') oa_loadAct();
   if (tb === 'read') oa_loadRead(true);
-  if (tb === 'idle') oa_loadIdle(true);
   if (tb === 'rank' && o._list) oa_renderRank(o._list, o._max || 1);
 };
 
@@ -1461,13 +1459,9 @@ window.initOaChat = async function() {
     window.registerPageInterval(setInterval(oa_readTick, 3e4));
     // วาดใหม่ทุก 20 วิ (ไม่โหลดข้อมูล) ให้รายการที่ครบ 10 นาทีย้ายจากแท็บ "เพิ่งเปิด" ไป "อ่านแล้วไม่ตอบ" เอง
     window.registerPageInterval(setInterval(() => { if (oa_isCurrent() && !document.hidden && window._oa && window._oa.tab === 'read') oa_renderRead(); }, 2e4));
-    window.registerPageInterval(setInterval(() => { if (oa_isCurrent() && !document.hidden && window._oa && window._oa.tab === 'idle') oa_loadIdle(); }, 3e4));
-    window.registerPageInterval(setInterval(() => { if (oa_isCurrent() && !document.hidden && window._oa && window._oa.tab === 'idle') oa_renderIdle(); }, 2e4));
-    window.registerPageInterval(setInterval(() => { if (oa_isCurrent() && !document.hidden && window._oa && window._oa.tab === 'idle') oa_idleTick(); }, 1000));
   }
   oa_loadRead();
   oa_subscribeRead();
-  oa_subscribeIdle();
   const today = oa_workDate(0);
   const hasToday = () => !!o._loadedFrom && o._loadedFrom <= today && o._loadedTo >= today;
   if (!hasToday() && oa_applyCache(await oa_cacheGet())) oa_setUpdated('กำลังอัปเดต…');
@@ -1841,229 +1835,4 @@ window.oa_renderRead = function () {
 window.oa_gotoReadPage = function (p) {
     window._oa.readPage = p; oa_renderRead();
     const el = document.getElementById('oaViewRead'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-};
-
-
-// ===================== แท็บ "แชทนิ่ง" =====================
-// ข้อมูลจากส่วนเสริม Chrome (นับแชท ≥3.4.19) → ตาราง oa_idle
-//   kind='unopened' : แชทเข้า (จุดเขียว) ไม่มีใครกดเข้าเกิน 3 นาที — 1 แถว/คนที่เห็นจุดเขียว · เว็บรวมเป็นแชทละใบ
-//   kind='open'     : อยู่ในแชทที่ลูกค้ารอ แล้วไม่เลื่อน/คลิก/พิมพ์ เกิน 3 นาที — 1 แถว/คน
-//   idle_since = เริ่มนิ่ง · ended_at = จบ (null = ยังนิ่งอยู่)
-window.OA_IDLE_MIN = window.OA_IDLE_MIN || 3;
-// นาฬิกาจับเวลา: 3:20 · 1:02:05 (เกินชั่วโมง)
-function oa_stopwatch(ms) {
-    const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
-    const p = n => String(n).padStart(2, '0');
-    return (h ? h + ':' + p(m) : String(m)) + ':' + p(sec);
-}
-// ตัวเลขของคนที่ยังนิ่งอยู่ เดินทุกวินาที (ไม่ต้องวาดการ์ดใหม่)
-window.oa_idleTick = function () {
-    const now = Date.now();
-    document.querySelectorAll('#oaIdleList .oa-sw').forEach(el => { el.textContent = oa_stopwatch(now - Number(el.dataset.t0 || now)); });
-};
-window._oaIdle = window._oaIdle || { rows: [], loaded: false };
-window.oa_setIdleView = function (v) { window._oa.idleView = v === 'open' ? 'open' : 'unopened'; oa_renderIdle(); };
-
-function oa_idleRange() {
-    const f = document.getElementById('oaIdleFrom'), t = document.getElementById('oaIdleTo');
-    const today = oa_workDate(0);
-    if (f && !f.value) f.value = today;
-    if (t && !t.value) t.value = today;
-    let from = (f && f.value) || today, to = (t && t.value) || today;
-    if (from > to) { const x = from; from = to; to = x; }
-    return { from, to };
-}
-window.oa_idleQuickRange = function (fromBack, toBack) {
-    const f = document.getElementById('oaIdleFrom'), t = document.getElementById('oaIdleTo');
-    if (f) f.value = oa_workDate(-Number(fromBack || 0));
-    if (t) t.value = oa_workDate(-Number(toBack || 0));
-    oa_loadIdle(true);
-};
-window.oa_setIdleUser = function (u) {
-    const o = window._oa;
-    o.idleUser = u === 'ALL' || o.idleUser === u ? 'ALL' : u;
-    oa_renderIdle();
-};
-
-window.oa_loadIdle = async function (force) {
-    const R = window._oaIdle;
-    const { from, to } = oa_idleRange();
-    const rangeKey = from + '|' + to;
-    if (!force && R.loaded && R._range === rangeKey && Date.now() - (R._at || 0) < 15000) { oa_renderIdle(); return; }
-    if (R._busy) return;
-    R._busy = true;
-    try {
-        const cols = 'id, kind, work_date, user_id, username, oa_id, oa_name, chat_id, chat_name, idle_since, reported_at, ended_at';
-        // ยังนิ่งอยู่ = แสดงเสมอ · จบแล้ว = เฉพาะช่วงวันที่
-        const { data, error } = await window.appDB.from('oa_idle').select(cols)
-            .or('ended_at.is.null,and(work_date.gte.' + from + ',work_date.lte.' + to + ')')
-            .order('idle_since', { ascending: false }).limit(3000);
-        if (error) throw error;
-        R.rows = data || [];
-        // การพักจาก Telegram (break_logs) ช่วงเดียวกัน (+1 วันก่อนหน้า เผื่อกะดึก) + ที่ยังพักอยู่ → คนที่พักอยู่ไม่นับว่านิ่ง
-        try {
-            const d0 = new Date(from + 'T12:00:00'); d0.setDate(d0.getDate() - 1);
-            const p = n => String(n).padStart(2, '0');
-            const fromPrev = d0.getFullYear() + '-' + p(d0.getMonth() + 1) + '-' + p(d0.getDate());
-            const { data: br } = await window.appDB.from('break_logs').select('staff_name, break_start, break_end, break_reason')
-                .or('break_end.is.null,and(break_date.gte.' + fromPrev + ',break_date.lte.' + to + ')').limit(5000);
-            R.breaks = br || [];
-        } catch (e) { R.breaks = R.breaks || []; }
-        // ตำแหน่ง TT / QL (department ลงท้าย TT หรือ QL) ไม่นับแชทนิ่ง
-        try {
-            let users = null;
-            if (typeof window.getUsersCached === 'function') users = await window.getUsersCached();
-            if (!Array.isArray(users) || !users.length) { const { data: u } = await window.appDB.from('users').select('username, department'); users = u || []; }
-            R.skipUsers = new Set(users.filter(u => /(TT|QL)$/i.test(String(u.department || '').trim())).map(u => String(u.username || '').toLowerCase()));
-        } catch (e) { R.skipUsers = R.skipUsers || new Set(); }
-        R.loaded = true; R._at = Date.now(); R._range = rangeKey; R._err = null;
-    } catch (e) {
-        R._err = e && (e.message || String(e));
-    } finally { R._busy = false; }
-    oa_renderIdle();
-};
-
-function oa_subscribeIdle() {
-    if (!window.appDB || typeof window.appDB.channel !== 'function') return;
-    try {
-        let t = null;
-        const ch = window.appDB.channel('oa-idle-live-' + Date.now())
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_idle' }, () => {
-                clearTimeout(t);
-                t = setTimeout(() => { if (oa_isCurrent()) oa_loadIdle(true); }, 400);
-            })
-            .subscribe();
-        if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(ch);
-    } catch (e) {}
-}
-
-window.oa_renderIdle = function () {
-    const o = window._oa, R = window._oaIdle;
-    const L = document.getElementById('oaIdleList'); if (!L) return;
-    const q = ((document.getElementById('oaIdleSearch') || {}).value || '').toLowerCase().trim();
-    const S = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
-    const esc = oa_esc, now = Date.now();
-    if (R._err && !R.rows.length) {
-        L.innerHTML = `<div class="text-center text-red-400 py-10 text-sm">โหลดไม่ได้ — ตรวจว่าสร้างตาราง oa_idle ใน Supabase แล้ว (sql/oa_idle.sql)<br><span class="text-xs text-slate-400">${esc(R._err)}</span></div>`;
-        return;
-    }
-    const view = o.idleView === 'open' ? 'open' : 'unopened';
-    document.querySelectorAll('#oaIdleTabs .oa-kpi-tab').forEach(b => b.classList.toggle('on', b.dataset.view === view));
-    // คนที่กดพักใน Telegram อยู่ระหว่างช่วงที่นิ่ง → ไม่นับ (ไม่ได้อยู่หน้าจอจริง)
-    const brByUser = {};
-    (R.breaks || []).forEach(b => { const k = String(b.staff_name || '').toLowerCase(); (brByUser[k] = brByUser[k] || []).push({ s: new Date(b.break_start).getTime(), e: b.break_end ? new Date(b.break_end).getTime() : Infinity, reason: b.break_reason || 'พัก' }); });
-    const MINMS = (window.OA_IDLE_MIN || 3) * 60000;
-    const breaksOf = (username, t0, t1) => (brByUser[String(username || '').toLowerCase()] || []).filter(b => b.s < t1 && b.e > t0).sort((a, b) => a.s - b.s);
-    // การพักใน Telegram = "ตัด" ช่วงนิ่ง: ช่วงนิ่งจบตอนกดพัก · กลับที่นั่งแล้วเริ่มนับใหม่จาก 0
-    // แต่ละช่วงย่อยต้องยาวถึงเกณฑ์ (3 นาที) ถึงจะถือว่านิ่ง ช่วงที่สั้นกว่านั้นไม่แสดง (เช่น นิ่ง 1 นาทีแล้วไปพัก)
-    const segs = [];
-    R.rows.forEach(r => {
-        const kind = r.kind === 'unopened' ? 'unopened' : 'open';
-        const t0 = new Date(r.idle_since).getTime(), t1 = r.ended_at ? new Date(r.ended_at).getTime() : now;
-        let cur = t0, afterBreak = null;
-        const brs = breaksOf(r.username, t0, t1);
-        for (const b of brs) {
-            if (b.s > cur) segs.push({ kind, username: r.username, t0: cur, t1: b.s, live: false, cutBy: b, afterBreak });
-            cur = Math.max(cur, b.e); afterBreak = b;
-            if (cur >= t1) break;
-        }
-        if (cur < t1) segs.push({ kind, username: r.username, t0: cur, t1, live: !r.ended_at, cutBy: null, afterBreak });
-    });
-    const nOnBreak = 0;
-    const skip = R.skipUsers || new Set();
-    const nSkipPos = segs.filter(x => skip.has(String(x.username || '').toLowerCase())).length;
-    const byUser = {};
-    segs.forEach(x => {
-        if (skip.has(String(x.username || '').toLowerCase())) return;          // ตำแหน่ง TT / QL ไม่นับ
-        const k = x.kind + '|' + x.username;
-        (byUser[k] = byUser[k] || []).push(x);
-    });
-    // รวมเป็น "รายคน": ช่วงที่ซ้อน/ต่อกัน (ห่างไม่เกิน 1 นาที) = 1 ช่วง (แชทหลายห้องที่เข้าพร้อมกัน) — ยกเว้นข้ามการพัก ไม่รวม
-    // ข้ามการพัก = afterBreak ไม่ใช่การพักเดียวกัน (ช่วงก่อนพัก afterBreak=null · ช่วงหลังพัก afterBreak=การพักนั้น)
-    // ช่วงที่ซ้อนกันแล้วถูกการพักเดียวกัน "ตัด" (cutBy) ต้องรวมกันได้ ไม่งั้นจะแตกเป็นแชทละใบ
-    const groups = [];
-    Object.values(byUser).forEach(list => {
-        list.sort((a, b) => a.t0 - b.t0);
-        let cur = null;
-        list.forEach(x => {
-            if (cur && x.t0 <= cur.t1 + 60000 && x.afterBreak === cur.afterBreak) {
-                cur.t1 = Math.max(cur.t1, x.t1); cur.live = cur.live || x.live; cur.cutBy = cur.cutBy || x.cutBy;
-            } else {
-                cur = { kind: x.kind, username: x.username, t0: x.t0, t1: x.t1, since: new Date(x.t0).toISOString(), live: x.live, cutBy: x.cutBy, afterBreak: x.afterBreak };
-                groups.push(cur);
-            }
-        });
-    });
-    groups.forEach(g => { g.ended_at = g.live ? null : new Date(g.t1).toISOString(); });
-    // เฉพาะช่วงที่ยาวถึงเกณฑ์
-    const groupsAll = groups.splice(0).filter(g => (g.live ? now : g.t1) - g.t0 >= MINMS);
-    groups.push(...groupsAll);
-    groups.forEach(g => { g.dur = Math.max(0, (g.live ? now : g.t1) - g.t0); g.who = [g.username]; });
-    const mine = groups.filter(g => g.kind === view);
-    // ชิปพนักงาน (เฉพาะแบบที่เลือก)
-    const userCnt = {};
-    mine.forEach(g => { userCnt[g.username] = (userCnt[g.username] || 0) + 1; });
-    const userList = Object.keys(userCnt).sort((a, b) => userCnt[b] - userCnt[a] || a.localeCompare(b, 'th'));
-    if (!o.idleUser || (o.idleUser !== 'ALL' && !userCnt[o.idleUser])) o.idleUser = 'ALL';
-    const ub = document.getElementById('oaIdleUsers');
-    if (ub) {
-        ub.innerHTML = `<button class="oa-chip oa-all ${o.idleUser === 'ALL' ? 'on' : ''}" onclick="oa_setIdleUser('ALL')">ทั้งหมด<i>${mine.length}</i></button>` + userList.map(u => `<button class="oa-chip ${o.idleUser === u ? 'on' : ''}" onclick="oa_setIdleUser('${oa_jsq(u)}')">${esc(u)}<i>${userCnt[u]}</i></button>`).join('');
-        const box = ub.closest('.oa-actf-box'); if (box) box.style.display = userList.length ? '' : 'none';
-        const lbl = box && box.querySelector('.oa-flabel'); if (lbl) lbl.innerHTML = `<span class="material-icons">person</span>พนักงาน`;
-    }
-    const list = mine.filter(g =>
-        (o.idleUser === 'ALL' || g.username === o.idleUser) &&
-        (!q || String(g.username).toLowerCase().includes(q)));
-    // สถิติบนแท็บย่อย (ไม่สนตัวกรอง)
-    const stat = kind => { const g = groups.filter(x => x.kind === kind); return { live: g.filter(x => x.live).length, n: g.length, min: Math.round(g.reduce((a, x) => a + x.dur, 0) / 60000) }; };
-    const su = stat('unopened'), so = stat('open');
-    S('oaIdleUnopened', su.n); S('oaIdleUnopenedSub', 'กำลังนิ่งอยู่ ' + su.live + ' คน · รวม ' + su.min + ' นาที');
-    S('oaIdleOpen', so.n); S('oaIdleOpenSub', 'กำลังนิ่งอยู่ ' + so.live + ' คน · รวม ' + so.min + ' นาที' + (nOnBreak ? ' · ตัดที่กดพักใน Telegram ออก ' + nOnBreak : '') + (nSkipPos ? ' · ไม่นับ TT/QL ' + nSkipPos : ''));
-    const nLive = su.live + so.live;
-    const badge = document.getElementById('oaIdleBadge');
-    if (badge) { badge.textContent = nLive; badge.style.display = nLive ? '' : 'none'; }
-    const { from, to } = oa_idleRange();
-    const MINL = window.OA_IDLE_MIN || 3;
-    S('oaIdleTitle', (view === 'unopened' ? 'นิ่งอยู่หน้ารายการแชท ทั้งที่มีแชทเข้า เกิน ' + MINL + ' นาที' : 'อยู่ในแชทที่ลูกค้ารอตอบ แต่ไม่ทำอะไรเกิน ' + MINL + ' นาที') + ' · ' + (from === to ? from : from + ' ถึง ' + to) + ' (ที่ยังนิ่งอยู่แสดงทุกวัน)');
-    S('oaIdleUpd', R._at ? 'อัปเดต ' + new Date(R._at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '');
-    document.querySelectorAll('#oaIdleQuick .oa-chip').forEach(b => {
-        b.classList.toggle('on', from === oa_workDate(-Number(b.dataset.from || 0)) && to === oa_workDate(-Number(b.dataset.to || 0)));
-    });
-    list.sort((a, b) => (a.live === b.live ? 0 : a.live ? -1 : 1) || (a.live ? b.dur - a.dur : b.t1 - a.t1));
-    if (!list.length) {
-        L.innerHTML = `<div class="text-center text-slate-400 py-10 text-sm">${mine.length ? 'ไม่มีรายการที่ตรงกับตัวกรอง' : (view === 'unopened' ? '🎉 ไม่มีใครนิ่งตอนมีแชทเข้า' : '🎉 ไม่มีใครนิ่งในแชท')}</div>`;
-        return;
-    }
-    const tm = ts => { try { const d = new Date(ts); return d.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
-    // การ์ด = คน 1 คน 1 ช่วงนิ่ง — ภาษาคน: "ใคร นิ่งกี่นาที ตอนไหน แล้วเกิดอะไรต่อ"
-    // เวลานิ่งแสดงแบบนาฬิกาจับเวลา นาที:วินาที (3:20) · ที่ยังนิ่งอยู่ ตัวเลขเดินทุกวินาที (ดู oa_idleTick)
-    const tmT = ms => new Date(ms).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    const sw = ms => oa_stopwatch(ms);
-    const live = (t0, cls) => `<span class="oa-sw ${cls || ''}" data-t0="${t0}">${sw(now - t0)}</span>`;
-    const card = g => {
-        const st = g.live ? 'idle' : 'idledone';
-        let line;
-        if (g.kind === 'unopened') {
-            line = g.live
-                ? `มีแชทเข้ามาตั้งแต่ <b>${tmT(g.t0)}</b> ตอนนี้ยังไม่กดเข้าไปดู <b>(นิ่งมาแล้ว ${live(g.t0)})</b>`
-                : `มีแชทเข้ามาตอน <b>${tmT(g.t0)}</b> ปล่อยไว้ <b>${sw(g.dur)}</b>` + (g.cutBy ? ` แล้วไปกด <b>${esc(g.cutBy.reason)}</b> ตอน ${tmT(g.t1)}` : ` ถึงกดเข้าไปดูตอน ${tmT(g.t1)}`);
-        } else {
-            line = g.live
-                ? `เปิดแชทที่ลูกค้ารออยู่ตั้งแต่ <b>${tmT(g.t0)}</b> ตอนนี้ยังไม่ทำอะไร <b>(นิ่งมาแล้ว ${live(g.t0)})</b>`
-                : `เปิดแชทที่ลูกค้ารอ ตอน <b>${tmT(g.t0)}</b> แล้วไม่ทำอะไร <b>${sw(g.dur)}</b>` + (g.cutBy ? ` แล้วไปกด <b>${esc(g.cutBy.reason)}</b> ตอน ${tmT(g.t1)}` : ` ถึงกลับมาทำตอน ${tmT(g.t1)}`);
-        }
-        if (g.afterBreak) line += ` <span class="text-slate-400">· (หลังกลับจาก${esc(g.afterBreak.reason)} ตอน ${tmT(g.afterBreak.e)})</span>`;
-        const big = g.live ? '⏳ กำลังนิ่ง ' + live(g.t0) : 'นิ่งไป ' + sw(g.dur);
-        return `<div class="pc ${g.live ? 'pc-idle' : 'pc-idle-done'}"><div class="pc-head"><div class="pc-name">${g.kind === 'unopened' ? '🟢' : '💤'} ${esc(g.username)}</div><div class="pc-age ${st}">${big}</div></div><div class="pc-body"><div class="pc-ev" style="font-size:13px;line-height:1.6">${line}</div></div></div>`;
-    };
-    const PER = window.OA_READ_PER || 30;
-    const rkey = [o.idleUser, q, R._range, view].join('|');
-    if (o._idleKey !== rkey) { o._idleKey = rkey; o.idlePage = 1; }
-    const pages = Math.max(1, Math.ceil(list.length / PER));
-    o.idlePage = Math.min(Math.max(1, o.idlePage || 1), pages);
-    L.innerHTML = list.slice((o.idlePage - 1) * PER, o.idlePage * PER).map(card).join('') + oa_pagerHtml(o.idlePage, pages, list.length, 'oa_gotoIdlePage', 'รายการ');
-};
-window.oa_gotoIdlePage = function (p) {
-    window._oa.idlePage = p; oa_renderIdle();
-    const el = document.getElementById('oaViewIdle'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
