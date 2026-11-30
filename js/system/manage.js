@@ -866,24 +866,26 @@ window.renderPaginationControls = function(totalUsers, totalPages) {
 
 window.fastRecalculateStats = fastRecalculateStats;
 function fastRecalculateStats() {
+  // นับต่อกะ แยกตามแผนกปฏิบัติการที่สังกัด (ผู้สอน AM นับรวม AM)
+  const opsIds = window.getDeptIds('ops');
   const stats = {};
-  window.getShiftIds().forEach((sid => { stats[sid] = { total: 0, AM: 0, OD: 0 }; }));
+  window.getShiftIds().forEach((sid => { stats[sid] = { total: 0, by: {} }; opsIds.forEach((d => { stats[sid].by[d] = 0; })); }));
   GLOBAL_USER_LIST.forEach((u => {
     if (stats[u.allowed_shift]) {
       stats[u.allowed_shift].total++;
-      if (/^OD/i.test(String(u.department || ''))) stats[u.allowed_shift].OD++; else stats[u.allowed_shift].AM++;
+      const fam = window.deptFamily(u.department);
+      if (stats[u.allowed_shift].by[fam] !== undefined) stats[u.allowed_shift].by[fam]++;
     }
   }));
   const updateBox = (elId, st) => {
     const el = document.getElementById(elId);
     if (el) {
       if (el.querySelector('.stat-total')) el.querySelector('.stat-total').innerText = st.total;
-      if (el.querySelector('.stat-am')) el.querySelector('.stat-am').innerText = st.AM;
-      if (el.querySelector('.stat-od')) el.querySelector('.stat-od').innerText = st.OD;
+      el.querySelectorAll('[data-stat-dept]').forEach((c => { c.innerText = st.by[c.dataset.statDept] || 0; }));
     }
   };
   const kp = document.getElementById('shiftKpis');
-  if (kp) kp.innerHTML = window.getShifts().map((sd => `<div class="ap-kpi" style="--c:${sd.color}"><div class="ap-kpi-ic"><span class="material-icons">${window.escapeHtml(sd.icon)}</span></div><div id="countShift_${window.escapeHtml(sd.id)}"><div class="ap-kpi-l">พนักงาน${window.escapeHtml(sd.label)}</div><div class="stat-total">0</div><div class="ap-kpi-sub"><span class="ap-chip am">AM <span class="stat-am">0</span></span><span class="ap-chip od">OD <span class="stat-od">0</span></span></div></div></div>`)).join('');
+  if (kp) kp.innerHTML = window.getShifts().map((sd => `<div class="ap-kpi" style="--c:${sd.color}"><div class="ap-kpi-ic"><span class="material-icons">${window.escapeHtml(sd.icon)}</span></div><div id="countShift_${window.escapeHtml(sd.id)}"><div class="ap-kpi-l">พนักงาน${window.escapeHtml(sd.label)}</div><div class="stat-total">0</div><div class="ap-kpi-sub">${opsIds.map((d => `<span class="ap-chip ${window.deptMode(d) === 'od' ? 'od' : 'am'}">${window.escapeHtml(window.deptLabel(d))} <span data-stat-dept="${window.escapeHtml(d)}">0</span></span>`)).join('')}</div></div></div>`)).join('');
   window.getShiftIds().forEach((sid => updateBox(`countShift_${sid}`, stats[sid])));
 }
 

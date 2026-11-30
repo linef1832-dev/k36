@@ -107,7 +107,7 @@ window.renderImportantTasksPanel = function() {
     }));
   }
   html += `</div></div>`;
-  const showMerge = !/^OD/i.test(String(currentDutyDept || ''));
+  const showMerge = window.deptMode(currentDutyDept) !== 'od';
   const mergePart = showMerge ? mergeHtml : '';
   panel.innerHTML = isStaffViewDept ? mergePart : html + mergePart;
   window.impRefreshRosterTags();

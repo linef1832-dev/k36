@@ -733,7 +733,7 @@ function _permLeavePairs(g) {
       label: label,
       v: i.id,
       m: `leave_manage_${k}`,
-      c: /^OD/i.test(label) ? '#c026d3' : '#e11d48'
+      c: window.deptMode(k.toUpperCase()) === 'od' ? '#c026d3' : '#e11d48'
     });
   }));
   return out;
