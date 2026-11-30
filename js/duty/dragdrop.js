@@ -1224,9 +1224,7 @@ window.onDutySearch = function() {
 };
 
 window.odqlWebs = function() {
-  const base = [ 'Jun88', 'MK8', 'VV72', 'TH26', 'PG688', 'JL69', 'K188', 'BT678', 'NM9', 'F168' ];
-  const extra = (typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : []).filter((t => !base.includes(t)));
-  return [ ...base, ...extra ];
+  return (typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : []).slice();
 };
 
 window.odqlTaskList = function() {

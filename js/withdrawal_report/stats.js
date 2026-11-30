@@ -22,6 +22,8 @@ window.initWithdrawalReport = async function() {
   if (_canViewTab(firstTab)) window.switchCaseTab(firstTab);
   await _loadShiftMap();
   _renderShiftSeg();
+  const _site = document.getElementById('caseSiteFilter');
+  if (_site) { const keep = _site.value; const esc = v => window.escapeHtml ? window.escapeHtml(v) : String(v); _site.innerHTML = '<option value="ALL">ทุกเว็บ</option>' + (typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : []).map((w => `<option value="${esc(w.toUpperCase())}">${esc(w)}</option>`)).join('') + '<option value="OTHER">อื่นๆ</option>'; if (keep && [ ...(_site.options) ].some((o => o.value === keep))) _site.value = keep; }
   await _loadBotStatus();
   await _loadCaseData();
   _subscribeRealtimeCases();

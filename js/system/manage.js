@@ -285,7 +285,7 @@ function renderTeamList() {
       .tl-foot button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
     </style>
     <div class="tl">
-      ${rows ? `<div class="tl-head"><span>#</span><span>เว็บ</span><span>ระบบ</span><span>จัดการ</span></div>${rows}` : '<div class="sm-empty"><span class="material-icons">language</span>ยังไม่มีเว็บ</div>'}
+      ${rows ? `<div class="tl-head"><span>#</span><span>เว็บ</span><span>ระบบ</span><span>จัดการ</span></div>${rows}` : '<div class="sm-empty"><span class="material-icons">language</span>ยังไม่มีเว็บ — กด "+ เพิ่ม" เพื่อสร้างรายการเว็บของระบบ</div>'}
       <div class="tl-foot${window._tl.dirty ? ' dirty' : ''}"><span class="material-icons">${window._tl.dirty ? 'edit' : 'check_circle'}</span><span>${window._tl.dirty ? `มีการแก้ไข ${window._tl.dirty} รายการ ยังไม่บันทึก` : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span>${window._tl.dirty ? '<button type="button" onclick="discardTeamList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>' : ''}</div>
     </div>`;
   if (container._tlBound) return;
@@ -345,7 +345,6 @@ window.saveTeamList = async function() {
   const c = document.getElementById('teamListContainer');
   if (c && c._tlCollect) c._tlCollect();
   const L = window._tlWork();
-  if (!L.length) return Swal.fire('ต้องมีอย่างน้อย 1 เว็บ', '', 'warning');
   const names = L.map((t => t.name.trim()));
   if (names.some((n => !n))) return Swal.fire('ชื่อว่าง', 'มีเว็บที่ยังไม่มีชื่อ', 'warning');
   const dup = names.find(((n, i) => names.findIndex((x => x.toLowerCase() === n.toLowerCase())) !== i));
@@ -1091,6 +1090,12 @@ window.loadSettings = async function() {
       data.forEach((row => {
         SETTINGS[row.key] = row.value;
       }));
+    }
+    // ย้ายข้อมูลครั้งเดียว: ยังไม่เคยมี team_list ใน settings → บันทึกรายการเว็บเดิมลงฐานข้อมูล แล้วจากนั้นอ่านจาก settings เท่านั้น
+    if (!SETTINGS.team_list) {
+      const seed = JSON.stringify([ [ 'Jun88', 'K36' ], [ 'MK8', 'K36' ], [ 'F168', 'WG' ], [ 'PG688', 'TCG' ], [ 'JL69', 'TCG' ], [ 'NM9', 'TCG' ], [ 'VV72', 'K36' ], [ 'TH26', 'K36' ], [ 'BT678', 'K36' ], [ 'K188', 'K36' ] ].map((([ name, system ]) => ({ name: name, system: system }))));
+      SETTINGS.team_list = seed;
+      try { await appDB.from('settings').upsert([ { key: 'team_list', value: seed } ]); } catch (e) { console.warn('seed team_list', e); }
     }
     if (typeof window.loadTeamList === 'function') window.loadTeamList();
     if (typeof window.loadShiftDefs === 'function') window.loadShiftDefs();
