@@ -155,8 +155,8 @@
                 </div>
                 <!-- กล่องตัวเลข = แท็บ กดเลือกดูรายการแต่ละกลุ่ม · รายการย้ายกลุ่มเองเมื่อครบ 10 นาที -->
                 <div class="grid grid-cols-2 gap-3" id="oaReadTabs">
-                    <button type="button" class="oa-kpi oa-kpi-tab" data-view="read" onclick="oa_setReadView('read')"><div class="oa-kpi-n" id="oaReadPend" style="color:#dc2626">–</div><div class="oa-kpi-l">🔴 อ่านแล้วไม่ตอบ (เกิน 10 นาที)<small id="oaReadPendSub"></small></div></button>
-                    <button type="button" class="oa-kpi oa-kpi-tab" data-view="soon" onclick="oa_setReadView('soon')"><div class="oa-kpi-n" id="oaReadSoon" style="color:#d97706">–</div><div class="oa-kpi-l">🟡 เพิ่งเปิด (ยังไม่ถึง 10 นาที)<small>ครบ 10 นาทีจะย้ายไปแท็บซ้ายเอง</small></div></button>
+                    <button type="button" class="oa-kpi oa-kpi-tab" data-view="read" onclick="oa_setReadView('read')"><div class="oa-kpi-n" id="oaReadPend" style="color:#dc2626">–</div><div class="oa-kpi-l">🔴 อ่านไม่ตอบ เกิน 10 นาที<small id="oaReadPendSub">ยังไม่มีใครตอบ · แสดงเสมอทุกวัน</small></div></button>
+                    <button type="button" class="oa-kpi oa-kpi-tab" data-view="late" onclick="oa_setReadView('late')"><div class="oa-kpi-n" id="oaReadLate" style="color:#16a34a">–</div><div class="oa-kpi-l">✅ อ่านไม่ตอบเกิน 10 นาที มีคนเคลียร์ให้แล้ว<small id="oaReadLateSub">ประวัติตามช่วงวันที่ที่เลือก</small></div></button>
                 </div>
             </div>
             <div class="oa-panel p-0 overflow-hidden">

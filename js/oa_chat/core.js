@@ -1716,9 +1716,10 @@ function oa_subscribeRead() {
     } catch (e) {}
 }
 
-// แท็บย่อย: read = อ่านแล้วไม่ตอบเกิน 10 นาที (ค่าเริ่มต้น เก็บเป็นประวัติ) · soon = เพิ่งเปิด
+// แท็บย่อย (AP86): read = อ่านไม่ตอบเกิน 10 นาที ยังไม่มีใครตอบ (ค่าเริ่มต้น) · late = เกิน 10 นาทีแล้วค่อยมีคนมาเคลียร์ (ประวัติ)
+// "เพิ่งเปิด ยังไม่ถึง 10 นาที" ไม่แสดงแล้ว (นับในสถิติอย่างเดียว)
 window.oa_setReadView = function (v) {
-    window._oa.readView = v === 'soon' ? 'soon' : 'read';
+    window._oa.readView = v === 'late' ? 'late' : 'read';
     oa_renderRead();
 };
 
@@ -1781,8 +1782,8 @@ window.oa_renderRead = function () {
         sb.innerHTML = `<button class="oa-chip oa-all ${o.readSite === 'ALL' ? 'on' : ''}" onclick="oa_setReadSite('ALL')">ทั้งหมด<i>${groups.length}</i></button>` + siteList.map(s => `<button class="oa-chip ${o.readSite === s ? 'on' : ''}" onclick="oa_setReadSite('${oa_jsq(s)}')">${esc(s)}<i>${siteCnt[s]}</i></button>`).join('');
         const box = sb.closest('.oa-actf-box'); if (box) box.style.display = siteList.length ? '' : 'none';
     }
-    const view = o.readView === 'soon' ? 'soon' : 'read';
-    const inView = g => view === 'soon' ? g.state === 'soon' : (g.state === 'read' || g.state === 'late');
+    const view = o.readView === 'late' ? 'late' : 'read';
+    const inView = g => g.state === view;
     groups = groups.filter(g =>
         inView(g) &&
         (o.readSite === 'ALL' || sitesOf(g).includes(o.readSite)) &&
@@ -1791,16 +1792,18 @@ window.oa_renderRead = function () {
     const all = Object.values(byChat);
     const all0 = all.filter(g => g.state !== 'ontime');
     const nRead = all0.filter(g => g.state === 'read').length, nLate = all0.filter(g => g.state === 'late').length, nSoon = all0.filter(g => g.state === 'soon').length;
-    S('oaReadPend', nRead + nLate); S('oaReadSoon', nSoon);
-    S('oaReadPendSub', nRead ? 'ยังไม่ตอบ ' + nRead + ' · มีคนมาตอบแล้ว ' + nLate : 'ทั้งหมดมีคนมาตอบแล้ว · ประวัติช่วงวันที่ที่เลือก');
+    S('oaReadPend', nRead); S('oaReadLate', nLate);
+    S('oaReadPendSub', 'ยังไม่มีใครตอบ · แสดงเสมอทุกวัน' + (nSoon ? ' · เพิ่งเปิด ยังไม่ถึง ' + (window.OA_READ_MIN || 10) + ' นาที อีก ' + nSoon : ''));
+
     document.querySelectorAll('#oaReadTabs .oa-kpi-tab').forEach(b => b.classList.toggle('on', b.dataset.view === view));
     const { from, to } = oa_readRange();
     const rangeTxt = from === to ? from : from + ' ถึง ' + to;
+    S('oaReadLateSub', 'ประวัติ ' + rangeTxt);
     // ไฮไลต์ปุ่มลัดที่ตรงกับช่วงที่เลือกอยู่ (ถ้าเลือกเองไม่ตรงปุ่มไหน = ไม่ไฮไลต์)
     document.querySelectorAll('#oaReadQuick .oa-chip').forEach(b => {
         b.classList.toggle('on', from === oa_workDate(-Number(b.dataset.from || 0)) && to === oa_workDate(-Number(b.dataset.to || 0)));
     });
-    S('oaReadTitle', view === 'read' ? 'แชทที่เปิดอ่านแล้วไม่ตอบเกิน ' + (window.OA_READ_MIN || 10) + ' นาที · ' + rangeTxt + ' (ที่ยังไม่ตอบแสดงทุกวัน)' : 'แชทที่เพิ่งเปิดอ่าน (ยังไม่ถึง ' + (window.OA_READ_MIN || 10) + ' นาที)');
+    S('oaReadTitle', view === 'read' ? 'อ่านไม่ตอบเกิน ' + (window.OA_READ_MIN || 10) + ' นาที ยังไม่มีใครตอบ (แสดงเสมอทุกวัน)' : 'อ่านไม่ตอบเกิน ' + (window.OA_READ_MIN || 10) + ' นาที แล้วมีคนมาเคลียร์ให้ · ' + rangeTxt);
     const badge = document.getElementById('oaReadBadge');
     if (badge) { badge.textContent = nRead; badge.style.display = nRead ? '' : 'none'; }
     S('oaReadUpd', (R._at ? 'อัปเดต ' + new Date(R._at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '') + (R._cut ? ' · ช่วงวันที่กว้างเกิน แสดงประวัติได้ไม่ครบ ลองเลือกช่วงสั้นลง' : ''));
@@ -1808,7 +1811,7 @@ window.oa_renderRead = function () {
     const ord = { read: 0, soon: 0, late: 1 };
     groups.sort((a, b) => ord[a.state] - ord[b.state] || (a.state === 'late' ? String(b.resolved_at).localeCompare(String(a.resolved_at)) : b.age - a.age));
     if (!groups.length) {
-        const empty = view === 'read' ? '🎉 ไม่มีแชทที่อ่านแล้วไม่ตอบเกิน ' + (window.OA_READ_MIN || 10) + ' นาที ในช่วงวันที่นี้' : 'ไม่มีแชทที่เพิ่งเปิด';
+        const empty = view === 'read' ? '🎉 ไม่มีแชทที่อ่านไม่ตอบค้างอยู่' : 'ไม่มีประวัติในช่วงวันที่นี้';
         L.innerHTML = `<div class="text-center text-slate-400 py-10 text-sm">${(q || o.readSite !== 'ALL') && all0.some(inView) ? 'ไม่มีรายการที่ตรงกับตัวกรอง' : empty}</div>`;
         return;
     }
