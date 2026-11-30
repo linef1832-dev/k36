@@ -37,7 +37,7 @@ const twiml = (inner = "") =>
   });
 
 const bkk = (d = new Date()) =>
-  d.toLocaleString("th-TH", { timeZone: "Asia/Bangkok", hour12: false, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  d.toLocaleString("th-TH", { timeZone: "Asia/Bangkok", hour12: false, hour: "2-digit", minute: "2-digit" }) + " วันที่ " + d.toLocaleString("th-TH", { timeZone: "Asia/Bangkok", day: "2-digit", month: "2-digit" });
 
 // ตรวจลายเซ็น Twilio (X-Twilio-Signature) — https://www.twilio.com/docs/usage/webhooks/webhooks-security
 async function verifyTwilio(req: Request, url: string, params: Record<string, string>): Promise<boolean> {
@@ -150,12 +150,11 @@ Deno.serve(async (req) => {
 
   const icon = event.includes("ไฟดับ") ? "⚡" : event.includes("เน็ต") ? "📵" : event.includes("กลับมา") ? "✅" : isVoice ? "📞" : "📩";
   const lines = [
-    `${icon} <b>${esc(event)}</b>`,
-    `👤 ${esc(who)}`,
-    `🕒 ${bkk()} (เวลาไทย)`,
-    `📡 ${isVoice ? "โทรแจ้ง (ระบบตัดสายอัตโนมัติ)" : "SMS"}`,
+    `${icon} <b>${esc(who)} แจ้ง${esc(event)}</b>`,
+    `🕒 เวลา ${bkk()} น. (เวลาไทย)`,
+    `📡 แจ้งผ่าน${isVoice ? "การโทร (ระบบตัดสายอัตโนมัติ)" : " SMS"}`,
   ];
-  if (!isVoice && body.trim()) lines.push(`💬 ${esc(body.trim()).slice(0, 300)}`);
+  if (!isVoice && body.trim()) lines.push(`💬 ข้อความ: ${esc(body.trim()).slice(0, 300)}`);
   const tg = await sendTelegram(cfg, lines.join("\n"));
 
   await db.from("sms_alert_logs").insert({
