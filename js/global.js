@@ -46,12 +46,42 @@ window.loadTeamList = function() {
   const S = typeof SETTINGS !== 'undefined' && SETTINGS ? SETTINGS : {};
   let arr = null;
   try { arr = JSON.parse(S.team_list || 'null'); } catch (e) { arr = null; }
+  if (!Array.isArray(arr)) {
+    // ยังไม่ได้โหลดจากฐานข้อมูล → ใช้ค่าที่จำไว้ในเครื่องก่อน
+    try { arr = JSON.parse(localStorage.getItem('k36_team_list') || 'null'); } catch (e) { arr = null; }
+  } else {
+    try { localStorage.setItem('k36_team_list', S.team_list); } catch (e) {}
+  }
   if (!Array.isArray(arr)) arr = [];
   window.TEAM_DEFS = arr.filter((t => t && String(t.name || '').trim())).map((t => ({ name: String(t.name).trim(), system: String(t.system || '').trim() })));
   TEAM_LIST.length = 0;
   window.TEAM_DEFS.forEach((t => TEAM_LIST.push(t.name)));
   return window.TEAM_DEFS;
 };
+// โหลดรายการเว็บจากฐานข้อมูลโดยตรง (ไม่ต้องรอหน้าแดชบอร์ด) — เรียกตอนเปิดแอปและก่อนเปิดทุกหน้า
+window._teamListLoaded = null;
+window.ensureTeamList = function(force) {
+  if (!force && window._teamListLoaded) return window._teamListLoaded;
+  if (!window.appDB) { window.loadTeamList(); return Promise.resolve(); }
+  window._teamListLoaded = (async () => {
+    try {
+      const { data } = await appDB.from('settings').select('value').eq('key', 'team_list').maybeSingle();
+      let val = data && data.value ? data.value : '';
+      if (!val && !window._teamSeeded) {
+        // ย้ายข้อมูลครั้งเดียว: ยังไม่เคยมี team_list → บันทึกรายการเว็บเดิมลงฐานข้อมูล แล้วอ่านจาก settings ตลอด
+        window._teamSeeded = true;
+        val = JSON.stringify([ [ 'Jun88', 'K36' ], [ 'MK8', 'K36' ], [ 'F168', 'WG' ], [ 'PG688', 'TCG' ], [ 'JL69', 'TCG' ], [ 'NM9', 'TCG' ], [ 'VV72', 'K36' ], [ 'TH26', 'K36' ], [ 'BT678', 'K36' ], [ 'K188', 'K36' ] ].map((([ name, system ]) => ({ name: name, system: system }))));
+        try { await appDB.from('settings').upsert([ { key: 'team_list', value: val } ]); } catch (e) { console.warn('seed team_list', e); }
+      }
+      if (val && typeof SETTINGS !== 'undefined') SETTINGS.team_list = val;
+    } catch (e) { console.warn('ensureTeamList', e); }
+    const before = TEAM_LIST.join('|');
+    window.loadTeamList();
+    if (before !== TEAM_LIST.join('|') && before) window.teamsChanged();
+  })();
+  return window._teamListLoaded;
+};
+try { window.loadTeamList(); } catch (e) {} // ใช้ค่าที่จำไว้ในเครื่องทันที
 window.teamSystem = name => { if (!window.TEAM_DEFS) window.loadTeamList(); const t = window.TEAM_DEFS.find((x => x.name === name)); return t ? t.system : ''; };
 window.teamsChanged = function() {
   window.loadTeamList();
@@ -1299,6 +1329,7 @@ window.checkCoverage = function(username, covMap, slotBookings) {
 
 async function showPage(pageName) {
   const loading = document.getElementById('loading');
+  try { await window.ensureTeamList(); } catch (e) {}
   window.cleanupPageSubscriptions();
   window.cleanupPageIntervals();
   document.querySelectorAll('#gdPreview').forEach((el => el.remove()));
