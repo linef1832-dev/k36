@@ -41,3 +41,11 @@ begin
     alter publication supabase_realtime add table public.oa_views;
   end if;
 end $$;
+
+-- (AP87) คอลัมน์ late_sec = วินาทีตั้งแต่เปิดอ่านจนมีคนตอบ (null = ยังไม่ตอบ)
+-- ให้หน้าเว็บกรอง "ตอบช้าเกิน 10 นาที" ที่ฐานข้อมูลได้เลย ไม่ต้องดึงแถวที่ตอบทัน (ส่วนใหญ่) มาทิ้ง → โหลดเร็วขึ้นมาก
+-- ถ้ายังไม่รัน หน้าเว็บจะดึงทุกแถวแล้วกรองเองเหมือนเดิม (ช้ากว่าแต่ใช้ได้)
+alter table public.oa_views
+  add column if not exists late_sec integer
+  generated always as (cast(extract(epoch from (resolved_at - opened_at)) as integer)) stored;
+create index if not exists oa_views_late_idx on public.oa_views (work_date, late_sec);

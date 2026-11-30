@@ -1655,7 +1655,7 @@ window.oa_loadRead = async function (force) {
     const { from, to } = oa_readRange();
     const rangeKey = from + '|' + to;
     if (!force && R.loaded && R._range === rangeKey && Date.now() - (R._at || 0) < 15000) { oa_renderRead(); return; }
-    if (R._busy) return;
+    if (R._busy) { R._again = R._again || !!force; return; }   // กำลังโหลดอยู่ → จำไว้ โหลดซ้ำทันทีที่เสร็จ (เดิมทิ้งสัญญาณ realtime ไปเลย ต้องรอรอบ 30 วิ)
     R._busy = true;
     try {
         const cols = 'id, work_date, user_id, username, oa_id, oa_name, chat_id, chat_name, opened_at, resolved_at, resolved_by';
@@ -1674,15 +1674,24 @@ window.oa_loadRead = async function (force) {
             }
             return { rows: out, cut: true };
         };
+        // แถว "ตอบแล้ว" ส่วนใหญ่คือตอบทัน (ไม่แสดง) → ถ้าตารางมีคอลัมน์ late_sec (ดู sql/oa_views.sql) กรองที่ฐานข้อมูลเลย เหลือเฉพาะที่ช้าเกินเกณฑ์ เร็วกว่ามาก
+        const minSec = (window.OA_READ_MIN || 10) * 60;
+        const doneQ = () => window.appDB.from('oa_views').select(cols).not('resolved_at', 'is', null).gte('work_date', from).lte('work_date', to);
+        const fetchDone = async () => {
+            if (R._noLateCol) return fetchAll(doneQ);
+            try { return await fetchAll(() => doneQ().gte('late_sec', minSec)); }
+            catch (e) { if (/late_sec/.test(String(e && e.message))) { R._noLateCol = true; return fetchAll(doneQ); } throw e; }
+        };
         const [open, done] = await Promise.all([
             fetchAll(() => window.appDB.from('oa_views').select(cols).is('resolved_at', null)),
-            fetchAll(() => window.appDB.from('oa_views').select(cols).not('resolved_at', 'is', null).gte('work_date', from).lte('work_date', to)),
+            fetchDone(),
         ]);
         R.rows = open.rows.concat(done.rows); R._cut = done.cut; R.loaded = true; R._at = Date.now(); R._range = rangeKey; R._err = null;
     } catch (e) {
         R._err = e && (e.message || String(e));
     } finally { R._busy = false; }
     oa_renderRead();
+    if (R._again) { R._again = false; oa_loadRead(true); }
 };
 
 // เว็บของไลน์ OA: ตัดอักขระพิเศษออกแล้วเทียบกับชื่อเว็บใน TEAM_LIST (เช่น "JUN8-8" → JUN88 → Jun88, "MK8 ช่อง2" → MK8)
