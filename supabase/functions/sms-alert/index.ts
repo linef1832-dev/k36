@@ -145,13 +145,15 @@ Deno.serve(async (req) => {
 
   const keywords = Array.isArray(cfg.keywords) && cfg.keywords.length ? cfg.keywords : DEFAULT_KEYWORDS;
   const event = isVoice ? (String(cfg.call_event || "").trim() || "ไฟดับ") : classify(body, keywords);
-  const who = username || `เบอร์ไม่รู้จัก ${from}`;
+  // ไม่แสดงเบอร์โทรใน Telegram (ข้อมูลส่วนบุคคล) — เบอร์ไม่รู้จักโชว์แค่ 4 ตัวท้าย
+  const who = username || `ไม่ทราบชื่อ (เบอร์ลงท้าย ${from.slice(-4)})`;
 
   const icon = event.includes("ไฟดับ") ? "⚡" : event.includes("เน็ต") ? "📵" : event.includes("กลับมา") ? "✅" : isVoice ? "📞" : "📩";
   const lines = [
-    `${icon} <b>${esc(event)}</b> — <b>${esc(who)}</b>`,
+    `${icon} <b>${esc(event)}</b>`,
+    `👤 ${esc(who)}`,
     `🕒 ${bkk()} (เวลาไทย)`,
-    `📱 ${esc(from)}${isVoice ? " · โทรแจ้ง (ระบบตัดสายอัตโนมัติ)" : ""}`,
+    `📡 ${isVoice ? "โทรแจ้ง (ระบบตัดสายอัตโนมัติ)" : "SMS"}`,
   ];
   if (!isVoice && body.trim()) lines.push(`💬 ${esc(body.trim()).slice(0, 300)}`);
   const tg = await sendTelegram(cfg, lines.join("\n"));
