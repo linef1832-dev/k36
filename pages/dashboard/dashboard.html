@@ -273,28 +273,28 @@
 
         <div id="adminView_settings" class="hidden flex-col w-full animate-fade-in st">
             <style>
-              #adminView_settings.st{--a:232,193,90;gap:12px;font-size:13px;color:var(--k-tx)}
-              .st .st-panel{background:var(--k-panel);border:1px solid var(--k-line);border-radius:14px;box-shadow:var(--k-shadow);display:flex;flex-direction:column;min-width:0}
-              .st .st-top{display:flex;flex-direction:row;align-items:center;gap:12px;padding:12px 16px}
-              .st .st-top .ic{width:38px;height:38px;border-radius:11px;background:rgba(var(--a),.16);border:1px solid rgba(var(--a),.4);color:var(--k-gold-tx);display:flex;align-items:center;justify-content:center;flex:none}
-              .st .st-top h1{margin:0;font-size:16px;font-weight:900;color:var(--k-tx-strong)}
-              .st .st-top p{margin:1px 0 0;font-size:11.5px;color:var(--k-mute)}
-              .st .st-head{display:flex;align-items:center;gap:8px;padding:11px 16px;border-bottom:1px solid var(--k-line);flex-wrap:wrap}
-              .st .st-head .material-icons{font-size:18px;color:var(--k-gold-tx)}
-              .st .st-head h4{margin:0;font-size:13.5px;font-weight:900;color:var(--k-tx-strong)}
-              .st .st-head small{font-size:11px;color:var(--k-mute);font-weight:600}
+              /* ---------- ตั้งค่าระบบ: สเกล/ตัวอักษร/ระยะ เดียวกันทั้งหน้า ---------- */
+              #adminView_settings.st{--a:232,193,90;gap:14px;font-size:14px;color:var(--k-tx);max-width:1680px;margin:0 auto;width:100%}
+              .st .st-panel{background:var(--k-panel);border:1px solid var(--k-line);border-radius:16px;box-shadow:var(--k-shadow);display:flex;flex-direction:column;min-width:0}
+              .st .st-top{display:flex;flex-direction:row;align-items:center;gap:14px;padding:14px 20px}
+              .st .st-top .ic{width:42px;height:42px;border-radius:12px;background:rgba(var(--a),.16);border:1px solid rgba(var(--a),.4);color:var(--k-gold-tx);display:flex;align-items:center;justify-content:center;flex:none}
+              .st .st-top .ic .material-icons{font-size:22px}
+              .st .st-top h1{margin:0;font-size:18px;font-weight:900;color:var(--k-tx-strong);letter-spacing:.2px}
+              .st .st-top p{margin:2px 0 0;font-size:12.5px;color:var(--k-mute)}
+              .st .st-head{display:flex;align-items:center;gap:10px;padding:13px 20px;border-bottom:1px solid var(--k-line);flex-wrap:wrap}
+              .st .st-head .material-icons{font-size:20px;color:var(--k-gold-tx)}
+              .st .st-head h4{margin:0;font-size:15px;font-weight:900;color:var(--k-tx-strong)}
+              .st .st-head small{font-size:12px;color:var(--k-mute);font-weight:600;flex:1 1 100%;order:9;margin-top:-4px;padding-left:30px}
+              @media (min-width:1400px){.st .st-head small{flex:0 1 auto;order:0;margin:0;padding:0}}
               .st .st-head .sp{flex:1}
               .st .st-head .st-btn{flex:none}
-              .st .st-head small{flex:1 1 100%;order:9;margin-top:-2px}
-              @media (min-width:1400px){.st .st-head small{flex:0 1 auto;order:0;margin:0}}
               .st .st-head.danger .material-icons{color:var(--k-red-tx)}
-              .st .st-body{padding:12px 16px;display:flex;flex-direction:column;gap:10px;flex:1;min-width:0}
-              .st .st-note{font-size:11px;color:var(--k-mute);display:flex;align-items:flex-start;gap:5px;line-height:1.5}
-              .st .st-note .material-icons{font-size:13px;margin-top:1px;flex:none}
-              .st .st-foot{padding:9px 16px;border-top:1px solid var(--k-line);background:var(--k-sunk);border-radius:0 0 14px 14px;font-size:11px;color:var(--k-mute);display:flex;align-items:center;gap:5px}
-              .st .st-foot .material-icons{font-size:13px}
-              .st .st-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:30px;padding:0 14px;border-radius:999px;font-size:12.5px;font-weight:900;white-space:nowrap;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);cursor:pointer;transition:background .12s,color .12s,filter .12s}
-              .st .st-btn .material-icons{font-size:15px;color:inherit}
+              .st .st-body{padding:14px 20px 16px;display:flex;flex-direction:column;gap:12px;flex:1;min-width:0}
+              .st .st-note{font-size:12.5px;color:var(--k-mute);display:flex;align-items:flex-start;gap:6px;line-height:1.5}
+              .st .st-foot{padding:10px 20px;border-top:1px solid var(--k-line);background:var(--k-sunk);border-radius:0 0 16px 16px;font-size:12px;color:var(--k-mute);display:flex;align-items:center;gap:6px;line-height:1.5}
+              .st .st-foot .material-icons{font-size:14px;flex:none}
+              .st .st-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 16px;border-radius:999px;font-size:13px;font-weight:900;white-space:nowrap;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);cursor:pointer;transition:background .12s,color .12s,filter .12s}
+              .st .st-btn .material-icons{font-size:16px;color:inherit}
               .st .st-btn:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
               .st .st-btn:active{transform:scale(.97)}
               .st .st-btn.primary{background:rgb(var(--a));border-color:rgb(var(--a));color:var(--k-gold-ink)}
@@ -302,18 +302,52 @@
               .st .st-btn.danger{background:rgba(239,68,68,.10);border-color:rgba(239,68,68,.35);color:var(--k-red-tx)}
               .st .st-btn.danger:hover{background:rgba(239,68,68,.18);color:var(--k-red-tx)}
               .st .st-btn.success{background:#16a34a;border-color:#16a34a;color:#fff}
-              .st .st-btn.sm{height:28px;padding:0 12px;font-size:12px}
+              .st .st-btn.sm{height:30px;padding:0 13px;font-size:12.5px}
               .st .st-btn[disabled]{opacity:.45;cursor:not-allowed;transform:none}
-              .st .st-f{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:var(--k-mute)}
-              .st .st-ctl{height:32px;border:1px solid var(--k-line2);border-radius:8px;background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:12.5px;padding:0 10px;outline:none;width:100%;font-family:inherit}
+              .st .st-f{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700;color:var(--k-mute)}
+              .st .st-ctl{height:36px;border:1px solid var(--k-line2);border-radius:9px;background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:13.5px;padding:0 12px;outline:none;width:100%;font-family:inherit}
               .st .st-ctl:focus{border-color:rgba(var(--a),.7);box-shadow:0 0 0 3px rgba(var(--a),.14)}
-              .st .st-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-              .st .st-scroll{overflow-y:auto;max-height:420px;padding-right:2px}
-              .st .st-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;align-items:start}
-              .st .st-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+              .st .st-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+              .st .st-scroll{overflow-y:auto;max-height:480px;padding-right:4px}
+              .st .st-cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:14px;align-items:start}
+              .st .st-col{display:flex;flex-direction:column;gap:14px;min-width:0}
               @media (max-width:1100px){.st .st-cols{grid-template-columns:1fr}}
-              /* ให้แผงย่อยที่สคริปต์วาดเองกลมกลืน */
-              .st .sm-row,.st .tl-row{background:var(--k-sunk)}
+
+              /* ---------- แผงย่อยที่สคริปต์วาดเอง: ยกสเกลให้เท่ากัน ---------- */
+              .st .sm,.st .tl,.st .dl,.st .ts,.st .bq{font-size:13.5px}
+              .st .sm-head,.st .tl-head,.st .dl-head{font-size:11.5px;letter-spacing:.03em}
+              .st .sm-row,.st .tl-row,.st .dl-row{background:var(--k-sunk);border-color:var(--k-line);border-radius:12px;margin-bottom:8px}
+              .st .sm-row{padding:11px 14px}
+              .st .tl-row,.st .dl-row{padding:8px 12px}
+              .st .sm-name,.st .tl-in,.st .dl-in{height:34px;font-size:13.5px;border-radius:9px}
+              .st .sm-f-time input{height:34px;font-size:13.5px}
+              .st .sm-f-name small{font-size:10.5px}
+              .st .sm-ic{width:36px;height:36px;border-radius:11px}
+              .st .sm-ic .material-icons{font-size:20px}
+              .st .sm-n,.st .dl-cnt{height:28px;font-size:12.5px;padding:0 11px}
+              .st .sm-act button,.st .tl-act button,.st .dl-act button{width:29px;height:29px;border-radius:8px}
+              .st .sm-act button .material-icons,.st .tl-act button .material-icons,.st .dl-act button .material-icons{font-size:18px}
+              .st .sm-foot,.st .tl-foot,.st .dl-foot{font-size:12px;margin-top:8px}
+              .st .sm-foot button,.st .tl-foot button,.st .dl-foot button{height:28px;font-size:12px}
+              .st .dl-ck{font-size:12px}
+              .st .sm-empty{font-size:13px;padding:32px 16px}
+              /* รอบเวลาพัก / เพดานพัก */
+              .st .ts .lb,.st .bq .lb{font-size:12px}
+              .st .ts .pill,.st .bq .pill,.st .pill{height:30px;padding:0 14px;font-size:13px}
+              .st .ts .btn,.st .bq .btn{height:32px;padding:0 13px;font-size:13px;border-radius:9px}
+              .st .ts .btn .material-icons,.st .bq .btn .material-icons{font-size:16px}
+              .st .ts th{font-size:12px;padding:9px 8px}
+              .st .ts td{padding:7px 8px}
+              .st .ts td.sl b{font-size:13.5px}
+              .st .ts td.sl small{font-size:10.5px}
+              .st .ts input[type=time],.st .bq input[type=date]{height:32px;font-size:13px;border-radius:9px}
+              .st .ts .foot,.st .bq .rule{font-size:12.5px;line-height:1.6}
+              .st .bq .rule .steps span{font-size:11.5px;padding:2px 7px}
+              .st .bq-grp{font-size:12px;padding:3px 9px}
+              .st .bq-tag,.st .bq-role{font-size:11.5px}
+              .st .bq-mini{height:26px;font-size:11.5px;padding:0 9px}
+              .st .bq table th,.st .bq table td{font-size:13px;padding:9px 10px}
+              .st .bq .grps{gap:7px}
             </style>
 
             <div class="st-panel st-top">
