@@ -1771,13 +1771,8 @@ window.oa_loadExt = async function (force) {
     if (!window.appDB) return;
     if (!force && E.loaded && Date.now() - (E._at || 0) < 20000) { oa_renderExt(); return; }
     try {
-        const [{ data, error }, st] = await Promise.all([
-            window.appDB.from('oa_ext_status').select('machine_id, username, name_source, version, app_ok, oa_name, last_seen').order('last_seen', { ascending: false }).limit(500),
-            window.appDB.from('settings').select('value').eq('key', 'oa_ext_latest').maybeSingle(),
-        ]);
+        const { data, error } = await window.appDB.from('oa_ext_status').select('machine_id, username, name_source, version, app_ok, oa_name, last_seen').order('last_seen', { ascending: false }).limit(500);
         if (error) throw error;
-        // เวอร์ชันล่าสุดที่แอดมินประกาศ: settings.key = 'oa_ext_latest' (ไม่มี → ใช้สูงสุดที่มีเครื่องรายงาน)
-        E.latest = st && st.data && st.data.value != null ? String(st.data.value).replace(/^"|"$/g, '').trim() : '';
         E.rows = data || []; E.loaded = true; E._at = Date.now(); E._err = null;
     } catch (e) { E._err = e && (e.message || String(e)); }
     oa_renderExt();
@@ -1789,7 +1784,7 @@ window.oa_renderExt = function () {
     const now = Date.now(), esc = oa_esc;
     const rows = E.rows.slice();
     // เวอร์ชันล่าสุด = สูงสุดที่มีเครื่องรายงานมา (override ได้ด้วย window.OA_EXT_LATEST)
-    const latest = window.OA_EXT_LATEST || E.latest || rows.reduce((m, r) => oa_verCmp(r.version, m) > 0 ? r.version : m, '0');
+    const latest = window.OA_EXT_LATEST || rows.reduce((m, r) => oa_verCmp(r.version, m) > 0 ? r.version : m, '0');
     const ago = ts => { const m = Math.floor((now - new Date(ts).getTime()) / 60000); return m < 1 ? 'เมื่อกี้' : m < 60 ? m + ' นาที' : m < 1440 ? Math.floor(m / 60) + ' ชม.' : Math.floor(m / 1440) + ' วัน'; };
     const fresh = r => now - new Date(r.last_seen).getTime() < 24 * 3600e3;          // เห็นภายใน 1 วัน = เครื่องที่ใช้งานอยู่
     const live = rows.filter(fresh);
@@ -1817,7 +1812,7 @@ window.oa_renderExt = function () {
     rows.sort((a, b) => String(a.username || 'ￜ').localeCompare(String(b.username || 'ￜ')) || String(b.last_seen).localeCompare(String(a.last_seen)));
     box.innerHTML = `<table class="oa-ext-t"><thead><tr><th>ชื่อที่ใช้</th><th>เวอร์ชัน</th><th>ได้ชื่อจาก</th><th>BIZ Checker</th><th>OA ที่เปิด</th><th>เห็นล่าสุด</th></tr></thead><tbody>${rows.map(row).join('') || '<tr><td colspan="6" class="oa-ext-dim">ยังไม่มีข้อมูล</td></tr>'}</tbody></table>`
         + (missing.length ? `<div class="text-xs text-slate-400 mt-2">มีกิจกรรมในช่วงวันที่ที่เลือก แต่ไม่มีเครื่องไหนรายงานสถานะในชื่อนี้ (เวอร์ชันเก่ากว่า 3.6.1 หรือส่วนเสริมไม่ทำงาน):</div><div class="oa-ext-miss">${missing.map(u => `<span>${esc(u)}</span>`).join('')}</div>` : '')
-        + `<div class="text-xs text-slate-500 mt-2">ออกเวอร์ชันใหม่: ใส่เลขที่ Supabase → settings → key <code>oa_ext_latest</code> (ตอนนี้${E.latest ? ' = ' + esc(E.latest) : 'ยังไม่ตั้ง ใช้สูงสุดที่รายงาน'}) ทุกเครื่องที่เก่ากว่าจะขึ้นแถบเตือนใน LINE เอง · เครื่องที่ไม่เห็นเกิน 10 นาที = ไม่ได้เปิดหน้า chat.line.biz อยู่ · แถวสีแดง "ไม่มีชื่อ" = ส่วนเสริมเขียนข้อมูลไม่ได้ ต้องเปิด BIZ Checker หรือล็อกอินในส่วนเสริม</div>`;
+        + `<div class="text-xs text-slate-500 mt-2">เวอร์ชันล่าสุด = เลขสูงสุดที่มีเครื่องไหนรายงานมา (ติดเวอร์ชันใหม่ที่เครื่องเดียว เครื่องอื่นจะกลายเป็น "เก่า" เอง) · เครื่องที่ไม่เห็นเกิน 10 นาที = ไม่ได้เปิดหน้า chat.line.biz อยู่ · แถวสีแดง "ไม่มีชื่อ" = ส่วนเสริมเขียนข้อมูลไม่ได้ ต้องเปิด BIZ Checker หรือล็อกอินในส่วนเสริม</div>`;
 };
 function oa_subscribeExt() {
     if (!window.appDB || typeof window.appDB.channel !== 'function') return;
