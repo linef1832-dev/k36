@@ -123,8 +123,8 @@ window.splitShiftAmong = function(members, cfg, breakMap) {
 window.assignSupportTeam = async function() {
   if (window.blockIfPreview()) return;
   if (!window.isDutyAdmin()) return;
-  if (currentDutyDept !== 'AM') {
-    return Swal.fire('ใช้ได้เฉพาะ AM', 'ระบบซัพพอร์ตข้ามเว็บเปิดใช้เฉพาะแผนก AM ครับ', 'info');
+  if (!(window.deptIsOps(currentDutyDept) && window.dutyModeOf() === 'am')) {
+    return Swal.fire('ใช้ได้เฉพาะแผนกแบบ AM', 'ระบบซัพพอร์ตข้ามเว็บเปิดใช้เฉพาะแผนก AM ครับ', 'info');
   }
   const shiftFilter = document.getElementById('dutyShiftSelect').value;
   const targetDate = document.getElementById('dutyDate').value;
@@ -458,9 +458,7 @@ window.buildStayPinPreview = function(dateStr, shiftFilter) {
     const u = (GLOBAL_USER_LIST || []).find((x => String(x.id) === String(uid)));
     if (!u) return;
     if (!window.isDutyShiftMatch(u, shiftFilter)) return;
-    let uDept = u.department || 'AM';
-    if (uDept === 'TRAINER') uDept = 'AMQL';
-    if (uDept !== currentDutyDept) return;
+    if (window.normDept(u.department) !== currentDutyDept) return;
     if (typeof window.dutyHasAccess === 'function' && !window.dutyHasAccess(uid, pin.team)) return;
     roster[pin.team].push({
       ...u,

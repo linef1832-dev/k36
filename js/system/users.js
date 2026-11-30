@@ -314,7 +314,7 @@ window.saveData = async function(e) {
   let activeTeam = TEAM_LIST[0];
   const dt = document.getElementById('dailyTeam');
   if (dt && dt.value) activeTeam = dt.value; else if (currentUser.team) activeTeam = currentUser.team;
-  const myDep = currentUser.department || 'AM';
+  const myDep = window.normDept(currentUser.department);
   let isOffRoster = false;
   let assignedTeamsStr = '';
   let coverageMap = null;
@@ -353,7 +353,7 @@ window.saveData = async function(e) {
           }
         }));
       }
-      if (myDep === 'ODQL') {
+      if (window.deptMulti(myDep)) {
         try {
           const {data: supRow} = await appDB.from('settings').select('value').eq('key', `duty_odql_sup_${dateVal}_${sName}`).maybeSingle();
           const sups = supRow && supRow.value ? JSON.parse(supRow.value) || {} : {};
@@ -382,7 +382,7 @@ window.saveData = async function(e) {
     const _bk = window.bsrCheckBooking(dateVal, sName, timeVal, myBookings);
     if (!_bk.ok) { window.resetBtn(); return Swal.fire('ลงไม่ได้', _bk.msg, 'warning'); }
   }
-  if (!canPerm('dashboard_bypass_rules') && currentUser.check_type !== 'shift' && [ 'AM', 'OD' ].includes(myDep)) {
+  if (!canPerm('dashboard_bypass_rules') && currentUser.check_type !== 'shift' && window.deptIsOps(myDep)) {
     if (!coverageMap) {
       window.resetBtn();
       return Swal.fire({
@@ -634,7 +634,7 @@ async function fetchData() {
     const deptFilterForSummary = document.getElementById('summaryDeptFilter') ? document.getElementById('summaryDeptFilter').value : 'all';
     let dataForSummary = data;
     if (deptFilterForSummary !== 'all') {
-      dataForSummary = data.filter((i => (i.department || 'AM') === deptFilterForSummary));
+      dataForSummary = data.filter((i => window.normDept(i.department) === deptFilterForSummary));
     }
     updateTableSummary(dataForSummary);
     renderTableRows(data);
@@ -708,7 +708,7 @@ function renderTableRows(data) {
   if (filterVal !== 'all') filteredData = filteredData.filter((item => getPeriodForTime(item.shift_name, item.time_slot) === filterVal));
   if (searchName) filteredData = filteredData.filter((i => i.staff_name.toLowerCase().includes(searchName)));
   if (deptFilterVal !== 'all') {
-    filteredData = filteredData.filter((i => (i.department || 'AM') === deptFilterVal));
+    filteredData = filteredData.filter((i => window.normDept(i.department) === deptFilterVal));
   }
   if (typeof shiftFilterVal !== 'undefined' && shiftFilterVal !== 'all') {
     filteredData = filteredData.filter((i => i.shift_name === shiftFilterVal));
@@ -737,14 +737,14 @@ function renderTableRows(data) {
     if (periodName === 'ช่วงที่ 1') pClass = 'text-green-600 dark:text-green-400 border-current'; else if (periodName === 'ช่วงที่ 2') pClass = 'text-orange-500 dark:text-orange-400 border-current'; else if (periodName === 'ช่วงที่ 3') pClass = 'text-purple-600 dark:text-purple-400 border-current'; else if (!periodName) pClass = 'text-gray-400 border-gray-400/50 border-dashed bg-gray-100 dark:bg-slate-800';
     const canDelete = canPerm('schedule_delete_any') || i.staff_name === currentUser.username;
     let delBtn = canDelete ? `<button onclick="delSch(${i.id}, '${i.shift_name}')" class="text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 p-2 rounded-lg bg-red-50 dark:bg-red-900/30 transition"><span class="material-icons text-lg">delete</span></button>` : '';
-    const deptColor = /^OD/i.test(String(i.department || '')) ? 'bg-pink-100 text-pink-700' : 'bg-blue-100 text-blue-700';
-    htmlContent += `<tr class="border-b dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-700/50">\n            <td class="px-6 py-4 w-32 text-center"><div class="flex justify-center"><span class="${pClass} font-extrabold text-sm border px-2 py-0.5 rounded-full whitespace-nowrap flex items-center justify-center min-w-[60px] min-h-[28px]">${displayPeriod}</span></div></td>\n            <td class="px-6 py-4 font-bold text-slate-700 dark:text-gray-200">${window.escapeHtml(i.staff_name)}</td>\n            <td class="px-6 py-4">\n                <div class="flex items-center gap-1 flex-wrap">\n                    <span class="px-2 py-1 rounded bg-indigo-100 text-indigo-800 text-xs font-bold">${window.escapeHtml(i.team || '-')}</span>\n                    <span class="text-[9px] font-bold px-1.5 py-0.5 rounded ${deptColor}">${i.department || 'AM'}</span>\n                    ${(() => {
+    const deptColor = window.deptMode(i.department) === 'od' ? 'bg-pink-100 text-pink-700' : 'bg-blue-100 text-blue-700';
+    htmlContent += `<tr class="border-b dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-700/50">\n            <td class="px-6 py-4 w-32 text-center"><div class="flex justify-center"><span class="${pClass} font-extrabold text-sm border px-2 py-0.5 rounded-full whitespace-nowrap flex items-center justify-center min-w-[60px] min-h-[28px]">${displayPeriod}</span></div></td>\n            <td class="px-6 py-4 font-bold text-slate-700 dark:text-gray-200">${window.escapeHtml(i.staff_name)}</td>\n            <td class="px-6 py-4">\n                <div class="flex items-center gap-1 flex-wrap">\n                    <span class="px-2 py-1 rounded bg-indigo-100 text-indigo-800 text-xs font-bold">${window.escapeHtml(i.team || '-')}</span>\n                    <span class="text-[9px] font-bold px-1.5 py-0.5 rounded ${deptColor}">${window.deptLabel(i.department)}</span>\n                    ${(() => {
       const assigned = globalAssignmentMap[`${i.staff_name}|${i.shift_name}`];
       if (assigned) {
         if (assigned.includes(i.team)) return '';
         return `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-red-500 text-white animate-pulse shadow-sm" title="ควรลง: ${assigned.join('/')}">⚠️ ผิดเว็บ! (ควร: ${assigned.join('/')})</span>`;
       }
-      const dept = i.department || 'AM';
+      const dept = window.normDept(i.department);
       const deptShiftKey = `${dept}|${i.shift_name}`;
       if (globalRosterDeptShiftSet.has(deptShiftKey)) {
         return `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-orange-500 text-white animate-pulse shadow-sm" title="ไม่มีรายชื่อในตารางจัดหน้าที่กะนี้">⚠️ ไม่มีในตารางหน้าที่!</span>`;
@@ -884,6 +884,7 @@ async function refreshAdminData() {
   if (typeof populateTeamSelects === 'function') populateTeamSelects();
   if (typeof renderOperatingHours === 'function') renderOperatingHours();
   if (typeof renderTeamList === 'function') renderTeamList();
+  if (typeof renderDeptList === 'function') renderDeptList();
   setTimeout((() => {
     if (btn) btn.classList.remove('animate-spin');
   }), 800);

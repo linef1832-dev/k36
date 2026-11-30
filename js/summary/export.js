@@ -8,7 +8,7 @@ window.loadDutyAssignmentMap = async function(filteredData, shiftFilterUi) {
       if (dEl && dEl.value) dates.push(dEl.value);
     }
     if (dates.length === 0) return map;
-    const deptsToTry = [ 'AM', 'OD', 'AMQL', 'ODQL' ];
+    const deptsToTry = window.getDeptIds().filter((d => window.deptKind(d) !== 'other'));
     const myDept = typeof currentUser !== 'undefined' && currentUser ? currentUser.department || currentUser.dept : '';
     if (myDept && !deptsToTry.includes(myDept)) deptsToTry.unshift(myDept);
     const shiftsToTry = shiftFilterUi && shiftFilterUi !== 'ALL' ? [ shiftFilterUi ] : window.getShiftIds('summary');
@@ -301,15 +301,16 @@ window.exportSummaryToExcel = async function() {
       const _uList = typeof GLOBAL_USER_LIST !== 'undefined' && Array.isArray(GLOBAL_USER_LIST) ? GLOBAL_USER_LIST : [];
       const _uDept = {};
       _uList.forEach((u => {
-        if (u && u.username) _uDept[String(u.username).toLowerCase().trim()] = String(u.department || 'AM').toUpperCase().trim();
+        if (u && u.username) _uDept[String(u.username).toLowerCase().trim()] = window.normDept(u.department);
       }));
       Object.values(empGroups).forEach((e => {
         e.dept = _uDept[String(e.name).toLowerCase().trim()] || 'ไม่ระบุแผนก';
       }));
       const deptRank = d => {
-        const pre = d.startsWith('AM') ? 0 : d.startsWith('OD') ? 1 : 2;
-        const base = d === 'AM' || d === 'OD' ? 0 : 1;
-        return [ pre, base, d ];
+        // เรียงตามลำดับในรายการแผนก (แผนกปฏิบัติการมาก่อนผู้สอนในสังกัดเดียวกัน) · ไม่รู้จัก → ท้าย
+        const ids = window.getDeptIds();
+        const fam = window.deptFamily(d), i = ids.indexOf(fam), j = ids.indexOf(d);
+        return [ i < 0 ? 999 : i, window.deptIsOps(d) ? 0 : 1, j < 0 ? 999 : j, d ];
       };
       const deptCmp = (a, b) => {
         const x = deptRank(a), y = deptRank(b);

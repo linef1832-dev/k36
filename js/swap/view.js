@@ -42,11 +42,16 @@ window.swapSyncPairUI = function() {
   document.querySelectorAll('#swPairs .sw-pair').forEach((b => b.classList.toggle('on', b.dataset.pair === v)));
 };
 
+// ปุ่มแผนกในหน้าสลับกะ — จากรายการแผนก
+window.swapRenderDeptButtons = function() {
+  const box = document.getElementById('swapDeptSeg');
+  if (!box) return;
+  const esc = window.escapeHtml;
+  if (!window.isDeptId(activeSwapDeptFilter) && activeSwapDeptFilter !== 'TRAINER') activeSwapDeptFilter = window.defaultDeptId();
+  box.innerHTML = window.getDepts().map((d => `<button onclick="setSwapDeptFilter('${esc(d.id)}')" id="btnSwapDept${esc(d.id)}" class="sw-seg-btn${d.id === activeSwapDeptFilter ? ' active' : ''}">${esc(d.label)}</button>`)).join('');
+};
 window.swapSyncUI = function() {
-  [ 'AM', 'OD', 'AMQL', 'ODQL' ].forEach((d => {
-    const b = document.getElementById(`btnSwapDept${d}`);
-    if (b) b.classList.toggle('active', d === activeSwapDeptFilter);
-  }));
+  document.querySelectorAll('#swapDeptSeg .sw-seg-btn').forEach((b => b.classList.toggle('active', b.id === `btnSwapDept${activeSwapDeptFilter}`)));
   const st = (document.getElementById('swapStatusFilter') || {}).value || 'pending';
   document.querySelectorAll('.sw-seg-status .sw-seg-btn').forEach((b => b.classList.toggle('active', b.dataset.status === st)));
   document.querySelectorAll('.swap-filter-btn').forEach((b => b.classList.toggle('on', b.id === `btnFilterSwap${activeSwapTypeFilter}`)));
@@ -64,10 +69,7 @@ window.setSwapTypeFilter = function(type) {
 
 window.setSwapDeptFilter = function(dept) {
   activeSwapDeptFilter = dept;
-  [ 'AM', 'OD', 'AMQL', 'ODQL' ].forEach((d => {
-    const btn = document.getElementById(`btnSwapDept${d}`);
-    if (btn) btn.classList.toggle('active', d === dept);
-  }));
+  document.querySelectorAll('#swapDeptSeg .sw-seg-btn').forEach((b => b.classList.toggle('active', b.id === `btnSwapDept${dept}`)));
   const deptSelect = document.getElementById('swapDeptSelect');
   if (deptSelect && deptSelect.value !== dept) {
     deptSelect.value = dept;
@@ -113,10 +115,10 @@ window.fetchPublicSwapSchedule = async function() {
         const targetShift = String(p.target_shift || '');
         let origShift = String(p.original_shift || '');
         const dbUser = safeUserList.find((u => u.username === userName));
-        const userDept = dbUser ? dbUser.department || 'AM' : 'AM';
+        const userDept = window.normDept(dbUser ? dbUser.department : '');
         if (activeSwapDeptFilter !== 'ALL') {
           if (activeSwapDeptFilter === 'TRAINER') {
-            if (userDept === 'AM' || userDept === 'OD') return;
+            if (!window.deptIsTrainer(userDept)) return;
           } else {
             if (userDept !== activeSwapDeptFilter) return;
           }
@@ -176,7 +178,7 @@ window.fetchPublicSwapSchedule = async function() {
         }
         const isMe = userName === (typeof currentUser !== 'undefined' && currentUser && currentUser.username || '');
         const adminDelete = canManageSwap ? `<button onclick="deleteTask(${task.id}); setTimeout(fetchPublicSwapSchedule, 500);" class="sw-del" title="${task.status === 'completed' ? 'ลบประวัตินี้' : 'ยกเลิกคิวนี้'}"><span class="material-icons">delete</span></button>` : '';
-        const displayDeptBadge = userDept === 'AM' || userDept === 'OD' || userDept === 'AMQL' || userDept === 'ODQL' ? userDept : 'ผู้สอน';
+        const displayDeptBadge = window.deptLabel(userDept);
         const canEditSaved = canManageSwap && task.status !== 'completed';
         const userNameHtml = canEditSaved ? `<span onclick="openSavedSwapMenu(${task.id})" class="sw-link" title="คลิกเพื่อจัดการ">${_swEsc(userName)}</span>` : _swEsc(userName);
         const html = window.renderTemplate('tpl-swap-schedule-item', {
@@ -234,7 +236,7 @@ window.fetchPublicSwapSchedule = async function() {
     const statLine = document.getElementById('swapStatLine');
     if (statLine) {
       const total = countMorning + countNight + countSame;
-      const deptLbl = { AM: 'AM', OD: 'OD', AMQL: 'ผู้สอน AM', ODQL: 'ผู้สอน OD' }[activeSwapDeptFilter] || activeSwapDeptFilter;
+      const deptLbl = activeSwapDeptFilter === 'TRAINER' ? 'ผู้สอน' : window.deptLabel(activeSwapDeptFilter);
       statLine.innerHTML = total ? `${_swEsc(deptLbl)} · ${statusMode === 'pending' ? 'รอสลับ' : 'สำเร็จแล้ว'} <b>${total}</b> คน · ไปดึก <b>${countNight}</b> · ไปเช้า <b>${countMorning}</b> · อยู่กะเดิม <b>${countSame}</b>` : `${_swEsc(deptLbl)} · ${statusMode === 'pending' ? 'ยังไม่มีคิวสลับกะ' : 'ยังไม่มีประวัติ'}`;
     }
     window.filterSwapSchedule();
@@ -252,11 +254,11 @@ window.filterSwapSchedule = function() {
   items.forEach((item => {
     const name = item.dataset.name || '';
     const type = item.dataset.swaptype || '';
-    const dept = item.dataset.dept || 'AM';
+    const dept = window.normDept(item.dataset.dept);
     const matchName = name.includes(filterText);
     const matchType = activeSwapTypeFilter === 'all' || type === activeSwapTypeFilter;
     let matchDept = false;
-    if (activeSwapDeptFilter === 'TRAINER') matchDept = dept !== 'AM' && dept !== 'OD'; else matchDept = dept === activeSwapDeptFilter;
+    if (activeSwapDeptFilter === 'TRAINER') matchDept = window.deptIsTrainer(dept); else matchDept = dept === activeSwapDeptFilter;
     if (matchName && matchType && matchDept) {
       item.style.display = 'flex';
       foundCount++;
@@ -333,7 +335,7 @@ window.deleteAllSwapSchedules = async function() {
   const isGlobalAdmin = canPerm('swap_manage');
   const canManageSwap = isGlobalAdmin || typeof window.hasUserPerm === 'function' && window.hasUserPerm('swap_manage');
   if (!canManageSwap) return;
-  let deptName = activeSwapDeptFilter === 'TRAINER' ? 'ผู้สอน' : activeSwapDeptFilter;
+  let deptName = activeSwapDeptFilter === 'TRAINER' ? 'ผู้สอน' : window.deptLabel(activeSwapDeptFilter);
   Swal.fire({
     title: `ล้างตารางสลับกะ ${deptName}?`,
     text: `ข้อมูลการสลับกะจะถูกลบ (สามารถกดกู้คืนได้ภายหลัง)`,
@@ -362,9 +364,9 @@ window.deleteAllSwapSchedules = async function() {
               p = typeof task.payload === 'string' ? JSON.parse(task.payload) : task.payload;
             } catch (e) {}
             const dbUser = safeUserList.find((u => u.username === p.user_name));
-            const uDept = dbUser ? dbUser.department || 'AM' : 'AM';
+            const uDept = window.normDept(dbUser ? dbUser.department : '');
             let isMatch = false;
-            if (activeSwapDeptFilter === 'TRAINER') isMatch = uDept !== 'AM' && uDept !== 'OD'; else isMatch = uDept === activeSwapDeptFilter;
+            if (activeSwapDeptFilter === 'TRAINER') isMatch = window.deptIsTrainer(uDept); else isMatch = uDept === activeSwapDeptFilter;
             if (isMatch) {
               idsToDelete.push(task.id);
               tasksToBackup.push(task);
@@ -432,7 +434,7 @@ window.restoreDeletedSwapSchedules = async function() {
         }
         localStorage.removeItem(`backup_swap_${activeSwapDeptFilter}`);
         if (typeof logAction === 'function') {
-          let deptName = activeSwapDeptFilter === 'TRAINER' ? 'ผู้สอน' : activeSwapDeptFilter;
+          let deptName = activeSwapDeptFilter === 'TRAINER' ? 'ผู้สอน' : window.deptLabel(activeSwapDeptFilter);
           await logAction('Auto Swap Restore', `กู้คืนตารางสลับกะแผนก ${deptName}`);
         }
         if (xxWarn) Swal.fire('กู้คืนคิวแล้ว แต่ลง XX ไม่ครบ', 'ตารางวันหยุดอาจไม่ตรง: ' + xxWarn, 'warning'); else Swal.fire('กู้คืนสำเร็จ', 'ข้อมูลสลับกะกลับมาเรียบร้อยแล้ว', 'success');

@@ -89,7 +89,7 @@ window.dutyDaysAgoOnTeam = function(rotation, uid, team) {
 
 window.getRotationGapDays = function(dept) {
   const S = typeof SETTINGS !== 'undefined' && SETTINGS ? SETTINGS : {};
-  const d = dept || (typeof currentDutyDept !== 'undefined' ? currentDutyDept : 'AM');
+  const d = dept || (typeof currentDutyDept !== 'undefined' ? currentDutyDept : window.defaultDeptId());
   let cfg = {};
   try {
     cfg = S.duty_rotation_gap ? typeof S.duty_rotation_gap === 'string' ? JSON.parse(S.duty_rotation_gap) : S.duty_rotation_gap : {};

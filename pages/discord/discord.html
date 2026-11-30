@@ -291,9 +291,7 @@
                             <select id="filterStaffGroup" onchange="renderManagerList()" class="flex-1 bg-slate-800 border border-slate-600 text-white rounded-xl p-2.5 text-sm outline-none focus:border-sky-500 font-bold text-sky-300">
                                 <option value="ALL">-- ดูทุกกลุ่ม --</option>
                             </select>
-                            <select id="filterStaffDept" onchange="renderManagerList()" class="w-[85px] bg-slate-800 border border-slate-600 text-white rounded-xl p-2.5 text-xs outline-none focus:border-sky-500 font-bold">
-                                <option value="ALL">ทุกแผนก</option><option value="AM">AM</option><option value="OD">OD</option>
-                            </select>
+                            <select id="filterStaffDept" onchange="renderManagerList()" class="w-[85px] bg-slate-800 border border-slate-600 text-white rounded-xl p-2.5 text-xs outline-none focus:border-sky-500 font-bold" data-dept-options data-dept-all="ทุกแผนก" data-dept-all-value="ALL" data-dept-code="1"></select>
                             <select id="filterStaffShift" onchange="renderManagerList()" class="w-[85px] bg-slate-800 border border-slate-600 text-white rounded-xl p-2.5 text-xs outline-none focus:border-sky-500 font-bold" data-shift-options="discord" data-shift-all="ทุกกะ" data-shift-all-value="ALL" data-shift-short="1"></select>
                         </div>
 
@@ -337,9 +335,7 @@
                                 <select id="filterTransferGroup" onchange="renderTransferUserList()" class="flex-1 bg-slate-800 border border-slate-600 text-white rounded-xl p-2 text-xs outline-none focus:border-emerald-500 font-bold">
                                     <option value="ALL">ทุกกลุ่ม</option>
                                 </select>
-                                <select id="filterTransferDept" onchange="renderTransferUserList()" class="flex-1 bg-slate-800 border border-slate-600 text-white rounded-xl p-2 text-xs outline-none focus:border-emerald-500 font-bold">
-                                    <option value="ALL">แผนก</option><option value="AM">AM</option><option value="OD">OD</option>
-                                </select>
+                                <select id="filterTransferDept" onchange="renderTransferUserList()" class="flex-1 bg-slate-800 border border-slate-600 text-white rounded-xl p-2 text-xs outline-none focus:border-emerald-500 font-bold" data-dept-options data-dept-all="แผนก" data-dept-all-value="ALL" data-dept-code="1"></select>
                                 <select id="filterTransferShift" onchange="renderTransferUserList()" class="flex-1 bg-slate-800 border border-slate-600 text-white rounded-xl p-2 text-xs outline-none focus:border-emerald-500 font-bold" data-shift-options="discord" data-shift-all="กะ" data-shift-all-value="ALL" data-shift-short="1">
                                     </select>
                                 <button onclick="selectAllVisibleTransfer()" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-xl text-[10px] font-bold transition border border-slate-600 shadow-sm">เลือกทั้งหมด</button>
@@ -438,11 +434,7 @@
               <input type="date" id="breaktrackDate" class="bg-slate-900 border border-slate-600 text-white rounded-xl px-3 py-2 text-sm outline-none focus:border-emerald-500" onchange="window.loadBreaktrack()">
               <select id="breaktrackShift" class="bg-slate-900 border border-slate-600 text-white rounded-xl px-3 py-2 text-sm outline-none focus:border-emerald-500" data-shift-options="discord" data-shift-all="-- ทุกกะ --" onchange="window.loadBreaktrack()">
 </select>
-              <select id="breaktrackDept" class="bg-slate-900 border border-slate-600 text-white rounded-xl px-3 py-2 text-sm outline-none focus:border-emerald-500" onchange="window.renderBreaktrackTable()">
-                <option value="all">-- ทุกแผนก --</option>
-                <option value="AM">AM</option>
-                <option value="OD">OD</option>
-              </select>
+              <select id="breaktrackDept" class="bg-slate-900 border border-slate-600 text-white rounded-xl px-3 py-2 text-sm outline-none focus:border-emerald-500" onchange="window.renderBreaktrackTable()" data-dept-options data-dept-all="-- ทุกแผนก --" data-dept-kind="ops"></select>
               <input type="text" id="breaktrackSearch" placeholder="🔍 ค้นหาชื่อ..." class="bg-slate-900 border border-slate-600 text-white rounded-xl px-3 py-2 text-sm outline-none focus:border-emerald-500" oninput="window.renderBreaktrackTable()">
               <button onclick="window.loadBreaktrack()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl font-bold text-sm transition flex items-center gap-1 active:scale-95">
                 <span class="material-icons text-sm">refresh</span> รีเฟรช

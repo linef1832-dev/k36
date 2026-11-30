@@ -237,10 +237,8 @@ window.renderFineStats = function() {
     if (deptFilter !== 'ALL' || shiftFilter !== 'ALL') {
       let dbUser = userDict[String(f.user_name).toLowerCase()];
       if (!dbUser) return false;
-      let uDept = dbUser.department || 'AM';
-      let isTrainer = uDept === 'TRAINER' || /QL$/i.test(uDept);
-      if (isTrainer) uDept = 'TRAINER';
-      if (deptFilter !== 'ALL' && uDept !== deptFilter) return false;
+      const uDept = window.normDept(dbUser.department);
+      if (deptFilter !== 'ALL' && !(uDept === deptFilter || deptFilter === 'TRAINER' && window.deptIsTrainer(uDept))) return false;
       if (shiftFilter !== 'ALL' && dbUser.allowed_shift !== shiftFilter) return false;
     }
     return true;
@@ -306,7 +304,7 @@ function populateEmpSelect() {
   const sortedUsers = [ ...GLOBAL_USER_LIST ].sort(((a, b) => a.username.localeCompare(b.username)));
   dropdown.innerHTML = sortedUsers.map((u => window.renderTemplate('tpl-fine-emp-item', {
     username: u.username,
-    dept: u.department || 'AM'
+    dept: window.normDept(u.department)
   }))).join('');
 }
 

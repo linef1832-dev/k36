@@ -174,8 +174,8 @@
     #srApp .sr-gtabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin-bottom:8px;border-radius:11px;background:var(--k-sunk);border:1px solid var(--k-line)}
     #srApp .sr-gtabs button{height:32px;border-radius:8px;border:0;background:transparent;color:var(--k-mute);font-size:12.5px;font-weight:900;cursor:pointer}
     #srApp .sr-gtabs button:hover{color:var(--k-tx-strong)}
-    #srApp .sr-gtabs button.on[data-g="AM"]{background:#2563eb;color:#fff}
-    #srApp .sr-gtabs button.on[data-g="OD"]{background:#db2777;color:#fff}
+    #srApp .sr-gtabs button.on{background:#2563eb;color:#fff}
+    #srApp .sr-gtabs button.on[data-od="1"]{background:#db2777}
     #srApp .sr-gtabs button .auto{font-size:10px;font-weight:700;opacity:.85;margin-left:4px}
 
     #srApp .sr-log{padding:6px 10px 10px}
@@ -370,10 +370,7 @@
                     <div class="sr-field">
                         <div class="sr-lbl"><span><span class="sr-step">3</span>เรื่องที่ผิด <span id="srSelCount" class="sr-selcount"></span></span>
                             <span id="srTopicManageLink" class="sr-tmgr"><button type="button" onclick="srToggleTopicEdit()" id="srTopicEditBtn" title="ลบหัวข้อ"><span class="material-icons">delete_outline</span><span class="t">ลบ</span></button><button type="button" onclick="srManageTopics()" title="แก้ชื่อ/สีหัวข้อทั้งหมด"><span class="material-icons">tune</span><span class="t">แก้</span></button></span></div>
-                        <div class="sr-gtabs" role="tablist" aria-label="หัวข้อของแผนก">
-                            <button type="button" data-g="AM" onclick="srSetTopicGroup('AM')">หัวข้อ AM</button>
-                            <button type="button" data-g="OD" onclick="srSetTopicGroup('OD')">หัวข้อ OD</button>
-                        </div>
+                        <div class="sr-gtabs" role="tablist" aria-label="หัวข้อของแผนก"></div>
                         <div id="srTopics" class="sr-topics"></div>
                     </div>
                     <div class="sr-field">

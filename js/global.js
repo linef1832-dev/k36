@@ -131,6 +131,166 @@ window.teamsChanged = function() {
 // id = รหัสภายใน (ไม่เปลี่ยน ใช้ในข้อมูลทุกตาราง) · label = ชื่อแสดง (เปลี่ยนได้)
 // เวลาเข้า-เลิกงานเก็บที่ settings.open_time_<suffix> / close_time_<suffix> (suffix = id ตัด "กะ" หน้า)
 // ================================================================
+// =====================================================================
+//  รายการแผนก (SETTINGS.departments) — ที่เดียวที่กำหนดว่ามีแผนกไหน
+//  [{ id, label, kind:'ops'|'trainer'|'other', mode:'am'|'od', family:<id ของแผนกปฏิบัติการ>, multi, perm:'am'|'od'|'trainer'|'' , order }]
+//   - id = รหัสที่ใช้เป็นคีย์ในข้อมูลทุกที่ (users.department, คีย์ settings)  · เปลี่ยนชื่อ = ย้ายคีย์ให้ทั้งระบบ
+//   - kind: ops = แผนกปฏิบัติการ (มีเวร/จัดหน้าที่/ล็อกจองพัก) · trainer = ผู้สอน (สังกัด family) · other = อื่นๆ
+//   - mode: รูปแบบงานของแผนกปฏิบัติการ (am = แบบ AM, od = แบบ OD) · ผู้สอน/อื่นๆ ใช้ mode ของ family
+//   - perm: ชุดสิทธิ์วันหยุดแบบเดิม (leave_am / leave_od / leave_trainer) — แผนกใหม่ใช้ leave_view_<key>
+// =====================================================================
+window.DEPT_DEFS = [];
+window.DEPT_LEGACY_ALIAS = { TRAINER: 'AMQL', TRAINER_AM: 'AMQL', TRAINER_OD: 'ODQL' };
+window._deptDefaults = function() {
+  return [
+    { id: 'AM', label: 'AM', kind: 'ops', mode: 'am', family: 'AM', multi: false, perm: 'am', order: 1 },
+    { id: 'OD', label: 'OD', kind: 'ops', mode: 'od', family: 'OD', multi: false, perm: 'od', order: 2 },
+    { id: 'AMQL', label: 'ผู้สอน AM', kind: 'trainer', mode: 'am', family: 'AM', multi: false, perm: 'trainer', order: 3 },
+    { id: 'ODQL', label: 'ผู้สอน OD', kind: 'trainer', mode: 'od', family: 'OD', multi: true, perm: 'trainer', order: 4 }
+  ];
+};
+window.loadDeptDefs = function() {
+  const S = typeof SETTINGS !== 'undefined' && SETTINGS ? SETTINGS : {};
+  let arr = null;
+  try { arr = JSON.parse(S.departments || 'null'); } catch (e) { arr = null; }
+  if (!Array.isArray(arr) || !arr.length) {
+    try { arr = JSON.parse(localStorage.getItem('k36_departments') || 'null'); } catch (e) { arr = null; }
+  } else {
+    try { localStorage.setItem('k36_departments', S.departments); } catch (e) {}
+  }
+  if (!Array.isArray(arr) || !arr.length) {
+    // ย้ายจาก custom_departments เดิม: AM/OD/AMQL/ODQL = ค่าเดิม · ที่เหลือ = อื่นๆ (เดา family จากคำขึ้นต้น)
+    let legacy = [];
+    try { legacy = JSON.parse(S.custom_departments || '[]'); } catch (e) { legacy = []; }
+    const base = window._deptDefaults();
+    const known = new Set(base.map((d => d.id)));
+    (Array.isArray(legacy) ? legacy : []).map((x => String(x || '').trim().toUpperCase())).filter((x => x && !known.has(x) && x !== 'TRAINER')).forEach(((x, i) => {
+      const fam = /^OD/.test(x) ? 'OD' : 'AM';
+      base.push({ id: x, label: x, kind: /QL$/.test(x) ? 'trainer' : 'other', mode: fam === 'OD' ? 'od' : 'am', family: fam, multi: false, perm: '', order: base.length + 1 });
+    }));
+    arr = base;
+  }
+  const list = arr.map(((d, i) => ({
+    id: String(d.id || '').trim().toUpperCase(),
+    label: String(d.label || d.id || '').trim(),
+    kind: [ 'ops', 'trainer', 'other' ].includes(d.kind) ? d.kind : 'other',
+    mode: d.mode === 'od' ? 'od' : d.mode === 'am' ? 'am' : '',
+    family: String(d.family || '').trim().toUpperCase(),
+    multi: !!d.multi,
+    perm: [ 'am', 'od', 'trainer' ].includes(d.perm) ? d.perm : '',
+    order: typeof d.order === 'number' ? d.order : i + 1
+  }))).filter((d => d.id));
+  list.sort(((a, b) => a.order - b.order));
+  // family/mode ให้สมบูรณ์: ops → family = ตัวเอง · ผู้สอน/อื่นๆ → ตาม family (ถ้าว่าง = แผนกปฏิบัติการแรก) · mode ตาม family
+  const ops = list.filter((d => d.kind === 'ops'));
+  list.forEach((d => {
+    if (d.kind === 'ops') { d.family = d.id; if (!d.mode) d.mode = 'am'; return; }
+    if (!list.some((x => x.id === d.family && x.kind === 'ops'))) d.family = ops.length ? ops[0].id : '';
+    const f = list.find((x => x.id === d.family));
+    d.mode = f ? f.mode : d.mode || 'am';
+  }));
+  window.DEPT_DEFS = list;
+  return list;
+};
+window.getDepts = function(kind) { if (!window.DEPT_DEFS.length) window.loadDeptDefs(); return kind ? window.DEPT_DEFS.filter((d => d.kind === kind)) : window.DEPT_DEFS.slice(); };
+window.getDeptIds = function(kind) { return window.getDepts(kind).map((d => d.id)); };
+window.getDeptById = function(id) { if (!window.DEPT_DEFS.length) window.loadDeptDefs(); return window.DEPT_DEFS.find((d => d.id === id)) || null; };
+window.isDeptId = function(id) { return !!window.getDeptById(id); };
+// ทำรหัสแผนกให้เป็นมาตรฐาน: ว่าง → แผนกปฏิบัติการแรก · ชื่อเก่า (TRAINER ฯลฯ) → รหัสจริง · พิมพ์เล็ก → พิมพ์ใหญ่
+window.normDept = function(raw) {
+  let d = String(raw || '').trim().toUpperCase();
+  if (!d) return window.defaultDeptId();
+  if (window.DEPT_LEGACY_ALIAS[d] && window.isDeptId(window.DEPT_LEGACY_ALIAS[d])) return window.DEPT_LEGACY_ALIAS[d];
+  return d;
+};
+window.defaultDeptId = function() { const o = window.getDepts('ops'); return o.length ? o[0].id : (window.DEPT_DEFS[0] ? window.DEPT_DEFS[0].id : 'AM'); };
+window.deptLabel = function(id) { const d = window.getDeptById(window.normDept(id)); return d ? d.label : String(id || ''); };
+window.deptKind = function(id) { const d = window.getDeptById(window.normDept(id)); return d ? d.kind : 'other'; };
+window.deptIsOps = function(id) { return window.deptKind(id) === 'ops'; };
+window.deptIsTrainer = function(id) { return window.deptKind(id) === 'trainer'; };
+window.deptFamily = function(id) { const n = window.normDept(id); const d = window.getDeptById(n); return d ? d.family || n : n; };
+window.deptMode = function(id) { const d = window.getDeptById(window.normDept(id)); return d ? d.mode || 'am' : (/^OD/.test(String(id || '').toUpperCase()) ? 'od' : 'am'); };
+window.deptMulti = function(id) { const d = window.getDeptById(window.normDept(id)); return !!(d && d.multi); };
+window.deptPerm = function(id) { const d = window.getDeptById(window.normDept(id)); return d ? d.perm : ''; };
+window.deptPermKey = function(id) { return String(window.normDept(id)).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''); };
+// แผนกเดียวกันหรือสังกัดกัน (เช่น ผู้สอน AM เห็น AM)
+window.deptSameFamily = function(a, b) { return window.deptFamily(a) === window.deptFamily(b); };
+// แผนกปฏิบัติการตาม mode (AM-style / OD-style) ตัวแรก
+window.opsDeptByMode = function(mode) { const d = window.getDepts('ops').find((x => x.mode === mode)); return d ? d.id : ''; };
+// คีย์ตารางเว็บเสริมของแผนกแบบหลายเว็บ (ODQL ใช้คีย์เดิม · แผนกอื่นแยกตามรหัส)
+window.dutyMultiSupKey = function(dept, date, shift) { const d = window.normDept(dept); return d === 'ODQL' ? `duty_odql_sup_${date}_${shift}` : `duty_multi_sup_${d}_${date}_${shift}`; };
+// สิทธิ์วันหยุดของแผนก: [ดู, จัดการ] — แผนกเดิมใช้ชุด leave_am/od/trainer · แผนกใหม่ใช้ leave_view_<key>/leave_manage_<key>
+window.leavePermIdsOf = function(d) {
+  if (d === 'SPECIAL') return [ 'leave_new', 'leave_manage_new' ];
+  const n = window.normDept(d), pm = window.deptPerm(n);
+  if (pm === 'am') return [ 'leave_am', 'leave_manage_am' ];
+  if (pm === 'od') return [ 'leave_od', 'leave_manage_od' ];
+  if (pm === 'trainer') return [ 'leave_trainer', 'leave_manage_trainer' ];
+  const k = window.deptPermKey(n);
+  return [ `leave_view_${k}`, `leave_manage_${k}` ];
+};
+window.deptTextClass = function(id) { const m = window.deptMode(id), k = window.deptKind(id); return k === 'trainer' ? 'text-indigo-400' : m === 'od' ? 'text-pink-400' : k === 'ops' ? 'text-blue-400' : 'text-teal-400'; };
+window.deptOptionsHtml = function(opts) {
+  opts = opts || {};
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  let list = window.getDepts(opts.kind || '');
+  if (opts.family) list = list.filter((d => d.family === opts.family));
+  let h = '';
+  if (opts.blank !== undefined) h += `<option value="">${esc(opts.blank)}</option>`;
+  if (opts.all !== undefined) h += `<option value="${esc(opts.allValue !== undefined ? opts.allValue : 'all')}">${esc(opts.all)}</option>`;
+  if (opts.pre) h += opts.pre;
+  h += list.map((d => `<option value="${esc(d.id)}">${esc(opts.code ? d.id : d.label)}</option>`)).join('');
+  if (opts.extra) h += opts.extra.split(';;').map((x => { const i = x.indexOf('|'); return `<option value="${esc(i < 0 ? x : x.slice(0, i))}">${esc(i < 0 ? x : x.slice(i + 1))}</option>`; })).join('');
+  return h;
+};
+// <select data-dept-options data-dept-all="ทุกแผนก" data-dept-all-value="all" data-dept-blank="…" data-dept-kind="ops" data-dept-code="1" data-dept-extra="v|label">
+window.applyDeptOptions = function(root) {
+  (root || document).querySelectorAll('select[data-dept-options]').forEach((sel => {
+    const d = sel.dataset, keep = sel.value;
+    sel.innerHTML = window.deptOptionsHtml({ all: d.deptAll, allValue: d.deptAllValue, blank: d.deptBlank, pre: d.deptPre, extra: d.deptExtra, kind: d.deptKind, code: d.deptCode === '1' });
+    if (keep && [ ...sel.options ].some((o => o.value === keep))) sel.value = keep;
+  }));
+};
+window._deptListLoaded = null;
+window.ensureDeptList = function(force) {
+  if (!force && window._deptListLoaded) return window._deptListLoaded;
+  if (!window.appDB) { window.loadDeptDefs(); return Promise.resolve(); }
+  window._deptListLoaded = (async () => {
+    try {
+      const { data } = await appDB.from('settings').select('key,value').in('key', [ 'departments', 'custom_departments' ]);
+      (data || []).forEach((r => { if (typeof SETTINGS !== 'undefined') SETTINGS[r.key] = r.value; }));
+      if (typeof SETTINGS !== 'undefined' && !SETTINGS.departments && !window._deptSeeded) {
+        window._deptSeeded = true;
+        window.loadDeptDefs();
+        const seed = JSON.stringify(window.DEPT_DEFS);
+        SETTINGS.departments = seed;
+        try { await appDB.from('settings').upsert([ { key: 'departments', value: seed } ]); } catch (e) { console.warn('seed departments', e); }
+      }
+    } catch (e) { console.warn('ensureDeptList', e); }
+    const before = window.getDeptIds().join('|');
+    window.loadDeptDefs();
+    if (before && before !== window.getDeptIds().join('|')) window.deptsChanged();
+  })();
+  return window._deptListLoaded;
+};
+try { window.loadDeptDefs(); } catch (e) {}
+window.deptsChanged = function() {
+  window.loadDeptDefs();
+  window.applyDeptOptions();
+  const call = fn => { if (typeof window[fn] === 'function') { try { const r = window[fn](); if (r && r.catch) r.catch((() => {})); } catch (e) {} } };
+  const pg = window._currentPageName || '';
+  call('populateAdminDeptSelects'); call('syncLeaveDeptPermItems');
+  if (pg === 'dashboard') { call('renderDeptList'); call('renderQuotaSettings'); call('renderManualTimeSlots'); call('renderUserTableDirectly'); call('renderPermsTable'); call('refreshTimeSlots'); }
+  else if (pg === 'roster') call('initRoster');
+  else if (pg === 'duty') { call('renderDutyDeptButtons'); call('refreshDutyData'); }
+  else if (pg === 'leave') call('initLeaveTable');
+  else if (pg === 'swap') { call('swapRenderDeptButtons'); call('fetchPublicSwapSchedule'); }
+  else if (pg === 'breaktable') call('btRender');
+  else if (pg === 'break_audit') call('baCompute');
+  else if (pg === 'staff_record') call('srRenderTopicGroups');
+  window.dispatchEvent(new CustomEvent('k36:depts-changed'));
+};
+
 window.SHIFT_PAGES = [
   [ 'dashboard', 'ลงเวลาพัก' ], [ 'breaktable', 'ตารางพัก' ], [ 'roster', 'จัดหน้าที่' ], [ 'leave', 'วันหยุด/ลา' ],
   [ 'swap', 'สลับกะ' ], [ 'summary', 'สรุปยอด' ], [ 'users', 'พนักงาน (เลือกกะได้)' ], [ 'discord', 'Discord/บอท' ],
@@ -245,6 +405,7 @@ window.subscribeShiftChanges = function() {
   try {
     window._shiftRtSub = appDB.channel('shift-defs').on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, (payload => {
       const key = payload.new && payload.new.key || payload.old && payload.old.key || '';
+      if (key === 'departments') { if (typeof SETTINGS !== 'undefined') { if (payload.new) SETTINGS[key] = payload.new.value; else delete SETTINGS[key]; } if (window._dl && window._dl.dirty) return; return window.deptsChanged(); }
       if (key === 'team_list') { if (typeof SETTINGS !== 'undefined') { if (payload.new) SETTINGS[key] = payload.new.value; else delete SETTINGS[key]; } if (window._tl && window._tl.dirty) return; return window.teamsChanged(); }
       if (key !== 'shifts' && !key.startsWith('open_time_') && !key.startsWith('close_time_')) return;
       if (typeof SETTINGS !== 'undefined') { if (payload.new) SETTINGS[key] = payload.new.value; else delete SETTINGS[key]; }
@@ -1359,6 +1520,7 @@ window.checkCoverage = function(username, covMap, slotBookings) {
 async function showPage(pageName) {
   const loading = document.getElementById('loading');
   try { await window.ensureTeamList(); } catch (e) {}
+  try { await window.ensureDeptList(); } catch (e) {}
   window.cleanupPageSubscriptions();
   window.cleanupPageIntervals();
   document.querySelectorAll('#gdPreview').forEach((el => el.remove()));
@@ -1386,6 +1548,7 @@ async function showPage(pageName) {
       appContent.innerHTML = htmlContent;
       try { if (typeof window.applyShiftOptions === 'function') window.applyShiftOptions(appContent); } catch (e) {}
       try { if (typeof window.applyTeamOptions === 'function') window.applyTeamOptions(appContent); } catch (e) {}
+      try { if (typeof window.applyDeptOptions === 'function') window.applyDeptOptions(appContent); } catch (e) {}
       appContent.classList.remove('hidden');
       window._currentPageName = pageName;
       try {
@@ -1596,132 +1759,7 @@ window.renderTemplate = function(templateId, data = {}) {
   return html;
 };
 
-window.deleteCustomPermDept = async function(dept) {
-  Swal.fire({
-    title: `ลบแผนก ${dept}?`,
-    text: 'ลบแล้วจะไม่แสดงในตารางอีก',
-    icon: 'warning',
-    showCancelButton: true,
-    confirmButtonColor: '#ef4444',
-    cancelButtonColor: '#64748b',
-    confirmButtonText: 'ลบเลย',
-    customClass: {
-      popup: 'dark:bg-slate-800 dark:text-white rounded-3xl'
-    }
-  }).then((async result => {
-    if (result.isConfirmed) {
-      Swal.fire({
-        title: 'กำลังลบ...',
-        allowOutsideClick: false,
-        didOpen: () => Swal.showLoading()
-      });
-      let dbDepts = [];
-      try {
-        dbDepts = JSON.parse(SETTINGS['custom_departments'] || '[]');
-      } catch (e) {}
-      dbDepts = dbDepts.filter((d => d !== dept));
-      SETTINGS['custom_departments'] = JSON.stringify(dbDepts);
-      const _saveRes1350 = await appDB.from('settings').upsert([ {
-        key: 'custom_departments',
-        value: JSON.stringify(dbDepts)
-      } ]);
-      if (_saveRes1350 && _saveRes1350.error) {
-        Swal.fire('บันทึกไม่สำเร็จ', String(_saveRes1350.error.message || _saveRes1350.error), 'error');
-        return;
-      }
-      window.renderPermsTable();
-      Swal.fire({
-        icon: 'success',
-        title: 'ลบแผนกสำเร็จ',
-        timer: 1e3,
-        showConfirmButton: false
-      });
-    }
-  }));
-};
 
-window.renameCustomPermDept = async function(oldDept) {
-  const {value: newDeptRaw} = await Swal.fire({
-    title: `เปลี่ยนชื่อแผนก ${oldDept}`,
-    input: 'text',
-    inputValue: oldDept,
-    inputPlaceholder: 'พิมพ์ชื่อแผนกใหม่...',
-    showCancelButton: true,
-    confirmButtonText: 'บันทึกการเปลี่ยนแปลง',
-    cancelButtonText: 'ยกเลิก',
-    confirmButtonColor: '#f59e0b',
-    customClass: {
-      popup: 'dark:bg-slate-800 dark:text-white rounded-3xl'
-    }
-  });
-  if (newDeptRaw) {
-    const newDept = newDeptRaw.toUpperCase().trim();
-    if (!newDept || newDept === oldDept) return;
-    let dbDepts = [];
-    try {
-      dbDepts = JSON.parse(SETTINGS['custom_departments'] || '[]');
-    } catch (e) {}
-    if (dbDepts.includes(newDept) || [ 'AM', 'OD', 'AMQL' ].includes(newDept)) {
-      return Swal.fire('เตือน', 'มีแผนกชื่อนี้อยู่ในระบบแล้วครับ', 'warning');
-    }
-    Swal.fire({
-      title: 'กำลังอัปเดตข้อมูลทั้งระบบ...',
-      text: 'โปรดรอสักครู่...',
-      allowOutsideClick: false,
-      didOpen: () => Swal.showLoading()
-    });
-    try {
-      dbDepts = dbDepts.map((d => d === oldDept ? newDept : d));
-      SETTINGS['custom_departments'] = JSON.stringify(dbDepts);
-      let newPerms = JSON.parse(JSON.stringify(MENU_PERMS));
-      Object.keys(newPerms).forEach((key => {
-        if (key.startsWith(oldDept + '_')) {
-          const newKey = key.replace(oldDept + '_', newDept + '_');
-          newPerms[newKey] = newPerms[key];
-          delete newPerms[key];
-        }
-      }));
-      MENU_PERMS = newPerms;
-      SETTINGS['dept_menu_rules'] = JSON.stringify(MENU_PERMS);
-      window.safeSetItem('cached_menu_rules', JSON.stringify(MENU_PERMS));
-      const _saveRes1409 = await appDB.from('settings').upsert([ {
-        key: 'custom_departments',
-        value: JSON.stringify(dbDepts)
-      }, {
-        key: 'dept_menu_rules',
-        value: JSON.stringify(MENU_PERMS)
-      } ]);
-      if (_saveRes1409 && _saveRes1409.error) {
-        Swal.fire('บันทึกไม่สำเร็จ', String(_saveRes1409.error.message || _saveRes1409.error), 'error');
-        return;
-      }
-      const _saveRes1416 = await appDB.from('users').update({
-        department: newDept
-      }).eq('department', oldDept);
-      if (_saveRes1416 && _saveRes1416.error) {
-        Swal.fire('บันทึกไม่สำเร็จ', String(_saveRes1416.error.message || _saveRes1416.error), 'error');
-        return;
-      }
-      if (typeof GLOBAL_USER_LIST !== 'undefined') {
-        GLOBAL_USER_LIST.forEach((u => {
-          if (u.department === oldDept) u.department = newDept;
-        }));
-      }
-      window.renderPermsTable();
-      if (typeof populateAdminDeptSelects === 'function') populateAdminDeptSelects();
-      Swal.fire({
-        icon: 'success',
-        title: 'เปลี่ยนชื่อแผนกสำเร็จ!',
-        text: `ระบบอัปเดตแท็กของพนักงานทุกคนเป็น ${newDept} เรียบร้อยแล้วครับ 🎉`,
-        timer: 2500,
-        showConfirmButton: false
-      });
-    } catch (e) {
-      console.error(e);
-      Swal.fire('Error', 'เกิดข้อผิดพลาด: ' + e.message, 'error');
-    }
-  }
-};
 
 const _settingsCache = {};
 
@@ -1855,10 +1893,10 @@ window.TAG_OPTIONS = [ {
 } ];
 
 window.getDeptPrefix = function(department) {
+  // แผนกปฏิบัติการที่สังกัด (ผู้สอน AM → AM) — ใช้เป็นคำนำหน้าของคีย์ตั้งค่าร่วมกัน
   const d = String(department || '').toUpperCase();
-  if (d.startsWith('AM')) return 'AM';
-  if (d.startsWith('OD')) return 'OD';
-  return d || '';
+  if (!d) return '';
+  return window.deptFamily ? window.deptFamily(d) : d;
 };
 
 window.getTagBadge = function(tag, department) {

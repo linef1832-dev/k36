@@ -246,10 +246,9 @@ window.renderFineTable = function() {
     if (deptFilter !== 'ALL' || shiftFilter !== 'ALL') {
       const dbUser = userDict[String(f.user_name).toLowerCase()];
       if (dbUser) {
-        let uDept = dbUser.department || 'AM';
-        if (uDept === 'TRAINER' || /QL$/i.test(uDept)) uDept = 'TRAINER';
+        const uDept = window.normDept(dbUser.department);
         let uShift = dbUser.allowed_shift || 'UNKNOWN';
-        if (deptFilter !== 'ALL' && uDept !== deptFilter) matchDept = false;
+        if (deptFilter !== 'ALL' && !(uDept === deptFilter || deptFilter === 'TRAINER' && window.deptIsTrainer(uDept))) matchDept = false;
         if (shiftFilter !== 'ALL' && uShift !== shiftFilter) matchShift = false;
       } else {
         matchDept = false;
@@ -357,18 +356,13 @@ window.renderFineTable = function() {
       let deptBadgeHtml = '';
       const dbUser = userDict[String(f.user_name).toLowerCase()];
       if (dbUser) {
-        let dept = dbUser.department || 'AM';
-        const isOD = /^OD/i.test(String(dept));
-        let isTrainer = dept === 'TRAINER' || /QL$/i.test(String(dept));
+        const dept = window.normDept(dbUser.department);
+        const isOD = window.deptMode(dept) === 'od';
+        const isTrainer = window.deptIsTrainer(dept);
         let deptColor = 'bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-900/50 dark:text-blue-300 dark:border-blue-800/50';
-        let deptName = 'AM';
-        if (isTrainer) {
-          deptColor = 'bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-900/50 dark:text-indigo-300 dark:border-indigo-800/50';
-          deptName = isOD ? 'ผู้สอน OD' : 'ผู้สอน AM';
-        } else if (isOD) {
-          deptColor = 'bg-pink-100 text-pink-700 border-pink-200 dark:bg-pink-900/50 dark:text-pink-300 dark:border-pink-800/50';
-          deptName = 'OD';
-        }
+        const deptName = window.deptLabel(dept);
+        if (isTrainer) deptColor = 'bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-900/50 dark:text-indigo-300 dark:border-indigo-800/50';
+        else if (isOD) deptColor = 'bg-pink-100 text-pink-700 border-pink-200 dark:bg-pink-900/50 dark:text-pink-300 dark:border-pink-800/50';
         deptBadgeHtml += window.renderTemplate('tpl-fine-history-dept-badge', {
           deptColor: deptColor,
           deptName: deptName

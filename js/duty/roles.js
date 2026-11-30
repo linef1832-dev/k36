@@ -26,8 +26,8 @@ window.renderImportantTasksPanel = function() {
   const panel = document.getElementById('importantTasksPanel');
   if (!panel) return;
   const isTrainerDept = window.isTrainerDept();
-  const isAMDept = currentDutyDept === 'AM';
-  const isStaffViewDept = currentDutyDept === 'AM' || currentDutyDept === 'OD';
+  const isAMDept = window.deptIsOps(currentDutyDept) && window.dutyModeOf() === 'am';
+  const isStaffViewDept = window.deptIsOps(currentDutyDept);
   if (!isTrainerDept && !isStaffViewDept) {
     panel.classList.add('hidden');
     return;
@@ -67,10 +67,10 @@ window.renderImportantTasksPanel = function() {
   window.lockedImportantTasks = window.impNormMap(window.lockedImportantTasks);
   const assigns = window.currentImportantAssigns;
   const locks = window.lockedImportantTasks;
-  let html = `\n        <div class="bg-[#151f32] border border-slate-700/80 rounded-2xl shadow-lg flex flex-col max-h-[750px] overflow-hidden">\n            <div class="bg-gradient-to-r from-amber-600 to-yellow-500 text-white p-3 flex justify-between items-center shadow-md shrink-0">\n                <div class="flex items-center gap-2">\n                    <h4 class="font-black text-sm tracking-wide">หน้าที่ประจำ / พิเศษ</h4>\n                </div>\n                <div class="flex gap-1">\n                    ${isAdmin && currentDutyDept !== 'ODQL' && currentDutyDept !== 'TRAINER_OD' ? `<button onclick="window.randomizeImportantTasks()" class="bg-indigo-600 hover:bg-indigo-500 px-2 py-1 rounded text-[10px] font-bold shadow-inner transition flex items-center gap-1 border border-indigo-400 active:scale-95"><span class="material-icons text-[12px]">casino</span> สุ่มลงงาน</button>` : ''}\n                    ${isAdmin ? `<button onclick="window.addImportantTask()" class="bg-black/20 hover:bg-black/30 px-2 py-1 rounded text-[10px] font-bold shadow-inner transition flex items-center gap-1 border border-white/20"><span class="material-icons text-[12px]">add</span> เพิ่ม</button>` : ''}\n                </div>\n            </div>\n            <div class="p-3 flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-3">\n    `;
+  let html = `\n        <div class="bg-[#151f32] border border-slate-700/80 rounded-2xl shadow-lg flex flex-col max-h-[750px] overflow-hidden">\n            <div class="bg-gradient-to-r from-amber-600 to-yellow-500 text-white p-3 flex justify-between items-center shadow-md shrink-0">\n                <div class="flex items-center gap-2">\n                    <h4 class="font-black text-sm tracking-wide">หน้าที่ประจำ / พิเศษ</h4>\n                </div>\n                <div class="flex gap-1">\n                    ${isAdmin && !(window.isTrainerDept() && window.dutyModeOf() === 'od') ? `<button onclick="window.randomizeImportantTasks()" class="bg-indigo-600 hover:bg-indigo-500 px-2 py-1 rounded text-[10px] font-bold shadow-inner transition flex items-center gap-1 border border-indigo-400 active:scale-95"><span class="material-icons text-[12px]">casino</span> สุ่มลงงาน</button>` : ''}\n                    ${isAdmin ? `<button onclick="window.addImportantTask()" class="bg-black/20 hover:bg-black/30 px-2 py-1 rounded text-[10px] font-bold shadow-inner transition flex items-center gap-1 border border-white/20"><span class="material-icons text-[12px]">add</span> เพิ่ม</button>` : ''}\n                </div>\n            </div>\n            <div class="p-3 flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-3">\n    `;
   const allTasksToShow = [ ...new Set([ ...window.globalImportantTasks, ...Object.keys(assigns) ]) ];
   if (allTasksToShow.length === 0) {
-    html += isAdmin ? `<div class="text-center py-7 px-3 text-gray-400 text-xs font-bold border border-dashed border-slate-700 rounded-xl bg-slate-900/50 flex flex-col items-center gap-2"><span>ยังไม่มีงานประจำของแผนกนี้ในกะนี้</span><span class="text-[10.5px] font-semibold text-gray-500">${currentDutyDept === 'ODQL' || currentDutyDept === 'TRAINER_OD' ? 'เพิ่มงานไว้ แล้วระบบจะสุ่มให้ตอนกดจัดตาราง' : 'เพิ่มงานก่อน แล้วค่อยกด สุ่มลงงาน'}</span><button onclick="window.addImportantTask()" class="mt-1 bg-amber-500 hover:bg-amber-400 text-white px-3 py-1.5 rounded-lg text-[11px] font-black flex items-center gap-1 active:scale-95 transition"><span class="material-icons text-[14px]">add</span> เพิ่มงานแรก</button></div>` : `<div class="text-center py-10 text-gray-500 text-xs font-bold border border-dashed border-slate-700 rounded-xl bg-slate-900/50">แอดมินยังไม่ได้ตั้งค่างานพิเศษ</div>`;
+    html += isAdmin ? `<div class="text-center py-7 px-3 text-gray-400 text-xs font-bold border border-dashed border-slate-700 rounded-xl bg-slate-900/50 flex flex-col items-center gap-2"><span>ยังไม่มีงานประจำของแผนกนี้ในกะนี้</span><span class="text-[10.5px] font-semibold text-gray-500">${(window.isTrainerDept() && window.dutyModeOf() === 'od') ? 'เพิ่มงานไว้ แล้วระบบจะสุ่มให้ตอนกดจัดตาราง' : 'เพิ่มงานก่อน แล้วค่อยกด สุ่มลงงาน'}</span><button onclick="window.addImportantTask()" class="mt-1 bg-amber-500 hover:bg-amber-400 text-white px-3 py-1.5 rounded-lg text-[11px] font-black flex items-center gap-1 active:scale-95 transition"><span class="material-icons text-[14px]">add</span> เพิ่มงานแรก</button></div>` : `<div class="text-center py-10 text-gray-500 text-xs font-bold border border-dashed border-slate-700 rounded-xl bg-slate-900/50">แอดมินยังไม่ได้ตั้งค่างานพิเศษ</div>`;
   } else {
     allTasksToShow.forEach((task => {
       const team = window.impTeamOf(task);
@@ -107,7 +107,7 @@ window.renderImportantTasksPanel = function() {
     }));
   }
   html += `</div></div>`;
-  const showMerge = !/^OD/i.test(String(currentDutyDept || ''));
+  const showMerge = window.deptMode(currentDutyDept) !== 'od';
   const mergePart = showMerge ? mergeHtml : '';
   panel.innerHTML = isStaffViewDept ? mergePart : html + mergePart;
   window.impRefreshRosterTags();
@@ -971,7 +971,7 @@ window.editImportantTask = async function(taskName) {
     if (cut.length) parts.push(`ปลด ${cut.join(', ')}`);
     window._impLog(`แก้ไขงาน: ${parts.join(' · ')}`);
     window.renderImportantTasksPanel();
-    if ((currentDutyDept === 'ODQL' || currentDutyDept === 'TRAINER_OD') && typeof window.renderTrainerOdMatrix === 'function' && typeof currentRosterData !== 'undefined') window.renderTrainerOdMatrix(currentRosterData);
+    if (window.isTrainerDept() && window.dutyModeOf() === 'od' && typeof window.renderTrainerOdMatrix === 'function' && typeof currentRosterData !== 'undefined') window.renderTrainerOdMatrix(currentRosterData);
     window.debouncedBroadcast('duty-updates', 'force_reload');
     Swal.fire({
       toast: true,
@@ -1128,9 +1128,9 @@ window.clearSecondaryDuties = async function() {
       if (u && u.secondary_team && !u.username.includes('ขาดคน')) countHasSecondary++;
     }));
   }
-  if (currentDutyDept === 'ODQL') {
+  if (window.isMultiDept()) {
     try {
-      const {data: sr} = await appDB.from('settings').select('value').eq('key', `duty_odql_sup_${targetDate}_${shiftFilter}`).maybeSingle();
+      const {data: sr} = await appDB.from('settings').select('value').eq('key', window.dutyMultiSupKey(currentDutyDept, targetDate, shiftFilter)).maybeSingle();
       const sm = sr && sr.value ? JSON.parse(sr.value) || {} : {};
       const ids = new Set(Object.keys(sm).filter((k => (sm[k] || []).length)));
       for (const team in roster) (roster[team] || []).forEach((u => {
@@ -1176,8 +1176,8 @@ window.clearSecondaryDuties = async function() {
       key: saveKey,
       value: JSON.stringify(roster)
     } ]));
-    if (currentDutyDept === 'ODQL') {
-      window.dutyDbOk(await appDB.from('settings').delete().eq('key', `duty_odql_sup_${targetDate}_${shiftFilter}`));
+    if (window.isMultiDept()) {
+      window.dutyDbOk(await appDB.from('settings').delete().eq('key', window.dutyMultiSupKey(currentDutyDept, targetDate, shiftFilter)));
       window._odqlSups = null;
       window._odqlSupKey = null;
     }

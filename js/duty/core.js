@@ -1,4 +1,4 @@
-let currentDutyDept = 'AM';
+let currentDutyDept = (typeof window.defaultDeptId === 'function' ? window.defaultDeptId() : 'AM');
 
 let dutyAccessMatrix = {};
 
@@ -29,18 +29,17 @@ let sortedTeams = [];
 let currentRosterData = {};
 
 window.isDutyAdmin = function() {
-  let deptCheck = currentDutyDept;
-  if (deptCheck === 'TRAINER_AM') deptCheck = 'AMQL';
-  if (deptCheck === 'TRAINER_OD') deptCheck = 'ODQL';
+  const deptCheck = window.normDept(currentDutyDept);
   const reqPerm = 'duty_manage_' + deptCheck.toLowerCase();
   return window.hasUserPerm(reqPerm) || window.hasUserPerm('duty_manage');
 };
 
+// แผนกปฏิบัติการที่สังกัด (ผู้สอน OD → OD) — ใช้ร่วมห้องรวม/ข้อมูลที่แชร์กันในสังกัด
 window.dutySideOf = function(dept) {
-  const d = String(dept || currentDutyDept || 'AM').toUpperCase();
-  if (d === 'OD' || d === 'ODQL' || d.startsWith('TRAINER_OD')) return 'OD';
-  return 'AM';
+  return window.deptFamily(dept || currentDutyDept);
 };
+// รูปแบบงานของแผนกที่เปิดอยู่: 'am' | 'od'
+window.dutyModeOf = function(dept) { return window.deptMode(dept || currentDutyDept); };
 
 window.dutyMergeKey = function(date, shift, dept) {
   return 'duty_merge_rooms_' + window.dutySideOf(dept) + '_' + date + '_' + shift;
@@ -51,14 +50,13 @@ window.dutyMergeKeyLegacy = function(date, shift) {
 };
 
 window.isTrainerDept = function(dept) {
-  dept = dept || currentDutyDept || '';
-  return dept === 'AMQL' || dept === 'ODQL' || dept.startsWith('TRAINER');
+  return window.deptIsTrainer(dept || currentDutyDept || '');
 };
+// แผนกแบบหลายเว็บ (เดิม = ODQL)
+window.isMultiDept = function(dept) { return window.deptMulti(dept || currentDutyDept || ''); };
 
 window.normalizeUserDept = function(u) {
-  let d = u && u.department || 'AM';
-  if (d === 'TRAINER') d = 'AMQL';
-  return d;
+  return window.normDept(u && u.department);
 };
 
 window.dutyTeamOff = function(teams) {
@@ -194,6 +192,8 @@ window.initDutyApp = async function() {
     didOpen: () => Swal.showLoading()
   });
   try {
+    if (!window.isDeptId(currentDutyDept)) currentDutyDept = window.defaultDeptId();
+    window.renderDutyDeptButtons();
     const dateInput = document.getElementById('dutyDate');
     if (dateInput && !dateInput.value) {
       const today = new Date;
@@ -388,8 +388,8 @@ window.subscribeDutyChanges = function() {
 
 window.applyDutyRoleUI = function() {
   const isAdmin = window.isDutyAdmin();
-  const isTrainerDept = currentUser.department === 'AMQL' || currentUser.department === 'ODQL' || currentUser.department && currentUser.department.startsWith('TRAINER');
-  const isTrainerRole = [ 'AMQL', 'ODQL', 'TRAINER' ].includes(currentUser.department);
+  const isTrainerDept = window.deptIsTrainer(currentUser.department);
+  const isTrainerRole = isTrainerDept;
   let canManageDuty = isAdmin;
   if (window.isTrainerDept()) {
     if (!canPerm('duty_manage_amql') && !canPerm('duty_manage_odql')) {
@@ -451,20 +451,21 @@ window.switchDutyTab = function(tabName) {
   }
 };
 
+// ปุ่มเลือกแผนกในหน้าจัดหน้าที่ — จากรายการแผนก (ปฏิบัติการ + ผู้สอน)
+window.renderDutyDeptButtons = function() {
+  const box = document.getElementById('dutyDeptSeg');
+  if (!box) return;
+  const esc = window.escapeHtml;
+  const list = window.getDepts().filter((d => d.kind !== 'other'));
+  box.innerHTML = list.map((d => `<button onclick="switchDutyDept('${esc(d.id)}')" id="btnDuty${esc(d.id)}" class="dept-segment-btn${d.id === currentDutyDept ? ' active' : ''}"><span class="material-icons">${d.kind === 'trainer' ? 'school' : d.mode === 'od' ? 'groups' : 'business'}</span> ${esc(d.label)}</button>`)).join('');
+};
 window.switchDutyDept = function(dept) {
-  currentDutyDept = dept;
+  currentDutyDept = window.normDept(dept);
+  dept = currentDutyDept;
   if (typeof window.fillRotationGapInput === 'function') window.fillRotationGapInput();
-  document.getElementById('btnDutyAM')?.classList.remove('active');
-  document.getElementById('btnDutyOD')?.classList.remove('active');
-  document.getElementById('btnDutyAMQL')?.classList.remove('active');
-  document.getElementById('btnDutyODQL')?.classList.remove('active');
-  document.getElementById('btnDutyTRAINER_AM')?.classList.remove('active');
-  document.getElementById('btnDutyTRAINER_OD')?.classList.remove('active');
+  document.querySelectorAll('#dutyDeptSeg .dept-segment-btn').forEach((b => b.classList.remove('active')));
   document.getElementById(`btnDuty${dept}`)?.classList.add('active');
-  let labelText = dept;
-  if (dept === 'AMQL') labelText = 'ผู้สอน AM'; else if (dept === 'ODQL') labelText = 'ผู้สอน OD'; else if (dept.startsWith('TRAINER')) {
-    labelText = dept.replace('TRAINER_', 'ผู้สอน ');
-  }
+  const labelText = window.deptLabel(dept);
   const labelEl = document.getElementById('dutyDeptLabel');
   if (labelEl) labelEl.innerText = labelText;
   const filterTrainer = document.getElementById('trainerDeptFilterContainer');
@@ -583,8 +584,7 @@ window.refreshDutyData = async function() {
         seenLeaveUser.add(String(l.user_id));
         let userObj = GLOBAL_USER_LIST.find((u => String(u.id) === String(l.user_id) || u.username === l.user_name));
         if (userObj) {
-          let uDept = userObj.department || 'AM';
-          if (uDept === 'TRAINER') uDept = 'AMQL';
+          const uDept = window.normDept(userObj.department);
           if (uDept === currentDutyDept) {
             relevantLeaves.push({
               user_id: userObj.id,
@@ -741,7 +741,7 @@ window.refreshDutyData = async function() {
         btnGen.classList.replace('hover:bg-gray-600', 'hover:bg-indigo-700');
       }
     }
-    if (currentDutyDept === 'AM' && typeof window.renderHelpCalcPanel === 'function') {
+    if (window.deptIsOps(currentDutyDept) && window.dutyModeOf() === 'am' && typeof window.renderHelpCalcPanel === 'function') {
       window.renderHelpCalcPanel();
     }
     const backupRow = settingsRes && settingsRes.data ? settingsRes.data.find((d => d.key === backupKey)) : null;
@@ -845,7 +845,7 @@ window.restoreFromLeave = async function(userId, username) {
   }
   let optionsHtml = '<option value="" disabled selected>-- เลือกเว็บที่จะให้ไปทำ --</option>';
   const restoreAcc = window.dutyAccessOf(userId);
-  const restoreTeams = currentDutyDept === 'ODQL' && !restoreAcc.length ? sortedTeams : sortedTeams.filter((t => restoreAcc.includes(t)));
+  const restoreTeams = window.isMultiDept() && !restoreAcc.length ? sortedTeams : sortedTeams.filter((t => restoreAcc.includes(t)));
   if (!restoreTeams.length) return Swal.fire({
     icon: 'warning',
     title: 'ยังไม่มีสิทธิ์เว็บไหนเลย',
@@ -928,7 +928,7 @@ window.restoreFromLeave = async function(userId, username) {
 
 window.saveRotationGap = async function(v) {
   const n = Math.max(0, Math.min(30, parseInt(v) || 0));
-  const dept = currentDutyDept || 'AM';
+  const dept = currentDutyDept || window.defaultDeptId();
   try {
     let cfg = {};
     try {
@@ -957,7 +957,7 @@ window.saveRotationGap = async function(v) {
       window._ydRosterCache = null;
       if (typeof window.renderRosterGrid === 'function' && typeof currentRosterData !== 'undefined' && currentRosterData) window.renderRosterGrid(currentRosterData);
     } catch (e) {}
-    const depLabel = dept === 'AMQL' ? 'ผู้สอน AM' : dept === 'ODQL' ? 'ผู้สอน OD' : dept;
+    const depLabel = window.deptLabel(dept);
     Swal.fire({
       icon: 'success',
       title: n > 0 ? `${depLabel}: เว้น ${n} วันก่อนกลับเว็บเดิม` : `${depLabel}: ปิดการเว้นวันแล้ว`,
@@ -974,7 +974,7 @@ window.fillRotationGapInput = function() {
   const el = document.getElementById('rotGapInput');
   if (!el) return;
   el.value = typeof window.getRotationGapDays === 'function' ? window.getRotationGapDays(currentDutyDept) : 3;
-  const depLabel = currentDutyDept === 'AMQL' ? 'ผู้สอน AM' : currentDutyDept === 'ODQL' ? 'ผู้สอน OD' : currentDutyDept;
+  const depLabel = window.deptLabel(currentDutyDept);
   const box = el.closest('div');
   if (box) box.title = `เว้นซ้ำเว็บของแผนก ${depLabel} — ทำเว็บนี้แล้วต้องเว้นกี่วันถึงกลับมาได้อีก (แต่ละแผนกตั้งแยกกัน)`;
   const tag = document.getElementById('rotGapDept');
@@ -1025,8 +1025,7 @@ window.addStaffToRoster = async function() {
     if (!u || !u.username) return false;
     if (alreadyAssignedIds.has(String(u.id))) return false;
     if (currentDutyLeaves && currentDutyLeaves.has(String(u.id))) return false;
-    let uDept = u.department || 'AM';
-    if (uDept === 'TRAINER') uDept = 'AMQL';
+    const uDept = window.normDept(u.department);
     if (uDept !== currentDutyDept) return false;
     if (!window.isDutyShiftMatch(u, shiftFilter)) return false;
     return true;
@@ -1035,8 +1034,7 @@ window.addStaffToRoster = async function() {
     if (!u || !u.username) return false;
     if (alreadyAssignedIds.has(String(u.id))) return false;
     if (currentDutyLeaves && currentDutyLeaves.has(String(u.id))) return false;
-    let uDept = u.department || 'AM';
-    if (uDept === 'TRAINER') uDept = 'AMQL';
+    const uDept = window.normDept(u.department);
     if (uDept !== currentDutyDept) return false;
     return true;
   })).sort(((a, b) => a.username.localeCompare(b.username, 'th')));
@@ -1221,7 +1219,7 @@ window.addStaffToRoster = async function() {
 };
 
 window.dutyDedupeRoster = function(rosterData) {
-  if (!rosterData || typeof rosterData !== "object" || currentDutyDept === 'ODQL') return {
+  if (!rosterData || typeof rosterData !== "object" || window.isMultiDept()) return {
     data: rosterData,
     removed: []
   };
@@ -1319,8 +1317,8 @@ window.clearDutyRoster = async function() {
           value: JSON.stringify(newAssigns)
         } ]));
         if (window.isTrainerDept()) await appDB.from('settings').delete().eq('key', reportKey);
-        if (currentDutyDept === 'ODQL') {
-          await appDB.from('settings').delete().eq('key', `duty_odql_sup_${targetDate}_${shiftFilter}`);
+        if (window.isMultiDept()) {
+          await appDB.from('settings').delete().eq('key', window.dutyMultiSupKey(currentDutyDept, targetDate, shiftFilter));
           window._odqlSupKey = null;
           window._odqlSups = null;
         }
@@ -1389,7 +1387,7 @@ window.generateDutyRoster = async function() {
     document.querySelectorAll('.req-input').forEach((i => requiredCount += parseInt(i.value) || 0));
     if (requiredCount === 0) return;
   }
-  const odqlMulti = currentDutyDept === 'ODQL';
+  const odqlMulti = window.isMultiDept();
   if (!odqlMulti && requiredCount > activeStaff.length) return Swal.fire('ขาดคน!', `คุณจัดงาน ${requiredCount} คน แต่มีคนว่างแค่ ${activeStaff.length} คน (กรุณาลดจำนวน)`, 'error');
   const withAnyAccess = activeStaff.filter((u => (dutyAccessMatrix[String(u.id)] || []).some((t => sortedTeams.includes(t))))).length;
   if (!odqlMulti && requiredCount < withAnyAccess) {
@@ -1655,7 +1653,7 @@ window.generateDutyRoster = async function() {
       value: JSON.stringify(rosterResult)
     } ]));
     if (_upsertErr2) throw _upsertErr2;
-    if (currentDutyDept === 'OD') {
+    if (window.deptIsOps(currentDutyDept) && window.dutyModeOf() === 'od') {
       try {
         const _rooms = window.getOdDiscordRooms();
         const _roomMap = window.assignOdRooms(rosterResult, _rooms);
@@ -1687,7 +1685,7 @@ window.generateDutyRoster = async function() {
       if (appDB.channel) window.debouncedBroadcast('duty-updates', 'force_reload');
     } catch (logError) {}
     let impSummary = '';
-    if ((currentDutyDept === 'ODQL' || currentDutyDept === 'TRAINER_OD') && typeof window.randomizeImportantTasks === 'function' && (window.globalImportantTasks || []).length) {
+    if (window.isTrainerDept() && window.dutyModeOf() === 'od' && typeof window.randomizeImportantTasks === 'function' && (window.globalImportantTasks || []).length) {
       try {
         const ir = await window.randomizeImportantTasks({
           fresh: true,
@@ -1767,8 +1765,9 @@ window.renderRosterGrid = async function(rosterData) {
   const cardGrid = document.getElementById('dutyResultGrid');
   const matrixGrid = document.getElementById('dutyMatrixGrid');
   if (!cardGrid) return;
-  if (currentDutyDept !== 'ODQL' && currentDutyDept !== 'TRAINER_OD' && typeof window.dutyLoadSharedReqs === 'function') window.dutyLoadSharedReqs();
-  if (currentDutyDept === 'ODQL' || currentDutyDept === 'TRAINER_OD') {
+  const _trOd = window.isTrainerDept() && window.dutyModeOf() === 'od';
+  if (!_trOd && typeof window.dutyLoadSharedReqs === 'function') window.dutyLoadSharedReqs();
+  if (_trOd) {
     if (typeof window.odqlPending === 'function' && window.odqlPending()) {
       window._odqlQ.needRefresh = true;
       return;
@@ -1828,9 +1827,9 @@ window.renderRosterGrid = async function(rosterData) {
   let odRoomIdx = {};
   {
     const _bt = document.getElementById('odRoomsBtn');
-    if (_bt) _bt.style.display = currentDutyDept === 'OD' ? '' : 'none';
+    if (_bt) _bt.style.display = window.deptIsOps(currentDutyDept) && window.dutyModeOf() === 'od' ? '' : 'none';
   }
-  if (currentDutyDept === 'OD' && targetDate) {
+  if (window.deptIsOps(currentDutyDept) && window.dutyModeOf() === 'od' && targetDate) {
     try {
       const _rk = `duty_od_rooms_${targetDate}_${shiftFilter}`;
       if (window._odRoomCache && window._odRoomCache.key === _rk) {
@@ -2022,7 +2021,7 @@ window.renderRosterGrid = async function(rosterData) {
       } else if (tr.bad_behavior && tr.bad_behavior !== '-') {
         behaviorHtml = `<span class="text-red-600 bg-red-50 p-1 rounded font-bold block mt-0.5 break-words">${tr.bad_behavior}</span>`;
       }
-      const isTrainerStaff = currentUser.department === 'AMQL' || currentUser.department === 'ODQL' || currentUser.department && currentUser.department.startsWith('TRAINER');
+      const isTrainerStaff = window.deptIsTrainer(currentUser.department);
       const btnLogData = isAdmin || isTrainerStaff ? `<button onclick="openTrainerReportModal('${team}')" class="text-[9px] bg-amber-500 hover:bg-amber-600 text-white px-2 py-0.5 rounded shadow transition font-bold border border-amber-600">📝 ประเมิน</button>` : '';
       trainerReportHtml = `\n            <div class="mt-2 bg-amber-50 dark:bg-amber-900/20 border-t border-amber-200 dark:border-amber-700/50 p-2 flex flex-col gap-1.5 shrink-0">\n                <div class="flex justify-between items-center mb-1 border-b border-amber-200/50 pb-1">\n                    <span class="text-[10px] font-extrabold text-amber-800 dark:text-amber-400 flex items-center gap-1"><span class="material-icons text-[12px]">assignment</span> สรุปรายงานดูแลเว็บ</span>\n                    ${btnLogData}\n                </div>\n                <div class="text-[10px] text-slate-700 dark:text-slate-300 leading-tight bg-white dark:bg-slate-800 p-2 rounded border border-gray-200 dark:border-slate-600 space-y-1">\n                    <div class="flex justify-between border-b border-gray-100 dark:border-slate-700 pb-1">\n                        <span class="font-bold">👮 คนเช็คชื่อ:</span> <span class="text-blue-600 font-bold">${tr.checker || '-'}</span>\n                    </div>\n                    <div class="flex justify-between border-b border-gray-100 dark:border-slate-700 pb-1">\n                        <span class="font-bold">🚨 แชทหลุด:</span> <span class="${missedColor}">${tr.missed} แชท</span>\n                    </div>\n                    <div class="flex justify-between border-b border-gray-100 dark:border-slate-700 pb-1">\n                        <span class="font-bold">⭐ คะแนนรวม:</span> <span class="font-extrabold text-[12px] ${scoreColor}">${tr.score !== '-' ? tr.score + '/10' : '-'}</span>\n                    </div>\n                    <div class="pt-1">\n                        <span class="font-bold text-red-500 flex items-center">⚠️ พฤติกรรมไม่ดี:</span>\n                        ${behaviorHtml}\n                    </div>\n                </div>\n            </div>`;
     }
@@ -2090,10 +2089,10 @@ window.renderRosterGrid = async function(rosterData) {
           sup: sup,
           hist: hist,
           histHtml: histHtml,
-          noAcc: !miss && !!a.id && currentDutyDept !== 'ODQL' && typeof window.dutyHasAccess === 'function' && !_grpTeams.some((gt => window.dutyHasAccess(a.id, gt)))
+          noAcc: !miss && !!a.id && !window.isMultiDept() && typeof window.dutyHasAccess === 'function' && !_grpTeams.some((gt => window.dutyHasAccess(a.id, gt)))
         };
       })),
-      trainerBtn: window.isTrainerDept && window.isTrainerDept() && (isAdmin || currentUser && (currentUser.department === 'AMQL' || currentUser.department === 'ODQL' || String(currentUser.department || '').startsWith('TRAINER'))) ? `<button type="button" class="ov-trbtn" onclick="openTrainerReportModal('${team}')" title="บันทึกประเมินการดูแลเว็บนี้">📝 ประเมิน</button>` : ''
+      trainerBtn: window.isTrainerDept && window.isTrainerDept() && (isAdmin || currentUser && window.deptIsTrainer(currentUser.department)) ? `<button type="button" class="ov-trbtn" onclick="openTrainerReportModal('${team}')" title="บันทึกประเมินการดูแลเว็บนี้">📝 ประเมิน</button>` : ''
     });
     finalGridHtml += `\n            <div class="duty-site-card dc-site flex flex-col h-[500px] overflow-hidden w-full" data-team="${team}" style="--tc-border:currentColor">\n                <div class="dc-head ${colorClass.bg} ${colorClass.text}">\n                    <div class="dc-head-l">\n                        <h4 class="dc-team">${_title}</h4>\n                        ${_isGrp ? `<span class="dc-grp" title="สองเว็บนี้ถูกจับกลุ่มให้ทำงานรวมกัน">🔗 รวม ${_grpTeams.length} เว็บ</span>` : ''}\n                        ${(() => {
       const _room = odRoomOf[team];

@@ -347,11 +347,22 @@
                     </div>
 
                     <div class="st-panel">
+                        <div class="st-head"><span class="material-icons">apartment</span><h4>รายการแผนก</h4><small>แผนกทั้งหมดของระบบ ประเภท และสังกัด</small><span class="sp"></span>
+                            <button onclick="addDept()" class="st-btn sm"><span class="material-icons">add</span>เพิ่ม</button>
+                            <button onclick="saveDeptList()" class="st-btn sm primary"><span class="material-icons">save</span>บันทึก</button>
+                        </div>
+                        <div class="st-body">
+                            <div id="deptListContainer" class="st-scroll"></div>
+                        </div>
+                        <div class="st-foot"><span class="material-icons">info</span>เพิ่ม/ลบ/เปลี่ยนรหัสแผนกได้ที่นี่ที่เดียว · ปฏิบัติการ = มีเวร/ล็อกจองพัก · ผู้สอน = สังกัดแผนกปฏิบัติการ · เปลี่ยนรหัสแล้วระบบย้ายข้อมูลให้ทุกจุด</div>
+                    </div>
+
+                    <div class="st-panel">
                         <div class="st-head danger"><span class="material-icons">delete_sweep</span><h4>ล้างกระดาน</h4><small>ลบการจองเวลาพักของวัน/แผนก/กะ ที่เลือก ให้จองใหม่</small></div>
                         <div class="st-body">
                             <label class="st-f">วันที่<input type="date" id="clearScheduleDate" onchange="clearScheduleSync()" class="st-ctl"></label>
                             <div class="st-grid">
-                                <label class="st-f">แผนก<select id="clearScheduleDept" onchange="clearScheduleSync()" class="st-ctl"><option value="">-- เลือกแผนก --</option></select></label>
+                                <label class="st-f">แผนก<select id="clearScheduleDept" onchange="clearScheduleSync()" class="st-ctl" data-dept-options data-dept-blank="-- เลือกแผนก --"></select></label>
                                 <label class="st-f">กะ<select id="clearScheduleShift" data-shift-options="any" data-shift-blank="-- เลือกกะ --" data-shift-short="1" onchange="clearScheduleSync()" class="st-ctl"></select></label>
                             </div>
                             <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -407,7 +418,7 @@
                     </div>
                     <div>
                         <div class="ap-fields">
-                            <div><label class="ap-lbl" for="newDept">แผนก</label><select id="newDept" class="ap-in"><option value="AM">แผนก AM</option><option value="OD">แผนก OD</option></select></div>
+                            <div><label class="ap-lbl" for="newDept">แผนก</label><select id="newDept" class="ap-in" data-dept-options></select></div>
                             <div><label class="ap-lbl" for="newTeam">ทีม</label><select id="newTeam" class="ap-in"></select></div>
                             <div><label class="ap-lbl" for="newAllowedShift">กะ</label><select id="newAllowedShift" class="ap-in" data-shift-options="users" data-shift-all="กะอิสระ" data-shift-short="1"><option value="all">กะอิสระ</option></select></div>
                             <div><label class="ap-lbl" for="newCheckType">ระบบเช็คชื่อ</label><select id="newCheckType" class="ap-in"><option value="team">เช็คทีม + กะ</option><option value="shift">เช็คกะอย่างเดียว</option></select></div>
@@ -428,7 +439,7 @@
                     </div>
                 </div>
                 <div class="ap-tool">
-                    <select id="filterUserDept" onchange="searchEmployee()" class="ap-in" style="width:auto" title="กรองแผนก"><option value="all">ทุกแผนก</option><option value="AM">เฉพาะ AM</option><option value="OD">เฉพาะ OD</option></select>
+                    <select id="filterUserDept" onchange="searchEmployee()" class="ap-in" style="width:auto" title="กรองแผนก" data-dept-options data-dept-all="ทุกแผนก"></select>
                     <select id="filterUserShift" onchange="searchEmployee()" class="ap-in" style="width:auto" title="กรองกะ" data-shift-options="any" data-shift-all="ทุกกะ"><option value="all">ทุกกะ</option></select>
                     <div class="ap-search">
                         <span class="material-icons">search</span>
@@ -545,11 +556,7 @@
                 </div>
                 <div>
                     <label class="block text-[10px] text-gray-400 mb-1">แผนก:</label>
-                    <select id="logDept" onchange="fetchLogs()" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-xs outline-none focus:border-blue-500 shadow-inner cursor-pointer">
-                        <option value="">ทุกแผนก</option>
-                        <option value="AM">AM</option>
-                        <option value="OD">OD</option>
-                    </select>
+                    <select id="logDept" onchange="fetchLogs()" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-xs outline-none focus:border-blue-500 shadow-inner cursor-pointer" data-dept-options data-dept-all="ทุกแผนก" data-dept-all-value=""></select>
                 </div>
                 <div>
                     <label class="block text-[10px] text-gray-400 mb-1">เว็บ:</label>

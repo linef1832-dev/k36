@@ -684,29 +684,13 @@ async function saveDailyLimit() {
 }
 
 window.populateAdminDeptSelects = function() {
-  let dbDepts = [];
-  try {
-    dbDepts = JSON.parse(SETTINGS['custom_departments'] || '[]');
-  } catch (e) {}
-  let availableDepts = new Set([ 'AM', 'OD', 'AMQL', ...dbDepts ]);
-  const deptListArray = window.getSystemDepts();
   const newDeptSelect = document.getElementById('newDept');
-  if (newDeptSelect) {
-    let html = '';
-    deptListArray.forEach((d => {
-      html += `<option value="${d}">แผนก ${d}</option>`;
-    }));
-    newDeptSelect.innerHTML = html;
-  }
+  if (newDeptSelect) { const keep = newDeptSelect.value; newDeptSelect.innerHTML = window.deptOptionsHtml({}); if (keep && window.isDeptId(keep)) newDeptSelect.value = keep; }
   const filterUserDept = document.getElementById('filterUserDept');
   if (filterUserDept) {
     const currentVal = filterUserDept.value;
-    let html = '<option value="all">ทุกแผนก</option>';
-    deptListArray.forEach((d => {
-      html += `<option value="${d}">แผนก ${d}</option>`;
-    }));
-    filterUserDept.innerHTML = html;
-    filterUserDept.value = currentVal || 'all';
+    filterUserDept.innerHTML = window.deptOptionsHtml({ all: 'ทุกแผนก' });
+    filterUserDept.value = currentVal && (currentVal === 'all' || window.isDeptId(currentVal)) ? currentVal : 'all';
   }
   if (typeof window.populateClearScheduleDept === 'function') window.populateClearScheduleDept();
 };
@@ -783,7 +767,7 @@ window.renderUserTableDirectly = function() {
   let filteredUsers = GLOBAL_USER_LIST.filter((u => {
     const matchName = u.username.toLowerCase().includes(inputSearch);
     const matchShift = shiftFilter === 'all' || u.allowed_shift === shiftFilter;
-    const matchDept = deptFilter === 'all' || (u.department || 'AM') === deptFilter;
+    const matchDept = deptFilter === 'all' || window.normDept(u.department) === deptFilter;
     return matchName && matchShift && matchDept;
   }));
   let totalUsers = filteredUsers.length;
@@ -795,25 +779,20 @@ window.renderUserTableDirectly = function() {
     startIndex = (userCurrentPage - 1) * parseInt(userRowsPerPage);
     paginatedUsers = filteredUsers.slice(startIndex, startIndex + parseInt(userRowsPerPage));
   }
-  let dbDepts = [];
-  try {
-    dbDepts = JSON.parse(SETTINGS['custom_departments'] || '[]');
-  } catch (e) {}
-  let availableDepts = new Set([ 'AM', 'OD', 'AMQL', ...dbDepts ]);
-  const deptListArray = window.getSystemDepts();
+  const deptDefs = window.getDepts();
   let html = '';
   paginatedUsers.forEach(((u, index) => {
     const displayIndex = startIndex + index + 1;
-    let currentDep = u.department || 'AM';
-    if (currentDep === 'TRAINER') currentDep = 'AM';
-    let depColor = /^OD/i.test(String(currentDep || '')) ? 'text-pink-400' : currentDep === 'AM' ? 'text-blue-400' : currentDep === 'NEW' ? 'text-emerald-400' : 'text-teal-400';
+    const currentDep = window.normDept(u.department);
+    let depColor = currentDep === 'NEW' ? 'text-emerald-400' : window.deptTextClass(currentDep);
     let depBadge = `<select onchange="updateUserDepartment(${u.id}, this.value)" class="bg-slate-900 ${depColor} text-[10px] p-1.5 rounded-md border border-slate-700 font-bold outline-none cursor-pointer hover:bg-slate-950 shadow-inner text-center w-[60px]">`;
     if (currentDep === 'NEW') {
       depBadge += `<option value="NEW" selected class="text-white">NEW</option>`;
     }
-    deptListArray.forEach((dName => {
-      depBadge += `<option value="${dName}" ${currentDep === dName ? 'selected' : ''} class="text-white">${dName}</option>`;
+    deptDefs.forEach((dd => {
+      depBadge += `<option value="${dd.id}" ${currentDep === dd.id ? 'selected' : ''} class="text-white">${dd.label}</option>`;
     }));
+    if (!window.isDeptId(currentDep) && currentDep !== 'NEW') depBadge += `<option value="${currentDep}" selected class="text-white">${currentDep} (ไม่ใช้แล้ว)</option>`;
     depBadge += `</select>`;
     const teamBadge = `<button class="bg-indigo-900/50 text-indigo-300 text-xs px-2.5 py-1 rounded-md font-bold hover:bg-indigo-800 transition border border-indigo-700/50 shadow-inner" onclick="updateUserTeam('${u.id}', '${window.escapeJsAttr(u.team || '')}')">${window.escapeHtml(u.team || '-')}</button>`;
     let shiftColor = window.isShiftId(u.allowed_shift) ? window.shiftTextClass(u.allowed_shift).replace('-500', '-400') : 'text-gray-400';
@@ -887,24 +866,26 @@ window.renderPaginationControls = function(totalUsers, totalPages) {
 
 window.fastRecalculateStats = fastRecalculateStats;
 function fastRecalculateStats() {
+  // นับต่อกะ แยกตามแผนกปฏิบัติการที่สังกัด (ผู้สอน AM นับรวม AM)
+  const opsIds = window.getDeptIds('ops');
   const stats = {};
-  window.getShiftIds().forEach((sid => { stats[sid] = { total: 0, AM: 0, OD: 0 }; }));
+  window.getShiftIds().forEach((sid => { stats[sid] = { total: 0, by: {} }; opsIds.forEach((d => { stats[sid].by[d] = 0; })); }));
   GLOBAL_USER_LIST.forEach((u => {
     if (stats[u.allowed_shift]) {
       stats[u.allowed_shift].total++;
-      if (/^OD/i.test(String(u.department || ''))) stats[u.allowed_shift].OD++; else stats[u.allowed_shift].AM++;
+      const fam = window.deptFamily(u.department);
+      if (stats[u.allowed_shift].by[fam] !== undefined) stats[u.allowed_shift].by[fam]++;
     }
   }));
   const updateBox = (elId, st) => {
     const el = document.getElementById(elId);
     if (el) {
       if (el.querySelector('.stat-total')) el.querySelector('.stat-total').innerText = st.total;
-      if (el.querySelector('.stat-am')) el.querySelector('.stat-am').innerText = st.AM;
-      if (el.querySelector('.stat-od')) el.querySelector('.stat-od').innerText = st.OD;
+      el.querySelectorAll('[data-stat-dept]').forEach((c => { c.innerText = st.by[c.dataset.statDept] || 0; }));
     }
   };
   const kp = document.getElementById('shiftKpis');
-  if (kp) kp.innerHTML = window.getShifts().map((sd => `<div class="ap-kpi" style="--c:${sd.color}"><div class="ap-kpi-ic"><span class="material-icons">${window.escapeHtml(sd.icon)}</span></div><div id="countShift_${window.escapeHtml(sd.id)}"><div class="ap-kpi-l">พนักงาน${window.escapeHtml(sd.label)}</div><div class="stat-total">0</div><div class="ap-kpi-sub"><span class="ap-chip am">AM <span class="stat-am">0</span></span><span class="ap-chip od">OD <span class="stat-od">0</span></span></div></div></div>`)).join('');
+  if (kp) kp.innerHTML = window.getShifts().map((sd => `<div class="ap-kpi" style="--c:${sd.color}"><div class="ap-kpi-ic"><span class="material-icons">${window.escapeHtml(sd.icon)}</span></div><div id="countShift_${window.escapeHtml(sd.id)}"><div class="ap-kpi-l">พนักงาน${window.escapeHtml(sd.label)}</div><div class="stat-total">0</div><div class="ap-kpi-sub">${opsIds.map((d => `<span class="ap-chip ${window.deptMode(d) === 'od' ? 'od' : 'am'}">${window.escapeHtml(window.deptLabel(d))} <span data-stat-dept="${window.escapeHtml(d)}">0</span></span>`)).join('')}</div></div></div>`)).join('');
   window.getShiftIds().forEach((sid => updateBox(`countShift_${sid}`, stats[sid])));
 }
 
@@ -916,7 +897,7 @@ window.updateUserDepartment = async function(id, newDept) {
   const selectEl = document.querySelector(`select[onchange*="updateUserDepartment(${id}"]`);
   if (selectEl) {
     selectEl.classList.remove('text-blue-400', 'text-pink-400', 'text-teal-400');
-    if (newDept === 'OD') selectEl.classList.add('text-pink-400'); else if (newDept === 'AM') selectEl.classList.add('text-blue-400'); else selectEl.classList.add('text-teal-400');
+    selectEl.classList.remove('text-indigo-400', 'text-emerald-400'); selectEl.classList.add(newDept === 'NEW' ? 'text-emerald-400' : window.deptTextClass(newDept));
   }
   appDB.from('users').update({
     department: newDept
@@ -1071,132 +1052,266 @@ window.getPermRoles = function() {
 };
 
 window.getSystemDepts = function() {
-  let dbDepts = [];
-  try {
-    if (SETTINGS['custom_departments']) {
-      dbDepts = JSON.parse(SETTINGS['custom_departments']);
-    } else {
-      dbDepts = [ 'AM', 'OD', 'AMQL' ];
-    }
-  } catch (e) {
-    dbDepts = [ 'AM', 'OD', 'AMQL' ];
-  }
-  return [ ...new Set(dbDepts) ].sort();
+  // รหัสแผนกทั้งหมดจาก ตั้งค่าระบบ → รายการแผนก (เรียงตามลำดับที่ตั้ง)
+  return window.getDeptIds ? window.getDeptIds() : [];
 };
 
-window.addCustomPermDept = async function() {
-  if (!window.sysRequireAdmin()) return;
-  const inputEl = document.getElementById('newDeptInput');
-  if (!inputEl) return Swal.fire('Error', 'ไม่พบช่องกรอกชื่อแผนก', 'error');
-  const deptName = inputEl.value.toUpperCase().trim();
-  if (!deptName) return Swal.fire('แจ้งเตือน', 'กรุณาพิมพ์ชื่อแผนกก่อนกดเพิ่มครับ', 'warning');
-  let currentDepts = window.getSystemDepts();
-  if (!currentDepts.includes(deptName)) {
-    currentDepts.push(deptName);
-    Swal.fire({
-      title: 'กำลังบันทึก...',
-      allowOutsideClick: false,
-      didOpen: () => Swal.showLoading()
-    });
-    const {error: depErr} = await appDB.from('settings').upsert([ {
-      key: 'custom_departments',
-      value: JSON.stringify(currentDepts)
-    } ]);
-    if (depErr) {
-      currentDepts.pop();
-      return Swal.fire('บันทึกไม่สำเร็จ', depErr.message, 'error');
-    }
-    SETTINGS['custom_departments'] = JSON.stringify(currentDepts);
-    inputEl.value = '';
-    await window.loadSettings();
-    if (typeof populateAdminDeptSelects === 'function') populateAdminDeptSelects();
-    if (typeof renderUserTableDirectly === 'function') window.renderUserTableDirectly();
-    Swal.fire({
-      icon: 'success',
-      title: 'สำเร็จ',
-      text: `เพิ่มแผนก ${deptName} แล้ว`,
-      timer: 1500,
-      showConfirmButton: false
-    });
-  } else {
-    Swal.fire('เตือน', 'มีแผนกนี้ในระบบแล้ว', 'warning');
-  }
+// ===== รายการแผนก (SETTINGS.departments) =====
+window._dl = window._dl || { work: null, dirty: 0 };
+window._dlWork = function() {
+  const W = window._dl;
+  if (!W.work) { W.work = JSON.parse(JSON.stringify(window.loadDeptDefs())).map((d => ({ ...d, _orig: d.id }))); W.dirty = 0; }
+  return W.work;
 };
-
-window.renameAnyDept = async function(oldDept) {
+window.DEPT_KINDS = [ [ 'ops', 'ปฏิบัติการ' ], [ 'trainer', 'ผู้สอน' ], [ 'other', 'อื่นๆ' ] ];
+window.renderDeptList = renderDeptList;
+function renderDeptList() {
+  const container = document.getElementById('deptListContainer');
+  if (!container) return;
+  const list = window._dlWork();
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const isAdmin = typeof window.sysIsAdmin === 'function' ? window.sysIsAdmin() : true;
+  const users = window.GLOBAL_USER_LIST || [];
+  const opsList = list.filter((d => d.kind === 'ops'));
+  const kindOpts = cur => window.DEPT_KINDS.map((([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`)).join('');
+  const famOpts = cur => opsList.map((o => `<option value="${esc(o.id)}" ${o.id === cur ? 'selected' : ''}>${esc(o.label || o.id)}</option>`)).join('');
+  const rows = list.map(((d, i) => {
+    const n = users.filter((u => window.normDept(u.department) === d.id)).length;
+    const isOps = d.kind === 'ops';
+    return `<div class="dl-row" data-i="${i}">
+      <span class="dl-n">${i + 1}</span>
+      <div class="dl-f"><input type="text" class="dl-in dl-id" data-f="id" value="${esc(d.id)}" placeholder="รหัส" title="รหัสแผนก (ใช้เป็นคีย์ในระบบ)" ${isAdmin ? '' : 'disabled'}></div>
+      <div class="dl-f"><input type="text" class="dl-in" data-f="label" value="${esc(d.label)}" placeholder="ชื่อที่แสดง" ${isAdmin ? '' : 'disabled'}></div>
+      <select class="dl-in" data-f="kind" ${isAdmin ? '' : 'disabled'}>${kindOpts(d.kind)}</select>
+      ${isOps ? `<select class="dl-in" data-f="mode" title="รูปแบบงาน" ${isAdmin ? '' : 'disabled'}><option value="am" ${d.mode !== 'od' ? 'selected' : ''}>แบบ AM</option><option value="od" ${d.mode === 'od' ? 'selected' : ''}>แบบ OD</option></select>`
+            : `<select class="dl-in" data-f="family" title="สังกัดแผนกปฏิบัติการ" ${isAdmin ? '' : 'disabled'}>${famOpts(d.family)}</select>`}
+      <label class="dl-ck" title="ผู้สอนอยู่ได้หลายเว็บในตารางหน้าที่"><input type="checkbox" data-f="multi" ${d.multi ? 'checked' : ''} ${d.kind === 'trainer' && isAdmin ? '' : 'disabled'}><i></i>หลายเว็บ</label>
+      <span class="dl-cnt" title="พนักงานในแผนก"><span class="material-icons">group</span>${n}</span>
+      ${isAdmin ? `<span class="dl-act">
+        <button type="button" data-act="up" ${i === 0 ? 'disabled' : ''}><span class="material-icons">expand_less</span></button>
+        <button type="button" data-act="down" ${i === list.length - 1 ? 'disabled' : ''}><span class="material-icons">expand_more</span></button>
+        <button type="button" data-act="del" class="d" title="ลบแผนก"><span class="material-icons">delete_outline</span></button>
+      </span>` : ''}
+    </div>`;
+  })).join('');
+  container.innerHTML = `
+    <style>
+      .dl{font-size:12.5px;color:var(--k-tx2);container-type:inline-size}
+      .dl-head,.dl-row{display:grid;grid-template-columns:22px 86px minmax(0,1fr) 96px 104px 82px 56px 92px;gap:6px;align-items:center}
+      .dl-head{padding:0 10px 6px;font-size:10.5px;font-weight:800;color:var(--k-mute);text-transform:uppercase}
+      .dl-row{padding:7px 10px;border:1px solid var(--k-line);border-radius:10px;margin-bottom:5px;background:var(--k-sunk)}
+      .dl-row:hover{background:var(--k-panel);border-color:var(--k-line2)}
+      .dl-n{font-size:10.5px;font-weight:900;color:var(--k-mute);text-align:center}
+      .dl-f{min-width:0}
+      .dl-in{height:30px;padding:0 8px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:12.5px;outline:none;width:100%;min-width:0}
+      .dl-id{font-family:ui-monospace,monospace;text-transform:uppercase}
+      .dl-in:focus{border-color:var(--k-gold);box-shadow:0 0 0 3px rgba(232,193,90,.15)}
+      .dl-ck{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;color:var(--k-tx3);cursor:pointer;white-space:nowrap}
+      .dl-ck input{width:14px;height:14px;accent-color:#E8C15A}
+      .dl-ck input:disabled+i+span,.dl-ck:has(input:disabled){opacity:.4}
+      .dl-cnt{display:inline-flex;align-items:center;justify-content:center;gap:3px;font-size:11.5px;font-weight:900;color:var(--k-tx2);background:var(--k-field);border:1px solid var(--k-line);border-radius:999px;height:24px;padding:0 8px}
+      .dl-cnt .material-icons{font-size:13px;color:var(--k-mute)}
+      .dl-act{display:inline-flex;gap:3px;justify-content:center}
+      .dl-act button{width:26px;height:26px;border-radius:7px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center}
+      .dl-act button .material-icons{font-size:16px}
+      .dl-act button:hover:not(:disabled){background:var(--k-btn-h);color:var(--k-tx-strong)}
+      .dl-act button:disabled{opacity:.3;cursor:default}
+      .dl-act button.d{color:var(--k-red-tx);border-color:rgba(239,68,68,.35);margin-left:3px}
+      .dl-foot{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11px;color:var(--k-mute)}
+      .dl-foot .material-icons{font-size:14px}
+      .dl-foot.dirty{color:var(--k-amber-tx);font-weight:800}
+      .dl-foot button{margin-left:auto;height:26px;padding:0 10px;border-radius:8px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);font-weight:800;font-size:11px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+      .dl-foot button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+      @container (max-width:720px){.dl-head{display:none}.dl-row{grid-template-columns:22px 86px minmax(0,1fr) 56px;grid-template-areas:"n id label cnt" "kind kind fam fam" "multi multi act act";row-gap:6px}
+        .dl-n{grid-area:n}.dl-row>.dl-f:nth-of-type(1){grid-area:id}.dl-row>.dl-f:nth-of-type(2){grid-area:label}.dl-row>select[data-f=kind]{grid-area:kind}.dl-row>select[data-f=mode],.dl-row>select[data-f=family]{grid-area:fam}.dl-ck{grid-area:multi}.dl-cnt{grid-area:cnt}.dl-act{grid-area:act;justify-self:end}}
+    </style>
+    <div class="dl">
+      ${rows ? `<div class="dl-head"><span>#</span><span>รหัส</span><span>ชื่อแผนก</span><span>ประเภท</span><span>รูปแบบ/สังกัด</span><span></span><span>คน</span><span style="text-align:center">จัดการ</span></div>${rows}` : '<div class="sm-empty"><span class="material-icons">apartment</span>ยังไม่มีแผนก</div>'}
+      <div class="dl-foot${window._dl.dirty ? ' dirty' : ''}"><span class="material-icons">${window._dl.dirty ? 'edit' : 'check_circle'}</span><span>${window._dl.dirty ? `มีการแก้ไข ${window._dl.dirty} รายการ ยังไม่บันทึก` : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span>${window._dl.dirty ? '<button type="button" onclick="discardDeptList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>' : ''}</div>
+    </div>`;
+  if (container._dlBound) return;
+  container._dlBound = true;
+  const collect = () => {
+    const L = window._dlWork();
+    container.querySelectorAll('.dl-row').forEach((row => {
+      const d = L[+row.dataset.i]; if (!d) return;
+      row.querySelectorAll('[data-f]').forEach((el => {
+        const f = el.dataset.f;
+        if (f === 'multi') d.multi = el.checked; else if (f === 'id') d.id = el.value.trim().toUpperCase(); else d[f] = el.value;
+      }));
+      if (d.kind === 'ops') d.family = d.id; else if (!d.mode) d.mode = 'am';
+    }));
+  };
+  container._dlCollect = collect;
+  const markDirty = () => { window._dl.dirty++; const ft = container.querySelector('.dl-foot'); if (ft) { ft.classList.add('dirty'); ft.innerHTML = `<span class="material-icons">edit</span><span>มีการแก้ไข ${window._dl.dirty} รายการ ยังไม่บันทึก</span><button type="button" onclick="discardDeptList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>`; } };
+  container.addEventListener('input', markDirty);
+  container.addEventListener('change', (ev => { if (ev.target.matches('select[data-f="kind"]')) { collect(); window._dl.dirty++; renderDeptList(); } }));
+  container.addEventListener('click', (async ev => {
+    const b = ev.target.closest('button[data-act]'); if (!b) return;
+    const row = b.closest('.dl-row'); const i = +row.dataset.i; const L = window._dlWork();
+    collect();
+    if (b.dataset.act === 'up' && i > 0) { [L[i - 1], L[i]] = [ L[i], L[i - 1] ]; window._dl.dirty++; renderDeptList(); return; }
+    if (b.dataset.act === 'down' && i < L.length - 1) { [L[i + 1], L[i]] = [ L[i], L[i + 1] ]; window._dl.dirty++; renderDeptList(); return; }
+    if (b.dataset.act === 'del') {
+      const d = L[i];
+      if (d._orig && L.filter((x => x.kind === 'ops' && x._orig)).length <= 1 && d.kind === 'ops') return Swal.fire('ลบไม่ได้', 'ต้องมีแผนกปฏิบัติการอย่างน้อย 1 แผนก', 'warning');
+      const dependents = L.filter((x => x !== d && x.family === d._orig && x.kind !== 'ops'));
+      if (dependents.length) return Swal.fire('ลบไม่ได้', `มีแผนกที่สังกัดแผนกนี้อยู่: ${dependents.map((x => x.id)).join(', ')} — ย้ายสังกัดก่อน`, 'warning');
+      L.splice(i, 1); window._dl.dirty++; renderDeptList();
+    }
+  }));
+}
+window.discardDeptList = function() { window._dl.work = null; window._dl.dirty = 0; renderDeptList(); };
+window.addDept = async function() {
   if (!window.sysRequireAdmin()) return;
-  const {value: newDeptRaw} = await Swal.fire({
-    title: `เปลี่ยนชื่อแผนก ${oldDept}`,
-    input: 'text',
-    inputValue: oldDept,
-    inputPlaceholder: 'พิมพ์ชื่อแผนกใหม่...',
-    showCancelButton: true,
-    confirmButtonText: 'บันทึกการเปลี่ยนแปลง',
-    cancelButtonText: 'ยกเลิก',
-    confirmButtonColor: '#f59e0b',
-    customClass: {
-      popup: 'dark:bg-slate-800 dark:text-white rounded-3xl'
+  const ops = window._dlWork().filter((d => d.kind === 'ops'));
+  const r = await Swal.fire({
+    title: '<div style="font-size:15px;font-weight:900">เพิ่มแผนก</div>',
+    html: `<div style="text-align:left;font-size:12.5px;display:flex;flex-direction:column;gap:10px">
+      <label>รหัสแผนก (อังกฤษ/ตัวเลข ใช้เป็นคีย์ในระบบ เปลี่ยนทีหลังได้)<br><input id="dlNewId" type="text" placeholder="เช่น CS" autocomplete="off" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none;text-transform:uppercase"></label>
+      <label>ชื่อที่แสดง<br><input id="dlNewLabel" type="text" placeholder="เช่น ฝ่ายบริการ" autocomplete="off" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"></label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <label>ประเภท<br><select id="dlNewKind" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none">${window.DEPT_KINDS.map((([v, l]) => `<option value="${v}">${l}</option>`)).join('')}</select></label>
+        <label id="dlNewFamWrap">สังกัด / รูปแบบ<br><select id="dlNewFam" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none">${ops.map((o => `<option value="${o.id}">${o.label || o.id}</option>`)).join('')}</select><select id="dlNewMode" style="display:none;width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"><option value="am">แบบ AM</option><option value="od">แบบ OD</option></select></label>
+      </div>
+      <div style="font-size:11px;color:var(--k-mute);line-height:1.5">ปฏิบัติการ = มีเวร/จัดหน้าที่/ล็อกจองพักตามเวร · ผู้สอน = สังกัดแผนกปฏิบัติการ ใช้ตารางผู้สอน · อื่นๆ = ไม่ใช้ระบบเวร</div>
+    </div>`,
+    showCancelButton: true, confirmButtonText: 'เพิ่ม', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f',
+    didOpen: el => {
+      const k = el.querySelector('#dlNewKind'), f = el.querySelector('#dlNewFam'), m = el.querySelector('#dlNewMode');
+      const sync = () => { const ops = k.value === 'ops'; f.style.display = ops ? 'none' : ''; m.style.display = ops ? '' : 'none'; };
+      k.addEventListener('change', sync); sync();
+      setTimeout((() => el.querySelector('#dlNewId').focus()), 50);
+    },
+    preConfirm: () => {
+      const id = (document.getElementById('dlNewId').value || '').trim().toUpperCase();
+      const label = (document.getElementById('dlNewLabel').value || '').trim() || id;
+      const kind = document.getElementById('dlNewKind').value;
+      if (!id) { Swal.showValidationMessage('ใส่รหัสแผนก'); return false; }
+      if (!/^[A-Z0-9]{2,12}$/.test(id)) { Swal.showValidationMessage('รหัสใช้ได้เฉพาะ A-Z/0-9 ยาว 2–12 ตัว'); return false; }
+      if ([ 'TRAINER', 'TRAINER_AM', 'TRAINER_OD', 'SPECIAL', 'ALL' ].includes(id)) { Swal.showValidationMessage('รหัสนี้สงวนไว้ใช้ในระบบ'); return false; }
+      if (window._dlWork().some((d => d.id === id))) { Swal.showValidationMessage('มีรหัสนี้อยู่แล้ว'); return false; }
+      if (kind !== 'ops' && !ops.length) { Swal.showValidationMessage('ต้องมีแผนกปฏิบัติการก่อน'); return false; }
+      return { id: id, label: label, kind: kind, mode: kind === 'ops' ? document.getElementById('dlNewMode').value : '', family: kind === 'ops' ? id : document.getElementById('dlNewFam').value, multi: false, perm: '' };
     }
   });
-  if (newDeptRaw) {
-    const newDept = newDeptRaw.toUpperCase().trim();
-    if (!newDept || newDept === oldDept) return;
-    let currentDepts = window.getSystemDepts();
-    if (currentDepts.includes(newDept)) {
-      return Swal.fire('เตือน', 'มีแผนกชื่อนี้อยู่ในระบบแล้วครับ', 'warning');
-    }
-    Swal.fire({
-      title: 'กำลังอัปเดตข้อมูลทั้งระบบ...',
-      text: 'โปรดรอสักครู่...',
-      allowOutsideClick: false,
-      didOpen: () => Swal.showLoading()
-    });
-    try {
-      currentDepts = currentDepts.map((d => d === oldDept ? newDept : d));
-      SETTINGS['custom_departments'] = JSON.stringify(currentDepts);
-      let newPerms = JSON.parse(JSON.stringify(MENU_PERMS));
-      Object.keys(newPerms).forEach((key => {
-        if (key.startsWith(oldDept + '_')) {
-          const newKey = key.replace(oldDept + '_', newDept + '_');
-          newPerms[newKey] = newPerms[key];
-          delete newPerms[key];
-        }
-      }));
-      MENU_PERMS = newPerms;
-      SETTINGS['dept_menu_rules'] = JSON.stringify(MENU_PERMS);
-      window.safeSetItem('cached_menu_rules', JSON.stringify(MENU_PERMS));
-      const {error: rnErr} = await appDB.from('settings').upsert([ {
-        key: 'custom_departments',
-        value: JSON.stringify(currentDepts)
-      }, {
-        key: 'dept_menu_rules',
-        value: JSON.stringify(MENU_PERMS)
-      } ]);
-      if (rnErr) throw rnErr;
-      const {error: ruErr} = await appDB.from('users').update({
-        department: newDept
-      }).eq('department', oldDept);
-      if (ruErr) throw ruErr;
-      if (typeof GLOBAL_USER_LIST !== 'undefined') {
-        GLOBAL_USER_LIST.forEach((u => {
-          if (u.department === oldDept) u.department = newDept;
-        }));
-      }
-      window.renderPermsTable();
-      if (typeof populateAdminDeptSelects === 'function') populateAdminDeptSelects();
-      if (typeof renderUserTableDirectly === 'function') window.renderUserTableDirectly();
-      Swal.fire({
-        icon: 'success',
-        title: 'เปลี่ยนชื่อแผนกสำเร็จ!',
-        text: `ระบบอัปเดตแท็กของพนักงานทุกคนเป็น ${newDept} เรียบร้อยแล้วครับ 🎉`,
-        timer: 2500,
-        showConfirmButton: false
-      });
-    } catch (e) {
-      console.error(e);
-      Swal.fire('Error', 'เกิดข้อผิดพลาด: ' + e.message, 'error');
+  if (!r.isConfirmed || !r.value) return;
+  window._dlWork().push({ ...r.value, _orig: '' }); window._dl.dirty++; renderDeptList();
+};
+
+// ---- เปลี่ยนรหัส/ลบแผนก → ปรับทุกที่ที่อ้างรหัสแผนก
+window._dlPropagate = async function(renames, removed, userMoves) {
+  const log = [];
+  const mapName = n => renames[n] !== undefined ? renames[n] : n;
+  const gone = n => removed.includes(n);
+  const put = async (key, obj) => { const v = typeof obj === 'string' ? obj : JSON.stringify(obj); const { error } = await appDB.from('settings').upsert([ { key: key, value: v } ]); if (error) throw error; SETTINGS[key] = v; };
+  const getJ = async key => { if (SETTINGS[key] !== undefined) { try { return JSON.parse(SETTINGS[key]); } catch (e) { return null; } } const { data } = await appDB.from('settings').select('value').eq('key', key).maybeSingle(); if (!data || !data.value) return null; try { return JSON.parse(data.value); } catch (e) { return null; } };
+  const remapObj = o => { if (!o || typeof o !== 'object' || Array.isArray(o)) return [ o, false ]; let ch = false; const nx = {}; Object.keys(o).forEach((k => { if (gone(k)) { ch = true; return; } const t = mapName(k); if (t !== k) ch = true; nx[t] = o[k]; })); return [ nx, ch ]; };
+  const today = (() => { const d = new Date; return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); })();
+  // 1) ผู้ใช้
+  for (const r of Object.keys(renames)) { await appDB.from('users').update({ department: renames[r] }).eq('department', r); }
+  for (const uid of Object.keys(userMoves || {})) { await appDB.from('users').update({ department: userMoves[uid] || null }).eq('id', uid); }
+  if (Object.keys(renames).length || Object.keys(userMoves || {}).length) log.push('ผู้ใช้');
+  // 2) ออบเจ็กต์ที่คีย์เป็นรหัสแผนก
+  for (const key of [ 'custom_time_slots', 'break_min_remain', 'break_web_groups', 'dept_menu_rules' ]) {
+    const o = await getJ(key); const [ nx, ch ] = remapObj(o); if (ch) { await put(key, nx); log.push(key === 'dept_menu_rules' ? 'สิทธิ์เมนู' : key === 'custom_time_slots' ? 'รอบเวลาพัก' : 'เพดานพัก'); if (key === 'dept_menu_rules' && typeof MENU_PERMS !== 'undefined') { Object.keys(MENU_PERMS).forEach((k => delete MENU_PERMS[k])); Object.assign(MENU_PERMS, nx); window.safeSetItem && window.safeSetItem('cached_menu_rules', JSON.stringify(MENU_PERMS)); } }
+  }
+  // 2b) สิทธิ์ที่มีรหัสแผนกอยู่ในชื่อ (duty_manage_<dept>, leave_view_<key>, leave_manage_<key>)
+  const mp = await getJ('dept_menu_rules');
+  if (mp && typeof mp === 'object') {
+    let ch = false;
+    const keyOf = d => window.deptPermKey(d);
+    Object.keys(mp).forEach((dept => { if (!Array.isArray(mp[dept])) return; const nx = mp[dept].map((id => { for (const r of Object.keys(renames)) { if (id === 'duty_manage_' + r.toLowerCase()) return 'duty_manage_' + renames[r].toLowerCase(); if (id === 'leave_view_' + keyOf(r)) return 'leave_view_' + keyOf(renames[r]); if (id === 'leave_manage_' + keyOf(r)) return 'leave_manage_' + keyOf(renames[r]); } return id; })).filter((id => !removed.some((r => id === 'duty_manage_' + r.toLowerCase() || id === 'leave_view_' + keyOf(r) || id === 'leave_manage_' + keyOf(r))))); if (nx.join('|') !== mp[dept].join('|')) { mp[dept] = nx; ch = true; } }));
+    if (ch) { await put('dept_menu_rules', mp); if (typeof MENU_PERMS !== 'undefined') { Object.keys(MENU_PERMS).forEach((k => delete MENU_PERMS[k])); Object.assign(MENU_PERMS, mp); } }
+  }
+  // 3) รายการ quota_depts
+  const qd = await getJ('quota_depts');
+  if (Array.isArray(qd)) { const nx = [ ...new Set(qd.map(mapName).filter((d => !gone(d)))) ]; if (nx.join('|') !== qd.join('|')) await put('quota_depts', nx); }
+  // 4) คีย์ที่ขึ้นต้นด้วยรหัสแผนก: <dept>_limit, <dept>_startM/endM/quota_*, <dept>_start_<shift>... (วันหยุด)
+  for (const r of [ ...Object.keys(renames), ...removed ]) {
+    const { data: rows } = await appDB.from('settings').select('key,value').like('key', r + '\\_%');
+    for (const row of rows || []) {
+      if (!row.key.startsWith(r + '_')) continue;
+      if (gone(r)) { await appDB.from('settings').delete().eq('key', row.key); delete SETTINGS[row.key]; continue; }
+      const nk = renames[r] + row.key.slice(r.length);
+      await put(nk, row.value); await appDB.from('settings').delete().eq('key', row.key); delete SETTINGS[row.key];
     }
   }
+  if (Object.keys(renames).length || removed.length) log.push('ตั้งค่าวันหยุด/ขีดจำกัด');
+  // 5) roster_quota_<dept>_<shift> · duty_roster_<dept>_<date>_<shift> (วันนี้+) · trainer_matrix_roles_<dept>
+  for (const r of Object.keys(renames)) {
+    for (const pfx of [ 'roster_quota_', 'duty_roster_', 'trainer_matrix_roles_' ]) {
+      const { data: rows } = await appDB.from('settings').select('key,value').like('key', pfx + r + '%');
+      for (const row of rows || []) {
+        if (!(row.key === pfx + r || row.key.startsWith(pfx + r + '_'))) continue;
+        if (pfx === 'duty_roster_') { const m = /_(\d{4}-\d{2}-\d{2})_/.exec(row.key.slice(pfx.length + r.length)); if (!m || m[1] < today) continue; }
+        const nk = pfx + renames[r] + row.key.slice(pfx.length + r.length);
+        await put(nk, row.value); await appDB.from('settings').delete().eq('key', row.key); delete SETTINGS[row.key];
+      }
+    }
+    await appDB.from('schedules').update({ department: renames[r] }).eq('department', r).gte('work_date', today);
+    try { await appDB.from('leave_requests').update({ department: renames[r] }).eq('department', r); } catch (e) {}
+    log.push(`ตารางหน้าที่/การจอง ${r}→${renames[r]}`);
+  }
+  // 6) roster_tabs[].dept
+  const rt = await getJ('roster_tabs');
+  if (Array.isArray(rt)) { let ch = false; const nx = rt.filter((t => !gone(String(t.dept || '').toUpperCase()))).map((t => { const d = mapName(String(t.dept || '').toUpperCase()); if (d !== t.dept) { ch = true; return { ...t, dept: d }; } return t; })); if (ch || nx.length !== rt.length) await put('roster_tabs', nx); }
+  // 7) custom_departments เดิม (เผื่อสคริปต์ภายนอก) ให้ตรงกับรายการใหม่
+  await put('custom_departments', window.getDeptIds());
+  if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
+  return log;
+};
+
+window.saveDeptList = async function() {
+  if (!window.sysRequireAdmin()) return;
+  const c = document.getElementById('deptListContainer');
+  if (c && c._dlCollect) c._dlCollect();
+  const L = window._dlWork();
+  const ids = L.map((d => d.id));
+  if (ids.some((n => !n))) return Swal.fire('รหัสว่าง', 'มีแผนกที่ยังไม่มีรหัส', 'warning');
+  const bad = ids.find((n => !/^[A-Z0-9]{2,12}$/.test(n)));
+  if (bad) return Swal.fire('รหัสใช้ไม่ได้', `"${bad}" ใช้ได้เฉพาะ A-Z/0-9 ยาว 2–12 ตัว`, 'warning');
+  const dup = ids.find(((n, i) => ids.indexOf(n) !== i));
+  if (dup) return Swal.fire('รหัสซ้ำ', `แผนก "${dup}" มีมากกว่า 1 รายการ`, 'warning');
+  if (!L.some((d => d.kind === 'ops'))) return Swal.fire('ต้องมีแผนกปฏิบัติการ', 'อย่างน้อย 1 แผนก', 'warning');
+  const renames = {}; L.forEach((d => { if (d._orig && d._orig !== d.id) renames[d._orig] = d.id; }));
+  const kept = new Set(L.map((d => d._orig)).filter(Boolean));
+  const removed = (window.DEPT_DEFS || []).map((d => d.id)).filter((n => !kept.has(n)));
+  // family ที่อ้างรหัสเก่า → รหัสใหม่
+  L.forEach((d => {
+    if (d.kind === 'ops') { d.family = d.id; return; }
+    d.family = renames[d.family] !== undefined ? renames[d.family] : d.family;
+    if (!L.some((x => x.kind === 'ops' && x.id === d.family))) d.family = L.find((x => x.kind === 'ops')).id;
+  }));
+  const esc = v => window.escapeHtml ? window.escapeHtml(v) : String(v ?? '');
+  const userMoves = {};
+  if (removed.length) {
+    const users = (window.GLOBAL_USER_LIST || []).filter((u => removed.includes(window.normDept(u.department))));
+    const opts = L.map((d => `<option value="${esc(d.id)}">${esc(d.label || d.id)}</option>`)).join('');
+    const rows = users.map((u => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--k-line)"><b style="flex:1;color:var(--k-tx-strong)">${esc(u.username)}</b><small style="color:var(--k-mute)">${esc(u.department)}</small><select class="dlUserTo" data-uid="${esc(u.id)}" style="height:30px;padding:0 8px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800">${opts}</select></div>`)).join('');
+    const r = await Swal.fire({
+      icon: 'warning', title: `ลบแผนก ${removed.join(', ')}?`,
+      html: `<div style="text-align:left;font-size:12.5px;line-height:1.7"><div>จะถูกเอาออกจาก: รอบเวลาพัก · เพดานพัก · สิทธิ์เมนู · ตั้งค่าวันหยุด/ขีดจำกัด · แท็บจัดหน้าที่<br><span style="color:var(--k-mute)">ตารางหน้าที่/การจอง/วันหยุดเก่ายังอยู่ ดูประวัติได้</span></div>
+        ${users.length ? `<div style="margin-top:10px;font-weight:800">พนักงานในแผนกนี้ (${users.length} คน) — ย้ายไปแผนกไหน:</div><div style="max-height:40vh;overflow:auto;margin-top:4px">${rows}</div>` : '<div style="margin-top:8px;color:var(--k-mute)">ไม่มีพนักงานในแผนกนี้</div>'}</div>`,
+      width: Math.min(560, window.innerWidth - 24), showCancelButton: true, confirmButtonText: 'ลบและบันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#dc2626',
+      preConfirm: () => { const o = {}; Swal.getPopup().querySelectorAll('.dlUserTo').forEach((sel => { o[sel.dataset.uid] = sel.value; })); return o; }
+    });
+    if (!r.isConfirmed) return;
+    Object.assign(userMoves, r.value || {});
+  }
+  Swal.fire({ title: 'กำลังบันทึก…', didOpen: () => Swal.showLoading(), allowOutsideClick: false });
+  const value = JSON.stringify(L.map(((d, i) => ({ id: d.id, label: (d.label || d.id).trim(), kind: d.kind, mode: d.kind === 'ops' ? d.mode || 'am' : '', family: d.family, multi: d.kind === 'trainer' ? !!d.multi : false, perm: d.perm || '', order: i + 1 }))));
+  const { error } = await appDB.from('settings').upsert([ { key: 'departments', value: value } ]);
+  if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
+  SETTINGS.departments = value;
+  window.loadDeptDefs();
+  let touched = [];
+  try { touched = await window._dlPropagate(renames, removed, userMoves); } catch (e) { console.error('propagate depts', e); Swal.fire('บันทึกรายการแผนกแล้ว แต่ปรับส่วนอื่นไม่ครบ', e.message || String(e), 'warning'); }
+  try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่ารายการแผนก', performed_by: window.currentUser?.username || 'admin', target_details: ids.join(', ') + (Object.keys(renames).length ? ` · เปลี่ยนรหัส ${Object.keys(renames).map((k => k + '→' + renames[k])).join(', ')}` : '') + (removed.length ? ` · ลบ ${removed.join(', ')}` : '') } ]); } catch (e) {}
+  if (typeof window.fetchUsers === 'function' && (removed.length || Object.keys(renames).length)) { try { await window.fetchUsers(true); } catch (e) {} }
+  window._dl.work = null; window._dl.dirty = 0;
+  window.deptsChanged();
+  Swal.fire({ icon: 'success', title: 'บันทึกรายการแผนกแล้ว', text: touched.length ? `ปรับให้แล้ว: ${touched.join(', ')}` : 'มีผลทุกหน้าทันที', timer: 2200, showConfirmButton: false });
 };
 
 window.loadSettings = async function() {
@@ -1213,6 +1328,7 @@ window.loadSettings = async function() {
       }));
     }
     if (typeof window.ensureTeamList === 'function') await window.ensureTeamList(true);
+    if (typeof window.ensureDeptList === 'function') await window.ensureDeptList(true);
     if (typeof window.loadTeamList === 'function') window.loadTeamList();
     if (typeof window.loadShiftDefs === 'function') window.loadShiftDefs();
     if (typeof window.applyShiftOptions === 'function') window.applyShiftOptions();
@@ -1257,7 +1373,7 @@ window.getQuotaDepts = function() {
     const a = typeof raw === "string" ? JSON.parse(raw) : raw;
     if (Array.isArray(a) && a.length) return [ ...new Set(a.map((d => String(d).trim())).filter(Boolean)) ];
   } catch (e) {}
-  return [ 'AM', 'OD' ];
+  return window.getDeptIds ? window.getDeptIds('ops') : [];
 };
 
 window._saveQuotaDepts = async function(list) {

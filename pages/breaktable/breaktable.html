@@ -90,7 +90,7 @@
             <button type="button" data-s="all" onclick="btSetShift('all')">ทุกกะ</button>
         </div>
         <select id="btShift" onchange="btRender()" style="display:none" aria-hidden="true"><option value="all">ทุกกะ</option></select>
-        <select id="btDept" class="bt-sel" onchange="btRender()" aria-label="แผนก"><option value="all">ทุกแผนก</option></select>
+        <select id="btDept" class="bt-sel" onchange="btRender()" aria-label="แผนก" data-dept-options data-dept-all="ทุกแผนก"></select>
         <select id="btTeam" class="bt-sel" onchange="btRender()" aria-label="เว็บ" data-team-options data-team-all="ทุกเว็บ" data-team-sort="1"></select>
         <label class="bt2-search"><span class="material-icons">search</span><input id="btSearch" oninput="btRender()" placeholder="ค้นหาชื่อพนักงาน" aria-label="ค้นหาชื่อ"></label>
     </div>

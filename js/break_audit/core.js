@@ -175,8 +175,7 @@
       sSel.innerHTML = '<option value="all">ทุกกะ</option>' + SHIFTS.concat(extra).map((v => `<option value="${esc(v)}">${esc(v)}</option>`)).join('');
       if (keep) sSel.value = keep;
     }
-    const depts = [ ...new Set(_users.map((u => u.department)).filter(Boolean)) ].sort();
-    fill($('baDept'), depts, 'ทุกแผนก');
+    const depts = window.getDeptIds();
     renderDeptBoxes(depts);
   }
   function renderDeptBoxes(depts) {

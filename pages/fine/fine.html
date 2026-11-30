@@ -161,13 +161,7 @@
                             <input type="date" id="fineDateFilter" onchange="renderFineTable()" class="bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-lg px-2 py-1.5 text-xs font-bold outline-none focus:border-red-500 shadow-inner cursor-pointer" title="กรองตามวันที่ทำผิด">
                             <button type="button" onclick="document.getElementById('fineDateFilter').value=''; renderFineTable();" class="bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-gray-300 px-2 py-1.5 rounded-lg text-[10px] font-bold transition border border-gray-300 dark:border-slate-600 shadow-sm" title="ดูข้อมูลทุกวัน">ทั้งหมด</button>
                         </div>
-                        <select id="fineDeptFilter" onchange="renderFineTable()" class="bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-lg px-2 py-1.5 text-xs font-bold outline-none focus:border-red-500 shadow-inner cursor-pointer view-all-col">
-                            <option value="ALL">ทุกแผนก</option>
-                            <option value="AM">AM</option>
-                            <option value="OD">OD</option>
-                            <option value="AMQL">ผู้สอน AM</option>
-                            <option value="ODQL">ผู้สอน OD</option>
-                        </select>
+                        <select id="fineDeptFilter" onchange="renderFineTable()" class="bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-lg px-2 py-1.5 text-xs font-bold outline-none focus:border-red-500 shadow-inner cursor-pointer view-all-col" data-dept-options data-dept-all="ทุกแผนก" data-dept-all-value="ALL"></select>
                         <select id="fineShiftFilter" onchange="renderFineTable()" class="bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-lg px-2 py-1.5 text-xs font-bold outline-none focus:border-red-500 shadow-inner cursor-pointer view-all-col" data-shift-options="fine" data-shift-all="ทุกกะ" data-shift-all-value="ALL"></select>
                         <div class="relative flex-1 w-full sm:w-48">
                             <span class="material-icons absolute left-2 top-1.5 text-gray-400 text-sm">search</span>
@@ -289,13 +283,7 @@
                     </div>
                     
                     <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
-                        <select id="fineStatsDept" onchange="renderFineStats()" class="flex-1 md:flex-none bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-xl p-2.5 text-sm font-bold outline-none cursor-pointer shadow-sm focus:border-rose-500 transition admin-col">
-                            <option value="ALL">ทุกแผนก</option>
-                            <option value="AM">AM</option>
-                            <option value="OD">OD</option>
-                            <option value="AMQL">ผู้สอน AM</option>
-                            <option value="ODQL">ผู้สอน OD</option>
-                        </select>
+                        <select id="fineStatsDept" onchange="renderFineStats()" class="flex-1 md:flex-none bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-xl p-2.5 text-sm font-bold outline-none cursor-pointer shadow-sm focus:border-rose-500 transition admin-col" data-dept-options data-dept-all="ทุกแผนก" data-dept-all-value="ALL"></select>
                         <select id="fineStatsShift" onchange="renderFineStats()" class="flex-1 md:flex-none bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-xl p-2.5 text-sm font-bold outline-none cursor-pointer shadow-sm focus:border-rose-500 transition admin-col" data-shift-options="fine" data-shift-all="ทุกกะ" data-shift-all-value="ALL"></select>
                         <select id="fineStatsMonth" onchange="renderFineStats()" class="w-full sm:w-auto bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-xl p-2.5 text-sm font-bold outline-none cursor-pointer shadow-sm focus:border-rose-500 transition">
                             <option value="all">รวมทุกเดือน (All Time)</option>

@@ -134,8 +134,8 @@ window.openAddMissingSwap = async function() {
   const eligibleUsers = GLOBAL_USER_LIST.filter((u => {
     if (existingUserIds.has(String(u.id))) return false;
     if (!window.isShiftId(u.allowed_shift)) return false;
-    const uDept = u.department || 'AM';
-    if (activeSwapDeptFilter === 'TRAINER') return uDept !== 'AM' && uDept !== 'OD';
+    const uDept = window.normDept(u.department);
+    if (activeSwapDeptFilter === 'TRAINER') return window.deptIsTrainer(uDept);
     if (activeSwapDeptFilter !== 'ALL') return uDept === activeSwapDeptFilter;
     return true;
   }));
@@ -149,7 +149,7 @@ window.openAddMissingSwap = async function() {
   eligibleUsers.sort(((a, b) => a.username.localeCompare(b.username)));
   const today = getTodayStrLocal();
   const userOpts = eligibleUsers.map((u => {
-    const dept = u.department || 'AM';
+    const dept = window.normDept(u.department);
     const shiftShort = (u.allowed_shift || '').replace('กะ', '');
     return `<option value="${u.id}">${window.escapeHtml(u.username)} [${dept} | ${shiftShort}]</option>`;
   })).join('');

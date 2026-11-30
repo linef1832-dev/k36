@@ -273,7 +273,7 @@ function minToTime(m) {
 
 window.renderHelpCalcPanel = function() {
   const panel = document.getElementById('importantTasksPanel');
-  if (!panel || currentDutyDept !== 'AM') return;
+  if (!panel || !(window.deptIsOps(currentDutyDept) && window.dutyModeOf() === 'am')) return;
   const shiftFilter = document.getElementById('dutyShiftSelect').value;
   const cfg = SHIFT_CONFIG[shiftFilter];
   if (!cfg) return;

@@ -9,7 +9,8 @@
   //    settings.roster_quota_AM_{shift}         = { team: {min, target} }
   // =====================================================================
   // แผนกของแท็บที่เปิดอยู่ (ตั้งได้จาก settings.roster_tabs)
-  const DEFAULT_TABS = [ { label: 'AM', dept: 'AM', hide: [], secondary: true } ];
+  const DEFAULT_TABS = (window.getDepts ? window.getDepts('ops') : []).map((d => ({ label: d.label, dept: d.id, hide: [], secondary: d.mode === 'am' })));
+  if (!DEFAULT_TABS.length) DEFAULT_TABS.push({ label: 'AM', dept: 'AM', hide: [], secondary: true });
   const SHIFTS = window.getShiftIds ? window.getShiftIds('roster') : [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
   Object.defineProperty(SHIFTS, 'refresh', { value: () => { SHIFTS.length = 0; (window.getShiftIds ? window.getShiftIds('roster') : []).forEach((x => SHIFTS.push(x))); } });
   // ขนาดป๊อปอัพของหน้านี้ให้เท่ากันหมด: กล่องเล็ก 460 / กล่องใหญ่ 960 (สูงคงที่ผ่าน .rs-big)
@@ -22,7 +23,7 @@
   const S = window.RS = window.RS || {
     date: null,
     shift: (window.defaultShiftId ? window.defaultShiftId('roster') : 'กะเช้า'),
-    dept: 'AM',
+    dept: (window.defaultDeptId ? window.defaultDeptId() : 'AM'),
     view: 'web',
     q: '',
     fStatus: '',
@@ -86,7 +87,7 @@
       label: String(t && t.label || t && t.dept || '').trim(),
       dept: String(t && t.dept || '').trim().toUpperCase(),
       hide: Array.isArray(t && t.hide) ? t.hide.filter(Boolean) : [],
-      secondary: t && t.secondary === undefined ? String(t && t.dept || '').toUpperCase() === 'AM' : !!(t && t.secondary),
+      secondary: t && t.secondary === undefined ? window.deptMode(String(t && t.dept || '')) === 'am' : !!(t && t.secondary),
       multi: !!(t && t.multi)
     }))).filter((t => t.dept));
     out.forEach((t => { if (t.multi) t.secondary = false; }));
@@ -104,9 +105,9 @@
   function systemDepts() {
     let list = [];
     try { if (typeof window.getSystemDepts === 'function') list = window.getSystemDepts(); } catch (e) {}
-    const fromUsers = (S.allUsers || []).map((u => { let d = u && u.department || ''; if (d === 'TRAINER') d = 'AMQL'; return d; })).filter(Boolean);
-    (S.tabs || []).forEach((t => fromUsers.push(t.dept)));
-    return [ ...new Set([ ...list, ...fromUsers, 'AM', 'OD', 'AMQL', 'ODQL' ].map((d => String(d).toUpperCase()))) ].sort();
+    // แผนกจากรายการแผนก (ตามลำดับ) + แผนกที่แท็บอ้างถึงแต่ไม่มีแล้ว (ให้แก้แท็บได้)
+    const extra = (S.tabs || []).map((t => t.dept)).filter((d => d && !list.includes(d)));
+    return [ ...new Set([ ...list, ...extra ].map((d => String(d).toUpperCase()))) ];
   }
   function rosterKey() { return `duty_roster_${S.dept}_${S.date}_${S.shift}`; }
   function quotaKey() { return `roster_quota_${S.dept}_${S.shift}`; }
@@ -120,14 +121,14 @@
 
   window.rosterIsAdmin = function() {
     const p = id => typeof window.hasUserPerm === 'function' && window.hasUserPerm(id);
-    return p('roster_manage') || p('duty_manage_' + String(S.dept || 'AM').toLowerCase()) || p('duty_manage');
+    return p('roster_manage') || p('duty_manage_' + String(S.dept || window.defaultDeptId()).toLowerCase()) || p('duty_manage');
   };
 
   // ---------------------------------------------------------------- โหลดข้อมูล
   async function loadUsers() {
     let list = window.GLOBAL_USER_LIST || [];
     if (!list.length && typeof window.getUsersCached === 'function') list = await window.getUsersCached();
-    const normDept = u => { let d = u && u.department || 'AM'; if (d === 'TRAINER') d = 'AMQL'; return d; };
+    const normDept = u => window.normDept(u && u.department);
     S.allUsers = list || [];
     S.users = (list || []).filter((u => u && normDept(u) === S.dept));
   }
@@ -263,9 +264,8 @@
     await loadTabs();
     if (!S._tabInit) {
       const m = me();
-      let md = m && m.department || '';
-      if (md === 'TRAINER') md = 'AMQL';
-      const i = S.tabs.findIndex((t => t.dept === String(md).toUpperCase()));
+      const md = m && m.department ? window.normDept(m.department) : '';
+      const i = S.tabs.findIndex((t => t.dept === md));
       if (i >= 0) S.tabIdx = i;
       S.dept = S.tabs[S.tabIdx].dept;
       S._tabInit = true;
@@ -502,7 +502,7 @@
       else if (S.leaves.has(String(m.id))) right = `<span class="bd ${stCls(myCode)}" style="font-size:12px">${esc(STATUS_LB[myCode] || 'ไม่มาวันนี้')}</span>`;
       else if (onShift) right = `<span class="bd bd-no" style="font-size:12px">${roster ? 'ยังไม่ได้ลงเว็บ' : 'ยังไม่ได้จัดเวร'}</span>`;
       else {
-        let myDept = String(m.department || 'AM').toUpperCase(); if (myDept === 'TRAINER') myDept = 'AMQL';
+        const myDept = window.normDept(m.department);
         const mySh = S.shiftToday[String(m.id)] || m.allowed_shift || '';
         if (myDept !== S.dept) right = `<span class="bd bd-off" style="font-size:12px">ไม่ได้อยู่แผนกนี้</span><div style="font-size:11.5px;color:var(--k-mute);margin-top:4px">แผนกของคุณ: ${esc(myDept)}</div>`;
         else right = `<span class="bd bd-off" style="font-size:12px">ไม่ได้อยู่กะนี้</span><div style="font-size:11.5px;color:var(--k-mute);margin-top:4px">กะของคุณ: ${esc(mySh || '-')}</div>`;
@@ -659,7 +659,7 @@
     const SH_SHORT = {}; (window.getShifts ? window.getShifts() : []).forEach((sd => { SH_SHORT[sd.id] = sd.short; }));
     const webs = allTeams();
     const depts = systemDepts();
-    const normDept = u => { let d = u && u.department || 'AM'; if (d === 'TRAINER') d = 'AMQL'; return String(d).toUpperCase(); };
+    const normDept = u => window.normDept(u && u.department);
     const D = {
       tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary, multi: !!t.multi }))),
       cfg: S.dept,                 // แท็บ (แผนก) ที่กำลังตั้งค่าในกล่อง
@@ -719,7 +719,7 @@
       <tr data-i="${i}">
         <td style="width:22px;color:var(--k-mute);font-weight:900">${i + 1}</td>
         <td><input type="text" data-f="label" value="${esc(t.label)}" placeholder="ชื่อแท็บ" style="width:100%;min-width:110px"></td>
-        <td><select data-f="dept"><option value="" ${t.dept ? '' : 'selected'}>-- เลือกแผนก --</option>${depts.map((d => `<option value="${esc(d)}" ${d === t.dept ? 'selected' : ''}>${esc(d)}</option>`)).join('')}</select></td>
+        <td><select data-f="dept"><option value="" ${t.dept ? '' : 'selected'}>-- เลือกแผนก --</option>${depts.map((d => `<option value="${esc(d)}" ${d === t.dept ? 'selected' : ''}>${esc(window.deptLabel(d))}${window.isDeptId(d) ? '' : ' (ไม่ใช้แล้ว)'}</option>`)).join('')}</select></td>
         <td style="white-space:nowrap"><button type="button" class="bt" data-act="up">▲</button> <button type="button" class="bt" data-act="down">▼</button> <button type="button" class="bt d" data-act="del"><span class="material-icons" style="font-size:14px">close</span></button></td>
       </tr>`)).join('');
 
@@ -954,7 +954,7 @@
           <span style="font-size:11px;font-weight:900;color:var(--k-mute);width:18px">${i + 1}.</span>
           <input data-f="label" value="${esc(t.label)}" placeholder="ชื่อแท็บ เช่น ผู้สอน AM" style="flex:1;min-width:120px;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:13px;outline:none">
           <select data-f="dept" style="height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:13px;outline:none">
-            ${depts.map((d => `<option value="${esc(d)}" ${d === t.dept ? 'selected' : ''}>${esc(d)}</option>`)).join('')}
+            ${depts.map((d => `<option value="${esc(d)}" ${d === t.dept ? 'selected' : ''}>${esc(window.deptLabel(d))}${window.isDeptId(d) ? '' : ' (ไม่ใช้แล้ว)'}</option>`)).join('')}
           </select>
           <button type="button" data-act="up" title="เลื่อนขึ้น" style="width:30px;height:30px;border-radius:8px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);cursor:pointer">▲</button>
           <button type="button" data-act="down" title="เลื่อนลง" style="width:30px;height:30px;border-radius:8px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);cursor:pointer">▼</button>
@@ -998,8 +998,8 @@
           if (ev.target.closest('#rsTabAdd')) {
             collect(el);
             const used = draft.map((t => t.dept));
-            const d = depts.find((x => !used.includes(x))) || depts[0] || 'AM';
-            draft.push({ label: d, dept: d, hide: [], secondary: false });
+            const d = depts.find((x => !used.includes(x))) || depts[0] || window.defaultDeptId();
+            draft.push({ label: window.deptLabel(d), dept: d, hide: [], secondary: false });
             paint(el);
           }
         }));

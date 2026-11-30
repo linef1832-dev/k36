@@ -119,12 +119,12 @@ function getDiscordGroupMismatch(staff) {
   const dbUser = getDbUserFromDiscordName(staff.name);
   if (!dbUser || !dbUser.allowed_shift || !dbUser.allowed_shift.startsWith('กะ')) return null;
   const expectedShift = dbUser.allowed_shift;
-  const expectedDept = dbUser.department || 'AM';
+  const expectedDept = window.normDept(dbUser.department);
   const inGroups = [];
   for (const g in extStaffGroups) {
     if (extStaffGroups[g].includes(staff.id)) inGroups.push(g);
   }
-  const shiftGroups = inGroups.filter((g => /กะ(เช้า|กลาง|ดึก)/.test(g)));
+  const shiftGroups = inGroups.filter((g => /กะ/.test(g)));
   if (shiftGroups.length === 0) return null;
   const correctGroup = shiftGroups.find((g => {
     const {dept: dept, shift: shift} = parseDiscordGroupName(g);
@@ -338,12 +338,12 @@ function buildMgrCache() {
 function computeMismatchFromCache(staff, dbUser) {
   if (!dbUser || !dbUser.allowed_shift || !dbUser.allowed_shift.startsWith('กะ')) return null;
   const expectedShift = dbUser.allowed_shift;
-  const expectedDept = dbUser.department || 'AM';
+  const expectedDept = window.normDept(dbUser.department);
   const inGroups = [];
   for (const g in extStaffGroups) {
     if (extStaffGroups[g].includes(staff.id)) inGroups.push(g);
   }
-  const shiftGroups = inGroups.filter((g => /กะ(เช้า|กลาง|ดึก)/.test(g)));
+  const shiftGroups = inGroups.filter((g => /กะ/.test(g)));
   if (shiftGroups.length === 0) return null;
   const correctGroup = shiftGroups.find((g => {
     const {dept: dept, shift: shift} = parseDiscordGroupName(g);
@@ -435,7 +435,7 @@ window.openDuplicateModal = function() {
   }
   const groupHtml = Object.values(duplicates).map((grp => {
     const u = grp.dbUser;
-    const tag = `<span class="bg-indigo-900/50 text-indigo-300 px-2 py-0.5 rounded text-[10px] font-bold border border-indigo-700/50">${u.department || 'AM'} | ${(u.allowed_shift || '').replace('กะ', '')}</span>`;
+    const tag = `<span class="bg-indigo-900/50 text-indigo-300 px-2 py-0.5 rounded text-[10px] font-bold border border-indigo-700/50">${window.deptLabel(u.department)} | ${(u.allowed_shift || '').replace('กะ', '')}</span>`;
     const accountsHtml = grp.staffs.map((s => {
       const groupsIn = [];
       for (const g in extStaffGroups) {
@@ -1196,7 +1196,7 @@ window._doRenderTransferUserList = function() {
     if (deptFilter !== 'ALL' || shiftFilter !== 'ALL') {
       const dbUser = getDbUserFromDiscordName(s.name);
       if (!dbUser) return false;
-      if (deptFilter !== 'ALL' && (dbUser.department || 'AM') !== deptFilter) matchDept = false;
+      if (deptFilter !== 'ALL' && window.normDept(dbUser.department) !== deptFilter) matchDept = false;
       if (shiftFilter !== 'ALL' && dbUser.allowed_shift !== shiftFilter) matchShift = false;
     }
     return nameMatch && groupMatch && matchDept && matchShift;
@@ -1208,7 +1208,7 @@ window._doRenderTransferUserList = function() {
   c.innerHTML = filtered.map((s => {
     const isSel = selectedTransfer.has(s.id);
     const dbUser = getDbUserFromDiscordName(s.name);
-    let tagHtml = dbUser ? `<span class="text-[9px] text-gray-500 ml-2">(${dbUser.department || 'AM'} | ${dbUser.allowed_shift.replace('กะ', '')})</span>` : '';
+    let tagHtml = dbUser ? `<span class="text-[9px] text-gray-500 ml-2">(${window.deptLabel(dbUser.department)} | ${dbUser.allowed_shift.replace('กะ', '')})</span>` : '';
     return window.renderTemplate('tpl-ds-transfer-user-row', {
       id: s.id,
       bgClass: isSel ? 'bg-emerald-500/20 border border-emerald-500 text-emerald-400 shadow-inner ring-1 ring-emerald-500' : 'bg-slate-900 border border-slate-700 text-gray-300 hover:bg-slate-800',
@@ -1232,7 +1232,7 @@ window.selectAllVisibleTransfer = function() {
     if (deptFilter !== 'ALL' || shiftFilter !== 'ALL') {
       const dbUser = getDbUserFromDiscordName(s.name);
       if (!dbUser) return false;
-      if (deptFilter !== 'ALL' && (dbUser.department || 'AM') !== deptFilter) matchDept = false;
+      if (deptFilter !== 'ALL' && window.normDept(dbUser.department) !== deptFilter) matchDept = false;
       if (shiftFilter !== 'ALL' && dbUser.allowed_shift !== shiftFilter) matchShift = false;
     }
     return nameMatch && groupMatch && matchDept && matchShift;

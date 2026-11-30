@@ -47,7 +47,7 @@
     _rows.forEach((r => {
       if (!r.time_slot) return;
       if (shiftFilter !== 'all' && r.shift_name !== shiftFilter) return;
-      if (deptFilter !== 'all' && (r.department || 'AM') !== deptFilter) return;
+      if (deptFilter !== 'all' && window.normDept(r.department) !== deptFilter) return;
       if (!set.has(r.time_slot)) set.set(r.time_slot, new Set);
       set.get(r.time_slot).add(r.shift_name);
     }));
@@ -59,7 +59,7 @@
   }
   function filtered() {
     const dept = $('btDept').value, team = $('btTeam').value, shift = $('btShift').value, q = ($('btSearch').value || '').trim().toLowerCase();
-    return _rows.filter((r => (dept === 'all' || (r.department || 'AM') === dept) && (team === 'all' || r.team === team) && (shift === 'all' || r.shift_name === shift) && (!q || String(r.staff_name || '').toLowerCase().includes(q))));
+    return _rows.filter((r => (dept === 'all' || window.normDept(r.department) === dept) && (team === 'all' || r.team === team) && (shift === 'all' || r.shift_name === shift) && (!q || String(r.staff_name || '').toLowerCase().includes(q))));
   }
   async function load(force) {
     const d = dateVal();
@@ -220,10 +220,10 @@
     window._btActiveShifts = act;
     return (users || []).filter((u => {
       if (!u || !u.username) return false;
-      if ([ 'AMQL', 'ODQL' ].includes(String(u.department || '').toUpperCase())) return false;
+      if (window.deptIsTrainer(u.department)) return false;
       if (onLeave.has(String(u.username).toLowerCase())) return false;
       if (act && effSh(u) && !act.includes(effSh(u))) return false;
-      if (dept !== 'all' && (u.department || 'AM') !== dept) return false;
+      if (dept !== 'all' && window.normDept(u.department) !== dept) return false;
       if (team !== 'all' && u.team !== team) return false;
       if (shift !== 'all' && effSh(u) && effSh(u) !== shift) return false;
       if (q && !String(u.username).toLowerCase().includes(q)) return false;
@@ -242,7 +242,7 @@
   }
   window.btOpenMissing = function() {
     const byDept = {};
-    _btMissingList.forEach((u => (byDept[u.department || 'AM'] = byDept[u.department || 'AM'] || []).push(u)));
+    _btMissingList.forEach((u => { const d = window.normDept(u.department); (byDept[d] = byDept[d] || []).push(u); }));
     const html = Object.keys(byDept).sort().map((dep => `\n            <div style="margin-bottom:12px">\n                <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span class="bt-tag" style="background:#1d4ed8;border-color:#3b82f6;color:#fff">${esc(dep)}</span><span style="font-size:11px;color:var(--k-tx3)">${byDept[dep].length} คน</span></div>\n                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px">\n                    ${byDept[dep].map((u => `<div style="display:flex;align-items:center;gap:8px;background:var(--k-panel2);border:1px solid var(--k-line);border-radius:10px;padding:7px 10px">${avatar(u.username, 28)}<div style="min-width:0"><div style="color:var(--k-tx);font-weight:700;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.username)}</div><div style="color:var(--k-tx3);font-size:10.5px">${esc(u.team || '-')} · ${esc(u.allowed_shift || 'ทุกกะ')}</div></div></div>`)).join('')}\n                </div>\n            </div>`)).join('') || '<div style="padding:20px;text-align:center;color:var(--k-mute)">ลงครบทุกคนแล้ว 🎉</div>';
     Swal.fire({
       title: `<div style="text-align:left;font-size:17px;font-weight:900;color:var(--k-amber-tx)">🔔 ยังไม่ลงพัก ${_btMissingList.length} คน</div><div style="text-align:left;font-size:11.5px;color:var(--k-tx3);font-weight:500">${fmtDate(dateVal())} · ${window._btActiveShifts ? 'เฉพาะกะที่ทำงานอยู่ตอนนี้ (' + window._btActiveShifts.join(', ') + ')' : 'ทุกกะของวันนั้น'} · ไม่นับคนลา/หยุด · ไม่นับหัวหน้า/แอดมิน</div>`,
@@ -344,7 +344,7 @@
       rows.forEach((r => ws.addRow({
         slot: r.time_slot || '-',
         name: r.staff_name || '-',
-        dept: r.department || 'AM',
+        dept: window.normDept(r.department),
         team: r.team || '-',
         shift: r.shift_name || '-',
         at: fmtFull(r.created_at),
@@ -391,7 +391,7 @@
     const isBoss = canPerm('schedule_delete_any');
     const me = (window.currentUser || {}).username;
     let chipKey = 'all';
-    const keyOf = r => `${r.department || 'AM'} / ${r.team || '-'}`;
+    const keyOf = r => `${window.deptLabel(r.department)} / ${r.team || '-'}`;
     window._btCurrentSlot = slot;
     const render = () => {
       const all = filtered().filter((r => r.time_slot === slot)).sort(((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))));
@@ -403,7 +403,7 @@
       const chips = `<span class="bt-chip ${chipKey === 'all' ? 'on' : ''}" data-k="all">ทั้งหมด <b>${all.length}</b></span>` + Object.keys(counts).sort().map((k => `<span class="bt-chip ${chipKey === k ? 'on' : ''}" data-k="${esc(k)}">${esc(k)} <b>${counts[k]}</b></span>`)).join('');
       const rows = list.map((r => {
         const canDel = isBoss || r.staff_name === me;
-        return `<div class="bt-row" data-id="${r.id}">\n                    <div style="display:flex;align-items:center;gap:10px;min-width:0">${avatar(r.staff_name, 32)}<b style="color:var(--k-tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.staff_name)}</b></div>\n                    <div><span class="bt-tag">${esc(r.department || 'AM')}</span></div>\n                    <div><span class="bt-tag">${esc(r.team || '-')}</span></div>\n                    <div style="color:var(--k-tx2);font-size:12px"><b style="background:var(--k-btn-h);padding:1px 6px;border-radius:5px;margin-right:4px">${SHIFT_CODE[r.shift_name] || '-'}</b>${esc(r.shift_name || '-')}</div>\n                    <div style="text-align:right"><div style="color:var(--k-tx);font-weight:700;font-family:monospace;display:flex;align-items:center;justify-content:flex-end;gap:4px"><span class="material-icons" style="font-size:14px;color:var(--k-tx3)">schedule</span>${fmtTime(r.created_at)}</div><div class="bt-toggle" style="font-size:11px;color:var(--k-tx3);cursor:pointer;user-select:none">▸ รายละเอียดรายการ</div></div>\n                    <div style="text-align:center">${canDel ? `<button onclick="event.stopPropagation();btDel(${r.id},'${esc(r.shift_name)}')" title="ลบรายการนี้" style="border:none;background:rgba(239,68,68,.12);color:var(--k-red-tx);width:30px;height:30px;border-radius:8px;cursor:pointer"><span class="material-icons" style="font-size:16px">delete</span></button>` : ''}</div>\n                    <div class="bt-det">ลงเมื่อ <b style="color:var(--k-tx)">${fmtFull(r.created_at)}</b> · ลงโดย <b style="color:var(--k-tx)">${esc(r.staff_name)}</b> · วันทำงาน ${esc(r.work_date)} · รหัสรายการ #${r.id}</div>\n                </div>`;
+        return `<div class="bt-row" data-id="${r.id}">\n                    <div style="display:flex;align-items:center;gap:10px;min-width:0">${avatar(r.staff_name, 32)}<b style="color:var(--k-tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.staff_name)}</b></div>\n                    <div><span class="bt-tag">${esc(window.deptLabel(r.department))}</span></div>\n                    <div><span class="bt-tag">${esc(r.team || '-')}</span></div>\n                    <div style="color:var(--k-tx2);font-size:12px"><b style="background:var(--k-btn-h);padding:1px 6px;border-radius:5px;margin-right:4px">${SHIFT_CODE[r.shift_name] || '-'}</b>${esc(r.shift_name || '-')}</div>\n                    <div style="text-align:right"><div style="color:var(--k-tx);font-weight:700;font-family:monospace;display:flex;align-items:center;justify-content:flex-end;gap:4px"><span class="material-icons" style="font-size:14px;color:var(--k-tx3)">schedule</span>${fmtTime(r.created_at)}</div><div class="bt-toggle" style="font-size:11px;color:var(--k-tx3);cursor:pointer;user-select:none">▸ รายละเอียดรายการ</div></div>\n                    <div style="text-align:center">${canDel ? `<button onclick="event.stopPropagation();btDel(${r.id},'${esc(r.shift_name)}')" title="ลบรายการนี้" style="border:none;background:rgba(239,68,68,.12);color:var(--k-red-tx);width:30px;height:30px;border-radius:8px;cursor:pointer"><span class="material-icons" style="font-size:16px">delete</span></button>` : ''}</div>\n                    <div class="bt-det">ลงเมื่อ <b style="color:var(--k-tx)">${fmtFull(r.created_at)}</b> · ลงโดย <b style="color:var(--k-tx)">${esc(r.staff_name)}</b> · วันทำงาน ${esc(r.work_date)} · รหัสรายการ #${r.id}</div>\n                </div>`;
       })).join('') || `<div style="padding:30px;text-align:center;color:var(--k-mute);font-size:13px">ไม่มีรายชื่อ</div>`;
       const box = document.getElementById('btSlotBox');
       if (!box) return;
@@ -462,26 +462,7 @@
     $('wDate').value = iso(d);
     btRender(true);
   };
-  async function btFillDepts() {
-    const ds = $('btDept');
-    if (!ds || ds.options.length > 1) return;
-    const set = new Set;
-    try {
-      const users = typeof window.getUsersCached === 'function' ? await window.getUsersCached() : window.GLOBAL_USER_LIST || [];
-      (users || []).forEach((u => {
-        if (u && u.department) set.add(String(u.department).trim());
-      }));
-    } catch (e) {}
-    _rows.forEach((r => {
-      if (r && r.department) set.add(String(r.department).trim());
-    }));
-    [ ...set ].filter(Boolean).sort().forEach((x => {
-      const o = document.createElement('option');
-      o.value = x;
-      o.textContent = x;
-      ds.appendChild(o);
-    }));
-  }
+  async function btFillDepts() { /* ตัวเลือกแผนก: data-dept-options */ }
   window.initBreakTable = async function() {
     if (!$('btGrid')) return;
     const _seg = $('btShiftSeg');
