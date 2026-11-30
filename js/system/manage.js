@@ -1091,12 +1091,7 @@ window.loadSettings = async function() {
         SETTINGS[row.key] = row.value;
       }));
     }
-    // ย้ายข้อมูลครั้งเดียว: ยังไม่เคยมี team_list ใน settings → บันทึกรายการเว็บเดิมลงฐานข้อมูล แล้วจากนั้นอ่านจาก settings เท่านั้น
-    if (!SETTINGS.team_list) {
-      const seed = JSON.stringify([ [ 'Jun88', 'K36' ], [ 'MK8', 'K36' ], [ 'F168', 'WG' ], [ 'PG688', 'TCG' ], [ 'JL69', 'TCG' ], [ 'NM9', 'TCG' ], [ 'VV72', 'K36' ], [ 'TH26', 'K36' ], [ 'BT678', 'K36' ], [ 'K188', 'K36' ] ].map((([ name, system ]) => ({ name: name, system: system }))));
-      SETTINGS.team_list = seed;
-      try { await appDB.from('settings').upsert([ { key: 'team_list', value: seed } ]); } catch (e) { console.warn('seed team_list', e); }
-    }
+    if (typeof window.ensureTeamList === 'function') await window.ensureTeamList(true);
     if (typeof window.loadTeamList === 'function') window.loadTeamList();
     if (typeof window.loadShiftDefs === 'function') window.loadShiftDefs();
     if (typeof window.applyShiftOptions === 'function') window.applyShiftOptions();
