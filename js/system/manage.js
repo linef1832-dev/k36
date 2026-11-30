@@ -119,6 +119,7 @@ async function fetchIndividualTasks() {
   renderIndivTaskLog(GLOBAL_INDIV_TASKS);
 }
 
+window.renderIndivTaskLog = renderIndivTaskLog;
 function renderIndivTaskLog(data) {
   const pendingContainer = document.getElementById('indivTaskLogPending');
   const completedContainer = document.getElementById('indivTaskLogCompleted');
@@ -331,6 +332,7 @@ window._smWork = function() {
   return W.work;
 };
 
+window.renderOperatingHours = renderOperatingHours;
 function renderOperatingHours() {
   const container = document.getElementById('operatingTimeContainer');
   if (!container) return;
@@ -495,9 +497,8 @@ async function deleteOperatingShift(id) {
     SETTINGS.shifts = ups[ups.length - 1].value;
     try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่ากะการทำงาน', performed_by: window.currentUser?.username || 'admin', target_details: `ลบกะ ${s.label} (${id}) · ย้าย ${moves.length - delIds.length} คน · ลบ ${delIds.length} คน` } ]); } catch (e) {}
     window._sm.work = null; window._sm.dirty = 0;
-    window.loadShiftDefs(); window.applyCustomTimeSlots && window.applyCustomTimeSlots(); window.applyShiftOptions && window.applyShiftOptions();
     if (typeof window.fetchUsers === 'function') await window.fetchUsers();
-    renderOperatingHours();
+    window.shiftsChanged();
     Swal.fire({ icon: 'success', title: `ลบ ${s.label} แล้ว`, timer: 1400, showConfirmButton: false });
   } catch (e) { Swal.fire('ลบไม่สำเร็จ', e.message || String(e), 'error'); }
 }
@@ -518,10 +519,7 @@ async function saveTimeSettings() {
   ups.forEach((u => { SETTINGS[u.key] = u.value; }));
   try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่ากะการทำงาน', performed_by: window.currentUser?.username || 'admin', target_details: `บันทึกกะ: ${L.map((x => `${x.label} ${x.open}-${x.close}`)).join(', ')}` } ]); } catch (e) {}
   window._sm.work = null; window._sm.dirty = 0;
-  window.loadShiftDefs(); if (window.applyCustomTimeSlots) window.applyCustomTimeSlots(); if (window.applyShiftOptions) window.applyShiftOptions();
-  if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
-  renderOperatingHours();
-  if (typeof window.renderManualTimeSlots === 'function') window.renderManualTimeSlots();
+  window.shiftsChanged();
   Swal.fire({ icon: 'success', title: 'บันทึกกะการทำงานแล้ว', text: 'มีผลทุกหน้าทันที', timer: 1500, showConfirmButton: false });
 }
 
@@ -800,6 +798,7 @@ window.renderPaginationControls = function(totalUsers, totalPages) {
   paginationBox.innerHTML = `\n        <div class="flex items-center gap-3">\n            <span class="font-bold">แสดง:</span>\n           <select onchange="userRowsPerPage = this.value; userCurrentPage = 1; window.renderUserTableDirectly();" class="bg-slate-800 border border-slate-600 text-white rounded p-1 outline-none font-bold">\n                <option value="5" ${userRowsPerPage == 5 ? 'selected' : ''}>5</option>\n                <option value="10" ${userRowsPerPage == 10 ? 'selected' : ''}>10</option>\n                <option value="50" ${userRowsPerPage == 50 ? 'selected' : ''}>50</option>\n                <option value="100" ${userRowsPerPage == 100 ? 'selected' : ''}>100</option>\n                <option value="all" ${userRowsPerPage === 'all' ? 'selected' : ''}>ทั้งหมด</option>\n            </select>\n            <span style="font-size:12.5px;font-weight:700;color:var(--k-tx3)">ลำดับที่ <b style="color:var(--k-tx-strong)">${startCount}–${endCount}</b> จากทั้งหมด <b style="color:var(--k-gold-tx)">${totalUsers}</b> คน</span>\n        </div>\n        <div class="flex items-center gap-2">\n            <button onclick="if(userCurrentPage > 1) { userCurrentPage--; window.renderUserTableDirectly(); }" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold transition disabled:opacity-30 disabled:cursor-not-allowed" ${userCurrentPage === 1 ? 'disabled' : ''}>◀ ก่อนหน้า</button>\n            <span class="text-white font-bold px-3">หน้า ${userCurrentPage} / ${totalPages}</span>\n            <button onclick="if(userCurrentPage < ${totalPages}) { userCurrentPage++; window.renderUserTableDirectly(); }" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold transition disabled:opacity-30 disabled:cursor-not-allowed" ${userCurrentPage >= totalPages ? 'disabled' : ''}>ถัดไป ▶</button>\n        </div>\n    `;
 };
 
+window.fastRecalculateStats = fastRecalculateStats;
 function fastRecalculateStats() {
   const stats = {};
   window.getShiftIds().forEach((sid => { stats[sid] = { total: 0, AM: 0, OD: 0 }; }));
@@ -1128,6 +1127,7 @@ window.loadSettings = async function() {
     }
     if (typeof window.loadShiftDefs === 'function') window.loadShiftDefs();
     if (typeof window.applyShiftOptions === 'function') window.applyShiftOptions();
+    if (typeof window.subscribeShiftChanges === 'function') window.subscribeShiftChanges();
 
     const _g = parseInt(SETTINGS.break_gap_min) || 0;
     const gEl = document.getElementById('gapValueInput'), uEl = document.getElementById('gapUnitInput');

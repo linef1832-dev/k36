@@ -256,6 +256,7 @@ function _getShift(name, fullName, shiftMap) {
 
 let _shiftMap = {};
 
+window._renderShiftSeg = _renderShiftSeg;
 function _renderShiftSeg() {
   const seg = document.getElementById('caseShiftSeg');
   if (!seg) return;
