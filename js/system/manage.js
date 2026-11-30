@@ -1085,7 +1085,6 @@ function renderDeptList() {
       <select class="dl-in" data-f="kind" ${isAdmin ? '' : 'disabled'}>${kindOpts(d.kind)}</select>
       ${isOps ? `<select class="dl-in" data-f="mode" title="รูปแบบงาน" ${isAdmin ? '' : 'disabled'}><option value="am" ${d.mode !== 'od' ? 'selected' : ''}>แบบ AM</option><option value="od" ${d.mode === 'od' ? 'selected' : ''}>แบบ OD</option></select>`
             : `<select class="dl-in" data-f="family" title="สังกัดแผนกปฏิบัติการ" ${isAdmin ? '' : 'disabled'}>${famOpts(d.family)}</select>`}
-      <label class="dl-ck" title="ผู้สอนอยู่ได้หลายเว็บในตารางหน้าที่"><input type="checkbox" data-f="multi" ${d.multi ? 'checked' : ''} ${d.kind === 'trainer' && isAdmin ? '' : 'disabled'}><i></i>หลายเว็บ</label>
       <span class="dl-cnt" title="พนักงานในแผนก"><span class="material-icons">group</span>${n}</span>
       ${isAdmin ? `<span class="dl-act">
         <button type="button" data-act="up" ${i === 0 ? 'disabled' : ''}><span class="material-icons">expand_less</span></button>
@@ -1097,7 +1096,7 @@ function renderDeptList() {
   container.innerHTML = `
     <style>
       .dl{font-size:12.5px;color:var(--k-tx2);container-type:inline-size}
-      .dl-head,.dl-row{display:grid;grid-template-columns:22px 86px minmax(0,1fr) 96px 104px 82px 56px 92px;gap:6px;align-items:center}
+      .dl-head,.dl-row{display:grid;grid-template-columns:22px 86px minmax(0,1fr) 100px 110px 56px 92px;gap:6px;align-items:center}
       .dl-head{padding:0 10px 6px;font-size:10.5px;font-weight:800;color:var(--k-mute);text-transform:uppercase}
       .dl-row{padding:7px 10px;border:1px solid var(--k-line);border-radius:10px;margin-bottom:5px;background:var(--k-sunk)}
       .dl-row:hover{background:var(--k-panel);border-color:var(--k-line2)}
@@ -1106,9 +1105,6 @@ function renderDeptList() {
       .dl-in{height:30px;padding:0 8px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:12.5px;outline:none;width:100%;min-width:0}
       .dl-id{font-family:ui-monospace,monospace;text-transform:uppercase}
       .dl-in:focus{border-color:var(--k-gold);box-shadow:0 0 0 3px rgba(232,193,90,.15)}
-      .dl-ck{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;color:var(--k-tx3);cursor:pointer;white-space:nowrap}
-      .dl-ck input{width:14px;height:14px;accent-color:#E8C15A}
-      .dl-ck input:disabled+i+span,.dl-ck:has(input:disabled){opacity:.4}
       .dl-cnt{display:inline-flex;align-items:center;justify-content:center;gap:3px;font-size:11.5px;font-weight:900;color:var(--k-tx2);background:var(--k-field);border:1px solid var(--k-line);border-radius:999px;height:24px;padding:0 8px}
       .dl-cnt .material-icons{font-size:13px;color:var(--k-mute)}
       .dl-act{display:inline-flex;gap:3px;justify-content:center}
@@ -1122,11 +1118,11 @@ function renderDeptList() {
       .dl-foot.dirty{color:var(--k-amber-tx);font-weight:800}
       .dl-foot button{margin-left:auto;height:26px;padding:0 10px;border-radius:8px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);font-weight:800;font-size:11px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
       .dl-foot button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
-      @container (max-width:720px){.dl-head{display:none}.dl-row{grid-template-columns:22px 86px minmax(0,1fr) 56px;grid-template-areas:"n id label cnt" "kind kind fam fam" "multi multi act act";row-gap:6px}
-        .dl-n{grid-area:n}.dl-row>.dl-f:nth-of-type(1){grid-area:id}.dl-row>.dl-f:nth-of-type(2){grid-area:label}.dl-row>select[data-f=kind]{grid-area:kind}.dl-row>select[data-f=mode],.dl-row>select[data-f=family]{grid-area:fam}.dl-ck{grid-area:multi}.dl-cnt{grid-area:cnt}.dl-act{grid-area:act;justify-self:end}}
+      @container (max-width:720px){.dl-head{display:none}.dl-row{grid-template-columns:22px 86px minmax(0,1fr) 56px;grid-template-areas:"n id label cnt" "kind kind fam fam" ". . act act";row-gap:6px}
+        .dl-n{grid-area:n}.dl-row>.dl-f:nth-of-type(1){grid-area:id}.dl-row>.dl-f:nth-of-type(2){grid-area:label}.dl-row>select[data-f=kind]{grid-area:kind}.dl-row>select[data-f=mode],.dl-row>select[data-f=family]{grid-area:fam}.dl-cnt{grid-area:cnt}.dl-act{grid-area:act;justify-self:end}}
     </style>
     <div class="dl">
-      ${rows ? `<div class="dl-head"><span>#</span><span>รหัส</span><span>ชื่อแผนก</span><span>ประเภท</span><span>รูปแบบ/สังกัด</span><span></span><span>คน</span><span style="text-align:center">จัดการ</span></div>${rows}` : '<div class="sm-empty"><span class="material-icons">apartment</span>ยังไม่มีแผนก</div>'}
+      ${rows ? `<div class="dl-head"><span>#</span><span>รหัส</span><span>ชื่อแผนก</span><span>ประเภท</span><span>รูปแบบ/สังกัด</span><span>คน</span><span style="text-align:center">จัดการ</span></div>${rows}` : '<div class="sm-empty"><span class="material-icons">apartment</span>ยังไม่มีแผนก</div>'}
       <div class="dl-foot${window._dl.dirty ? ' dirty' : ''}"><span class="material-icons">${window._dl.dirty ? 'edit' : 'check_circle'}</span><span>${window._dl.dirty ? `มีการแก้ไข ${window._dl.dirty} รายการ ยังไม่บันทึก` : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span>${window._dl.dirty ? '<button type="button" onclick="discardDeptList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>' : ''}</div>
     </div>`;
   if (container._dlBound) return;
@@ -1137,7 +1133,7 @@ function renderDeptList() {
       const d = L[+row.dataset.i]; if (!d) return;
       row.querySelectorAll('[data-f]').forEach((el => {
         const f = el.dataset.f;
-        if (f === 'multi') d.multi = el.checked; else if (f === 'id') d.id = el.value.trim().toUpperCase(); else d[f] = el.value;
+        if (f === 'id') d.id = el.value.trim().toUpperCase(); else d[f] = el.value;
       }));
       if (d.kind === 'ops') d.family = d.id; else if (!d.mode) d.mode = 'am';
     }));
