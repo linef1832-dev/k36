@@ -1660,11 +1660,25 @@ window.oa_loadRead = async function (force) {
     try {
         const cols = 'id, work_date, user_id, username, oa_id, oa_name, chat_id, chat_name, opened_at, resolved_at, resolved_by';
         // ยังไม่มีใครตอบ = แสดงเสมอ (ปัญหาสด) · ตอบแล้ว = เฉพาะในช่วงวันที่ที่เลือก (ประวัติ)
-        const { data, error } = await window.appDB.from('oa_views').select(cols)
-            .or('resolved_at.is.null,and(work_date.gte.' + from + ',work_date.lte.' + to + ')')
-            .order('opened_at', { ascending: false }).limit(3000);
-        if (error) throw error;
-        R.rows = data || []; R.loaded = true; R._at = Date.now(); R._range = rangeKey; R._err = null;
+        // แยกเป็น 2 คำถาม + ดึงทีละหน้า (AP84): เดิมรวมเป็นคำถามเดียว limit 3000 เรียงตาม opened_at ล่าสุดก่อน
+        //   → เลือกช่วงกว้าง (7/30 วัน) แถว "ตอบแล้ว" ของวันล่าสุดมีเป็นพัน ดันแถว "ยังไม่ตอบ" ที่เก่ากว่าหลุดจาก 3000 → หายจากหน้าจอ
+        //   ทั้งที่เลือก "เมื่อวาน" (แถวน้อยกว่า) กลับเห็นครบ
+        const PAGE = 1000, MAXP = 30;
+        const fetchAll = async (mk) => {
+            const out = [];
+            for (let i = 0; i < MAXP; i++) {
+                const { data, error } = await mk().order('opened_at', { ascending: false }).range(i * PAGE, (i + 1) * PAGE - 1);
+                if (error) throw error;
+                out.push(...(data || []));
+                if (!data || data.length < PAGE) return { rows: out, cut: false };
+            }
+            return { rows: out, cut: true };
+        };
+        const [open, done] = await Promise.all([
+            fetchAll(() => window.appDB.from('oa_views').select(cols).is('resolved_at', null)),
+            fetchAll(() => window.appDB.from('oa_views').select(cols).not('resolved_at', 'is', null).gte('work_date', from).lte('work_date', to)),
+        ]);
+        R.rows = open.rows.concat(done.rows); R._cut = done.cut; R.loaded = true; R._at = Date.now(); R._range = rangeKey; R._err = null;
     } catch (e) {
         R._err = e && (e.message || String(e));
     } finally { R._busy = false; }
@@ -1789,7 +1803,7 @@ window.oa_renderRead = function () {
     S('oaReadTitle', view === 'read' ? 'แชทที่เปิดอ่านแล้วไม่ตอบเกิน ' + (window.OA_READ_MIN || 10) + ' นาที · ' + rangeTxt + ' (ที่ยังไม่ตอบแสดงทุกวัน)' : 'แชทที่เพิ่งเปิดอ่าน (ยังไม่ถึง ' + (window.OA_READ_MIN || 10) + ' นาที)');
     const badge = document.getElementById('oaReadBadge');
     if (badge) { badge.textContent = nRead; badge.style.display = nRead ? '' : 'none'; }
-    S('oaReadUpd', R._at ? 'อัปเดต ' + new Date(R._at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '');
+    S('oaReadUpd', (R._at ? 'อัปเดต ' + new Date(R._at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '') + (R._cut ? ' · ช่วงวันที่กว้างเกิน แสดงประวัติได้ไม่ครบ ลองเลือกช่วงสั้นลง' : ''));
     // เรียง: ยังไม่ตอบ (ค้างนานสุดก่อน) → ตอบแล้ว (ล่าสุดก่อน)
     const ord = { read: 0, soon: 0, late: 1 };
     groups.sort((a, b) => ord[a.state] - ord[b.state] || (a.state === 'late' ? String(b.resolved_at).localeCompare(String(a.resolved_at)) : b.age - a.age));
