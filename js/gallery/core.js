@@ -78,11 +78,9 @@ window.initGalleryApp = function() {
   const filterSelect = document.getElementById('galleryFilter');
   const uploadSelect = document.getElementById('uploadCategory');
   if (filterSelect && uploadSelect) {
-    let optionsHTML = TEAM_LIST.map((t => `<option value="${t}">${t}</option>`)).join('');
-    if (!filterSelect.innerHTML.includes(TEAM_LIST[0])) {
-      filterSelect.innerHTML = `<option value="all">-- ทุกเว็บ --</option><option value="ทั่วไป">ทั่วไป</option>` + optionsHTML;
-      uploadSelect.innerHTML = `<option value="ทั่วไป">ทั่วไป</option>` + optionsHTML;
-    }
+    const keepU = uploadSelect.value;
+    uploadSelect.innerHTML = `<option value="ทั่วไป">ทั่วไป</option>` + TEAM_LIST.map((t => `<option value="${t}">${t}</option>`)).join('');
+    if (keepU && TEAM_LIST.includes(keepU)) uploadSelect.value = keepU;
     const currentTeam = document.getElementById('dailyTeam') ? document.getElementById('dailyTeam').value : 'ทั่วไป';
     if (TEAM_LIST.includes(currentTeam)) {
       filterSelect.value = currentTeam;

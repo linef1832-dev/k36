@@ -1507,9 +1507,6 @@ window.fetchLeaderboardData = async function() {
   if (!lbBox) return;
   let lbShiftFilter = document.getElementById('leaderboardShiftFilter');
   let lbWebFilter = document.getElementById('leaderboardWebFilter');
-  if (lbWebFilter && lbWebFilter.options.length <= 1) {
-    lbWebFilter.insertAdjacentHTML('beforeend', smWebList().map((w => `<option value="${w}">${w}</option>`)).join(''));
-  }
   let mode = 'monthly';
   if (modeEl) mode = modeEl.value;
   const selectedWeb = lbWebFilter ? lbWebFilter.value : 'ALL';

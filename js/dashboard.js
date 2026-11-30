@@ -1068,15 +1068,6 @@ window.openLogsPage = async function() {
   if (logsPage) {
     logsPage.classList.remove('hidden');
     logsPage.classList.add('flex');
-    const teamSel = document.getElementById('logTeam');
-    if (teamSel && teamSel.options.length <= 1 && typeof TEAM_LIST !== 'undefined') {
-      [ ...TEAM_LIST ].sort(((a, b) => a.localeCompare(b))).forEach((t => {
-        const o = document.createElement('option');
-        o.value = t;
-        o.textContent = t;
-        teamSel.appendChild(o);
-      }));
-    }
     const logDateEl = document.getElementById('logDate');
     if (logDateEl && !logDateEl.value) {
       const t = new Date;

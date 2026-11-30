@@ -83,15 +83,42 @@ window.ensureTeamList = function(force) {
 };
 try { window.loadTeamList(); } catch (e) {} // ใช้ค่าที่จำไว้ในเครื่องทันที
 window.teamSystem = name => { if (!window.TEAM_DEFS) window.loadTeamList(); const t = window.TEAM_DEFS.find((x => x.name === name)); return t ? t.system : ''; };
+// <select data-team-options data-team-all="ทุกเว็บ" data-team-all-value="all" data-team-blank="— เลือก —" data-team-extra="v|label;;v|label" data-team-sort="1" data-team-upper="1">
+window.teamOptionsHtml = function(opts) {
+  opts = opts || {};
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  let list = TEAM_LIST.slice();
+  if (opts.sort) list.sort(((a, b) => a.localeCompare(b)));
+  let h = '';
+  if (opts.blank !== undefined) h += `<option value="">${esc(opts.blank)}</option>`;
+  if (opts.all !== undefined) h += `<option value="${esc(opts.allValue !== undefined ? opts.allValue : 'all')}">${esc(opts.all)}</option>`;
+  if (opts.pre) h += opts.pre;
+  h += list.map((t => `<option value="${esc(opts.upper ? t.toUpperCase() : t)}">${esc(t)}</option>`)).join('');
+  if (opts.extra) h += opts.extra.split(';;').map((x => { const i = x.indexOf('|'); return `<option value="${esc(i < 0 ? x : x.slice(0, i))}">${esc(i < 0 ? x : x.slice(i + 1))}</option>`; })).join('');
+  return h;
+};
+window.applyTeamOptions = function(root) {
+  (root || document).querySelectorAll('select[data-team-options]').forEach((sel => {
+    const d = sel.dataset, keep = sel.value;
+    sel.innerHTML = window.teamOptionsHtml({ all: d.teamAll, allValue: d.teamAllValue, blank: d.teamBlank, pre: d.teamPre, extra: d.teamExtra, sort: d.teamSort === '1', upper: d.teamUpper === '1' });
+    if (keep && [ ...sel.options ].some((o => o.value === keep))) sel.value = keep;
+  }));
+};
 window.teamsChanged = function() {
   window.loadTeamList();
+  window.applyTeamOptions();
   const call = fn => { if (typeof window[fn] === 'function') { try { const r = window[fn](); if (r && r.catch) r.catch((() => {})); } catch (e) {} } };
   const pg = window._currentPageName || '';
-  if (pg === 'dashboard') { call('renderTeamList'); call('renderQuotaSettings'); call('refreshTimeSlots'); call('_myTodayRefresh'); }
+  call('populateTeamSelects');
+  if (pg === 'dashboard') { call('renderTeamList'); call('renderQuotaSettings'); call('refreshTimeSlots'); call('_myTodayRefresh'); call('renderUserTableDirectly'); }
   else if (pg === 'roster') call('initRoster');
   else if (pg === 'duty') call('refreshDutyData');
   else if (pg === 'summary') call('renderSummaryDashboard');
   else if (pg === 'sheet') call('initCalculator');
+  else if (pg === 'gallery') call('fetchGalleryImages');
+  else if (pg === 'breaktable') call('btRender');
+  else if (pg === 'break_audit') call('baCompute');
+  else if (pg === 'telegram') call('initTelegramApp');
   else if (pg === 'od_config') call('odCfg_renderWebs');
   window.dispatchEvent(new CustomEvent('k36:teams-changed'));
 };
@@ -1356,6 +1383,7 @@ async function showPage(pageName) {
       const appContent = document.getElementById('app-content');
       appContent.innerHTML = htmlContent;
       try { if (typeof window.applyShiftOptions === 'function') window.applyShiftOptions(appContent); } catch (e) {}
+      try { if (typeof window.applyTeamOptions === 'function') window.applyTeamOptions(appContent); } catch (e) {}
       appContent.classList.remove('hidden');
       window._currentPageName = pageName;
       try {

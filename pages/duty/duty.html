@@ -662,7 +662,7 @@
                     </div>
                 </div>
                 <div class="ds-addrow">
-                    <select id="roleEditorTeam" onchange="renderRoleEditorList()" class="ds-sel" title="เลือกเว็บ"></select>
+                    <select id="roleEditorTeam" onchange="renderRoleEditorList()" class="ds-sel" title="เลือกเว็บ" data-team-options></select>
                     <div>
                         <input type="text" id="newRoleInput" placeholder="พิมพ์หัวข้อใหม่ แล้วกด +" class="ds-in" onkeydown="if(event.key==='Enter'){event.preventDefault();addDutyRole();}">
                         <button onclick="addDutyRole()" class="ds-add" title="เพิ่มหัวข้อ">+</button>

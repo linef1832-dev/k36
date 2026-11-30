@@ -218,18 +218,9 @@ window.initCalculator = async function() {
   const lockIcon = document.getElementById('calcLockIcon');
   let isAdmin = canPerm('sheet_manage');
   if (teamSelect) {
-    teamSelect.innerHTML = '';
-    // รายชื่อเว็บมาจาก ตั้งค่าระบบ → รายการเว็บ เท่านั้น
-    const uniqueTeams = typeof TEAM_LIST !== 'undefined' ? TEAM_LIST.slice() : [];
-    if (uniqueTeams.length > 0) {
-      teamSelect.innerHTML = uniqueTeams.map(t => `<option value="${window.shEsc(t)}">${window.shEsc(t)}</option>`).join('');
-    } else {
-      teamSelect.innerHTML = `<option value="General">ทั่วไป</option>`;
-    }
+    if (window.applyTeamOptions) window.applyTeamOptions();
     const savedTeam = localStorage.getItem('calc_saved_team');
-    if (savedTeam && uniqueTeams.includes(savedTeam)) {
-      teamSelect.value = savedTeam;
-    }
+    if (savedTeam && TEAM_LIST.includes(savedTeam)) teamSelect.value = savedTeam;
   }
   if (deductInput && saveBtn && lockIcon) {
     if (isAdmin) {

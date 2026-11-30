@@ -21,9 +21,10 @@ const _tgSafeUrl = u => {
 
 const _tgCanManage = () => typeof canPerm === 'function' && canPerm('telegram_manage');
 
+window.initTelegramApp = initTelegramApp;
 async function initTelegramApp() {
   const catSelect = document.getElementById('teleCategory');
-  if (catSelect) catSelect.innerHTML = (typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : []).map(t => `<option value="${_tgEsc(t)}">${_tgEsc(t)}</option>`).join('') + '<option value="General">🌐 กลุ่มกลาง</option>';
+  if (catSelect) { catSelect.dataset.teamOptions = ''; catSelect.dataset.teamExtra = 'General|'+'🌐 กลุ่มกลาง'; window.applyTeamOptions && window.applyTeamOptions(); }
   document.getElementById('teleAdminControls')?.classList.toggle('hidden', !_tgCanManage());
   currentTeleFilter = 'all';
   currentTeleStatus = 'all';

@@ -248,9 +248,7 @@
         </div>
 
         <div class="gx-side-label">ตัวกรอง</div>
-        <select id="galleryFilter" onchange="syncUploadCategory(); _galleryPage=1; fetchGalleryImages()" class="gx-select">
-            <option value="all">🌐 ทุกเว็บ</option>
-        </select>
+        <select id="galleryFilter" onchange="syncUploadCategory(); _galleryPage=1; fetchGalleryImages()" class="gx-select" data-team-options data-team-all="🌐 ทุกเว็บ" data-team-pre="<option value=&quot;ทั่วไป&quot;>ทั่วไป</option>"></select>
         <select id="gallerySort" onchange="_galleryPage=1; fetchGalleryImages()" class="gx-select">
             <option value="newest">🕐 ใหม่สุด</option>
             <option value="oldest">🕐 เก่าสุด</option>

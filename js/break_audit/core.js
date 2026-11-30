@@ -178,7 +178,6 @@
     const depts = [ ...new Set(_users.map((u => u.department)).filter(Boolean)) ].sort();
     fill($('baDept'), depts, 'ทุกแผนก');
     renderDeptBoxes(depts);
-    fill($('baTeam'), [ ...new Set(_users.map((u => u.team)).filter(Boolean)) ].sort(), 'ทุกเว็บ');
   }
   function renderDeptBoxes(depts) {
     const mk = (host, picked) => {
