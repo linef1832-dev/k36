@@ -878,7 +878,7 @@ async function refreshAdminData() {
   if (btn) btn.classList.add('animate-spin');
   const isAdmin = canPerm('admin');
   const tasks = [ fetchUsers(), loadSettings() ];
-  if (isAdmin) tasks.push(fetchTasks(), fetchIndividualTasks());
+  if (isAdmin) tasks.push(fetchIndividualTasks());
   await Promise.all(tasks);
   if (typeof populateAdminDeptSelects === 'function') populateAdminDeptSelects();
   if (typeof renderQuotaSettings === 'function') renderQuotaSettings();
