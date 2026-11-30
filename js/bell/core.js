@@ -394,6 +394,7 @@ function bell_normShift(v) {
   const d = (window.getShifts ? window.getShifts() : []).find((x => v === x.id || v === x.label || v === window.shiftSuffix(x.id) || v === x.short || v.includes(x.short)));
   return d ? window.shiftSuffix(d.id) : '';
 }
+window.bell_renderShiftButtons = bell_renderShiftButtons;
 function bell_renderShiftButtons() {
   const box = document.querySelector('#bellRingControls .bl-quick');
   if (!box) return;

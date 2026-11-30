@@ -128,6 +128,46 @@ window.applyShiftOptions = function(root) {
   }));
 };
 
+// เมื่อกะเปลี่ยน (เพิ่ม/ลบ/เปลี่ยนชื่อ/เวลา) → โหลด registry ใหม่ แล้วรีเฟรชทุกส่วนของหน้าที่เปิดอยู่
+window.shiftsChanged = function(opts) {
+  opts = opts || {};
+  window.loadShiftDefs();
+  if (window.applyCustomTimeSlots) try { window.applyCustomTimeSlots(); } catch (e) {}
+  if (window.clearSettingCache) try { window.clearSettingCache(); } catch (e) {}
+  window.applyShiftOptions();
+  const call = (fn, ...a) => { if (typeof window[fn] === 'function') { try { const r = window[fn](...a); if (r && r.catch) r.catch((() => {})); } catch (e) { console.warn('shiftsChanged', fn, e); } } };
+  const pg = window._currentPageName || '';
+  if (pg === 'dashboard') {
+    if (!opts.skipPanel) call('renderOperatingHours');
+    call('renderManualTimeSlots'); call('renderQuotaSettings'); call('fastRecalculateStats'); call('renderUserTableDirectly');
+    call('renderIndivTaskLog', typeof GLOBAL_INDIV_TASKS !== 'undefined' ? GLOBAL_INDIV_TASKS : []); call('refreshTimeSlots'); call('_myTodayRefresh');
+  } else if (pg === 'roster') call('initRoster');
+  else if (pg === 'breaktable') call('initBreakTable');
+  else if (pg === 'break_audit') call('initBreakAudit');
+  else if (pg === 'leave') { call('renderLeaveShiftInputs'); call('loadLeaveSettings'); }
+  else if (pg === 'swap') { call('swapRenderPairButtons'); call('swapSyncPairUI'); }
+  else if (pg === 'duty') call('refreshDutyData');
+  else if (pg === 'summary') call('renderSummaryDashboard');
+  else if (pg === 'withdrawal_report') call('_renderShiftSeg');
+  else if (pg === 'bell') call('bell_renderShiftButtons');
+  else if (pg === 'users') call('renderUserTableDirectly');
+  window.dispatchEvent(new CustomEvent('k36:shifts-changed'));
+};
+// realtime: กะเปลี่ยนจากเครื่องอื่น
+window._shiftRtSub = null;
+window.subscribeShiftChanges = function() {
+  if (!window.appDB || window._shiftRtSub) return;
+  try {
+    window._shiftRtSub = appDB.channel('shift-defs').on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, (payload => {
+      const key = payload.new && payload.new.key || payload.old && payload.old.key || '';
+      if (key !== 'shifts' && !key.startsWith('open_time_') && !key.startsWith('close_time_')) return;
+      if (typeof SETTINGS !== 'undefined') { if (payload.new) SETTINGS[key] = payload.new.value; else delete SETTINGS[key]; }
+      if (window._shiftRtT) clearTimeout(window._shiftRtT);
+      window._shiftRtT = setTimeout((() => { window._shiftRtT = null; if (window._sm && window._sm.dirty) return window.shiftsChanged({ skipPanel: true }); window.shiftsChanged(); }), 300);
+    })).subscribe();
+  } catch (e) { console.warn('subscribeShiftChanges', e); }
+};
+
 let GLOBAL_USER_LIST = [];
 
 Object.defineProperty(window, 'currentUser', {
