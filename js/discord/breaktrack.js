@@ -209,8 +209,7 @@ window.renderBreaktrackTable = function() {
     const dept = user?.department || '-';
     if (shiftFilter !== 'all' && shift !== shiftFilter) return null;
     if (deptFilter !== 'all') {
-      const d = String(user ? user.department || 'AM' : '').toUpperCase();
-      const group = d.includes('OD') ? 'OD' : d.startsWith('AM') ? 'AM' : '';
+      const group = user ? window.deptFamily(user.department) : '';
       if (group !== deptFilter) return null;
     }
     if (search && !name.toLowerCase().includes(search)) return null;

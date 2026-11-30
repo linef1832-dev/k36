@@ -307,7 +307,7 @@ window.executeSaveSettings = async function() {
     const viewMonth = document.getElementById('setAllowedMonth')?.value || '';
     const sDay = document.getElementById('setStartDay')?.value || '';
     const eDay = document.getElementById('setEndDay')?.value || '';
-    const dept = typeof currentViewDept !== 'undefined' ? currentViewDept : 'AM';
+    const dept = typeof currentViewDept !== 'undefined' && currentViewDept ? currentViewDept : window.defaultDeptId();
     const badPair = _ids.map((id => [ _st[id], _en[id], window.shiftShort(id) ])).find((([a, b]) => a && b && b <= a));
     if (badPair) {
       return Swal.fire({
@@ -360,14 +360,8 @@ window.executeSaveSettings = async function() {
       key: `${dept}_lock_end`,
       value: String(eDay)
     } ];
-    if (dept === 'AM') updates.push({
-      key: 'AMQL_is_open',
-      value: String(forceOpen)
-    });
-    if (dept === 'OD') updates.push({
-      key: 'ODQL_is_open',
-      value: String(forceOpen)
-    });
+    // แผนกผู้สอนที่สังกัดแผนกนี้ เปิด/ปิดตาม
+    window.getDepts('trainer').filter((t => t.family === dept)).forEach((t => updates.push({ key: `${t.id}_is_open`, value: String(forceOpen) })));
     const {error: error} = await appDB.from('settings').upsert(updates);
     if (error) throw error;
     const {data: back, error: backErr} = await appDB.from('settings').select('key, value').in('key', updates.map((u => u.key)));
@@ -736,20 +730,13 @@ window.toggleLeaveStatus = async function(isChecked) {
       key: `${_saveDept}_is_open`,
       value: statusValue
     } ];
-    if (_saveDept === 'AM') upsertRows.push({
-      key: 'AMQL_is_open',
-      value: statusValue
-    });
-    if (_saveDept === 'OD') upsertRows.push({
-      key: 'ODQL_is_open',
-      value: statusValue
-    });
+    const _subTr = window.getDepts('trainer').filter((t => t.family === _saveDept)).map((t => t.id));
+    _subTr.forEach((t => upsertRows.push({ key: `${t}_is_open`, value: statusValue })));
     const {error: error} = await appDB.from('settings').upsert(upsertRows);
     if (error) throw error;
     if (deptSettings[_saveDept]) deptSettings[_saveDept].isOpen = isChecked;
     if (deptSettings[currentViewDept]) deptSettings[currentViewDept].isOpen = isChecked;
-    if (_saveDept === 'AM' && deptSettings.AMQL) deptSettings.AMQL.isOpen = isChecked;
-    if (_saveDept === 'OD' && deptSettings.ODQL) deptSettings.ODQL.isOpen = isChecked;
+    _subTr.forEach((t => { if (deptSettings[t]) deptSettings[t].isOpen = isChecked; }));
     if (typeof checkBookingWindow === 'function') checkBookingWindow();
     if (typeof renderLeaveTable === 'function') renderLeaveTable();
     if (typeof window._leaveOpenSigNow === 'function') window._leaveOpenSig = window._leaveOpenSigNow();
@@ -777,7 +764,7 @@ window.logLeaveAction = async function(action, userId, username, dateStr) {
         username: username,
         actor_name: typeof currentUser !== 'undefined' && currentUser.username ? currentUser.username : 'Unknown',
         leave_date: dateStr,
-        department: typeof currentViewDept !== 'undefined' ? currentViewDept : 'AM'
+        department: typeof currentViewDept !== 'undefined' && currentViewDept ? currentViewDept : window.defaultDeptId()
       });
     }
   } catch (err) {
@@ -800,9 +787,9 @@ window.openManageSpecialModal = async function() {
   let html = `\n        <div class="flex flex-col h-full text-left">\n            <div class="sticky top-0 bg-white dark:bg-slate-800 z-10 pb-2 border-b border-gray-200 dark:border-gray-600 mb-2">\n                <input type="text" id="specialSearchInput" onkeyup="filterSpecialList()" placeholder="🔍 พิมพ์ชื่อเพื่อค้นหา..." \n                    class="w-full p-2 rounded-lg border border-gray-300 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-amber-500 transition font-bold text-sm">\n            </div>\n            <div id="specialListContainer" class="max-h-[50vh] overflow-y-auto custom-scrollbar pr-1">\n    `;
   users.forEach((u => {
     const isSpecial = window.specialGroupUserIds.includes(String(u.id));
-    const currentDept = u.department || 'AM';
+    const currentDept = window.normDept(u.department);
     let badgeColor = 'bg-blue-100 text-blue-700';
-    if (currentDept === 'OD') badgeColor = 'bg-pink-100 text-pink-700'; else if (currentDept === 'TRAINER') badgeColor = 'bg-cyan-100 text-cyan-700';
+    if (window.deptIsTrainer(currentDept)) badgeColor = 'bg-cyan-100 text-cyan-700'; else if (window.deptMode(currentDept) === 'od') badgeColor = 'bg-pink-100 text-pink-700';
     html += `\n            <label class="flex items-center justify-between p-2 hover:bg-amber-50 dark:hover:bg-slate-700/50 rounded-lg cursor-pointer border-b border-gray-100 dark:border-gray-700 last:border-0 transition group">\n                <div class="flex items-center gap-2">\n                    <span class="staff-name font-bold text-sm text-slate-700 dark:text-gray-200 group-hover:text-amber-600 transition">${window.escapeHtml(u.username)}</span>\n                    <span class="text-[9px] font-bold ${badgeColor} px-1.5 py-0.5 rounded border border-black/5 shadow-sm">${currentDept}</span>\n                </div>\n                <input type="checkbox" class="special-cb w-5 h-5 rounded text-amber-600 focus:ring-amber-500 cursor-pointer border-gray-300" value="${u.id}" ${isSpecial ? 'checked' : ''}>\n            </label>\n        `;
   }));
   html += '</div></div>';

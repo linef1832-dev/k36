@@ -326,7 +326,7 @@ window.openTrainerReportModal = async function(team) {
   const targetDate = document.getElementById('dutyDate').value;
   const shiftFilter = document.getElementById('dutyShiftSelect').value;
   const reportKey = `report_${currentDutyDept}_${targetDate}_${shiftFilter}`;
-  const baseDept = currentDutyDept.replace('TRAINER_', '').replace('QL', '');
+  const baseDept = window.deptFamily(currentDutyDept);
   const rosterKey = `duty_roster_${baseDept}_${targetDate}_${shiftFilter}`;
   let currentReports = {};
   let rosterData = {};
@@ -635,9 +635,7 @@ window.renderDutyAccessTable = function() {
   const body = document.getElementById('dutyAccessBody');
   if (!head || !body) return;
   let staff = GLOBAL_USER_LIST.filter((u => {
-    let uDept = u.department || 'AM';
-    if (uDept === 'TRAINER') uDept = 'AMQL';
-    return uDept === currentDutyDept;
+    return window.normDept(u.department) === currentDutyDept;
   }));
   const shiftFilter = document.getElementById('settingShiftFilter') ? document.getElementById('settingShiftFilter').value : 'all';
   const searchFilter = document.getElementById('settingSearchInput') ? document.getElementById('settingSearchInput').value.toLowerCase() : '';
@@ -809,7 +807,7 @@ window.dutyAccessOf = function(uid) {
 
 window.dutyHasAccess = function(uid, team) {
   const acc = window.dutyAccessOf(uid);
-  if (currentDutyDept === 'ODQL' && !acc.length) return true;
+  if (window.isMultiDept() && !acc.length) return true;
   return acc.includes(team);
 };
 
@@ -923,7 +921,7 @@ window.dutyLoadSharedReqs = async function() {
       try {
         lo = JSON.parse(local || '{}') || {};
       } catch (e) {}
-      if ((dept === 'ODQL' || dept === 'TRAINER_OD') && Object.values(lo).some((v => parseInt(v) > 0))) window.dutySaveReqs(lo);
+      if (window.deptMulti(dept) && Object.values(lo).some((v => parseInt(v) > 0))) window.dutySaveReqs(lo);
       return;
     }
     let remote = {};
@@ -978,7 +976,7 @@ window.renderDutyRequirements = function() {
 window.dutyReqStep = function(team, delta) {
   const input = document.getElementById(`req_${team}`);
   if (!input) return;
-  if (delta > 0 && currentDutyDept !== 'ODQL' && window._dreqPoolCount() <= 0) {
+  if (delta > 0 && !window.isMultiDept() && window._dreqPoolCount() <= 0) {
     const pill = document.getElementById('dreqTotal');
     if (pill) {
       pill.classList.add('dreq-shake');
@@ -1020,7 +1018,7 @@ window.updateReqTotal = function() {
   const unit = card.querySelector('.dreq-pool-unit');
   card.classList.remove('ok', 'bad');
   const bar = document.getElementById('dreqPoolBar');
-  if (currentDutyDept === 'ODQL') {
+  if (window.isMultiDept()) {
     if (lb) lb.textContent = 'ตั้งรวม';
     if (unit) unit.textContent = 'ตำแหน่ง';
     num.textContent = total;
@@ -1038,7 +1036,7 @@ window.updateReqTotal = function() {
     if (bar) bar.style.width = (avail > 0 ? Math.min(100, Math.round(total / avail * 100)) : 0) + '%';
   }
   const hint = document.querySelector('#dutyApp .dq-hint');
-  if (hint) hint.textContent = currentDutyDept === 'ODQL' ? 'ผู้สอน OD กด + เพิ่มได้เกินจำนวนคน 1 คนออกงานซ้ำได้หลายเว็บ ชี้ที่การ์ดเพื่อสลับลำดับเว็บ' : 'กด − ย้ายคนกลับส่วนกลาง กด + แจกคนจากส่วนกลาง ชี้ที่การ์ดเพื่อสลับลำดับเว็บ';
+  if (hint) hint.textContent = window.isMultiDept() ? `${window.deptLabel(currentDutyDept)} กด + เพิ่มได้เกินจำนวนคน 1 คนออกงานซ้ำได้หลายเว็บ ชี้ที่การ์ดเพื่อสลับลำดับเว็บ` : 'กด − ย้ายคนกลับส่วนกลาง กด + แจกคนจากส่วนกลาง ชี้ที่การ์ดเพื่อสลับลำดับเว็บ';
   sortedTeams.forEach((t => {
     const c = document.getElementById(`dreqCard_${t}`);
     if (c) c.classList.toggle('zero', !(parseInt(document.getElementById(`req_${t}`)?.value) || 0));
@@ -1081,7 +1079,7 @@ window.manualAdjustReq = function(changedTeam, delta) {
     if (t !== changedTeam) othersTotal += parseInt(document.getElementById(`req_${t}`)?.value) || 0;
   }));
   const maxAllowed = Math.max(0, availableCount - othersTotal);
-  if (currentDutyDept !== 'ODQL' && v > maxAllowed) {
+  if (!window.isMultiDept() && v > maxAllowed) {
     v = maxAllowed;
     const pill = document.getElementById('dreqTotal');
     if (pill) {
@@ -1175,9 +1173,9 @@ window.updateDutyStats = function() {
   }));
   let statusHTML = '';
   let statusClass = 'p-2 text-center text-xs font-bold transition-colors duration-300 border-b shadow-sm ';
-  if (currentDutyDept === 'ODQL' && requiredCount > 0) {
+  if (window.isMultiDept() && requiredCount > 0) {
     statusClass += 'bg-indigo-600 text-white border-indigo-700';
-    statusHTML = `👩‍🏫 ผู้สอน OD: ตั้งรวม ${requiredCount} ตำแหน่ง · มีผู้สอน ${availableCount} คน (1 คนรับได้หลายเว็บ ระบบจะวนให้ครบ)`;
+    statusHTML = `👩‍🏫 ${window.deptLabel(currentDutyDept)}: ตั้งรวม ${requiredCount} ตำแหน่ง · มีผู้สอน ${availableCount} คน (1 คนรับได้หลายเว็บ ระบบจะวนให้ครบ)`;
   } else if (requiredCount === 0) {
     statusClass += 'bg-gray-200 text-gray-600 border-gray-300 dark:bg-slate-800 dark:border-slate-700';
     statusHTML = `ℹ️ กรุณาใส่จำนวนคนให้แต่ละเว็บ (คนมาทำงานกะนี้: ${availableCount} คน)`;
@@ -1235,7 +1233,7 @@ window.odqlTaskList = function() {
 window.odqlSupKey = function() {
   const d = document.getElementById('dutyDate') ? document.getElementById('dutyDate').value : '';
   const sh = document.getElementById('dutyShiftSelect') ? document.getElementById('dutyShiftSelect').value : 'all';
-  return `duty_odql_sup_${d}_${sh}`;
+  return window.dutyMultiSupKey(currentDutyDept, d, sh);
 };
 
 window.odqlLoadSups = async function(rosterData) {
@@ -1321,7 +1319,7 @@ window.renderTrainerOdMatrix = async function(rosterData) {
   Object.values(rosterData).forEach((arr => (arr || []).forEach((x => x && x.id && inRoster.add(String(x.id))))));
   const trainers = (GLOBAL_USER_LIST || []).filter((u => {
     const d = String(u.department || '');
-    if (!(d === 'ODQL' || d === 'TRAINER_OD')) return false;
+    if (!window.deptMulti(d)) return false;
     if (leaveIds.has(String(u.id)) && !inRoster.has(String(u.id))) return false;
     if (shiftFilter !== 'all' && !window.isDutyShiftMatch(u, shiftFilter) && !inRoster.has(String(u.id))) return false;
     return true;

@@ -717,7 +717,8 @@ function _permRenderGroups() {
 
 function _permLeavePairs(g) {
   const has = id => g.items.some((i => i.id === id));
-  const base = [ [ 'AM', 'leave_am', 'leave_manage_am', '#e11d48' ], [ 'OD', 'leave_od', 'leave_manage_od', '#c026d3' ], [ 'ผู้สอน AM / OD', 'leave_trainer', 'leave_manage_trainer', '#6366f1' ], [ 'พนักงานใหม่', 'leave_new', 'leave_manage_new', '#f59e0b' ] ];
+  const _lbl = pm => window.getDepts().filter((d => d.perm === pm)).map((d => d.label)).join(' / ');
+  const base = [ [ _lbl('am') || 'AM', 'leave_am', 'leave_manage_am', '#e11d48' ], [ _lbl('od') || 'OD', 'leave_od', 'leave_manage_od', '#c026d3' ], [ _lbl('trainer') || 'ผู้สอน', 'leave_trainer', 'leave_manage_trainer', '#6366f1' ], [ 'พนักงานใหม่', 'leave_new', 'leave_manage_new', '#f59e0b' ] ];
   const out = base.filter((x => has(x[1]) && has(x[2]))).map((x => ({
     label: x[0],
     v: x[1],
@@ -774,33 +775,20 @@ window.permCollapseAll = function(on) {
 window.syncLeaveDeptPermItems = function() {
   const g = PERM_GROUPS.find((x => x.items.some((i => i.id === 'leave_am'))));
   if (!g) return;
-  let depts = [];
-  try {
-    depts = typeof window.getSystemDepts === 'function' ? window.getSystemDepts() : [];
-  } catch (e) {}
-  const legacy = [ 'AM', 'OD', 'AMQL', 'ODQL', 'TRAINER', 'NEW', 'SPECIAL' ];
-  const key = d => String(d || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  // แผนกจากรายการแผนก: แผนกที่ใช้ชุดสิทธิ์เดิม (am/od/trainer) → ตั้งชื่อตามแผนก · แผนกใหม่ → สร้างสิทธิ์ดู/จัดการของตัวเอง
+  const defs = window.getDepts();
   g.items = g.items.filter((i => !/^leave_(view|manage)_dyn_/.test(i.id) && !(i._dyn)));
   const viewAt = g.items.findIndex((i => i.id === 'leave_trainer')) + 1;
-  const extra = depts.map((d => String(d || '').trim().toUpperCase())).filter((d => d && !legacy.includes(d)));
-  const viewItems = extra.map((d => ({
-    id: `leave_view_${key(d)}`,
-    name: `[ดูหน้า] แท็บ ${d}`,
-    isSub: true,
-    _dyn: true
-  })));
+  const extra = defs.filter((d => !d.perm));
+  const viewItems = extra.map((d => ({ id: `leave_view_${window.deptPermKey(d.id)}`, name: `[ดูหน้า] แท็บ ${d.label}`, isSub: true, _dyn: true })));
   g.items.splice(viewAt, 0, ...viewItems);
-  const manageItems = extra.map((d => ({
-    id: `leave_manage_${key(d)}`,
-    name: `⚙️ จัดการ ${d}`,
-    isSub: true,
-    _dyn: true
-  })));
+  const manageItems = extra.map((d => ({ id: `leave_manage_${window.deptPermKey(d.id)}`, name: `⚙️ จัดการ ${d.label}`, isSub: true, _dyn: true })));
   g.items.push(...manageItems);
-  const tr = g.items.find((i => i.id === 'leave_trainer'));
-  if (tr) tr.name = '[ดูหน้า] ผู้สอน AM / OD';
-  const mt = g.items.find((i => i.id === 'leave_manage_trainer'));
-  if (mt) mt.name = '⚙️ จัดการ ผู้สอน AM / OD';
+  const lbl = pm => defs.filter((d => d.perm === pm)).map((d => d.label)).join(' / ');
+  const setName = (id, name) => { const it = g.items.find((i => i.id === id)); if (it && name) it.name = name; };
+  setName('leave_am', `[ดูหน้า] แท็บ ${lbl('am')}`); setName('leave_manage_am', `⚙️ จัดการ ${lbl('am')}`);
+  setName('leave_od', `[ดูหน้า] แท็บ ${lbl('od')}`); setName('leave_manage_od', `⚙️ จัดการ ${lbl('od')}`);
+  setName('leave_trainer', `[ดูหน้า] ${lbl('trainer') || 'ผู้สอน'}`); setName('leave_manage_trainer', `⚙️ จัดการ ${lbl('trainer') || 'ผู้สอน'}`);
 };
 
 window.renderPermsTable = function() {
@@ -815,14 +803,14 @@ window.renderPermsTable = function() {
   _permReadMenuPerms();
   const root = document.getElementById('permBuilderRoot');
   if (!root) return;
-  const depts = typeof window.getSystemDepts === 'function' ? window.getSystemDepts() : [ 'AM', 'OD', 'AMQL' ];
+  const depts = window.getDeptIds();
   if (!permUI.dept) {
     try {
       const saved = JSON.parse(localStorage.getItem('perm_ui_sel') || '{}');
       if (saved.dept) permUI.dept = saved.dept;
     } catch (e) {}
   }
-  if (!depts.includes(permUI.dept)) permUI.dept = depts[0] || 'AM';
+  if (!depts.includes(permUI.dept)) permUI.dept = depts[0] || window.defaultDeptId();
   const key = permUI.dept;
   permUI.draft = [ ...MENU_PERMS[key] || [] ];
   permUI.dirty = false;
@@ -831,7 +819,7 @@ window.renderPermsTable = function() {
   depts.forEach((dept => {
     const active = dept === permUI.dept;
     const cnt = (MENU_PERMS[dept] || []).length;
-    deptList += `\n            <div class="pm-dept ${active ? 'active' : ''}" onclick="permSwitch('${dept}')" title="ตั้งสิทธิ์ของแผนก ${dept}">\n                <span class="pm-dn">${dept}</span>\n                <span class="pm-dc">${cnt}</span>\n                <span class="pm-dt">\n                    <button type="button" onclick="event.stopPropagation(); renameAnyDept('${dept}')" title="เปลี่ยนชื่อแผนก"><span class="material-icons">edit</span></button>\n                    ${![ 'AM', 'OD', 'AMQL' ].includes(dept) ? `<button type="button" class="del" onclick="event.stopPropagation(); deleteCustomPermDept('${dept}')" title="ลบแผนก"><span class="material-icons">delete_outline</span></button>` : ''}\n                </span>\n            </div>`;
+    deptList += `\n            <div class="pm-dept ${active ? 'active' : ''}" onclick="permSwitch('${dept}')" title="ตั้งสิทธิ์ของแผนก ${window.deptLabel(dept)} (${dept})">\n                <span class="pm-dn">${window.deptLabel(dept)}</span>\n                <span class="pm-dc">${cnt}</span>\n            </div>`;
   }));
   let copyOpts = '<option value="">คัดลอกสิทธิ์จากแผนกอื่น…</option>';
   Object.keys(MENU_PERMS).sort().forEach((k => {
@@ -856,7 +844,7 @@ window.renderPermsTable = function() {
         #permBuilderRoot .pm-cell{display:flex;justify-content:center;cursor:pointer}
         #permBuilderRoot .pm-mx-f{display:flex;flex-wrap:wrap;gap:4px;padding:7px 8px;border-top:1px solid var(--k-line);background:var(--k-panel2)}
         #permBuilderRoot .pm-tools{display:flex;gap:4px}
-        @media (max-width:1100px){ #permBuilderRoot .pm-wrap{grid-template-columns:1fr} #permBuilderRoot .pm-side{position:static;flex-direction:row;flex-wrap:wrap} #permBuilderRoot .pm-side-h{width:100%} #permBuilderRoot .pm-add{width:100%} #permBuilderRoot #permGroupsGrid{column-count:1} }\n    </style>\n\n    <div class="pm-wrap">\n        <aside class="pm-side">\n            <div class="pm-side-h">① เลือกแผนก <span style="font-weight:600">(ตัวเลข = สิทธิ์ที่เปิด)</span></div>\n            ${deptList}\n            <div class="pm-add">\n                <input type="text" id="newDeptInput" placeholder="ชื่อแผนกใหม่" onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomPermDept();}">\n                <button type="button" onclick="addCustomPermDept()" title="เพิ่มแผนก"><span class="material-icons">add</span></button>\n            </div>\n        </aside>\n\n        <div style="min-width:0">\n            <div class="pm-top">\n                <div class="pm-now">\n                    <b>② สิทธิ์ของแผนก <span>${permUI.dept}</span></b>\n                    <div class="pm-meter"><i><em id="permTotalBar" style="width:${pct}%"></em></i> เปิดอยู่ <b id="permTotalCnt" style="color:var(--k-tx-strong)">${permUI.draft.length}</b> / ${allItems} รายการ</div>\n                </div>\n                <div class="pm-search"><span class="material-icons">search</span><input type="text" class="pm-in" placeholder="ค้นหาเมนู เช่น วันหยุด, Discord" oninput="permFilter(this.value)"></div>\n                <select id="permCopySelect" class="pm-in" onchange="permCopyFrom(this.value)" title="เอาสิทธิ์ของแผนกอื่นมาเป็นฐาน แล้วค่อยปรับ">${copyOpts}</select>\n                <div class="pm-tools"><button type="button" class="pm-link" onclick="permCollapseAll(true)"><span class="material-icons">unfold_less</span>ย่อทั้งหมด</button><button type="button" class="pm-link" onclick="permCollapseAll(false)"><span class="material-icons">unfold_more</span>ขยายทั้งหมด</button></div>\n            </div>\n\n            <div id="permGroupsGrid"></div>\n\n            <div class="perm-savebar">\n                <div class="pm-sv-l">\n                    <span id="permDirtyHint" style="display:none;"><span class="material-icons" style="font-size:16px">edit_note</span> ยังไม่ได้บันทึก</span>\n                    <span>③ มีผลกับ <b>ทุกคนในแผนก ${permUI.dept}</b></span>\n                </div>\n                <button id="permSaveBtn" onclick="saveMenuPerms()"><span class="material-icons" style="font-size:18px">save</span> บันทึกสิทธิ์</button>\n            </div>\n        </div>\n    </div>`;
+        @media (max-width:1100px){ #permBuilderRoot .pm-wrap{grid-template-columns:1fr} #permBuilderRoot .pm-side{position:static;flex-direction:row;flex-wrap:wrap} #permBuilderRoot .pm-side-h{width:100%} #permBuilderRoot .pm-add{width:100%} #permBuilderRoot #permGroupsGrid{column-count:1} }\n    </style>\n\n    <div class="pm-wrap">\n        <aside class="pm-side">\n            <div class="pm-side-h">① เลือกแผนก <span style="font-weight:600">(ตัวเลข = สิทธิ์ที่เปิด)</span></div>\n            ${deptList}\n            <div class="pm-add">\n                <div class="pm-dept-note" style="font-size:10.5px;color:var(--k-mute);padding:6px 8px">เพิ่ม/ลบ/เปลี่ยนชื่อแผนกที่ ตั้งค่าระบบ → รายการแผนก</div>\n            </div>\n        </aside>\n\n        <div style="min-width:0">\n            <div class="pm-top">\n                <div class="pm-now">\n                    <b>② สิทธิ์ของแผนก <span>${permUI.dept}</span></b>\n                    <div class="pm-meter"><i><em id="permTotalBar" style="width:${pct}%"></em></i> เปิดอยู่ <b id="permTotalCnt" style="color:var(--k-tx-strong)">${permUI.draft.length}</b> / ${allItems} รายการ</div>\n                </div>\n                <div class="pm-search"><span class="material-icons">search</span><input type="text" class="pm-in" placeholder="ค้นหาเมนู เช่น วันหยุด, Discord" oninput="permFilter(this.value)"></div>\n                <select id="permCopySelect" class="pm-in" onchange="permCopyFrom(this.value)" title="เอาสิทธิ์ของแผนกอื่นมาเป็นฐาน แล้วค่อยปรับ">${copyOpts}</select>\n                <div class="pm-tools"><button type="button" class="pm-link" onclick="permCollapseAll(true)"><span class="material-icons">unfold_less</span>ย่อทั้งหมด</button><button type="button" class="pm-link" onclick="permCollapseAll(false)"><span class="material-icons">unfold_more</span>ขยายทั้งหมด</button></div>\n            </div>\n\n            <div id="permGroupsGrid"></div>\n\n            <div class="perm-savebar">\n                <div class="pm-sv-l">\n                    <span id="permDirtyHint" style="display:none;"><span class="material-icons" style="font-size:16px">edit_note</span> ยังไม่ได้บันทึก</span>\n                    <span>③ มีผลกับ <b>ทุกคนในแผนก ${permUI.dept}</b></span>\n                </div>\n                <button id="permSaveBtn" onclick="saveMenuPerms()"><span class="material-icons" style="font-size:18px">save</span> บันทึกสิทธิ์</button>\n            </div>\n        </div>\n    </div>`;
   _permRenderGroups();
 };
 
@@ -902,10 +890,10 @@ window.hasUserPerm = function(menuId) {
   try {
     perms = typeof SETTINGS['dept_menu_rules'] === 'string' ? JSON.parse(SETTINGS['dept_menu_rules']) : SETTINGS['dept_menu_rules'] || {};
   } catch (e) {}
-  let uDept = (window.currentUser.department || 'AM').trim();
-  if (uDept === 'SPECIAL') uDept = 'AM';
+  let uDept = window.normDept(window.currentUser.department);
+  if (uDept === 'SPECIAL') uDept = window.defaultDeptId();
   let set = perms[uDept];
-  if (!Array.isArray(set)) set = perms['AM'] || [];
+  if (!Array.isArray(set)) set = perms[window.deptFamily(uDept)] || perms[window.defaultDeptId()] || [];
   return set.includes(menuId);
 };
 
@@ -1017,10 +1005,10 @@ window.SHIFT_GROUPS_ALL = {
 window._slotsViewerDept = function() {
   let d = String(window.currentUser && window.currentUser.department || '').trim().toUpperCase();
   if (!d) return '';
-  if (d === 'TRAINER') d = 'AMQL';
+  d = window.normDept(d);
   const all = window.SHIFT_GROUPS_ALL || {};
   if (Object.prototype.hasOwnProperty.call(all, d)) return d;
-  return /^OD/.test(d) ? 'OD' : 'AM';
+  return window.deptFamily(d);
 };
 
 window.sortSlotsByShift = function(shift, arr) {
@@ -1073,7 +1061,7 @@ window.applyCustomTimeSlots = function() {
         OD: JSON.parse(JSON.stringify(flat))
       };
     }
-    for (const dep of [ 'AM', 'OD' ]) window.SHIFT_GROUPS_ALL[dep] = window.SHIFT_GROUPS_ALL[dep] || {};
+    for (const dep of window.getDeptIds('ops')) window.SHIFT_GROUPS_ALL[dep] = window.SHIFT_GROUPS_ALL[dep] || {};
     const vd = window._slotsViewerDept();
     SHIFT_GROUPS = vd ? window.SHIFT_GROUPS_ALL[vd] || {} : {};
   } catch (e) {
@@ -1283,7 +1271,7 @@ window._ts = window._ts || { shift: '', work: null, dirty: 0 };
 window._tsDepts = function() {
   const sys = typeof window.getSystemDepts === 'function' ? window.getSystemDepts() : [];
   const have = Object.keys(window.SHIFT_GROUPS_ALL || {});
-  const all = [ ...new Set([ 'AM', 'OD', ...sys, ...have ]) ];
+  const all = [ ...new Set([ ...sys, ...have ]) ];
   return all.filter((d => d && typeof d === 'string'));
 };
 
@@ -1295,7 +1283,7 @@ window._tsWork = function() {
     window._tsDepts().forEach((d => {
       if (T.work[d] && Object.keys(T.work[d]).length) return;
       const R = window.getBreakSlotRules();
-      const fb = R.newDeptFrom === '' ? '' : (R.newDeptFrom === 'OD' || /^OD/.test(d) ? 'OD' : 'AM');
+      const fb = R.newDeptFrom === '' ? '' : (window.isDeptId(R.newDeptFrom) ? R.newDeptFrom : window.deptFamily(d));
       T.work[d] = fb ? JSON.parse(JSON.stringify(T.work[fb] || {})) : {};
     }));
     T.dirty = 0;

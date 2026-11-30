@@ -24,11 +24,7 @@
             <section id="staffSwapView">
                 <div class="sw-card sw-toolbar">
                     <div class="sw-tb-row">
-                        <div class="sw-seg" role="tablist" aria-label="แผนก">
-                            <button onclick="setSwapDeptFilter('AM')" id="btnSwapDeptAM" class="sw-seg-btn active">AM</button>
-                            <button onclick="setSwapDeptFilter('OD')" id="btnSwapDeptOD" class="sw-seg-btn">OD</button>
-                            <button onclick="setSwapDeptFilter('AMQL')" id="btnSwapDeptAMQL" class="sw-seg-btn">ผู้สอน AM</button>
-                            <button onclick="setSwapDeptFilter('ODQL')" id="btnSwapDeptODQL" class="sw-seg-btn">ผู้สอน OD</button>
+                        <div class="sw-seg" role="tablist" aria-label="แผนก" id="swapDeptSeg">
                         </div>
                         <div class="sw-seg sw-seg-status" role="tablist" aria-label="สถานะ">
                             <button onclick="swapSetStatus('pending')" data-status="pending" class="sw-seg-btn active"><span class="material-icons">schedule</span>รอสลับ</button>
@@ -72,12 +68,7 @@
                     <div class="sw-card sw-pane">
                         <div class="sw-step"><span class="sw-n">1</span>แผนก</div>
                         <div class="sw-field">
-                            <select id="swapDeptSelect" onchange="clearExcludeStaff()">
-                                <option value="AM">แผนก AM</option>
-                                <option value="OD">แผนก OD</option>
-                                <option value="AMQL">ผู้สอน AM (AMQL)</option>
-                                <option value="ODQL">ผู้สอน OD (ODQL)</option>
-                            </select>
+                            <select id="swapDeptSelect" onchange="clearExcludeStaff()" data-dept-options></select>
                             <span class="material-icons">expand_more</span>
                         </div>
 

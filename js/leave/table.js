@@ -1,17 +1,10 @@
 window.leaveDeptUsers = function(dept) {
   const view = dept || currentViewDept;
   return GLOBAL_USER_LIST.filter((u => {
-    const uDept = u.department || 'AM';
+    const uDept = window.normDept(u.department);
     const isInSpecial = window.specialGroupUserIds && window.specialGroupUserIds.includes(String(u.id));
-    if (view === 'SPECIAL') {
-      return isInSpecial;
-    } else if (view === 'AMQL' || view === 'TRAINER_AM') {
-      return (uDept === 'AMQL' || uDept === 'TRAINER_AM') && !isInSpecial;
-    } else if (view === 'ODQL' || view === 'TRAINER_OD') {
-      return (uDept === 'ODQL' || uDept === 'TRAINER_OD') && !isInSpecial;
-    } else {
-      return uDept === view && !isInSpecial;
-    }
+    if (view === 'SPECIAL') return isInSpecial;
+    return uDept === window.normDept(view) && !isInSpecial;
   }));
 };
 
@@ -34,9 +27,9 @@ window.renderLeaveTable = function() {
     quotaN: 0
   };
   const isGlobalAdmin = canPerm('leave_manage');
-  const _d = currentViewDept || 'AM';
-  const myDeptU = String(currentUser.department || '').toUpperCase();
-  const isTrainerInThisPage = [ 'AMQL', 'ODQL' ].includes(_d) && myDeptU === _d || _d === 'TRAINER' && [ 'AMQL', 'ODQL', 'TRAINER' ].includes(myDeptU);
+  const _d = currentViewDept || window.defaultDeptId();
+  const myDeptU = window.normDept(currentUser.department);
+  const isTrainerInThisPage = window.deptIsTrainer(_d) && myDeptU === _d;
   const isAdmin = isGlobalAdmin || window.leaveCanManage(_d);
   const canViewAnyMonth = isAdmin || window.hasUserPerm('leave_view_any_month');
   const canRequest = isGlobalAdmin || window.hasUserPerm('leave_request') || currentViewDept === 'SPECIAL' || isTrainerInThisPage;
@@ -247,9 +240,7 @@ window.renderLeaveTable = function() {
       personalCounts[strUid].details[rsn]++;
     }
   }));
-  let displayDeptText = currentViewDept;
-  if (currentViewDept === 'TRAINER') displayDeptText = 'ผู้สอน';
-  if (currentViewDept === 'SPECIAL') displayDeptText = 'พนักงานใหม่';
+  let displayDeptText = currentViewDept === 'SPECIAL' ? 'พนักงานใหม่' : window.deptLabel(currentViewDept);
   const totalByShiftDay = {};
   for (let d = 1; d <= daysInMonth; d++) {
     const t = totalByShiftDay[d] = {};
@@ -350,8 +341,7 @@ window.renderLeaveTable = function() {
       let cellClass = `cursor-pointer ${shiftBgColor}`;
       let cellContent = "";
       let baseDeptColor = 'bg-rose-500';
-      if (currentViewDept === 'OD') baseDeptColor = 'bg-fuchsia-500';
-      if (currentViewDept === 'TRAINER') baseDeptColor = 'bg-indigo-500';
+      if (window.deptIsTrainer(currentViewDept)) baseDeptColor = 'bg-indigo-500'; else if (window.deptMode(currentViewDept) === 'od') baseDeptColor = 'bg-fuchsia-500';
       if (isDateLocked && !isAdmin) {
         if (isBooked) {
           let badgeStyle = getLeaveBadgeStyle(leaveReason, baseDeptColor);

@@ -76,11 +76,7 @@ window.populateClearScheduleDept = function() {
   const sel = document.getElementById('clearScheduleDept');
   if (!sel) return;
   const keep = sel.value || '';
-  const depts = typeof window.getSystemDepts === 'function' ? window.getSystemDepts() : [ 'AM', 'OD', 'AMQL' ];
-  let html = '<option value="">-- เลือกแผนก --</option>';
-  depts.forEach((d => {
-    html += `<option value="${d}">${d}</option>`;
-  }));
+  const html = window.deptOptionsHtml({ blank: '-- เลือกแผนก --' });
   sel.innerHTML = html;
   sel.value = [ ...sel.options ].some((o => o.value === keep)) ? keep : '';
   window.clearScheduleSync();
@@ -312,7 +308,7 @@ window.clearAllSchedules = async function() {
     });
     try {
       const allRows = await window.selectAllSchedulesByDate(dateVal);
-      const normDept = v => String(v || 'AM').trim().toUpperCase();
+      const normDept = v => window.normDept(v);
       const normShift = v => String(v || '').trim();
       const wantDept = normDept(deptVal);
       const wantShift = normShift(shiftVal);

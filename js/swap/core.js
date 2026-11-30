@@ -48,7 +48,7 @@ let excludeNList = [];
 
 let activeSwapTypeFilter = 'all';
 
-let activeSwapDeptFilter = 'AM';
+let activeSwapDeptFilter = (window.defaultDeptId ? window.defaultDeptId() : 'AM');
 
 let draggedSwapUser = null;
 
@@ -56,6 +56,7 @@ let currentSwapPair = null;
 
 window.openAutoSwapModal = async function() {
   if (typeof window.swapRenderPairButtons === 'function') window.swapRenderPairButtons();
+  if (typeof window.swapRenderDeptButtons === 'function') window.swapRenderDeptButtons();
   const adminPanel = document.getElementById('adminSwapControls');
   const previewPanel = document.getElementById('swapPlanPreview');
   const managerToolbar = document.getElementById('managerSwapToolbar');
@@ -131,7 +132,7 @@ window.searchExcludeStaff = function(shiftType) {
     return;
   }
   const availableUsers = GLOBAL_USER_LIST.filter((u => {
-    const uDept = u.department || 'AM';
+    const uDept = window.normDept(u.department);
     if (u.allowed_shift !== shiftId) return false;
     if (targetDept !== 'ALL' && uDept !== targetDept) return false;
     if (!u.username.toLowerCase().includes(searchText)) return false;
@@ -144,7 +145,7 @@ window.searchExcludeStaff = function(shiftType) {
       id: u.id,
       shiftType: side,
       username: u.username,
-      dept: u.department || 'AM'
+      dept: window.normDept(u.department)
     }))).join('');
   } else {
     dropdown.innerHTML = `<div class="px-3 py-2 text-gray-400 text-xs text-center">ไม่พบรายชื่อ หรือถูกเลือกไปแล้ว</div>`;
@@ -386,10 +387,10 @@ window.generateSwapPlan = async function() {
     const isAlreadyScheduled = u => alreadyIds.has(String(u.id)) || alreadyNames.has(normName(u.username));
     const skippedExisting = [];
     let mStaff = GLOBAL_USER_LIST.filter((u => {
-      const uDept = u.department || 'AM';
+      const uDept = window.normDept(u.department);
       if (u.allowed_shift !== pair.from) return false;
       if (targetDept === 'TRAINER') {
-        if (uDept === 'AM' || uDept === 'OD') return false;
+        if (!window.deptIsTrainer(uDept)) return false;
       } else if (targetDept !== 'ALL') {
         if (uDept !== targetDept) return false;
       }
@@ -401,10 +402,10 @@ window.generateSwapPlan = async function() {
       return true;
     }));
     let nStaff = pair.bidirectional ? GLOBAL_USER_LIST.filter((u => {
-      const uDept = u.department || 'AM';
+      const uDept = window.normDept(u.department);
       if (u.allowed_shift !== pair.to) return false;
       if (targetDept === 'TRAINER') {
-        if (uDept === 'AM' || uDept === 'OD') return false;
+        if (!window.deptIsTrainer(uDept)) return false;
       } else if (targetDept !== 'ALL') {
         if (uDept !== targetDept) return false;
       }

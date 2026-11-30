@@ -449,7 +449,7 @@ window._doRenderManagerList = function() {
     if (deptFilter !== 'ALL' || shiftFilter !== 'ALL') {
       const dbUser = dbUserMap[s.id];
       if (!dbUser) return false;
-      if (deptFilter !== 'ALL' && (dbUser.department || 'AM') !== deptFilter) matchDept = false;
+      if (deptFilter !== 'ALL' && window.normDept(dbUser.department) !== deptFilter) matchDept = false;
       if (shiftFilter !== 'ALL' && dbUser.allowed_shift !== shiftFilter) matchShift = false;
     }
     if (onlyMismatch && !mismatchMap[s.id]) return false;
@@ -463,7 +463,7 @@ window._doRenderManagerList = function() {
   }
   container.innerHTML = filtered.map((s => {
     const dbUser = dbUserMap[s.id];
-    let tagHtml = dbUser ? `<span class="bg-indigo-900/50 text-indigo-300 px-2 py-0.5 rounded text-[10px] font-bold border border-indigo-700/50 ml-2 shadow-sm">${dbUser.department || 'AM'} | ${dbUser.allowed_shift.replace('กะ', '')}</span>` : `<span class="bg-slate-700 text-gray-400 px-2 py-0.5 rounded text-[10px] font-bold ml-2">ไม่พบในระบบลงเวลา</span>`;
+    let tagHtml = dbUser ? `<span class="bg-indigo-900/50 text-indigo-300 px-2 py-0.5 rounded text-[10px] font-bold border border-indigo-700/50 ml-2 shadow-sm">${window.deptLabel(dbUser.department)} | ${dbUser.allowed_shift.replace('กะ', '')}</span>` : `<span class="bg-slate-700 text-gray-400 px-2 py-0.5 rounded text-[10px] font-bold ml-2">ไม่พบในระบบลงเวลา</span>`;
     if (duplicateSet.has(s.id)) {
       tagHtml += `<button onclick="openDuplicateModal()" \n                class="ml-2 inline-flex items-center gap-1 bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow-md border border-purple-400"\n                title="มี Discord ซ้ำกับชื่อนี้ - กดเพื่อดูรายการ">\n                <span class="material-icons text-[12px]">people_alt</span> ซ้ำ\n            </button>`;
     }
@@ -498,10 +498,11 @@ window.renderGroupList = function() {
     const count = extStaffGroups[g].length;
     let colorClass = 'text-emerald-400 border-slate-600 hover:border-emerald-500';
     let bgClass = 'bg-slate-800 hover:bg-slate-700/50';
-    if (g.startsWith('AM') || g.startsWith('AMQL')) {
+    const _gd = String(g).split(/\s+/)[0];
+    if (window.isDeptId(_gd) && window.deptMode(_gd) === 'am') {
       colorClass = 'text-blue-400 border-blue-900/50 hover:border-blue-400';
       bgClass = 'bg-[#0f172a] hover:bg-[#1e293b]';
-    } else if (g.startsWith('OD')) {
+    } else if (window.isDeptId(_gd) && window.deptMode(_gd) === 'od') {
       colorClass = 'text-pink-400 border-pink-900/50 hover:border-pink-400';
       bgClass = 'bg-[#2b1b2e]/60 hover:bg-[#2b1b2e]';
     } else if (g.includes('ไม่พบ') || g.includes('อิสระ')) {
@@ -533,7 +534,8 @@ window.openGroupManagerModal = function(groupName) {
   };
   const allUsersOptions = extStaffList.filter((s => !(extStaffGroups[groupName] || []).includes(s.id))).sort(((a, b) => a.name.localeCompare(b.name))).map((s => `<option value="${s.id}">${dsEsc(s.name)}</option>`)).join('');
   let headerColor = 'text-emerald-400';
-  if (groupName.startsWith('AM') || groupName.startsWith('AMQL')) headerColor = 'text-blue-400'; else if (groupName.startsWith('OD')) headerColor = 'text-pink-400';
+  const _hd = String(groupName).split(/\s+/)[0];
+  if (window.isDeptId(_hd) && window.deptMode(_hd) === 'am') headerColor = 'text-blue-400'; else if (window.isDeptId(_hd) && window.deptMode(_hd) === 'od') headerColor = 'text-pink-400';
   Swal.fire({
     html: `\n            <div class="text-left mt-2">\n                <div class="flex justify-between items-center mb-5 pb-4 border-b border-slate-700">\n                    <div class="text-xl font-black ${headerColor}">${groupName}</div>\n                    <span class="bg-slate-700 text-gray-300 text-xs px-3 py-1.5 rounded-full font-bold shadow-inner" id="modalMemberCount">${(extStaffGroups[groupName] || []).length} คน</span>\n                </div>\n\n                <div class="bg-slate-900 p-4 rounded-xl border border-slate-700 mb-5 shadow-inner">\n                    <label class="text-xs font-bold text-emerald-400 flex items-center gap-1.5 mb-2"><span class="material-icons text-[16px]">person_add</span> เพิ่มพนักงานเข้ากลุ่ม</label>\n                    <div class="flex gap-2">\n                        <select id="addMemberSelect" class="flex-1 bg-slate-800 border border-slate-600 text-white rounded-lg p-2.5 text-sm outline-none focus:border-emerald-500 font-bold cursor-pointer">\n                            <option value="">-- เลือกจากรายชื่อ --</option>\n                            ${allUsersOptions}\n                        </select>\n                        <button onclick="addUserToGroup('${groupName}')" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-lg font-bold transition shadow-md whitespace-nowrap flex items-center gap-1 active:scale-95">\n                            <span class="material-icons text-[16px]">add_circle</span> เพิ่ม\n                        </button>\n                    </div>\n                </div>\n\n                <div class="text-xs font-bold text-gray-500 mb-2 uppercase tracking-widest">รายชื่อสมาชิกปัจจุบัน</div>\n                <div class="max-h-[40vh] overflow-y-auto custom-scrollbar pr-2" id="modalMemberList">\n                    ${window.renderModalMemberList(groupName)}\n                </div>\n                \n                <div class="mt-4 pt-4 border-t border-slate-700 flex justify-start">\n                    <button onclick="renameGroup('${groupName}'); Swal.close();" class="text-xs font-bold text-amber-500 hover:text-amber-400 bg-amber-500/10 px-3 py-1.5 rounded-lg border border-amber-500/30 transition flex items-center gap-1">\n                        <span class="material-icons text-[14px]">edit</span> เปลี่ยนชื่อกลุ่ม\n                    </button>\n                </div>\n            </div>\n        `,
     showConfirmButton: false,

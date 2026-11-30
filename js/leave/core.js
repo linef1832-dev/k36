@@ -1,6 +1,6 @@
 let currentCalendarDate = new Date;
 
-let currentViewDept = 'AM';
+let currentViewDept = '';
 
 window.activeLeaveType = 'X';
 
@@ -131,40 +131,11 @@ window.setLeaveType = function(type) {
   }
 };
 
-const LEAVE_LEGACY_PERMS = {
-  AM: [ 'leave_am', 'leave_manage_am' ],
-  OD: [ 'leave_od', 'leave_manage_od' ],
-  AMQL: [ 'leave_trainer', 'leave_manage_trainer' ],
-  ODQL: [ 'leave_trainer', 'leave_manage_trainer' ],
-  TRAINER: [ 'leave_trainer', 'leave_manage_trainer' ],
-  SPECIAL: [ 'leave_new', 'leave_manage_new' ]
-};
-
-window.leaveDeptKey = d => String(d || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-
-window.leavePermIds = function(d) {
-  return LEAVE_LEGACY_PERMS[d] || [ `leave_view_${window.leaveDeptKey(d)}`, `leave_manage_${window.leaveDeptKey(d)}` ];
-};
-
-window.leaveDeptLabel = function(d) {
-  return {
-    AMQL: 'ผู้สอน AM',
-    ODQL: 'ผู้สอน OD',
-    TRAINER: 'ผู้สอน',
-    SPECIAL: 'พนักงานใหม่'
-  }[d] || d;
-};
-
-window.leaveAllDepts = function() {
-  let sys = [];
-  try {
-    sys = typeof window.getSystemDepts === 'function' ? window.getSystemDepts() : [];
-  } catch (e) {}
-  const set = [ ...new Set([ 'AM', 'OD', 'AMQL', 'ODQL', ...sys ].map((x => String(x || '').trim().toUpperCase())).filter((x => x && x !== 'TRAINER' && x !== 'NEW' && x !== 'SPECIAL'))) ];
-  const side = x => /^OD/.test(x) ? 1 : /^AM/.test(x) ? 0 : 2;
-  set.sort(((a, b) => side(a) - side(b) || (a.length - b.length) || a.localeCompare(b)));
-  return [ ...set, 'SPECIAL' ];
-};
+window.leaveDeptKey = d => window.deptPermKey(d);
+window.leavePermIds = function(d) { return window.leavePermIdsOf(d); };
+window.leaveDeptLabel = function(d) { return d === 'SPECIAL' ? 'พนักงานใหม่' : window.deptLabel(d); };
+// แท็บวันหยุด = ทุกแผนกจากรายการแผนก (ตามลำดับที่ตั้ง) + กลุ่มพิเศษ
+window.leaveAllDepts = function() { return [ ...window.getDeptIds(), 'SPECIAL' ]; };
 
 window.leaveCanManage = function(d) {
   if (typeof canPerm === 'function' && canPerm('leave_manage')) return true;
@@ -178,7 +149,7 @@ window.leaveCanView = function(d) {
   if (typeof canPerm === 'function' && canPerm('leave_manage')) return true;
   if (d === 'SPECIAL') {
     const inGrp = (window.specialGroupUserIds || []).includes(String(currentUser && currentUser.id));
-    const isTr = [ 'AMQL', 'ODQL', 'TRAINER' ].includes(currentUser && currentUser.department);
+    const isTr = window.deptIsTrainer(currentUser && currentUser.department);
     return inGrp || isTr || window.hasUserPerm('leave_new') || window.leaveCanManage(d);
   }
   return window.hasUserPerm(window.leavePermIds(d)[0]) || window.leaveCanManage(d);
@@ -206,7 +177,7 @@ function _leaveEnsureDeptSettings(d) {
 window.renderLeaveDeptTabs = function() {
   const box = document.getElementById('leaveDeptTabs');
   if (!box) return;
-  const icon = d => d === 'SPECIAL' ? 'star' : /QL$/.test(d) ? 'school' : /^OD/.test(d) ? 'groups' : 'business';
+  const icon = d => d === 'SPECIAL' ? 'star' : window.deptIsTrainer(d) ? 'school' : window.deptMode(d) === 'od' ? 'groups' : 'business';
   const esc = window.escapeHtml || (x => x);
   box.innerHTML = window.leaveAllDepts().filter((d => window.leaveCanView(d))).map((d => `<button type="button" data-dept="${esc(d)}" onclick="switchDept(this.dataset.dept)" id="btn${esc(d)}" class="dept-segment-btn${d === currentViewDept ? ' active' : ''}"><span class="material-icons text-sm">${icon(d)}</span> ${esc(window.leaveDeptLabel(d))}</button>`)).join('');
 };
@@ -219,7 +190,7 @@ window.switchDept = function(dept) {
     btn.classList.remove('active', 'text-rose-600', 'text-fuchsia-600', 'text-cyan-500', 'text-indigo-500', 'text-amber-500');
     if (d === dept) {
       btn.classList.add('active');
-      btn.classList.add(d === 'SPECIAL' ? 'text-amber-500' : /QL$/.test(d) || d === 'TRAINER' ? 'text-indigo-500' : /^OD/.test(d) ? 'text-fuchsia-600' : 'text-rose-600');
+      btn.classList.add(d === 'SPECIAL' ? 'text-amber-500' : window.deptIsTrainer(d) ? 'text-indigo-500' : window.deptMode(d) === 'od' ? 'text-fuchsia-600' : 'text-rose-600');
     }
   }));
   const label = document.getElementById('currentDeptLabel');
@@ -229,7 +200,7 @@ window.switchDept = function(dept) {
   if (label) label.innerText = displayDeptName;
   if (targetLabel) targetLabel.innerText = displayDeptName;
   if (saveLabel) saveLabel.innerText = displayDeptName;
-  let colorClass = dept === 'SPECIAL' ? 'bg-amber-500' : /QL$/.test(dept) || dept === 'TRAINER' ? 'bg-indigo-600' : /^OD/.test(dept) ? 'bg-fuchsia-600' : 'bg-rose-600';
+  let colorClass = dept === 'SPECIAL' ? 'bg-amber-500' : window.deptIsTrainer(dept) ? 'bg-indigo-600' : window.deptMode(dept) === 'od' ? 'bg-fuchsia-600' : 'bg-rose-600';
   if (label) label.className = `text-[10px] ${colorClass} px-2 rounded shadow transition-colors duration-300`;
   const btnManage = document.getElementById('btnManageNewStaff');
   if (btnManage) btnManage.classList.toggle('hidden', dept !== 'SPECIAL');
@@ -329,7 +300,7 @@ window.initLeaveTable = async function() {
   if (controls) {
     if (canManage) controls.classList.remove('hidden'); else controls.classList.add('hidden');
   }
-  const _dept = currentViewDept || 'AM';
+  const _dept = currentViewDept || window.defaultDeptId();
   const canManageThisDept = window.leaveCanManage(_dept);
   const typeToolbar = document.getElementById('leaveTypeToolbar');
   if (typeToolbar) {
@@ -358,9 +329,8 @@ window.initLeaveTable = async function() {
   subscribeSettingsChanges();
   subscribeScheduledTasksChanges();
   const visibleDepts = window.leaveAllDepts().filter((d => window.leaveCanView(d)));
-  let myDept = String(currentUser.department || 'AM').toUpperCase();
-  if (myDept === 'TRAINER') myDept = 'AMQL';
-  if (!visibleDepts.includes(myDept)) myDept = visibleDepts[0] || 'AM';
+  let myDept = window.normDept(currentUser.department);
+  if (!visibleDepts.includes(myDept)) myDept = visibleDepts[0] || window.defaultDeptId();
   switchDept(myDept);
   if (window.leaveCheckInterval) {
     clearInterval(window.leaveCheckInterval);
@@ -733,14 +703,12 @@ function subscribeLeaveChanges() {
       }
       if (!changedUserId) return;
       const tUser = GLOBAL_USER_LIST.find((u => String(u.id) === String(changedUserId)));
-      const tDept = tUser ? tUser.department || 'AM' : 'AM';
+      const tDept = window.normDept(tUser ? tUser.department : '');
       let shouldRenderTable = false;
       if (currentViewDept === 'SPECIAL' && window.specialGroupUserIds && window.specialGroupUserIds.includes(String(changedUserId))) {
         shouldRenderTable = true;
-      } else if (currentViewDept === 'AMQL' || currentViewDept === 'TRAINER_AM') {
-        if (tDept === 'AMQL' || tDept === 'TRAINER_AM') shouldRenderTable = true;
-      } else if (currentViewDept === 'ODQL' || currentViewDept === 'TRAINER_OD') {
-        if (tDept === 'ODQL' || tDept === 'TRAINER_OD') shouldRenderTable = true;
+      } else if (window.isDeptId(currentViewDept)) {
+        if (tDept === currentViewDept) shouldRenderTable = true;
       } else if (tDept === currentViewDept) {
         shouldRenderTable = true;
       }

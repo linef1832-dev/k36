@@ -1,8 +1,9 @@
+// แผนกที่ตารางหน้าที่ของคนนี้อาจอยู่: แผนกตัวเอง + แผนกปฏิบัติการที่สังกัด + ผู้สอนในสังกัดเดียวกัน
 window.k36DutyDepts = function(u) {
-  const raw = String(u && u.department || 'AM');
-  const n = raw === 'TRAINER' ? 'AMQL' : raw;
-  const side = /^OD/i.test(n) ? 'OD' : 'AM';
-  return [ ...new Set([ n, side, side === 'OD' ? 'ODQL' : 'AMQL' ]) ];
+  const n = window.normDept(u && u.department);
+  const fam = window.deptFamily(n);
+  const trainers = window.getDepts('trainer').filter((d => d.family === fam)).map((d => d.id));
+  return [ ...new Set([ n, fam, ...trainers ]) ];
 };
 
 window.k36WorkDate = function() {
@@ -81,7 +82,7 @@ window.updateDashboardUserInfo = function() {
     _uTagEl.innerHTML = window.getTagBadge && _tag ? window.getTagBadge(_tag, currentUser?.department) : '';
   }
   if (document.getElementById('checkTypeDisplay')) document.getElementById('checkTypeDisplay').innerText = window.currentUser.check_type === 'shift' ? 'เช็คโควตากะ' : 'เช็คโควตาทีม';
-  if (document.getElementById('quotaDisplay')) document.getElementById('quotaDisplay').innerText = window.currentUser.department || 'AM';
+  if (document.getElementById('quotaDisplay')) document.getElementById('quotaDisplay').innerText = window.deptLabel(window.currentUser.department);
   if (typeof SETTINGS !== 'undefined') {
     if (document.getElementById('periodLimitDisplay')) document.getElementById('periodLimitDisplay').innerText = SETTINGS.period_limit || 1;
     if (document.getElementById('limitDisplay')) document.getElementById('limitDisplay').innerText = SETTINGS.daily_limit || 2;
@@ -302,7 +303,7 @@ window.renderSlotChips = function() {
   const sel = document.getElementById('tSlot');
   if (!box || !sel) return;
   const opts = [ ...sel.options ].filter((o => o.value));
-  const _vd = typeof window._slotsViewerDept === 'function' ? window._slotsViewerDept() : 'AM';
+  const _vd = typeof window._slotsViewerDept === 'function' ? window._slotsViewerDept() : window.defaultDeptId();
   if (!_vd) {
     window._pickedSlots = [];
     box.innerHTML = `<div style="border:1px dashed rgba(244,63,94,.45);background:rgba(244,63,94,.06);border-radius:14px;padding:18px 12px;text-align:center"><div style="font-weight:900;font-size:13px;color:var(--k-red-tx)">คุณยังไม่มีแผนก</div><div style="font-size:11.5px;color:var(--k-mute);margin-top:4px">ลงเวลาพักไม่ได้จนกว่าผู้ดูแลจะกำหนดแผนกให้ — แจ้งหัวหน้า/ผู้ดูแลระบบ</div></div>`;
@@ -537,8 +538,7 @@ async function _doRefreshTimeSlots() {
     return;
   }
   const shiftName = shiftEl.value;
-  const _rawDep = window.currentUser?.department || 'AM';
-  const myDep = _rawDep === 'TRAINER' ? 'AMQL' : _rawDep;
+  const myDep = window.normDept(window.currentUser?.department);
   const dateVal = dateEl.value;
   const now = Date.now();
   const _bypass = canPerm('dashboard_bypass_rules');
@@ -576,9 +576,9 @@ async function _doRefreshTimeSlots() {
               }
             }));
           }
-          if (myDep === 'ODQL') {
+          if (window.deptMulti(myDep)) {
             try {
-              const {data: supRow} = await appDB.from('settings').select('value').eq('key', `duty_odql_sup_${dateVal}_${shiftName}`).maybeSingle();
+              const {data: supRow} = await appDB.from('settings').select('value').eq('key', window.dutyMultiSupKey(myDep, dateVal, shiftName)).maybeSingle();
               const sm = supRow && supRow.value ? JSON.parse(supRow.value) || {} : {};
               (sm[String(currentUser.id)] || []).forEach((t => {
                 if (t && !assignedTeams.includes(t)) assignedTeams.push(t);
@@ -602,7 +602,7 @@ async function _doRefreshTimeSlots() {
     window._myCoverageMap = _bypass ? null : coverageMap;   // bypass = ไม่ติดกฎเหลือเฝ้า
     window._myPairMap = _bypass ? null : pairMap;           // bypass = ข้ามกฎคู่หลัก–รองด้วย
     window._myJobs = myJobs;
-    const _lockable = !_bypass && currentUser.check_type !== 'shift' && [ 'AM', 'OD' ].includes(myDep);
+    const _lockable = !_bypass && currentUser.check_type !== 'shift' && window.deptIsOps(myDep);
     const _inRoster = coverageMap && ((coverageMap.combinedOf && coverageMap.combinedOf[currentUser.username] || []).length > 0 || assignedTeams.length > 0);
     window._rosterMissing = _lockable ? !coverageMap ? 'no_roster' : !_inRoster ? 'not_in' : false : false;
     const oldVal = teamSelect.value;
@@ -683,7 +683,7 @@ async function _doRefreshTimeSlots() {
     {
       times.forEach((time => {
         const slotB = (bookings || []).filter((b => b.time_slot === time));
-        const deptBooked = slotB.filter((b => (b.department || 'AM') === myDep)).length;
+        const deptBooked = slotB.filter((b => window.normDept(b.department) === myDep)).length;
         let isFull = false, statusText = '', freeN = null, fullReason = '';
         const _bk = typeof window.bsrCheckBooking === 'function' && !_bypass ? window.bsrCheckBooking(dateVal, shiftName, time, (bookings || []).filter((b => b.staff_name === currentUser.username))) : { ok: true };
         if (!_bk.ok) { isFull = true; fullReason = _bk.msg; }
@@ -921,7 +921,7 @@ window.subscribeDashboardChanges = function() {
       if (typeof window.refreshTimeSlots === 'function') window.refreshTimeSlots();
     } else if (key.startsWith('duty_roster_') || key.startsWith('duty_od_rooms_')) {
       if (typeof _rosterCache !== 'undefined') delete _rosterCache[key];
-      const myDep = window.currentUser && window.currentUser.department || 'AM';
+      const myDep = window.normDept(window.currentUser && window.currentUser.department);
       const relevant = window.k36DutyDepts(window.currentUser).some((dp => key.startsWith(`duty_roster_${dp}_`))) || /^OD/i.test(myDep) && key.startsWith('duty_od_rooms_');
       if (!relevant) return;
       window._myTodayRefresh();
@@ -991,7 +991,7 @@ window.subscribeDashboardChanges = function() {
       const deptFilterForSummary = document.getElementById('summaryDeptFilter') ? document.getElementById('summaryDeptFilter').value : 'all';
       let dataForSummary = dataToRender;
       if (deptFilterForSummary !== 'all') {
-        dataForSummary = dataToRender.filter((i => (i.department || 'AM') === deptFilterForSummary));
+        dataForSummary = dataToRender.filter((i => window.normDept(i.department) === deptFilterForSummary));
       }
       clearTimeout(window.realtimeRenderTimer);
       window.realtimeRenderTimer = setTimeout((() => {
@@ -1170,8 +1170,7 @@ window.checkMissingLunch = async function() {
     const rsm = typeof window.k36RosterShiftMap === 'function' ? await window.k36RosterShiftMap(dateVal) : {};
     GLOBAL_USER_LIST.forEach((u => {
       const effShift = typeof window.k36EffShift === 'function' ? window.k36EffShift(u, rsm) : u.allowed_shift;
-      if (/QL$/i.test(String(u.department || ''))) return;
-      if (u.department === 'TRAINER' || u.department === 'NEW') return;
+      if (window.deptIsTrainer(u.department) || window.normDept(u.department) === 'NEW') return;
       if (!window.isShiftId(effShift)) return;
       if (onLeaveNames.includes(u.username)) return;
       const userBookedTimes = bookingCounts[u.username] || 0;
@@ -1179,7 +1178,7 @@ window.checkMissingLunch = async function() {
         const missingAmt = dailyQuota - userBookedTimes;
         window.tempMissingStaffData[effShift].push({
           name: u.username,
-          dept: u.department || 'AM',
+          dept: window.normDept(u.department),
           missingAmount: missingAmt
         });
         missingCount++;
@@ -1197,7 +1196,7 @@ window.checkMissingLunch = async function() {
     const defaultShift = currentShiftEl ? currentShiftEl.value : 'all';
     Swal.fire({
       title: `<div class="text-lg font-black text-slate-800 dark:text-white flex items-center gap-2 border-b border-slate-200 dark:border-slate-700 pb-3"><span class="material-icons text-indigo-500 text-3xl">person_search</span> รายชื่อคนที่ยังไม่ลงเวลา (หรือลงไม่ครบ)</div>`,
-      html: `\n                <div class="text-xs text-gray-500 dark:text-gray-400 text-left mb-3">ระบบคัดกรองพนักงานที่ยังลงเวลา <span class="text-red-500 font-bold underline">ไม่ครบ ${dailyQuota} ครั้ง</span> (รวมที่แสดง: <span id="missingTotalCount" class="text-indigo-500 font-bold">${missingCount}</span> คน)</div>\n                <div class="flex gap-2 mb-3 border-b border-gray-100 dark:border-slate-700 pb-3">\n                    <select id="missingShiftFilter" onchange="renderMissingList()" class="flex-1 bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-xl p-2.5 text-xs font-bold outline-none cursor-pointer shadow-inner focus:border-indigo-500 transition">\n                        <option value="all">🌐 ทุกกะ</option>\n                        ${window.getShifts().map((sd => `<option value="${sd.id}" ${defaultShift === sd.id ? 'selected' : ''}>${sd.label}</option>`)).join('')}\n                    </select>\n                    <select id="missingDeptFilter" onchange="renderMissingList()" class="flex-1 bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-xl p-2.5 text-xs font-bold outline-none cursor-pointer shadow-inner focus:border-indigo-500 transition">\n                        <option value="all">🏢 ทุกแผนก</option>\n                        <option value="AM">เฉพาะ AM</option>\n                        <option value="OD">เฉพาะ OD</option>\n                    </select>\n                </div>\n                <div id="missingListContainer" class="text-left max-h-[45vh] overflow-y-auto custom-scrollbar pr-2 pb-2"></div>\n            `,
+      html: `\n                <div class="text-xs text-gray-500 dark:text-gray-400 text-left mb-3">ระบบคัดกรองพนักงานที่ยังลงเวลา <span class="text-red-500 font-bold underline">ไม่ครบ ${dailyQuota} ครั้ง</span> (รวมที่แสดง: <span id="missingTotalCount" class="text-indigo-500 font-bold">${missingCount}</span> คน)</div>\n                <div class="flex gap-2 mb-3 border-b border-gray-100 dark:border-slate-700 pb-3">\n                    <select id="missingShiftFilter" onchange="renderMissingList()" class="flex-1 bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-xl p-2.5 text-xs font-bold outline-none cursor-pointer shadow-inner focus:border-indigo-500 transition">\n                        <option value="all">🌐 ทุกกะ</option>\n                        ${window.getShifts().map((sd => `<option value="${sd.id}" ${defaultShift === sd.id ? 'selected' : ''}>${sd.label}</option>`)).join('')}\n                    </select>\n                    <select id="missingDeptFilter" onchange="renderMissingList()" class="flex-1 bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-xl p-2.5 text-xs font-bold outline-none cursor-pointer shadow-inner focus:border-indigo-500 transition">\n                        <option value="all">🏢 ทุกแผนก</option>\n                        ${window.getDepts().map((d => `<option value="${d.id}">เฉพาะ ${d.label}</option>`)).join('')}\n                    </select>\n                </div>\n                <div id="missingListContainer" class="text-left max-h-[45vh] overflow-y-auto custom-scrollbar pr-2 pb-2"></div>\n            `,
       showCloseButton: true,
       showConfirmButton: false,
       width: '600px',
@@ -1395,7 +1394,7 @@ window._renderMyTodayNow = async function() {
   const todayIso = window.k36WorkDate();
   const dateVal = window._myTodayDate || dateEl && dateEl.value || todayIso;
   const isToday = dateVal === todayIso;
-  const myDep = me.department || 'AM';
+  const myDep = window.normDept(me.department);
   const myShift = window.isShiftId(me.allowed_shift) ? me.allowed_shift : document.querySelector('input[name="shift"]:checked')?.value || '';
   const _yd = new Date(dateVal + 'T00:00:00');
   _yd.setDate(_yd.getDate() - 1);
@@ -1559,8 +1558,8 @@ window._renderMyTodayNow = async function() {
   }));
   const lvTotal = lvByMonth[thisYM].length + lvByMonth[nextYM].length;
   const _lvLimit = (() => {
-    const dk = String(me.department || 'AM').toUpperCase();
-    const v = typeof SETTINGS !== 'undefined' && (SETTINGS[`${dk}_limit`] || SETTINGS[`${/^OD/.test(dk) ? 'OD' : 'AM'}_limit`]);
+    const dk = window.normDept(me.department);
+    const v = typeof SETTINGS !== 'undefined' && (SETTINGS[`${dk}_limit`] || SETTINGS[`${window.deptFamily(dk)}_limit`]);
     return parseInt(v) || 0;
   })();
   const _lvMonthBlock = (ym, tag, accent) => {
@@ -1630,7 +1629,7 @@ window._renderMyTodayNow = async function() {
   if (configured.length) {
     heads = configured.map((c => ({
       username: c.name,
-      department: c.dept || 'AM',
+      department: c.dept || window.defaultDeptId(),
       label: c.label || 'หัวหน้า',
       allowed_shift: c.shift || '',
       telegram_id: c.telegram,
@@ -1640,8 +1639,8 @@ window._renderMyTodayNow = async function() {
   } else {
     heads = [];
   }
-  const groupOrder = [ myDep, ...[ 'AM', 'OD' ].filter((d => d !== myDep)), 'ทุกแผนก' ];
-  const groupTitle = d => d === 'ทุกแผนก' ? '⭐ ผู้จัดการ / ดูแลทุกแผนก' : `หัวหน้า ${d}`;
+  const groupOrder = [ myDep, ...window.getDeptIds('ops').filter((d => d !== myDep)), 'ทุกแผนก' ];
+  const groupTitle = d => d === 'ทุกแผนก' ? '⭐ ผู้จัดการ / ดูแลทุกแผนก' : `หัวหน้า ${window.deptLabel(d)}`;
   const renderOne = u => {
     const b = _mtShiftBadge(u.allowed_shift);
     const ini = _mtEsc(String(u.username || '?').substring(0, 2).toUpperCase());
@@ -1651,9 +1650,9 @@ window._renderMyTodayNow = async function() {
   };
   const groups = groupOrder.map((d => ({
     d: d,
-    items: heads.filter((u => (u.department || 'AM') === d))
+    items: heads.filter((u => window.normDept(u.department) === d))
   }))).filter((g => g.items.length));
-  heads.filter((u => !groupOrder.includes(u.department || 'AM'))).forEach((u => {
+  heads.filter((u => !groupOrder.includes(window.normDept(u.department)))).forEach((u => {
     let g = groups.find((x => x.d === u.department));
     if (!g) {
       g = {
@@ -1694,13 +1693,13 @@ window.renderHeadContactsEditor = async function() {
   await window.loadHeadContacts(true);
   const list = window._headContacts;
   const esc = v => window.escapeHtml ? window.escapeHtml(v) : String(v ?? '');
-  const depts = [ 'AM', 'OD', 'ทุกแผนก' ];
+  const depts = [ ...window.getDeptIds('ops'), 'ทุกแผนก' ];
   const shifts = [ '', ...window.getShiftIds() ];
   if (!list.length) {
     box.innerHTML = `<div class="text-center text-gray-500 text-xs py-8 border border-dashed border-slate-700 rounded-xl">ยังไม่มีรายชื่อ — กด "เพิ่มคน" เพื่อเริ่ม<br><span class="text-[10px]">(ถ้าไม่ตั้ง ระบบจะดึงแอดมิน/หัวหน้าจากรายชื่อพนักงานให้อัตโนมัติ)</span></div>`;
     return;
   }
-  box.innerHTML = `\n        <div class="grid text-[10px] text-gray-500 font-bold px-2" style="grid-template-columns:34px 1.2fr .8fr .9fr .9fr 1.2fr 1fr 1.2fr 70px;gap:6px">\n            <div>#</div><div>ชื่อที่แสดง</div><div>แผนก</div><div>ตำแหน่ง/ป้าย</div><div>กะ</div><div>Telegram (@ หรือลิงก์)</div><div>Discord ID</div><div>หมายเหตุ</div><div></div>\n        </div>` + list.map(((c, i) => `\n        <div class="grid items-center bg-slate-900/60 border border-slate-700 rounded-xl px-2 py-2" style="grid-template-columns:34px 1.2fr .8fr .9fr .9fr 1.2fr 1fr 1.2fr 70px;gap:6px">\n            <div class="text-xs text-gray-500 font-bold text-center">${i + 1}</div>\n            <input data-f="name" data-i="${i}" value="${esc(c.name || '')}" placeholder="ชื่อ" class="hc-in">\n            <select data-f="dept" data-i="${i}" class="hc-in">${depts.map((d => `<option value="${d}" ${(c.dept || 'AM') === d ? 'selected' : ''}>${d}</option>`)).join('')}</select>\n            <input data-f="label" data-i="${i}" value="${esc(c.label || 'หัวหน้า')}" placeholder="เช่น หัวหน้า AM" class="hc-in">\n            <select data-f="shift" data-i="${i}" class="hc-in">${shifts.map((sv => `<option value="${sv}" ${(c.shift || '') === sv ? 'selected' : ''}>${sv || 'ทุกกะ'}</option>`)).join('')}</select>\n            <input data-f="telegram" data-i="${i}" value="${esc(c.telegram || '')}" placeholder="@username" class="hc-in">\n            <input data-f="discord" data-i="${i}" value="${esc(c.discord || '')}" placeholder="Discord ID / ชื่อ" class="hc-in">\n            <input data-f="note" data-i="${i}" value="${esc(c.note || '')}" placeholder="เช่น ติดต่อเรื่องเวร" class="hc-in">\n            <div class="flex gap-1 justify-end">\n                <button onclick="moveHeadContact(${i},-1)" class="text-gray-400 hover:text-white p-1" title="เลื่อนขึ้น"><span class="material-icons text-sm">arrow_upward</span></button>\n                <button onclick="moveHeadContact(${i},1)" class="text-gray-400 hover:text-white p-1" title="เลื่อนลง"><span class="material-icons text-sm">arrow_downward</span></button>\n                <button onclick="removeHeadContact(${i})" class="text-red-400 hover:text-red-300 p-1" title="ลบ"><span class="material-icons text-sm">delete</span></button>\n            </div>\n        </div>`)).join('') + `<style>.hc-in{background:var(--k-panel2);border:1px solid var(--k-line2);color:var(--k-tx);border-radius:8px;padding:7px 9px;font-size:12px;outline:none;min-width:0;width:100%}.hc-in:focus{border-color:#fbbf24}</style>`;
+  box.innerHTML = `\n        <div class="grid text-[10px] text-gray-500 font-bold px-2" style="grid-template-columns:34px 1.2fr .8fr .9fr .9fr 1.2fr 1fr 1.2fr 70px;gap:6px">\n            <div>#</div><div>ชื่อที่แสดง</div><div>แผนก</div><div>ตำแหน่ง/ป้าย</div><div>กะ</div><div>Telegram (@ หรือลิงก์)</div><div>Discord ID</div><div>หมายเหตุ</div><div></div>\n        </div>` + list.map(((c, i) => `\n        <div class="grid items-center bg-slate-900/60 border border-slate-700 rounded-xl px-2 py-2" style="grid-template-columns:34px 1.2fr .8fr .9fr .9fr 1.2fr 1fr 1.2fr 70px;gap:6px">\n            <div class="text-xs text-gray-500 font-bold text-center">${i + 1}</div>\n            <input data-f="name" data-i="${i}" value="${esc(c.name || '')}" placeholder="ชื่อ" class="hc-in">\n            <select data-f="dept" data-i="${i}" class="hc-in">${depts.map((d => `<option value="${d}" ${(c.dept || window.defaultDeptId()) === d ? 'selected' : ''}>${d === 'ทุกแผนก' ? d : window.deptLabel(d)}</option>`)).join('')}</select>\n            <input data-f="label" data-i="${i}" value="${esc(c.label || 'หัวหน้า')}" placeholder="เช่น หัวหน้า AM" class="hc-in">\n            <select data-f="shift" data-i="${i}" class="hc-in">${shifts.map((sv => `<option value="${sv}" ${(c.shift || '') === sv ? 'selected' : ''}>${sv || 'ทุกกะ'}</option>`)).join('')}</select>\n            <input data-f="telegram" data-i="${i}" value="${esc(c.telegram || '')}" placeholder="@username" class="hc-in">\n            <input data-f="discord" data-i="${i}" value="${esc(c.discord || '')}" placeholder="Discord ID / ชื่อ" class="hc-in">\n            <input data-f="note" data-i="${i}" value="${esc(c.note || '')}" placeholder="เช่น ติดต่อเรื่องเวร" class="hc-in">\n            <div class="flex gap-1 justify-end">\n                <button onclick="moveHeadContact(${i},-1)" class="text-gray-400 hover:text-white p-1" title="เลื่อนขึ้น"><span class="material-icons text-sm">arrow_upward</span></button>\n                <button onclick="moveHeadContact(${i},1)" class="text-gray-400 hover:text-white p-1" title="เลื่อนลง"><span class="material-icons text-sm">arrow_downward</span></button>\n                <button onclick="removeHeadContact(${i})" class="text-red-400 hover:text-red-300 p-1" title="ลบ"><span class="material-icons text-sm">delete</span></button>\n            </div>\n        </div>`)).join('') + `<style>.hc-in{background:var(--k-panel2);border:1px solid var(--k-line2);color:var(--k-tx);border-radius:8px;padding:7px 9px;font-size:12px;outline:none;min-width:0;width:100%}.hc-in:focus{border-color:#fbbf24}</style>`;
   box.querySelectorAll('.hc-in').forEach((el => el.addEventListener('input', (() => {
     const i = +el.dataset.i, f = el.dataset.f;
     if (window._headContacts[i]) window._headContacts[i][f] = el.value;
@@ -1714,7 +1713,7 @@ window.renderHeadContactsEditor = async function() {
 window.addHeadContactRow = function() {
   window._headContacts.push({
     name: '',
-    dept: window.currentUser && window.currentUser.department || 'AM',
+    dept: window.normDept(window.currentUser && window.currentUser.department),
     label: 'หัวหน้า',
     shift: '',
     telegram: '',
@@ -1749,7 +1748,7 @@ window._renderHeadContactsFromMemory = function() {
 window.saveHeadContacts = async function() {
   const list = (window._headContacts || []).map((c => ({
     name: String(c.name || '').trim(),
-    dept: c.dept || 'AM',
+    dept: c.dept || window.defaultDeptId(),
     label: String(c.label || '').trim() || 'หัวหน้า',
     shift: c.shift || '',
     telegram: String(c.telegram || '').trim(),

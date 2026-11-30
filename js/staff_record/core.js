@@ -79,7 +79,9 @@ const _srDateTimeShort = iso => {
   return `${d.getDate()} ${_srTH_M[d.getMonth()]} ${_srTime(iso)}`;
 };
 
-const _srGroupOf = dept => String(dept || 'AM').toUpperCase().startsWith('OD') ? 'OD' : 'AM';
+// กลุ่มหัวข้อ = แผนกปฏิบัติการที่สังกัด (ผู้สอน AM → AM)
+const _srGroupOf = dept => window.deptFamily(dept);
+const _srGroups = () => window.getDeptIds('ops');
 
 const _srTopicIn = (t, g) => !t.group || t.group === 'ALL' || t.group === g;
 
@@ -151,7 +153,8 @@ window.initStaffRecord = async function() {
   const vw = document.getElementById('srViews');
   if (vw) vw.style.display = canRank || canLog ? '' : 'none';
   if (SR.view === 'log' && !canLog || SR.view === 'rank' && !canRank) SR.view = 'sum';
-  if (!SR.topicGroup) SR.topicGroup = typeof currentUser !== 'undefined' && currentUser ? _srGroupOf(currentUser.department) : 'AM';
+  if (!SR.topicGroup || !_srGroups().includes(SR.topicGroup)) SR.topicGroup = typeof currentUser !== 'undefined' && currentUser && currentUser.department ? _srGroupOf(currentUser.department) : (_srGroups()[0] || 'AM');
+  if (typeof window.srRenderTopicGroups === 'function') window.srRenderTopicGroups();
   if (_srUsers().length === 0 && typeof fetchUsers === 'function') {
     try {
       await fetchUsers();
@@ -185,7 +188,7 @@ window.srRenderTopics = function() {
   const canEdit = _srPerm('staff_record_topics');
   box.classList.toggle('can-edit', canEdit);
   box.classList.toggle('edit-mode', canEdit && !!SR.topicEdit);
-  const g = SR.topicGroup || 'AM';
+  const g = SR.topicGroup || _srGroups()[0] || 'AM';
   document.querySelectorAll('#srApp .sr-gtabs button').forEach((b => {
     b.classList.toggle('on', b.dataset.g === g);
     const nIn = SR.pickedList.filter((u => _srGroupOf(u.department) === b.dataset.g)).length;
@@ -308,6 +311,12 @@ window.srSetKind = function(k) {
   srSyncForm();
 };
 
+// แท็บกลุ่มหัวข้อ = แผนกปฏิบัติการทั้งหมด
+window.srRenderTopicGroups = function() {
+  const box = document.querySelector('#srApp .sr-gtabs');
+  if (!box) return;
+  box.innerHTML = _srGroups().map((g => `<button type="button" data-g="${_srEsc(g)}" data-od="${window.deptMode(g) === 'od' ? '1' : '0'}" onclick="srSetTopicGroup('${_srEsc(g)}')" class="${(SR.topicGroup || _srGroups()[0]) === g ? 'on' : ''}">หัวข้อ ${_srEsc(window.deptLabel(g))}</button>`)).join('');
+};
 window.srSetTopicGroup = function(g) {
   SR.topicGroup = g;
   [ ...SR.selTopics ].forEach((n => {
@@ -327,7 +336,7 @@ window.srDeleteTopic = async function(i) {
   const t = SR.topics[i];
   if (!t) return;
   if (SR.topics.length <= 1) return Swal.fire('ลบไม่ได้', 'ต้องมีหัวข้ออย่างน้อย 1 หัวข้อ', 'warning');
-  const g = SR.topicGroup || 'AM';
+  const g = SR.topicGroup || _srGroups()[0] || 'AM';
   const shared = !t.group || t.group === 'ALL';
   const used = SR.rows.filter((r => r.topic === t.name)).length;
   const ok = await Swal.fire({
@@ -342,7 +351,7 @@ window.srDeleteTopic = async function(i) {
   if (!ok.isConfirmed) return;
   const next = shared ? SR.topics.map(((x, k) => k === i ? {
     ...x,
-    group: g === 'AM' ? 'OD' : 'AM'
+    group: _srGroups().find((x => x !== g)) || g
   } : x)) : SR.topics.filter(((_, k) => k !== i));
   if (await _srSaveTopics(next)) {
     _srLog({
@@ -362,7 +371,7 @@ window.srDeleteTopic = async function(i) {
 
 window.srAddTopic = async function() {
   if (!_srPerm('staff_record_topics')) return;
-  const g = SR.topicGroup || 'AM';
+  const g = SR.topicGroup || _srGroups()[0] || 'AM';
   const res = await Swal.fire({
     title: `เพิ่มหัวข้อใหม่ (${g})`,
     input: 'text',
@@ -400,7 +409,7 @@ window.srAddTopic = async function() {
   }
 };
 
-const SR_MT_CSS = `\n.srmt-pop.swal2-popup{padding:0 !important;width:min(720px,96vw) !important;border-radius:18px !important;overflow:hidden;background:var(--k-panel) !important;border:1px solid var(--k-line) !important}\n.srmt-pop .swal2-title{display:none !important}\n.srmt-pop .swal2-html-container{margin:0 !important;padding:0 !important;text-align:left !important;overflow:visible !important}\n.srmt-pop .swal2-actions{margin:0 !important;padding:14px 20px 18px !important;width:100%;justify-content:flex-end !important;gap:8px;border-top:1px solid var(--k-line);background:var(--k-panel2)}\n.srmt-pop .swal2-confirm{background:#E8C15A !important;color:#1b1406 !important;font-weight:900 !important;border-radius:11px !important;height:42px;padding:0 20px !important;box-shadow:0 6px 16px rgba(232,193,90,.25) !important;margin:0 !important}\n.srmt-pop .swal2-cancel{background:var(--k-btn) !important;color:var(--k-tx2) !important;border:1px solid var(--k-line3) !important;font-weight:800 !important;border-radius:11px !important;height:42px;padding:0 16px !important;margin:0 !important}\n.srmt-pop .swal2-validation-message{margin:0 20px 10px !important;border-radius:10px}\n.srmt-h{display:flex;align-items:center;gap:12px;padding:18px 20px 12px}\n.srmt-h .ic{width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:#E8C15A;color:#1b1406;flex:none}\n.srmt-h b{display:block;font-size:17px;font-weight:900;color:var(--k-tx-strong)}\n.srmt-h small{display:block;font-size:12px;font-weight:600;color:var(--k-mute)}\n.srmt-cols{display:grid;grid-template-columns:36px minmax(0,1fr) 168px 116px 34px;gap:8px;padding:0 20px 6px;font-size:11px;font-weight:800;color:var(--k-mute)}\n.srmt-list{max-height:52vh;overflow-y:auto;padding:2px 20px 4px;display:flex;flex-direction:column;gap:6px}\n.srmt-row{display:grid;grid-template-columns:36px minmax(0,1fr) 168px 116px 34px;gap:8px;align-items:center;padding:6px;border-radius:12px;background:var(--k-card);border:1px solid var(--k-line)}\n.srmt-row:focus-within{border-color:#E8C15A}\n.srmt-sw{position:relative;width:32px;height:32px;border-radius:9px;cursor:pointer;box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}\n.srmt-sw input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}\n.srmt-name{height:36px;width:100%;padding:0 10px;border-radius:9px;background:var(--k-field);border:1px solid var(--k-line2);color:var(--k-tx);font-size:13.5px;font-weight:800;outline:none}\n.srmt-name:focus{border-color:#E8C15A}\n.srmt-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:3px;border-radius:9px;background:var(--k-sunk);border:1px solid var(--k-line)}\n.srmt-seg button{height:28px;border-radius:7px;border:0;background:transparent;color:var(--k-mute);font-size:11.5px;font-weight:900;cursor:pointer}\n.srmt-seg button.on[data-g="AM"]{background:#2563eb;color:#fff}\n.srmt-seg button.on[data-g="OD"]{background:#db2777;color:#fff}\n.srmt-seg button.on[data-g="ALL"]{background:var(--k-tx2);color:var(--k-panel)}\n.srmt-lim{display:flex;align-items:center;height:36px;border-radius:9px;background:var(--k-field);border:1px solid var(--k-line2);overflow:hidden}\n.srmt-lim button{width:30px;height:100%;border:0;background:transparent;color:var(--k-tx3);font-size:16px;font-weight:900;cursor:pointer}\n.srmt-lim button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}\n.srmt-lim span{flex:1;text-align:center;font-size:12.5px;font-weight:900;color:var(--k-tx-strong);white-space:nowrap}\n.srmt-lim span.off{font-size:11px;font-weight:700;color:var(--k-mute3)}\n.srmt-del{width:34px;height:34px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--k-mute);cursor:pointer;font-size:15px;font-weight:900}\n.srmt-del:hover{background:var(--k-red-bg);border-color:var(--k-red-line);color:var(--k-red-tx)}\n.srmt-add{margin:8px 20px 4px;width:calc(100% - 40px);height:40px;border-radius:11px;border:1.5px dashed var(--k-line3);background:transparent;color:var(--k-tx3);font-size:13px;font-weight:800;cursor:pointer}\n.srmt-add:hover{border-color:#E8C15A;color:var(--k-gold-tx)}\n.srmt-foot{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 20px 14px;font-size:11.5px;color:var(--k-mute)}\n.srmt-foot b{color:var(--k-tx2)}\n@media (max-width:640px){ .srmt-cols{display:none} .srmt-row{grid-template-columns:36px minmax(0,1fr) 34px} .srmt-seg,.srmt-lim{grid-column:1/-1} }\n`;
+const SR_MT_CSS = `\n.srmt-pop.swal2-popup{padding:0 !important;width:min(720px,96vw) !important;border-radius:18px !important;overflow:hidden;background:var(--k-panel) !important;border:1px solid var(--k-line) !important}\n.srmt-pop .swal2-title{display:none !important}\n.srmt-pop .swal2-html-container{margin:0 !important;padding:0 !important;text-align:left !important;overflow:visible !important}\n.srmt-pop .swal2-actions{margin:0 !important;padding:14px 20px 18px !important;width:100%;justify-content:flex-end !important;gap:8px;border-top:1px solid var(--k-line);background:var(--k-panel2)}\n.srmt-pop .swal2-confirm{background:#E8C15A !important;color:#1b1406 !important;font-weight:900 !important;border-radius:11px !important;height:42px;padding:0 20px !important;box-shadow:0 6px 16px rgba(232,193,90,.25) !important;margin:0 !important}\n.srmt-pop .swal2-cancel{background:var(--k-btn) !important;color:var(--k-tx2) !important;border:1px solid var(--k-line3) !important;font-weight:800 !important;border-radius:11px !important;height:42px;padding:0 16px !important;margin:0 !important}\n.srmt-pop .swal2-validation-message{margin:0 20px 10px !important;border-radius:10px}\n.srmt-h{display:flex;align-items:center;gap:12px;padding:18px 20px 12px}\n.srmt-h .ic{width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:#E8C15A;color:#1b1406;flex:none}\n.srmt-h b{display:block;font-size:17px;font-weight:900;color:var(--k-tx-strong)}\n.srmt-h small{display:block;font-size:12px;font-weight:600;color:var(--k-mute)}\n.srmt-cols{display:grid;grid-template-columns:36px minmax(0,1fr) 168px 116px 34px;gap:8px;padding:0 20px 6px;font-size:11px;font-weight:800;color:var(--k-mute)}\n.srmt-list{max-height:52vh;overflow-y:auto;padding:2px 20px 4px;display:flex;flex-direction:column;gap:6px}\n.srmt-row{display:grid;grid-template-columns:36px minmax(0,1fr) 168px 116px 34px;gap:8px;align-items:center;padding:6px;border-radius:12px;background:var(--k-card);border:1px solid var(--k-line)}\n.srmt-row:focus-within{border-color:#E8C15A}\n.srmt-sw{position:relative;width:32px;height:32px;border-radius:9px;cursor:pointer;box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}\n.srmt-sw input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}\n.srmt-name{height:36px;width:100%;padding:0 10px;border-radius:9px;background:var(--k-field);border:1px solid var(--k-line2);color:var(--k-tx);font-size:13.5px;font-weight:800;outline:none}\n.srmt-name:focus{border-color:#E8C15A}\n.srmt-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:3px;border-radius:9px;background:var(--k-sunk);border:1px solid var(--k-line)}\n.srmt-seg button{height:28px;border-radius:7px;border:0;background:transparent;color:var(--k-mute);font-size:11.5px;font-weight:900;cursor:pointer}\n.srmt-seg button.on{background:#2563eb;color:#fff}\n.srmt-seg button.on[data-od="1"]{background:#db2777}\n.srmt-seg button.on[data-g="ALL"]{background:var(--k-tx2);color:var(--k-panel)}\n.srmt-lim{display:flex;align-items:center;height:36px;border-radius:9px;background:var(--k-field);border:1px solid var(--k-line2);overflow:hidden}\n.srmt-lim button{width:30px;height:100%;border:0;background:transparent;color:var(--k-tx3);font-size:16px;font-weight:900;cursor:pointer}\n.srmt-lim button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}\n.srmt-lim span{flex:1;text-align:center;font-size:12.5px;font-weight:900;color:var(--k-tx-strong);white-space:nowrap}\n.srmt-lim span.off{font-size:11px;font-weight:700;color:var(--k-mute3)}\n.srmt-del{width:34px;height:34px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--k-mute);cursor:pointer;font-size:15px;font-weight:900}\n.srmt-del:hover{background:var(--k-red-bg);border-color:var(--k-red-line);color:var(--k-red-tx)}\n.srmt-add{margin:8px 20px 4px;width:calc(100% - 40px);height:40px;border-radius:11px;border:1.5px dashed var(--k-line3);background:transparent;color:var(--k-tx3);font-size:13px;font-weight:800;cursor:pointer}\n.srmt-add:hover{border-color:#E8C15A;color:var(--k-gold-tx)}\n.srmt-foot{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 20px 14px;font-size:11.5px;color:var(--k-mute)}\n.srmt-foot b{color:var(--k-tx2)}\n@media (max-width:640px){ .srmt-cols{display:none} .srmt-row{grid-template-columns:36px minmax(0,1fr) 34px} .srmt-seg,.srmt-lim{grid-column:1/-1} }\n`;
 
 window.srManageTopics = async function() {
   if (SR.topicsLoadOk === false) return Swal.fire('ยังโหลดหัวข้อเดิมไม่สำเร็จ', 'รีเฟรชหน้าแล้วลองใหม่ (กันหัวข้อเดิมถูกทับ)', 'warning');
@@ -414,7 +423,7 @@ window.srManageTopics = async function() {
   const rowHtml = (t, i) => {
     const g = t.group || 'ALL';
     const lim = Number(t.limit) || 0;
-    return `<div class="srmt-row" data-lim="${lim}" data-g="${g}" data-orig="${_srEsc(t.name || '')}">\n            <label class="srmt-sw" style="background:${t.color}" title="กดเพื่อเปลี่ยนสี"><input type="color" value="${t.color}" oninput="this.parentElement.style.background=this.value"></label>\n            <input class="srmt-name" type="text" value="${_srEsc(t.name)}" placeholder="ชื่อหัวข้อ">\n            <div class="srmt-seg">${[ 'AM', 'OD', 'ALL' ].map((x => `<button type="button" data-g="${x}" class="${g === x ? 'on' : ''}">${x === 'ALL' ? 'ทั้งคู่' : x}</button>`)).join('')}</div>\n            <div class="srmt-lim" title="ผิดเรื่องนี้กี่ครั้ง/เดือน ถึงจะเตือน"><button type="button" data-d="-1">−</button><span class="${lim ? '' : 'off'}">${lim ? lim + ' ครั้ง' : 'ไม่เตือน'}</span><button type="button" data-d="1">+</button></div>\n            <button type="button" class="srmt-del" title="ลบหัวข้อนี้">✕</button>\n        </div>`;
+    return `<div class="srmt-row" data-lim="${lim}" data-g="${g}" data-orig="${_srEsc(t.name || '')}">\n            <label class="srmt-sw" style="background:${t.color}" title="กดเพื่อเปลี่ยนสี"><input type="color" value="${t.color}" oninput="this.parentElement.style.background=this.value"></label>\n            <input class="srmt-name" type="text" value="${_srEsc(t.name)}" placeholder="ชื่อหัวข้อ">\n            <div class="srmt-seg">${[ ..._srGroups(), 'ALL' ].map((x => `<button type="button" data-g="${x}" data-od="${x !== 'ALL' && window.deptMode(x) === 'od' ? '1' : '0'}" class="${g === x ? 'on' : ''}">${x === 'ALL' ? 'ทุกแผนก' : _srEsc(window.deptLabel(x))}</button>`)).join('')}</div>\n            <div class="srmt-lim" title="ผิดเรื่องนี้กี่ครั้ง/เดือน ถึงจะเตือน"><button type="button" data-d="-1">−</button><span class="${lim ? '' : 'off'}">${lim ? lim + ' ครั้ง' : 'ไม่เตือน'}</span><button type="button" data-d="1">+</button></div>\n            <button type="button" class="srmt-del" title="ลบหัวข้อนี้">✕</button>\n        </div>`;
   };
   const res = await Swal.fire({
     title: 'แก้หัวข้อ',
@@ -565,8 +574,8 @@ window.srFillFilters = function() {
   const d = document.getElementById('srFilterDept');
   if (d) {
     const cur = d.value || 'all';
-    const depts = [ ...new Set(_srUsers().map((u => u.department || 'AM'))) ].sort();
-    d.innerHTML = '<option value="all">ทุกแผนก</option>' + depts.map((x => `<option value="${_srEsc(x)}">${_srEsc(x)}</option>`)).join('');
+    const depts = window.getDeptIds();
+    d.innerHTML = window.deptOptionsHtml({ all: 'ทุกแผนก' });
     d.value = depts.includes(cur) ? cur : 'all';
   }
   const dSel = document.getElementById('srFilterDay');
@@ -603,7 +612,7 @@ window.srEmpFilter = function() {
   const chosen = new Set(SR.pickedList.map((u => u.username)));
   const users = _srUsers().filter((u => u.username && !chosen.has(u.username) && (!q || u.username.toLowerCase().includes(q)))).sort(((a, b) => a.username.localeCompare(b.username))).slice(0, 60);
   SR.empActive = users.length ? 0 : -1;
-  list.innerHTML = users.length ? users.map(((u, i) => `<div class="sr-emp-opt ${i === 0 ? 'act' : ''}" data-n="${_srEsc(u.username)}" onmousedown="event.preventDefault(); srEmpPick('${_srEsc(u.username).replace(/'/g, "\\'")}')">${_srEsc(u.username)}<small>${_srEsc(u.department || 'AM')}${u.allowed_shift ? ' · ' + _srEsc(String(u.allowed_shift).replace('กะ', '')) : ''}</small></div>`)).join('') : '<div class="sr-emp-opt" style="color:var(--k-mute);cursor:default">ไม่พบชื่อนี้</div>';
+  list.innerHTML = users.length ? users.map(((u, i) => `<div class="sr-emp-opt ${i === 0 ? 'act' : ''}" data-n="${_srEsc(u.username)}" onmousedown="event.preventDefault(); srEmpPick('${_srEsc(u.username).replace(/'/g, "\\'")}')">${_srEsc(u.username)}<small>${_srEsc(window.deptLabel(u.department))}${u.allowed_shift ? ' · ' + _srEsc(String(u.allowed_shift).replace('กะ', '')) : ''}</small></div>`)).join('') : '<div class="sr-emp-opt" style="color:var(--k-mute);cursor:default">ไม่พบชื่อนี้</div>';
   list.classList.add('on');
 };
 
@@ -667,7 +676,7 @@ window.srRenderPicked = function() {
   if (!box) return;
   const P = SR.pickedList;
   const groups = new Set(P.map((u => _srGroupOf(u.department))));
-  box.innerHTML = P.length ? P.map((u => `<span class="sr-pchip"><b>${_srEsc(u.username)}</b><small>${_srEsc(u.department || 'AM')}${u.allowed_shift ? ' · ' + _srEsc(String(u.allowed_shift).replace('กะ', '')) : ''}</small><button type="button" title="เอาออก" onclick="srEmpRemove('${_srEsc(u.username).replace(/'/g, "\\'")}')">✕</button></span>`)).join('') + (P.length > 1 ? `<button type="button" class="sr-pclear" onclick="srEmpClear()">ล้างทั้งหมด (${P.length})</button>` : '') + (groups.size > 1 ? `<div class="sr-pmix"><span class="material-icons">info</span>เลือกทั้ง AM และ OD — หัวข้อที่เลือกจะลงให้ทุกคนเหมือนกัน</div>` : '') : '';
+  box.innerHTML = P.length ? P.map((u => `<span class="sr-pchip"><b>${_srEsc(u.username)}</b><small>${_srEsc(window.deptLabel(u.department))}${u.allowed_shift ? ' · ' + _srEsc(String(u.allowed_shift).replace('กะ', '')) : ''}</small><button type="button" title="เอาออก" onclick="srEmpRemove('${_srEsc(u.username).replace(/'/g, "\\'")}')">✕</button></span>`)).join('') + (P.length > 1 ? `<button type="button" class="sr-pclear" onclick="srEmpClear()">ล้างทั้งหมด (${P.length})</button>` : '') + (groups.size > 1 ? `<div class="sr-pmix"><span class="material-icons">info</span>เลือกทั้ง AM และ OD — หัวข้อที่เลือกจะลงให้ทุกคนเหมือนกัน</div>` : '') : '';
   const inp = document.getElementById('srEmpSearch');
   if (inp) inp.placeholder = P.length ? 'พิมพ์ชื่อเพื่อเพิ่มอีกคน' : 'พิมพ์ชื่อพนักงาน (เลือกได้หลายคน)';
 };
@@ -766,8 +775,8 @@ window.srRenderRank = function() {
   const dSel = document.getElementById('srRankDept'), tSel = document.getElementById('srRankTopic');
   if (dSel) {
     const cur = dSel.value || 'all';
-    const ds = [ ...new Set(_srUsers().map((u => u.department || 'AM'))) ].sort();
-    dSel.innerHTML = '<option value="all">ทุกแผนก</option>' + ds.map((x => `<option value="${_srEsc(x)}">${_srEsc(x)}</option>`)).join('');
+    const ds = window.getDeptIds();
+    dSel.innerHTML = window.deptOptionsHtml({ all: 'ทุกแผนก' });
     dSel.value = ds.includes(cur) ? cur : 'all';
   }
   if (tSel) {
@@ -783,7 +792,7 @@ window.srRenderRank = function() {
     if (fD !== 'all' || fS !== 'all') {
       const u = _srUserOf(r.user_name);
       if (!u) return false;
-      if (fD !== 'all' && (u.department || 'AM') !== fD) return false;
+      if (fD !== 'all' && window.normDept(u.department) !== fD) return false;
       if (fS !== 'all' && u.allowed_shift !== fS) return false;
     }
     return true;
@@ -816,7 +825,7 @@ window.srRenderRank = function() {
   const max = list[0].n;
   const meta = x => {
     const u = _srUserOf(x.name);
-    return u ? `${_srEsc(u.department || 'AM')}${u.allowed_shift ? ' · ' + _srEsc(String(u.allowed_shift).replace('กะ', '')) : ''}` : 'ไม่อยู่ในระบบ';
+    return u ? `${_srEsc(window.deptLabel(u.department))}${u.allowed_shift ? ' · ' + _srEsc(String(u.allowed_shift).replace('กะ', '')) : ''}` : 'ไม่อยู่ในระบบ';
   };
   const topTopics = x => {
     const c = {};
@@ -1002,7 +1011,7 @@ window.srRender = function() {
     if (fDept !== 'all' || fShift !== 'all') {
       const u = _srUserOf(r.user_name);
       if (!u) return false;
-      if (fDept !== 'all' && (u.department || 'AM') !== fDept) return false;
+      if (fDept !== 'all' && window.normDept(u.department) !== fDept) return false;
       if (fShift !== 'all' && u.allowed_shift !== fShift) return false;
     }
     return true;
@@ -1065,7 +1074,7 @@ window.srRender = function() {
       if (hit) hitAny = true;
       return `<div class="sr-sum-i ${hit ? 'hit' : ''}" style="--c:${_srTopicColor(t)}" title="${_srEsc(t)} ${n} ครั้ง${lim ? ` (เกณฑ์ ${lim} ครั้ง/เดือน)` : ''}"><span class="sr-sum-t">${_srEsc(t)}</span>${hit ? '<span class="sr-hit">ถึงเกณฑ์</span>' : ''}${ncnt[t] ? `<span class="sr-ncnt" title="บันทึกเรื่องราว ${ncnt[t]} รายการ (ไม่นับ)">📝${ncnt[t]}</span>` : ''}<span class="sr-sum-d">${_dayList(days[t])}</span><b class="sr-sum-n">${n}${lim ? `<small>/${lim}</small>` : ''}</b></div>`;
     })).join('') + Object.entries(ncnt).filter((([t]) => !cnt[t])).map((([t, n]) => `<div class="sr-sum-i note" style="--c:${_srTopicColor(t)}" title="มีแต่บันทึกเรื่องราว (ไม่นับเป็นการทำผิด)"><span class="sr-sum-t">${_srEsc(t)}</span><span class="sr-ncnt">📝 บันทึก ${n}</span></div>`)).join('');
-    const meta = u ? `<span class="sr-tag">${_srEsc(u.department || 'AM')}</span>${u.allowed_shift ? `<span class="sr-tag">${_srEsc(String(u.allowed_shift).replace('กะ', ''))}</span>` : ''}` : '<span class="sr-tag">ไม่อยู่ในระบบ</span>';
+    const meta = u ? `<span class="sr-tag">${_srEsc(window.deptLabel(u.department))}</span>${u.allowed_shift ? `<span class="sr-tag">${_srEsc(String(u.allowed_shift).replace('กะ', ''))}</span>` : ''}` : '<span class="sr-tag">ไม่อยู่ในระบบ</span>';
     g.items.sort(((a, b) => String(b.record_date).localeCompare(String(a.record_date)) || String(b.created_at || '').localeCompare(String(a.created_at || ''))));
     const tl = g.items.map((r => {
       const [yy, mm, dd] = String(r.record_date).split('-').map(Number);
@@ -1257,7 +1266,7 @@ function _srFilteredForExport() {
     if (fDept !== 'all' || fShift !== 'all') {
       const u = _srUserOf(r.user_name);
       if (!u) return false;
-      if (fDept !== 'all' && (u.department || 'AM') !== fDept) return false;
+      if (fDept !== 'all' && window.normDept(u.department) !== fDept) return false;
       if (fShift !== 'all' && u.allowed_shift !== fShift) return false;
     }
     return true;
@@ -1771,7 +1780,7 @@ window.srExportExcel = async function() {
       const u = _srUserOf(name);
       return u ? _srGroupOf(u.department) : 'ไม่ระบุแผนก';
     };
-    const groupsOrder = [ 'AM', 'OD' ];
+    const groupsOrder = _srGroups();
     groupsOrder.forEach((g => {
       const gl = plist.filter((p => deptOf(p.name) === g));
       if (gl.length) addGroup(gl, g);
@@ -1784,7 +1793,8 @@ window.srExportExcel = async function() {
       } ]
     });
     const hasUnk = plist.some((p => deptOf(p.name) === 'ไม่ระบุแผนก'));
-    const tCols = [ 'หัวข้อที่ผิด', 'ผิดรวม (ครั้ง)', 'AM (ครั้ง)', 'OD (ครั้ง)', 'จำนวนคน', 'เกณฑ์/เดือน', 'รายชื่อ AM (ครั้ง)', 'รายชื่อ OD (ครั้ง)', ...hasUnk ? [ 'ไม่ระบุแผนก (ครั้ง)' ] : [] ];
+    const G = groupsOrder, nG = G.length, LISTC = 4 + nG + 1; // คอลัมน์แรกของรายชื่อ
+    const tCols = [ 'หัวข้อที่ผิด', 'ผิดรวม (ครั้ง)', ...G.map((g => `${window.deptLabel(g)} (ครั้ง)`)), 'จำนวนคน', 'เกณฑ์/เดือน', ...G.map((g => `รายชื่อ ${window.deptLabel(g)} (ครั้ง)`)), ...hasUnk ? [ 'ไม่ระบุแผนก (ครั้ง)' ] : [] ];
     titleRow(ws3, `สรุปตามหัวข้อ — ${fullM}`, tCols.length, subTxt);
     ws3.getRow(3).values = tCols;
     head(ws3.getRow(3));
@@ -1793,9 +1803,9 @@ window.srExportExcel = async function() {
       const row = ws3.getRow(4 + i);
       const byD = g => tt.people.filter((([n]) => deptOf(n) === g)).reduce(((a, [, c]) => a + c), 0);
       const namesOf = g => tt.people.filter((([n]) => deptOf(n) === g)).sort(((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))).map((([n, c]) => `${n} (${c})`));
-      const lAM = namesOf('AM'), lOD = namesOf('OD'), lUn = namesOf('ไม่ระบุแผนก');
-      row.values = [ t, tt.n, byD('AM') || '', byD('OD') || '', tt.people.length, _srTopicLimit(t) || '-', lAM.join('\n') || '-', lOD.join('\n') || '-', ...hasUnk ? [ lUn.join('\n') || '-' ] : [] ];
-      row.height = Math.max(22, Math.max(lAM.length, lOD.length, lUn.length) * 15 + 6);
+      const lists = G.map(namesOf), lUn = namesOf('ไม่ระบุแผนก');
+      row.values = [ t, tt.n, ...G.map((g => byD(g) || '')), tt.people.length, _srTopicLimit(t) || '-', ...lists.map((l => l.join('\n') || '-')), ...hasUnk ? [ lUn.join('\n') || '-' ] : [] ];
+      row.height = Math.max(22, Math.max(...lists.map((l => l.length)), lUn.length) * 15 + 6);
       row.eachCell({
         includeEmpty: true
       }, ((c, col) => {
@@ -1808,9 +1818,9 @@ window.srExportExcel = async function() {
         };
         c.border = border;
         c.alignment = {
-          horizontal: col === 1 || col >= 7 ? 'left' : 'center',
-          vertical: col >= 7 ? 'top' : 'middle',
-          wrapText: col >= 7
+          horizontal: col === 1 || col >= LISTC ? 'left' : 'center',
+          vertical: col >= LISTC ? 'top' : 'middle',
+          wrapText: col >= LISTC
         };
       }));
       const c1 = row.getCell(1);
@@ -1832,15 +1842,12 @@ window.srExportExcel = async function() {
         }
       };
     }));
-    [ 26, 13, 11, 11, 11, 12, 30, 30, 26 ].slice(0, tCols.length).forEach(((w, i) => ws3.getColumn(i + 1).width = w));
+    [ 26, 13, ...G.map((() => 11)), 11, 12, ...G.map((() => 30)), 26 ].slice(0, tCols.length).forEach(((w, i) => ws3.getColumn(i + 1).width = w));
     const hr3 = ws3.getRow(3);
-    hr3.getCell(7).fill = fill('FF1D4ED8');
-    hr3.getCell(8).fill = fill('FFBE185D');
-    hr3.getCell(3).fill = fill('FF1D4ED8');
-    hr3.getCell(4).fill = fill('FFBE185D');
+    G.forEach(((g, i) => { const c = window.deptMode(g) === 'od' ? 'FFBE185D' : 'FF1D4ED8'; hr3.getCell(3 + i).fill = fill(c); hr3.getCell(LISTC + i).fill = fill(c); }));
     const tsum = ws3.getRow(4 + topics.length);
     const allBy = g => plist.filter((p => deptOf(p.name) === g)).reduce(((a, p) => a + p.total), 0);
-    tsum.values = [ 'รวมทุกหัวข้อ', totalOff, allBy('AM'), allBy('OD'), offPeople, '', `${plist.filter((p => deptOf(p.name) === 'AM' && p.total)).length} คน`, `${plist.filter((p => deptOf(p.name) === 'OD' && p.total)).length} คน`, ...hasUnk ? [ '' ] : [] ];
+    tsum.values = [ 'รวมทุกหัวข้อ', totalOff, ...G.map(allBy), offPeople, '', ...G.map((g => `${plist.filter((p => deptOf(p.name) === g && p.total)).length} คน`)), ...hasUnk ? [ '' ] : [] ];
     tsum.eachCell({
       includeEmpty: true
     }, (c => {
