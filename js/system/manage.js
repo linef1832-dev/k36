@@ -408,19 +408,19 @@ async function addOperatingShift() {
     title: '<div style="font-size:15px;font-weight:900">เพิ่มกะใหม่</div>',
     html: `<div style="text-align:left;font-size:12.5px;display:flex;flex-direction:column;gap:10px">
       <label>ชื่อกะ (แสดงทุกหน้า)<br><input id="smNewLabel" type="text" placeholder="เช่น กะบ่าย" style="width:100%;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"></label>
-      <label>รหัสสั้น (ใช้ภายใน เปลี่ยนไม่ได้ภายหลัง · ไทย/อังกฤษ ไม่มีช่องว่าง)<br><input id="smNewSuf" type="text" placeholder="เช่น บ่าย" style="width:100%;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"></label>
       <div style="display:flex;gap:8px;align-items:center"><label style="flex:1">เข้างาน<br><input id="smNewOpen" type="time" style="width:100%;height:34px;padding:0 8px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"></label><label style="flex:1">เลิกงาน<br><input id="smNewClose" type="time" style="width:100%;height:34px;padding:0 8px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"></label></div>
       <div style="display:flex;gap:8px;align-items:center"><label style="flex:1">สี<br><input id="smNewColor" type="color" value="#34d399" style="width:100%;height:34px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field)"></label><label style="flex:2">ไอคอน (Material Icons)<br><input id="smNewIcon" type="text" value="schedule" style="width:100%;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"></label></div>
-      <div style="font-size:11px;color:var(--k-mute)">เพิ่มแล้วกะจะยังไม่มีผลจนกว่าจะกด "บันทึก" ที่แผง · เริ่มด้วยการแสดงทุกหน้า และยังไม่มีรอบเวลาพัก/สิทธิ์ใดๆ</div>
+      <div style="font-size:11px;color:var(--k-mute)">เพิ่มแล้วกะจะยังไม่มีผลจนกว่าจะกด "บันทึก" ที่แผง · ใช้ได้ทุกหน้าทันที ส่วนรอบเวลาพัก/สิทธิ์ใดๆ</div>
     </div>`,
     showCancelButton: true, confirmButtonText: 'เพิ่ม', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f',
     preConfirm: () => {
       const label = (document.getElementById('smNewLabel').value || '').trim();
-      const suf = (document.getElementById('smNewSuf').value || '').trim().replace(/^กะ/, '');
+      // รหัสภายใน = ชื่อกะตัดคำว่า "กะ" และช่องว่าง/เครื่องหมายออก (ชื่อแสดงเปลี่ยนได้ภายหลัง รหัสไม่เปลี่ยน)
+      const suf = label.replace(/^กะ\s*/, '').replace(/[\s:'"<>|_]/g, '');
       const open = document.getElementById('smNewOpen').value, close = document.getElementById('smNewClose').value;
       if (!label) { Swal.showValidationMessage('ใส่ชื่อกะ'); return false; }
-      if (!suf || /[\s:'"<>|_]/.test(suf)) { Swal.showValidationMessage('รหัสสั้นห้ามว่าง/มีช่องว่าง/เครื่องหมาย : \' " < > | _'); return false; }
-      if (window._smWork().some((s => s.id === 'กะ' + suf))) { Swal.showValidationMessage('มีรหัสนี้อยู่แล้ว'); return false; }
+      if (!suf) { Swal.showValidationMessage('ชื่อกะต้องมีตัวอักษรนอกจากคำว่า "กะ"'); return false; }
+      if (window._smWork().some((s => s.id === 'กะ' + suf))) { Swal.showValidationMessage('มีกะชื่อนี้อยู่แล้ว'); return false; }
       if (!open || !close) { Swal.showValidationMessage('ใส่เวลาเข้า-เลิกงานให้ครบ'); return false; }
       return { label: label, suf: suf, open: open, close: close, color: document.getElementById('smNewColor').value, icon: (document.getElementById('smNewIcon').value || 'schedule').trim() };
     }
