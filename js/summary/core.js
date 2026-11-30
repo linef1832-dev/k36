@@ -51,7 +51,7 @@ function smShiftMatch(item, f) {
   return item.shift === f;
 }
 
-const SM_DEFAULT_WEBS = [ 'Jun88', 'MK8', 'F168', 'PG688', 'JL69', 'NM9', 'VV72', 'TH26', 'BT678', 'K188' ];
+const SM_DEFAULT_WEBS = [];
 
 function smWebList() {
   const base = typeof TEAM_LIST !== 'undefined' && TEAM_LIST.length > 0 ? TEAM_LIST : SM_DEFAULT_WEBS;
@@ -65,11 +65,7 @@ function smWebList() {
 function smSystemOf(web, customSystems) {
   if (customSystems && customSystems[web]) return customSystems[web];
   const _ts = window.teamSystem ? window.teamSystem(web) : '';
-  if (_ts) return _ts;
-  if ([ 'Jun88', 'MK8', 'VV72', 'TH26', 'BT678', 'K188' ].includes(web)) return 'K36';
-  if (web === 'F168') return 'WG';
-  if ([ 'PG688', 'JL69', 'NM9' ].includes(web)) return 'TCG';
-  return 'SYSTEM';
+  return _ts || 'SYSTEM';
 }
 
 function smCustomSystems() {
@@ -398,6 +394,9 @@ function matchBrandToWeb(rawWeb) {
   if (!rawWeb) return '';
   const normalized = String(rawWeb).trim().toLowerCase().replace(/[\s_\-]+/g, '');
   if (!normalized) return '';
+  // ชื่อเว็บจากตั้งค่าระบบ → รายการเว็บ ตรงตัวก่อน
+  const _reg = (typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : []).find((n => n.toLowerCase().replace(/[\s_\-]+/g, '') === normalized));
+  if (_reg) return _reg;
   for (const [webCode, aliases] of Object.entries(BRAND_ALIASES)) {
     for (const alias of aliases) {
       const normAlias = alias.replace(/[\s_\-]+/g, '');
@@ -869,7 +868,7 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
               if (defaultWeb) break;
             }
           }
-          if (!defaultWeb) defaultWeb = fileSystem === 'TCG' ? 'PG688' : 'Jun88';
+          if (!defaultWeb) { const _d = (window.TEAM_DEFS || []).find((t => t.system === fileSystem)) || (window.TEAM_DEFS || [])[0]; defaultWeb = _d ? _d.name : ''; }
           if (fileSystem === 'TCG' && headerFound && colMap.status !== -1 && parsedRowsData.length > startDataRow) {
             const STATUS_WORDS = [ 'จ่าย', 'paid', 'success', 'approved', 'reject', 'cancel', 'fail', 'ปฏิเสธ', 'ยกเลิก', 'pending' ];
             let sampleRow = null;

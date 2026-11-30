@@ -65,7 +65,7 @@
     return w && w.emoji || '';
   };
   const thaiTime = t => String(t || '').replace(':', '.');
-  const webNames = () => (_settings.webs || []).map((w => typeof w === 'string' ? w : w.name)).filter(Boolean);
+  const webNames = () => typeof TEAM_LIST !== 'undefined' && TEAM_LIST.length ? TEAM_LIST.slice() : (_settings.webs || []).map((w => typeof w === 'string' ? w : w.name)).filter(Boolean);
   const chanName = id => {
     const c = (_settings.channels || []).find((x => String(x.id) === String(id)));
     return c ? c.name : id;
@@ -888,35 +888,14 @@
         name: w.name,
         emoji: w.emoji
       }));
-      const seed = typeof TEAM_LIST !== 'undefined' && Array.isArray(TEAM_LIST) ? TEAM_LIST : [];
-      _webDraft = (cur.length ? cur : seed.map((n => ({
-        name: n
-      })))).map((w => ({
-        name: w.name,
-        emoji: w.emoji || DEF_EMOJI[w.name] || ''
-      })));
+      // รายชื่อ/ลำดับเว็บมาจาก ตั้งค่าระบบ → รายการเว็บ · ที่นี่ตั้งได้แค่อีโมจิ
+      const names = typeof TEAM_LIST !== 'undefined' && Array.isArray(TEAM_LIST) ? TEAM_LIST : [];
+      _webDraft = names.map((n => { const hit = cur.find((w => String(w.name).toLowerCase() === n.toLowerCase())); return { name: n, emoji: hit && hit.emoji || DEF_EMOJI[n] || '' }; }));
     }
-    box.innerHTML = `\n            <div style="font-size:12px;color:var(--k-mute);margin-bottom:10px">\n                พนักงานต้องพิมพ์ชื่อเว็บ<b style="color:#fbbf24">ตรงทุกตัวอักษร (รวมตัวพิมพ์ใหญ่/เล็ก)</b> ตามที่ตั้งไว้ในนี้ ถ้าพิมพ์ผิด บอทจะไม่รับและแจ้งให้รีพลายใหม่\n                · ชื่อต้องขึ้นต้นด้วยตัวอักษรอังกฤษ · ลำดับในนี้ = ลำดับในข้อความสรุป · ช่องซ้าย = อีโมจิประจำเว็บ (ใช้แทน <b>{สี}</b> ในแพทเทิร์น)\n            </div>\n            <div style="display:flex;flex-direction:column;gap:6px">\n                ${_webDraft.map(((w, i) => `\n                <div style="display:flex;gap:6px;align-items:center">\n                    <span style="width:22px;text-align:right;color:var(--k-mute);font-weight:800">${i + 1}</span>\n                    <input oninput="window.ccWebSet(${i},'emoji',this.value)" value="${esc(w.emoji || '')}" placeholder="🔵" title="อีโมจิประจำเว็บ ใช้แทน {สี}" style="${FD}width:64px;flex:none;text-align:center;font-size:16px">\n                    <input oninput="window.ccWebSet(${i},'name',this.value)" value="${esc(w.name)}" placeholder="ชื่อเว็บ เช่น MK8" style="${FD}flex:1;max-width:320px;font-family:monospace">\n                    <button onclick="window.ccWebMove(${i},-1)" style="${BTN}" title="เลื่อนขึ้น">${MI('arrow_upward')}</button>\n                    <button onclick="window.ccWebMove(${i},1)" style="${BTN}" title="เลื่อนลง">${MI('arrow_downward')}</button>\n                    <button onclick="window.ccWebDel(${i})" style="${BTN}color:#f87171">${MI('delete')}</button>\n                </div>`)).join('')}\n            </div>\n            <div style="display:flex;gap:6px;margin-top:12px">\n                <button onclick="window.ccWebAdd()" style="${BTN}">${MI('add')} เพิ่มเว็บ</button>\n                <button onclick="window.ccWebSave()" style="${BTN_MAIN}">${MI('save')} บันทึก</button>\n            </div>`;
+    box.innerHTML = `\n            <div style="font-size:12px;color:var(--k-mute);margin-bottom:10px">\n                พนักงานต้องพิมพ์ชื่อเว็บ<b style="color:#fbbf24">ตรงทุกตัวอักษร (รวมตัวพิมพ์ใหญ่/เล็ก)</b> ตามที่ตั้งไว้ในนี้ ถ้าพิมพ์ผิด บอทจะไม่รับและแจ้งให้รีพลายใหม่\n                · ลำดับตามรายการเว็บในตั้งค่าระบบ = ลำดับในข้อความสรุป · ช่องซ้าย = อีโมจิประจำเว็บ (ใช้แทน <b>{สี}</b> ในแพทเทิร์น)\n            </div>\n            <div style="display:flex;flex-direction:column;gap:6px">\n                ${_webDraft.map(((w, i) => `\n                <div style="display:flex;gap:6px;align-items:center">\n                    <span style="width:22px;text-align:right;color:var(--k-mute);font-weight:800">${i + 1}</span>\n                    <input oninput="window.ccWebSet(${i},'emoji',this.value)" value="${esc(w.emoji || '')}" placeholder="🔵" title="อีโมจิประจำเว็บ ใช้แทน {สี}" style="${FD}width:64px;flex:none;text-align:center;font-size:16px">\n                    <b style="flex:1;max-width:320px;font-family:monospace;color:var(--k-tx-strong)">${esc(w.name)}</b>\n                </div>`)).join('')}\n            </div>\n            <div style="display:flex;gap:6px;margin-top:12px">\n                <span style="font-size:11px;color:var(--k-mute);align-self:center">เพิ่ม/ลบเว็บที่ ตั้งค่าระบบ → รายการเว็บ</span>\n                <button onclick="window.ccWebSave()" style="${BTN_MAIN}">${MI('save')} บันทึก</button>\n            </div>`;
   }
   window.ccWebSet = (i, k, v) => {
     _webDraft[i][k] = v;
-  };
-  window.ccWebMove = (i, d) => {
-    const j = i + d;
-    if (j < 0 || j >= _webDraft.length) return;
-    [_webDraft[i], _webDraft[j]] = [ _webDraft[j], _webDraft[i] ];
-    renderWebs();
-  };
-  window.ccWebDel = i => {
-    _webDraft.splice(i, 1);
-    renderWebs();
-  };
-  window.ccWebAdd = () => {
-    _webDraft.push({
-      name: '',
-      emoji: ''
-    });
-    renderWebs();
   };
   window.ccWebSave = async function() {
     const webs = _webDraft.map((w => ({

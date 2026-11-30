@@ -38,17 +38,16 @@ let appDB;
 
 let currentUser = {};
 
-let TEAM_LIST = [ 'Jun88', 'MK8', 'F168', 'PG688', 'JL69', 'NM9', 'VV72', 'TH26', 'BT678', 'K188' ];
-// รายการเว็บ: SETTINGS.team_list = [{name, system}] — โหลดแล้วแทนที่ TEAM_LIST ในตัวเดิม (อ้างอิงเดิมยังใช้ได้)
-window.TEAM_DEFAULT = TEAM_LIST.slice();
+// รายการเว็บทั้งระบบมาจาก ตั้งค่าระบบ → รายการเว็บ (SETTINGS.team_list = [{name, system}]) ที่เดียว
+// TEAM_LIST ถูกเติมโดย loadTeamList() — อ้างอิงเดิมยังใช้ได้เพราะแก้ในตัว array เดิม
+let TEAM_LIST = [];
 window.TEAM_DEFS = null;
 window.loadTeamList = function() {
   const S = typeof SETTINGS !== 'undefined' && SETTINGS ? SETTINGS : {};
   let arr = null;
   try { arr = JSON.parse(S.team_list || 'null'); } catch (e) { arr = null; }
-  if (!Array.isArray(arr) || !arr.length) arr = window.TEAM_DEFAULT.map((n => ({ name: n })));
-  const LEGACY_SYS = n => [ 'Jun88', 'MK8', 'VV72', 'TH26', 'BT678', 'K188' ].includes(n) ? 'K36' : n === 'F168' ? 'WG' : [ 'PG688', 'JL69', 'NM9' ].includes(n) ? 'TCG' : '';
-  window.TEAM_DEFS = arr.filter((t => t && String(t.name || '').trim())).map((t => ({ name: String(t.name).trim(), system: String(t.system || LEGACY_SYS(String(t.name).trim()) || '').trim() })));
+  if (!Array.isArray(arr)) arr = [];
+  window.TEAM_DEFS = arr.filter((t => t && String(t.name || '').trim())).map((t => ({ name: String(t.name).trim(), system: String(t.system || '').trim() })));
   TEAM_LIST.length = 0;
   window.TEAM_DEFS.forEach((t => TEAM_LIST.push(t.name)));
   return window.TEAM_DEFS;
@@ -62,6 +61,8 @@ window.teamsChanged = function() {
   else if (pg === 'roster') call('initRoster');
   else if (pg === 'duty') call('refreshDutyData');
   else if (pg === 'summary') call('renderSummaryDashboard');
+  else if (pg === 'sheet') call('initCalculator');
+  else if (pg === 'od_config') call('odCfg_renderWebs');
   window.dispatchEvent(new CustomEvent('k36:teams-changed'));
 };
 
