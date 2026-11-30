@@ -1728,8 +1728,9 @@ function oa_subscribeRead() {
                         if (oa_isCurrent()) oa_renderRead();
                     }
                 } catch (e) {}
-                clearTimeout(t);
-                t = setTimeout(() => { if (oa_isCurrent()) oa_loadRead(true); }, 1500);   // รวมหลาย event ที่มาติดกันเป็นโหลดครั้งเดียว
+                // โหลดเต็มตามหลัง "อย่างมากทุก 3 วิ" (throttle) — ห้ามใช้แบบรอให้เงียบ (debounce) เพราะตารางนี้มีสัญญาณเข้าทุก 1–2 วิ จากพนักงานทุกคน
+                // แบบเดิมรอเงียบ 0.4 วิ → ไม่เคยเงียบ → ไม่เคยโหลด → ไปรอรอบ 30 วิ (นี่คือสาเหตุที่การ์ดย้ายช้า)
+                if (!t) t = setTimeout(() => { t = null; if (oa_isCurrent()) oa_loadRead(true); }, 3000);
             })
             .subscribe();
         if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(ch);
