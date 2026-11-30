@@ -350,7 +350,6 @@ function renderOperatingHours() {
         <label><input type="time" data-f="open" value="${esc(s.open)}" ${isAdmin ? '' : 'disabled'}></label>
         <span class="sm-arrow"><span class="material-icons">arrow_forward</span></span>
         <label><input type="time" data-f="close" value="${esc(s.close)}" ${isAdmin ? '' : 'disabled'}></label>
-        ${s.night ? '<em title="เลิกงานข้ามเที่ยงคืน"><span class="material-icons">bedtime</span>ข้ามคืน</em>' : ''}
       </div>
       <span class="sm-n" title="พนักงานที่อยู่กะนี้"><span class="material-icons">group</span>${n}</span>
       ${isAdmin ? `<span class="sm-act">
@@ -362,11 +361,10 @@ function renderOperatingHours() {
   })).join('');
   container.innerHTML = `
     <style>
-      .sm{font-size:12.5px;color:var(--k-tx2)}
-      .sm-head,.sm-row{display:grid;grid-template-columns:34px minmax(110px,1fr) auto 58px 92px;gap:10px;align-items:center}
-      .sm-head{padding:0 12px 6px;font-size:10.5px;font-weight:800;color:var(--k-mute);letter-spacing:.02em;text-transform:uppercase}
+      .sm{font-size:12.5px;color:var(--k-tx2);container-type:inline-size}
+      .sm-head{display:grid;grid-template-columns:34px minmax(0,1fr) 218px 58px 92px;gap:10px;padding:0 12px 6px;font-size:10.5px;font-weight:800;color:var(--k-mute);letter-spacing:.02em;text-transform:uppercase}
       .sm-head span:nth-child(4),.sm-head span:nth-child(5){text-align:center}
-      .sm-row{padding:9px 12px;border:1px solid var(--k-line);border-radius:12px;margin-bottom:7px;background:var(--k-sunk);border-left:3px solid var(--c);transition:background .15s,border-color .15s}
+      .sm-row{display:grid;grid-template-columns:34px minmax(0,1fr) 218px 58px 92px;gap:10px;align-items:center;padding:9px 12px;border:1px solid var(--k-line);border-radius:12px;margin-bottom:7px;background:var(--k-sunk);border-left:3px solid var(--c);transition:background .15s,border-color .15s}
       .sm-row:hover{background:var(--k-panel);border-color:var(--k-line2);border-left-color:var(--c)}
       .sm-row.off{opacity:.5}
       .sm-ic{width:34px;height:34px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);border:1px solid color-mix(in srgb,var(--c) 35%,transparent)}
@@ -377,12 +375,9 @@ function renderOperatingHours() {
       .sm-name{width:100%;height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:900;font-size:13px;outline:none;transition:border-color .15s,box-shadow .15s}
       .sm-name:focus,.sm-f-time input:focus{border-color:var(--k-gold);box-shadow:0 0 0 3px rgba(232,193,90,.15)}
       .sm-f-time{display:flex;align-items:center;gap:6px;white-space:nowrap}
-      .sm-f-time label{display:inline-flex}
-      .sm-f-time input{height:32px;padding:0 8px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:12.5px;outline:none;width:88px;transition:border-color .15s,box-shadow .15s}
+      .sm-f-time label{display:inline-flex;flex:1;min-width:0}
+      .sm-f-time input{height:32px;padding:0 8px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:12.5px;outline:none;width:100%;min-width:0;transition:border-color .15s,box-shadow .15s}
       .sm-arrow .material-icons{font-size:15px;color:var(--k-mute);vertical-align:middle}
-      .sm-f-time em{display:inline-flex;align-items:center;gap:3px;font-style:normal;font-size:10px;font-weight:900;color:#c4b5fd;background:rgba(167,139,250,.14);border:1px solid rgba(167,139,250,.4);padding:2px 7px;border-radius:999px}
-      .sm-f-time em .material-icons{font-size:12px}
-      html:not(.dark) .sm-f-time em{color:#6d28d9}
       .sm-n{display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:900;color:var(--k-tx2);background:var(--k-field);border:1px solid var(--k-line);border-radius:999px;height:26px;padding:0 10px;white-space:nowrap}
       .sm-n .material-icons{font-size:14px;color:var(--k-mute)}
       .sm-act{display:inline-flex;gap:3px;justify-content:center}
@@ -397,7 +392,18 @@ function renderOperatingHours() {
       .sm-foot.dirty{color:var(--k-amber-tx);font-weight:800}
       .sm-empty{padding:28px 16px;text-align:center;color:var(--k-mute);border:1px dashed var(--k-line2);border-radius:12px}
       .sm-empty .material-icons{font-size:30px;display:block;margin:0 auto 6px;opacity:.6}
-      @media (max-width:640px){.sm-head{display:none}.sm-row{grid-template-columns:34px 1fr 64px;grid-template-areas:"ic name n" "time time act"}.sm-ic{grid-area:ic}.sm-f-name{grid-area:name}.sm-f-time{grid-area:time}.sm-n{grid-area:n}.sm-act{grid-area:act;justify-content:flex-end}}
+      /* จอแคบ: 2 บรรทัด — ชื่อ+คน+ปุ่ม / เวลา */
+      @container (max-width: 560px){
+        .sm-head{display:none}
+        .sm-row{grid-template-columns:34px minmax(0,1fr) auto auto;grid-template-areas:"ic name n act" "ic time time time";row-gap:6px}
+        .sm-ic{grid-area:ic;align-self:start}
+        .sm-f-name{grid-area:name}
+        .sm-f-time{grid-area:time}
+        .sm-f-time label{flex:0 0 auto}
+        .sm-f-time input{width:96px}
+        .sm-n{grid-area:n}
+        .sm-act{grid-area:act}
+      }
     </style>
     <div class="sm">
       ${rows ? `<div class="sm-head"><span></span><span>กะ</span><span>เวลาเข้า → เลิกงาน</span><span>พนักงาน</span><span>จัดการ</span></div>${rows}` : '<div class="sm-empty"><span class="material-icons">schedule</span>ยังไม่มีกะ — กด "+ เพิ่ม" เพื่อสร้างกะแรก</div>'}
@@ -433,54 +439,61 @@ async function addOperatingShift() {
   const r = await Swal.fire({
     title: '<div class="smx-t"><span class="material-icons">add_circle</span>เพิ่มกะใหม่</div>',
     html: `<style>
-      .smx{text-align:left;font-size:12.5px;color:var(--k-tx2);display:flex;flex-direction:column;gap:12px}
-      .smx-t{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:900;color:var(--k-tx-strong)}
-      .smx-t .material-icons{color:var(--k-gold);font-size:20px}
-      .smx-prev{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--k-line);border-radius:12px;background:var(--k-sunk);border-left:3px solid var(--c,#34d399)}
-      .smx-prev .ic{width:40px;height:40px;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;color:var(--c,#34d399);background:color-mix(in srgb,var(--c,#34d399) 16%,transparent);border:1px solid color-mix(in srgb,var(--c,#34d399) 35%,transparent)}
-      .smx-prev .ic .material-icons{font-size:22px}
-      .smx-prev b{display:block;font-size:14px;color:var(--k-tx-strong)}
-      .smx-prev small{color:var(--k-mute);font-weight:700}
-      .smx-prev em{margin-left:auto;font-style:normal;font-size:10px;font-weight:900;color:#c4b5fd;background:rgba(167,139,250,.14);border:1px solid rgba(167,139,250,.4);padding:2px 8px;border-radius:999px;display:none}
-      .smx-l{display:block;font-size:11px;font-weight:800;color:var(--k-tx3);margin-bottom:5px}
-      .smx-in{width:100%;height:38px;padding:0 12px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:13px;outline:none;transition:border-color .15s,box-shadow .15s}
+      .smx{text-align:left;font-size:12.5px;color:var(--k-tx2);display:flex;flex-direction:column;gap:14px}
+      .smx-t{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:900;color:var(--k-tx-strong)}
+      .smx-t .material-icons{color:var(--k-gold);font-size:22px}
+      .smx-prev{position:relative;overflow:hidden;display:flex;align-items:center;gap:14px;padding:16px 18px;border:1px solid color-mix(in srgb,var(--c,#34d399) 40%,var(--k-line));border-radius:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--c,#34d399) 22%,var(--k-sunk)),var(--k-sunk) 70%)}
+      .smx-prev::after{content:'';position:absolute;right:-30px;top:-30px;width:120px;height:120px;border-radius:50%;background:color-mix(in srgb,var(--c,#34d399) 18%,transparent);filter:blur(10px)}
+      .smx-prev .ic{width:52px;height:52px;border-radius:14px;display:inline-flex;align-items:center;justify-content:center;color:#fff;background:var(--c,#34d399);box-shadow:0 6px 18px color-mix(in srgb,var(--c,#34d399) 45%,transparent);flex:none}
+      .smx-prev .ic .material-icons{font-size:28px}
+      .smx-prev b{display:block;font-size:17px;color:var(--k-tx-strong);line-height:1.2}
+      .smx-prev small{display:inline-flex;align-items:center;gap:4px;color:var(--k-tx3);font-weight:800;font-size:12px;margin-top:3px}
+      .smx-prev small .material-icons{font-size:14px}
+      .smx-prev .tag{position:relative;margin-left:auto;font-size:10px;font-weight:900;color:var(--k-mute);border:1px solid var(--k-line2);padding:3px 9px;border-radius:999px;background:var(--k-panel)}
+      .smx-sec{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid var(--k-line);border-radius:14px;background:var(--k-panel2)}
+      .smx-l{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:800;color:var(--k-tx3);margin-bottom:6px}
+      .smx-l .material-icons{font-size:14px;color:var(--k-gold)}
+      .smx-in{width:100%;height:40px;padding:0 12px;border-radius:11px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:13.5px;outline:none;transition:border-color .15s,box-shadow .15s}
       .smx-in:focus{border-color:var(--k-gold);box-shadow:0 0 0 3px rgba(232,193,90,.15)}
       .smx-g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-      .smx-chips{display:flex;flex-wrap:wrap;gap:6px}
-      .smx-c{width:26px;height:26px;border-radius:999px;border:2px solid transparent;cursor:pointer;padding:0;transition:transform .12s}
+      .smx-chips{display:flex;flex-wrap:wrap;gap:8px}
+      .smx-c{position:relative;width:30px;height:30px;border-radius:999px;border:0;cursor:pointer;padding:0;transition:transform .12s;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
       .smx-c:hover{transform:scale(1.12)}
-      .smx-c.on{border-color:#fff;box-shadow:0 0 0 2px var(--k-gold)}
-      .smx-i{width:34px;height:34px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx3);cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center}
-      .smx-i .material-icons{font-size:18px}
+      .smx-c.on{box-shadow:0 0 0 2px var(--k-panel2),0 0 0 4px var(--k-gold)}
+      .smx-c.on::after{content:'';position:absolute;left:10px;top:7px;width:7px;height:12px;border:solid #111;border-width:0 3px 3px 0;transform:rotate(45deg)}
+      .smx-ig{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+      .smx-i{height:40px;border-radius:11px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx3);cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center;transition:background .12s,color .12s,border-color .12s}
+      .smx-i .material-icons{font-size:21px}
       .smx-i:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
-      .smx-i.on{border-color:var(--k-gold);color:var(--k-gold);background:rgba(232,193,90,.12)}
-      .smx-note{display:flex;gap:6px;align-items:flex-start;font-size:11px;color:var(--k-mute);line-height:1.5;padding:8px 10px;border-radius:9px;background:var(--k-sunk);border:1px dashed var(--k-line2)}
-      .smx-note .material-icons{font-size:14px;flex:none;margin-top:1px}
+      .smx-i.on{border-color:var(--k-gold);color:var(--k-gold);background:rgba(232,193,90,.14);box-shadow:0 0 0 1px var(--k-gold) inset}
+      .smx-note{display:flex;gap:7px;align-items:flex-start;font-size:11px;color:var(--k-mute);line-height:1.55}
+      .smx-note .material-icons{font-size:14px;flex:none;margin-top:1px;color:var(--k-gold)}
     </style>
     <div class="smx">
-      <div class="smx-prev" id="smxPrev"><span class="ic"><span class="material-icons" id="smxPrevIc">schedule</span></span><div><b id="smxPrevName">กะใหม่</b><small id="smxPrevTime">--:-- → --:--</small></div><em id="smxPrevNight">ข้ามคืน</em></div>
-      <div><label class="smx-l" for="smNewLabel">ชื่อกะ</label><input id="smNewLabel" type="text" class="smx-in" placeholder="เช่น กะบ่าย" autocomplete="off"></div>
-      <div class="smx-g2">
-        <div><label class="smx-l" for="smNewOpen">เข้างาน</label><input id="smNewOpen" type="time" class="smx-in"></div>
-        <div><label class="smx-l" for="smNewClose">เลิกงาน</label><input id="smNewClose" type="time" class="smx-in"></div>
+      <div class="smx-prev" id="smxPrev"><span class="ic"><span class="material-icons" id="smxPrevIc">schedule</span></span><div><b id="smxPrevName">กะใหม่</b><small><span class="material-icons">schedule</span><span id="smxPrevTime">--:-- → --:--</span></small></div><span class="tag">พรีวิว</span></div>
+      <div class="smx-sec">
+        <div><label class="smx-l" for="smNewLabel"><span class="material-icons">badge</span>ชื่อกะ</label><input id="smNewLabel" type="text" class="smx-in" placeholder="เช่น กะบ่าย" autocomplete="off"></div>
+        <div class="smx-g2">
+          <div><label class="smx-l" for="smNewOpen"><span class="material-icons">login</span>เข้างาน</label><input id="smNewOpen" type="time" class="smx-in"></div>
+          <div><label class="smx-l" for="smNewClose"><span class="material-icons">logout</span>เลิกงาน</label><input id="smNewClose" type="time" class="smx-in"></div>
+        </div>
       </div>
-      <div><span class="smx-l">สี</span><div class="smx-chips" id="smxColors">${COLORS.map(((c, i) => `<button type="button" class="smx-c${i === 3 ? ' on' : ''}" data-c="${c}" style="background:${c}" title="${c}"></button>`)).join('')}</div><input id="smNewColor" type="hidden" value="${COLORS[3]}"></div>
-      <div><span class="smx-l">ไอคอน</span><div class="smx-chips" id="smxIcons">${ICONS.map(((ic, i) => `<button type="button" class="smx-i${i === 5 ? ' on' : ''}" data-i="${ic}" title="${ic}"><span class="material-icons">${ic}</span></button>`)).join('')}</div><input id="smNewIcon" type="hidden" value="schedule"></div>
-      <div class="smx-note"><span class="material-icons">info</span><span>กะที่เพิ่มจะใช้ได้ทุกหน้าหลังกด "บันทึก" ที่แผง · รอบเวลาพักและสิทธิ์ต่างๆ ไปตั้งต่อที่แผงของมัน</span></div>
+      <div class="smx-sec">
+        <div><span class="smx-l"><span class="material-icons">palette</span>สีประจำกะ</span><div class="smx-chips" id="smxColors">${COLORS.map(((c, i) => `<button type="button" class="smx-c${i === 3 ? ' on' : ''}" data-c="${c}" style="background:${c}" title="${c}"></button>`)).join('')}</div><input id="smNewColor" type="hidden" value="${COLORS[3]}"></div>
+        <div><span class="smx-l"><span class="material-icons">emoji_objects</span>ไอคอน</span><div class="smx-ig" id="smxIcons">${ICONS.map(((ic, i) => `<button type="button" class="smx-i${i === 5 ? ' on' : ''}" data-i="${ic}" title="${ic}"><span class="material-icons">${ic}</span></button>`)).join('')}</div><input id="smNewIcon" type="hidden" value="schedule"></div>
+      </div>
+      <div class="smx-note"><span class="material-icons">info</span><span>เพิ่มแล้วกด "บันทึก" ที่แผงเพื่อให้มีผลทุกหน้า · รอบเวลาพักและสิทธิ์ไปตั้งต่อที่แผงของมัน</span></div>
     </div>`,
-    width: Math.min(480, window.innerWidth - 24),
+    width: Math.min(500, window.innerWidth - 24),
     showCancelButton: true, confirmButtonText: 'เพิ่มกะ', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f', cancelButtonColor: '#475569',
     customClass: { popup: 'rounded-3xl border border-slate-700' },
     didOpen: el => {
       const $ = id => el.querySelector('#' + id);
-      const toM = v => { const m = /^(\d{1,2}):(\d{2})/.exec(v || ''); return m ? +m[1] * 60 + +m[2] : null; };
       const upd = () => {
         const lb = ($('smNewLabel').value || '').trim();
         $('smxPrevName').textContent = lb || 'กะใหม่';
         const o = $('smNewOpen').value, c = $('smNewClose').value;
         $('smxPrevTime').textContent = `${o || '--:--'} → ${c || '--:--'}`;
-        const om = toM(o), cm = toM(c);
-        $('smxPrevNight').style.display = om !== null && cm !== null && cm <= om ? 'inline-block' : 'none';
         $('smxPrev').style.setProperty('--c', $('smNewColor').value);
         $('smxPrevIc').textContent = $('smNewIcon').value;
       };
