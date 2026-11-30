@@ -244,16 +244,19 @@ window.mergeRoomDropInline = function(e, targetRoomId) {
   window.renderImportantTasksPanel();
 };
 
-const SHIFT_CONFIG = {
-  'กะเช้า': {
-    start: 8 * 60,
-    end: 20 * 60
+// ช่วงเวลาของกะ (นาที) จากเวลาเปิด/ปิดในตั้งค่ากะการทำงาน — กะข้ามคืนให้ end > 24h
+const SHIFT_CONFIG = new Proxy({}, {
+  get(_, id) {
+    const d = window.getShiftById ? window.getShiftById(id) : null;
+    if (!d) return undefined;
+    const toM = v => { const m = /^(\d{1,2}):(\d{2})/.exec(String(v || '')); return m ? +m[1] * 60 + +m[2] : null; };
+    let st = toM(d.open), en = toM(d.close);
+    if (st === null || en === null) return undefined;
+    if (en <= st) en += 24 * 60;
+    return { start: st, end: en };
   },
-  'กะดึก': {
-    start: 20 * 60,
-    end: 32 * 60
-  }
-};
+  has(_, id) { return !!(window.getShiftById && window.getShiftById(id)); }
+});
 
 function timeToMin(t) {
   if (!t) return null;

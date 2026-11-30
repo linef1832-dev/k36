@@ -619,9 +619,10 @@ window._impReadCounts = function() {
 };
 
 window._impShiftPickHtml = function(cur) {
-  const opts = [ [ 'กะเช้า', '☀️ กะเช้า' ], [ 'กะดึก', '🌙 กะดึก' ], [ 'both', '☀️🌙 ทั้งสองกะ' ] ];
-  if (cur === 'กะกลาง') opts.unshift([ 'กะกลาง', '🌤️ กะกลาง' ]);
-  const def = cur === 'กะดึก' ? 'กะดึก' : cur === 'กะกลาง' ? 'กะกลาง' : 'กะเช้า';
+  const _all = window.getShifts('roster');
+  const opts = _all.map((d => [ d.id, d.label ]));
+  if (_all.length > 1) opts.push([ 'both', 'ทุกกะ' ]);
+  const def = window.isShiftId(cur) ? cur : _all.length ? _all[0].id : '';
   const btns = opts.map((([v, l]) => `<label style="flex:1;min-width:0;cursor:pointer"><input type="radio" name="impShiftPick" value="${v}" ${v === def ? 'checked' : ''} style="display:none"><span class="imp-shift-opt" style="display:block;padding:9px 6px;border-radius:10px;border:1px solid rgba(148,163,184,.35);font-size:12.5px;font-weight:800;text-align:center;white-space:nowrap">${l}</span></label>`)).join('');
   return `<style>input[name=impShiftPick]:checked+.imp-shift-opt{background:rgba(245,158,11,.18);border-color:#f59e0b!important;color:#fbbf24}</style>
         <div style="margin-top:12px;text-align:left"><label style="display:block;font-size:12px;font-weight:700;margin-bottom:6px;color:#fbbf24">🕒 ใช้กับกะ</label>
@@ -662,7 +663,7 @@ window.addImportantTask = async function() {
       return {
         name: name,
         counts: counts,
-        shifts: pick === 'both' ? [ 'กะเช้า', 'กะดึก' ] : [ pick ]
+        shifts: pick === 'both' ? window.getShiftIds('roster') : [ pick ]
       };
     }
   });

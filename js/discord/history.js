@@ -154,7 +154,8 @@ window.ds_logShiftOf = function(dbUser, name) {
   }
   let sh = dbUser ? dbUser.allowed_shift : '';
   if (!sh) {
-    if (String(name).includes('กะเช้า')) sh = 'กะเช้า'; else if (String(name).includes('กะกลาง')) sh = 'กะกลาง'; else if (String(name).includes('กะดึก')) sh = 'กะดึก';
+    const _hit = window.getShifts().find((d => String(name).includes(d.label)));
+    if (_hit) sh = _hit.id;
   }
   return sh || '';
 };
@@ -162,8 +163,7 @@ window.ds_logShiftOf = function(dbUser, name) {
 window.ds_logLateMins = function(log, effShift) {
   if (log.action !== 'เข้าห้อง' || !effShift || effShift === 'all') return 0;
   const shiftPrefix = String(effShift).replace('กะ', '');
-  let expectedStart = shiftPrefix === 'เช้า' ? '08:00' : shiftPrefix === 'กลาง' ? '11:00' : shiftPrefix === 'ดึก' ? '20:00' : null;
-  if (typeof SETTINGS !== 'undefined' && SETTINGS['open_time_' + shiftPrefix]) expectedStart = SETTINGS['open_time_' + shiftPrefix];
+  let expectedStart = typeof SETTINGS !== 'undefined' && SETTINGS['open_time_' + shiftPrefix] ? SETTINGS['open_time_' + shiftPrefix] : null;
   if (!expectedStart) return 0;
   const bkk = new Date(new Date(log.time).toLocaleString('en-US', {
     timeZone: 'Asia/Bangkok'
@@ -184,8 +184,7 @@ window.ds_logLateMins = function(log, effShift) {
 
 window.ds_shiftWindowStart = function(effShift, atTime) {
   const shiftPrefix = String(effShift || '').replace('กะ', '');
-  let expectedStart = shiftPrefix === 'เช้า' ? '08:00' : shiftPrefix === 'กลาง' ? '11:00' : shiftPrefix === 'ดึก' ? '20:00' : null;
-  if (typeof SETTINGS !== 'undefined' && SETTINGS['open_time_' + shiftPrefix]) expectedStart = SETTINGS['open_time_' + shiftPrefix];
+  let expectedStart = typeof SETTINGS !== 'undefined' && SETTINGS['open_time_' + shiftPrefix] ? SETTINGS['open_time_' + shiftPrefix] : null;
   if (!expectedStart) return null;
   const bkk = new Date(new Date(atTime).toLocaleString('en-US', {
     timeZone: 'Asia/Bangkok'
@@ -345,11 +344,7 @@ window.ds_renderVoiceLogs = function() {
       let targetShift = effShift || null;
       if (targetShift && targetShift !== 'all') {
         const shiftPrefix = targetShift.replace('กะ', '');
-        let expectedStart = null;
-        if (shiftPrefix === 'เช้า') expectedStart = '08:00'; else if (shiftPrefix === 'กลาง') expectedStart = '11:00'; else if (shiftPrefix === 'ดึก') expectedStart = '20:00';
-        if (typeof SETTINGS !== 'undefined' && SETTINGS['open_time_' + shiftPrefix]) {
-          expectedStart = SETTINGS['open_time_' + shiftPrefix];
-        }
+        let expectedStart = typeof SETTINGS !== 'undefined' && SETTINGS['open_time_' + shiftPrefix] ? SETTINGS['open_time_' + shiftPrefix] : null;
         if (expectedStart) {
           const diffMins = window.ds_logLateMins(log, targetShift);
           if (diffMins > 0) {

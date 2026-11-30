@@ -250,7 +250,31 @@ window.switchDept = function(dept) {
   }), 50);
 };
 
-window.LEAVE_SETTING_INPUT_IDS = [ 'setPersonLimit', 'setStartM', 'setEndM', 'setStartA', 'setEndA', 'setStartN', 'setEndN', 'setForceOpen', 'setQuotaM', 'setQuotaA', 'setQuotaN', 'setAllowedMonth', 'setStartDay', 'setEndDay' ];
+
+// ---- per-shift leave settings (id-based) · กะเดิม map ไปคีย์ M/A/N เพื่อให้ข้อมูลเก่าใช้ได้
+window.lvLegacyKey = id => ({ 'กะเช้า': 'M', 'กะกลาง': 'A', 'กะดึก': 'N' })[id] || null;
+window.lvStartKey = id => { const L = window.lvLegacyKey(id); return L ? `start${L}` : `start_${id}`; };
+window.lvEndKey = id => { const L = window.lvLegacyKey(id); return L ? `end${L}` : `end_${id}`; };
+window.lvQuotaKey = id => { const L = window.lvLegacyKey(id); return L ? `quota_${L.toLowerCase()}` : `quota_${id}`; };
+window.lvStart = (s, id) => s ? (s.start && s.start[id] !== undefined ? s.start[id] : s[window.lvStartKey(id)]) || '' : '';
+window.lvEnd = (s, id) => s ? (s.end && s.end[id] !== undefined ? s.end[id] : s[window.lvEndKey(id)]) || '' : '';
+window.lvQuota = (s, id) => { if (!s) return 0; const L = window.lvLegacyKey(id); const v = s.quota && s.quota[id] !== undefined ? s.quota[id] : (L ? s['quota' + L] : undefined); return parseInt(v) || 0; };
+window.lvShiftInputIds = () => window.getShiftIds('leave').flatMap((id => [ `setStart_${id}`, `setEnd_${id}`, `setQuota_${id}` ]));
+window.renderLeaveShiftInputs = function() {
+  const tg = document.getElementById('timeSettingsGroup'), qg = document.getElementById('quotaSettingsGroup');
+  const esc = v => window.escapeHtml ? window.escapeHtml(v) : String(v ?? '');
+  if (tg) tg.innerHTML = window.getShifts('leave').map((sd => `<div class="lv2-trow" style="--sc:${esc(sd.color)}">
+      <span class="lv2-shift"><span class="lv2-dot"></span>${esc(sd.short)}</span>
+      <label class="lv2-dt"><span>เปิด</span><input type="datetime-local" id="setStart_${esc(sd.id)}" class="lv2-in"></label>
+      <span class="material-icons lv2-arrow">arrow_forward</span>
+      <label class="lv2-dt"><span>ปิด</span><input type="datetime-local" id="setEnd_${esc(sd.id)}" class="lv2-in"></label>
+      <button type="button" class="lv2-clr" title="ล้างเวลา${esc(sd.label)}" aria-label="ล้างเวลา${esc(sd.label)}" onclick="['setStart_${esc(sd.id)}','setEnd_${esc(sd.id)}'].forEach(i=>{const e=document.getElementById(i);if(e){e.value='';e.dispatchEvent(new Event('change'))}})"><span class="material-icons">backspace</span></button>
+    </div>`)).join('');
+  if (qg) qg.innerHTML = window.getShifts('leave').map((sd => `<label style="--sc:${esc(sd.color)}"><span><span class="lv2-dot"></span>${esc(sd.short)}</span><input type="number" id="setQuota_${esc(sd.id)}" min="0" class="lv2-in"></label>`)).join('');
+  if (typeof window.bindLeaveSettingInputs === 'function') window.bindLeaveSettingInputs();
+};
+
+window.LEAVE_SETTING_INPUT_IDS = [ 'setPersonLimit', 'setForceOpen', 'setAllowedMonth', 'setStartDay', 'setEndDay' ];
 
 window._leaveSettingsDirty = false;
 
@@ -261,7 +285,7 @@ window.leaveMarkDirty = function(on) {
 };
 
 window.bindLeaveSettingInputs = function() {
-  window.LEAVE_SETTING_INPUT_IDS.forEach((id => {
+  [ ...window.LEAVE_SETTING_INPUT_IDS, ...window.lvShiftInputIds() ].forEach((id => {
     const el = document.getElementById(id);
     if (!el || el.dataset.dirtyBound) return;
     el.dataset.dirtyBound = '1';
@@ -279,16 +303,12 @@ function updateAdminInputs(force) {
   if (window._leaveSettingsDirty && !force) return;
   window.leaveMarkDirty(false);
   if (document.getElementById('setPersonLimit')) document.getElementById('setPersonLimit').value = s.limit || 4;
-  if (document.getElementById('setStartM')) document.getElementById('setStartM').value = s.startM || '';
-  if (document.getElementById('setEndM')) document.getElementById('setEndM').value = s.endM || '';
-  if (document.getElementById('setStartA')) document.getElementById('setStartA').value = s.startA || '';
-  if (document.getElementById('setEndA')) document.getElementById('setEndA').value = s.endA || '';
-  if (document.getElementById('setStartN')) document.getElementById('setStartN').value = s.startN || '';
-  if (document.getElementById('setEndN')) document.getElementById('setEndN').value = s.endN || '';
+  if (document.getElementById('timeSettingsGroup') && !document.getElementById('timeSettingsGroup').children.length) window.renderLeaveShiftInputs();
+  window.getShiftIds('leave').forEach((id => {
+    const a = document.getElementById(`setStart_${id}`), b = document.getElementById(`setEnd_${id}`), q = document.getElementById(`setQuota_${id}`);
+    if (a) a.value = window.lvStart(s, id); if (b) b.value = window.lvEnd(s, id); if (q) q.value = window.lvQuota(s, id);
+  }));
   if (document.getElementById('setForceOpen')) document.getElementById('setForceOpen').checked = s.isOpen || false;
-  if (document.getElementById('setQuotaM')) document.getElementById('setQuotaM').value = s.quotaM || 0;
-  if (document.getElementById('setQuotaA')) document.getElementById('setQuotaA').value = s.quotaA || 0;
-  if (document.getElementById('setQuotaN')) document.getElementById('setQuotaN').value = s.quotaN || 0;
   if (document.getElementById('setAllowedMonth')) document.getElementById('setAllowedMonth').value = s.viewMonth || '';
   if (document.getElementById('setStartDay')) document.getElementById('setStartDay').value = s.startDay || '';
   if (document.getElementById('setEndDay')) document.getElementById('setEndDay').value = s.endDay || '';
@@ -299,6 +319,7 @@ function updateAdminInputs(force) {
 }
 
 window.initLeaveTable = async function() {
+  if (typeof window.renderLeaveShiftInputs === 'function') window.renderLeaveShiftInputs();
   if (typeof updateMonthPicker === 'function') updateMonthPicker();
   const isGlobalAdmin = canPerm('leave_manage');
   const canManage = isGlobalAdmin || window.hasUserPerm('leave_manage');
@@ -370,7 +391,7 @@ window.initLeaveTable = async function() {
 };
 
 async function loadLeaveSettings(skipRender = false) {
-  const suffixes = [ 'limit', 'startM', 'endM', 'startA', 'endA', 'startN', 'endN', 'is_open', 'quota_m', 'quota_a', 'quota_n', 'view_month', 'lock_start', 'lock_end' ];
+  const suffixes = [ 'limit', 'is_open', 'view_month', 'lock_start', 'lock_end', ...window.getShiftIds().flatMap((id => [ window.lvStartKey(id), window.lvEndKey(id), window.lvQuotaKey(id) ])) ];
   const wantKeys = [ 'leave_special_users' ];
   const _lvDepts = [ ...new Set(window.leaveAllDepts()) ];
   _lvDepts.forEach((d => {
@@ -386,16 +407,17 @@ async function loadLeaveSettings(skipRender = false) {
       };
       if (!deptSettings[dept]) return;
       deptSettings[dept].limit = parseInt(getDbValue('limit', '4')) || 4;
-      deptSettings[dept].startM = getDbValue('startM', '');
-      deptSettings[dept].endM = getDbValue('endM', '');
-      deptSettings[dept].startA = getDbValue('startA', '');
-      deptSettings[dept].endA = getDbValue('endA', '');
-      deptSettings[dept].startN = getDbValue('startN', '');
-      deptSettings[dept].endN = getDbValue('endN', '');
+      deptSettings[dept].start = {}; deptSettings[dept].end = {}; deptSettings[dept].quota = {};
+      window.getShiftIds().forEach((id => {
+        deptSettings[dept].start[id] = getDbValue(window.lvStartKey(id), '');
+        deptSettings[dept].end[id] = getDbValue(window.lvEndKey(id), '');
+        deptSettings[dept].quota[id] = parseInt(getDbValue(window.lvQuotaKey(id), '0')) || 0;
+      }));
+      deptSettings[dept].startM = deptSettings[dept].start['กะเช้า'] || ''; deptSettings[dept].endM = deptSettings[dept].end['กะเช้า'] || '';
+      deptSettings[dept].startA = deptSettings[dept].start['กะกลาง'] || ''; deptSettings[dept].endA = deptSettings[dept].end['กะกลาง'] || '';
+      deptSettings[dept].startN = deptSettings[dept].start['กะดึก'] || ''; deptSettings[dept].endN = deptSettings[dept].end['กะดึก'] || '';
       deptSettings[dept].isOpen = getDbValue('is_open', 'false') === 'true';
-      deptSettings[dept].quotaM = parseInt(getDbValue('quota_m', '0')) || 0;
-      deptSettings[dept].quotaA = parseInt(getDbValue('quota_a', '0')) || 0;
-      deptSettings[dept].quotaN = parseInt(getDbValue('quota_n', '0')) || 0;
+      deptSettings[dept].quotaM = deptSettings[dept].quota['กะเช้า'] || 0; deptSettings[dept].quotaA = deptSettings[dept].quota['กะกลาง'] || 0; deptSettings[dept].quotaN = deptSettings[dept].quota['กะดึก'] || 0;
       deptSettings[dept].viewMonth = getDbValue('view_month', '');
       deptSettings[dept].startDay = parseInt(getDbValue('lock_start', '')) || '';
       deptSettings[dept].endDay = parseInt(getDbValue('lock_end', '')) || '';
@@ -457,22 +479,10 @@ window.checkBookingWindow = function(targetShift) {
   };
   if (targetShift) {
     if (s.isOpen) return true;
-    let startStr = '', endStr = '';
-    if (targetShift.includes('เช้า')) {
-      startStr = s.startM;
-      endStr = s.endM;
-    } else if (targetShift.includes('กลาง')) {
-      startStr = s.startA;
-      endStr = s.endA;
-    } else if (targetShift.includes('ดึก')) {
-      startStr = s.startN;
-      endStr = s.endN;
-    }
-    return getStatus(targetShift, startStr, endStr).isOpen;
+    const _tid = window.isShiftId(targetShift) ? targetShift : (window.getShifts().find((sd => targetShift.includes(sd.short))) || {}).id;
+    return getStatus(targetShift, window.lvStart(s, _tid), window.lvEnd(s, _tid)).isOpen;
   }
-  const stM = getStatus('เช้า', s.startM, s.endM);
-  const stA = getStatus('กลาง', s.startA, s.endA);
-  const stN = getStatus('ดึก', s.startN, s.endN);
+  const _sts = window.getShifts('leave').map((sd => getStatus(sd.short, window.lvStart(s, sd.id), window.lvEnd(s, sd.id))));
   const statusText = document.getElementById('bookingStatusText');
   const rtDot = document.getElementById('rtStatus');
   if (statusText) {
@@ -480,7 +490,7 @@ window.checkBookingWindow = function(targetShift) {
       if (st.isOpen) return `<span class="text-[10px] text-green-400 font-bold bg-green-900/30 border border-green-800/50 px-1.5 py-0.5 rounded shadow-sm whitespace-nowrap">${st.msg}</span>`;
       return `<span class="text-[10px] text-red-400 font-bold bg-red-900/30 border border-red-800/50 px-1.5 py-0.5 rounded shadow-sm whitespace-nowrap">${st.msg}</span>`;
     };
-    const newStatusHtml = `<span class="flex flex-wrap items-center gap-1.5">${makeBadge(stM)}${makeBadge(stA)}${makeBadge(stN)}</span>`;
+    const newStatusHtml = `<span class="flex flex-wrap items-center gap-1.5">${_sts.map(makeBadge).join('')}</span>`;
     if (statusText.innerHTML !== newStatusHtml) statusText.innerHTML = newStatusHtml;
   }
   if (rtDot) rtDot.classList.add('realtime-active');
@@ -537,11 +547,11 @@ window._leaveStayOf = function(uid) {
       const d = new Date(t.scheduled_for);
       if (d.getFullYear() !== y || d.getMonth() !== m) return;
       if (t.status === 'info_only' || p.target_shift === 'คงเดิม') {
-        if ([ 'กะเช้า', 'กะกลาง', 'กะดึก' ].includes(p.original_shift) && d.getTime() >= stayTs) {
+        if (window.isShiftId(p.original_shift) && d.getTime() >= stayTs) {
           stay = p.original_shift;
           stayTs = d.getTime();
         }
-      } else if ((t.status === 'pending' || t.status === 'completed') && (p.target_shift === 'กะเช้า' || p.target_shift === 'กะดึก' || p.target_shift === 'กะกลาง')) {
+      } else if ((t.status === 'pending' || t.status === 'completed') && window.isShiftId(p.target_shift)) {
         moved = true;
       }
     }));
@@ -553,14 +563,13 @@ window._leaveStayOf = function(uid) {
 
 window._leaveWindowShift = function(uid, fallbackShift) {
   const stay = window._leaveStayOf(uid);
-  if (stay === 'กะเช้า') return 'กะดึก';
-  if (stay === 'กะดึก') return 'กะเช้า';
+  if (window.isShiftId(stay)) { const other = window.getShifts().find((sd => sd.night !== window.shiftIsNight(stay))); if (other) return other.id; }
   return fallbackShift || '';
 };
 
 window._leaveOpenSigNow = function() {
   try {
-    return [ 'เช้า', 'กลาง', 'ดึก' ].map((x => checkBookingWindow(x) ? 1 : 0)).join('') + '|' + currentViewDept;
+    return window.getShiftIds('leave').map((x => checkBookingWindow(x) ? 1 : 0)).join('') + '|' + currentViewDept;
   } catch (e) {
     return '';
   }

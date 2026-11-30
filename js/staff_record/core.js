@@ -1436,17 +1436,13 @@ window.srExportExcel = async function() {
       row.height = 32;
     };
     const subTxt = `เดือน ${fullM}${filterText ? ' · ตัวกรอง: ' + filterText : ''} · ส่งออกเมื่อ ${(new Date).toLocaleString('th-TH')}`;
-    const SH_ORDER = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+    const SH_ORDER = window.getShiftIds();
     const shiftOf = p => {
       const u = _srUserOf(p.name);
       return u && SH_ORDER.includes(u.allowed_shift) ? u.allowed_shift : 'ไม่ระบุกะ';
     };
-    const SH_STYLE = {
-      'กะเช้า': [ 'FFF59E0B', '🌅' ],
-      'กะกลาง': [ 'FF0EA5E9', '☀️' ],
-      'กะดึก': [ 'FF6366F1', '🌙' ],
-      'ไม่ระบุกะ': [ 'FF64748B', '❓' ]
-    };
+    const SH_STYLE = { 'ไม่ระบุกะ': [ 'FF64748B', '❓' ] };
+    window.getShifts().forEach((d => { SH_STYLE[d.id] = [ 'FF' + String(d.color || '#64748b').replace('#', '').toUpperCase().padStart(6, '0'), d.night ? '🌙' : '☀️' ]; }));
     const addGroup = (plistIn, gLabel) => {
       const shRank = p => {
         const k = SH_ORDER.indexOf(shiftOf(p));

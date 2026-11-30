@@ -82,7 +82,8 @@ async function loadAssignmentMapForDate(dateVal) {
 
 let GLOBAL_INDIV_TASKS = [];
 
-let ACTIVE_SHIFTS_CONFIG = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+let ACTIVE_SHIFTS_CONFIG = [];
+Object.defineProperty(window, 'ACTIVE_SHIFTS_CONFIG_DYN', { get: () => typeof window.getShiftIds === 'function' ? window.getShiftIds() : ACTIVE_SHIFTS_CONFIG });
 
 const SHEET_BASE = "https://docs.google.com/spreadsheets/d";
 
@@ -263,9 +264,11 @@ window.saveData = async function(e) {
   yesterdayObj.setDate(yesterdayObj.getDate() - 1);
   const realYesterdayStr = new Date(yesterdayObj.getTime() - yesterdayObj.getTimezoneOffset() * 6e4).toISOString().split('T')[0];
   const isStaff = !canPerm('dashboard_bypass_rules');
-  const NIGHT_START_HOUR = 20;
-  const NIGHT_END_HOUR = 8;
-  const isNightShiftStaff = sName === 'กะดึก';
+  const _nd = window.getShiftById(sName);
+  const _toH = v => { const m = /^(\d{1,2}):/.exec(String(v || '')); return m ? +m[1] : null; };
+  const NIGHT_START_HOUR = _nd && _toH(_nd.open) !== null ? _toH(_nd.open) : 20;
+  const NIGHT_END_HOUR = _nd && _toH(_nd.close) !== null ? _toH(_nd.close) : 8;
+  const isNightShiftStaff = window.shiftIsNight(sName);
   if (isStaff && dateVal > realTodayStr) {
     window.resetBtn();
     let blockTitle = 'ไม่ได้ห้ามลงล่วงหน้านะจ๊ะ';
@@ -293,14 +296,14 @@ window.saveData = async function(e) {
         blockMsg = `กรุณาเลือกวันที่ <b>${realYesterdayStr}</b> (วันที่กะของคุณเริ่ม)`;
       }
     } else {
-      blockTitle = 'ยังไม่ถึงเวลากะดึก';
-      blockMsg = `กะดึกเริ่มลงเวลาได้ตั้งแต่ <b>${NIGHT_START_HOUR}:00 น.</b> เป็นต้นไป<br><span class="text-xs text-gray-500">กรุณากลับมาใหม่อีกครั้งเมื่อถึงเวลากะของคุณ</span>`;
+      blockTitle = `ยังไม่ถึงเวลา${window.shiftLabel(sName)}`;
+      blockMsg = `${window.shiftLabel(sName)}เริ่มลงเวลาได้ตั้งแต่ <b>${NIGHT_START_HOUR}:00 น.</b> เป็นต้นไป<br><span class="text-xs text-gray-500">กรุณากลับมาใหม่อีกครั้งเมื่อถึงเวลากะของคุณ</span>`;
     }
   } else {
     if (dateVal === realTodayStr) {
       isAllowedDate = true;
     } else if (dateVal === realYesterdayStr) {
-      blockMsg = `กะของคุณไม่อนุญาตให้ย้อนลงเมื่อวาน<br><span class="text-xs text-gray-500">เฉพาะพนักงาน "กะดึก" เท่านั้นที่ย้อนได้ (เพราะคร่อมวัน)</span>`;
+      blockMsg = `กะของคุณไม่อนุญาตให้ย้อนลงเมื่อวาน<br><span class="text-xs text-gray-500">เฉพาะพนักงานกะข้ามคืนเท่านั้นที่ย้อนได้ (เพราะคร่อมวัน)</span>`;
     } else {
       blockMsg = `ลงเวลาได้เฉพาะของ "วันนี้" (${realTodayStr}) เท่านั้น`;
     }
@@ -601,11 +604,11 @@ async function fetchData() {
   const canViewAllShifts = canPerm('dashboard_view_all_shifts');
   if (!canViewAllShifts) {
     const userShift = currentUser.allowed_shift;
-    if ([ 'กะเช้า', 'กะกลาง', 'กะดึก' ].includes(userShift)) {
+    if (window.isShiftId(userShift)) {
       query = query.eq('shift_name', userShift);
     } else if (!userShift || userShift === 'all') {
       const checkedShift = document.querySelector('input[name="shift"]:checked');
-      if (checkedShift && [ 'กะเช้า', 'กะกลาง', 'กะดึก' ].includes(checkedShift.value)) {
+      if (checkedShift && window.isShiftId(checkedShift.value)) {
         query = query.eq('shift_name', checkedShift.value);
       }
     }
@@ -769,16 +772,16 @@ function updateTableSummary(data) {
     const key = `${item.shift_name}|${item.time_slot}`;
     counts[key] = (counts[key] || 0) + 1;
   }));
-  let shiftsToShow = ACTIVE_SHIFTS_CONFIG;
+  let shiftsToShow = window.ACTIVE_SHIFTS_CONFIG_DYN;
   const canViewAllShifts = canPerm('dashboard_view_all_shifts');
   if (!canViewAllShifts) {
     const userShift = currentUser.allowed_shift;
     if (!userShift || userShift === 'all') {
       const checkedShift = document.querySelector('input[name="shift"]:checked');
-      if (checkedShift && ACTIVE_SHIFTS_CONFIG.includes(checkedShift.value)) {
+      if (checkedShift && window.ACTIVE_SHIFTS_CONFIG_DYN.includes(checkedShift.value)) {
         shiftsToShow = [ checkedShift.value ];
       }
-    } else if (ACTIVE_SHIFTS_CONFIG.includes(userShift)) {
+    } else if (window.ACTIVE_SHIFTS_CONFIG_DYN.includes(userShift)) {
       shiftsToShow = [ userShift ];
     }
   }
@@ -955,7 +958,7 @@ window.updateUserTeam = async function(id, currentTeam) {
 window.updateUserShift = async function(selectEl, id, newShift) {
   if (!window.sysRequireAdmin()) return;
   selectEl.classList.remove('text-orange-400', 'text-blue-400', 'text-purple-400', 'text-gray-400');
-  if (newShift === 'กะเช้า') selectEl.classList.add('text-orange-400'); else if (newShift === 'กะกลาง') selectEl.classList.add('text-blue-400'); else if (newShift === 'กะดึก') selectEl.classList.add('text-purple-400'); else selectEl.classList.add('text-gray-400');
+  selectEl.classList.add(window.isShiftId(newShift) ? window.shiftTextClass(newShift).replace('-500', '-400') : 'text-gray-400');
   const user = GLOBAL_USER_LIST.find((u => String(u.id) === String(id)));
   if (user) user.allowed_shift = newShift;
   if (typeof fastRecalculateStats === 'function') fastRecalculateStats();

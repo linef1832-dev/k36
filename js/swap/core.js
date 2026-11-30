@@ -1,3 +1,45 @@
+
+// ---- helpers กะ (ใช้ร่วมทั้งโมดูลสลับกะ)
+window._swShort = id => window.shiftShort ? window.shiftShort(id) : String(id || '').replace(/^กะ/, '');
+window._swLabel = id => window.shiftLabel ? window.shiftLabel(id) : String(id || '');
+window._swIsNight = id => !!(window.shiftIsNight && window.shiftIsNight(id));
+// กะตรงข้าม: ชอบ prefer ถ้ามี ไม่งั้นกะแรกที่ "กลางวัน/ข้ามคืน" ต่างกัน
+window._swOpposite = (id, prefer) => { if (prefer && prefer !== id && window.isShiftId(prefer)) return prefer; const a = window.getShifts(); return (a.find((sd => sd.id !== id && sd.night !== window._swIsNight(id))) || a.find((sd => sd.id !== id)) || { id: id }).id; };
+// วันหยุด XX อยู่วันไหนเทียบกับวันสลับ: ไปกะข้ามคืน = วันเดียวกัน · ไปกะกลางวัน = วันก่อนหน้า (เหมือนเดิม: เช้า -1, ดึก 0)
+window._swOffset = (target, from) => window._swIsNight(target) ? 0 : -1;
+window._swDesc = (target, from, prevDisp, disp) => window._swIsNight(target)
+  ? `ทำ${window._swShort(from || window._swOpposite(target))}วันสุดท้าย: ${prevDisp} | เริ่มเข้า${window._swShort(target)}วันแรก: ${disp}`
+  : `ออก${window._swLabel(from || window._swOpposite(target))}วันที่: ${prevDisp} (ได้พัก 1 วัน) | เริ่มเข้า${window._swShort(target)}วันที่: ${disp}`;
+window._swPairKey = (a, b, one) => `${a}__${b}${one ? '__one' : ''}`;
+window.swapPairMap = function() {
+  const M = {};
+  const sh = window.getShifts('swap');
+  sh.forEach((a => sh.forEach((b => {
+    if (a.id === b.id) return;
+    M[window._swPairKey(a.id, b.id)] = { from: a.id, to: b.id, fromLabel: a.short, toLabel: b.short, bidirectional: true };
+    M[window._swPairKey(a.id, b.id, true)] = { from: a.id, to: b.id, fromLabel: a.short, toLabel: b.short, bidirectional: false };
+  }))));
+  // คีย์เดิม
+  const L = { M_N: [ 'กะเช้า', 'กะดึก', true ], M_A: [ 'กะเช้า', 'กะกลาง', true ], A_N: [ 'กะกลาง', 'กะดึก', true ], N_M: [ 'กะดึก', 'กะเช้า', false ], M_only: [ 'กะเช้า', 'กะดึก', false ] };
+  Object.keys(L).forEach((k => { const [a, b, bi] = L[k]; const key = window._swPairKey(a, b, !bi); if (M[key]) M[k] = M[key]; }));
+  return M;
+};
+window.swapCurrentPair = function() { const v = (document.getElementById('swapShiftPair') || {}).value; const M = window.swapPairMap(); return M[v] || M[Object.keys(M)[0]] || { from: '', to: '', fromLabel: '', toLabel: '', bidirectional: true }; };
+window.swapRenderPairButtons = function() {
+  const box = document.getElementById('swPairs'), sel = document.getElementById('swapShiftPair');
+  if (!box || !sel) return;
+  const sh = window.getShifts('swap');
+  const esc = v => window.escapeHtml ? window.escapeHtml(v) : String(v ?? '');
+  const EMO = id => ({ 'กะเช้า': '🌅', 'กะกลาง': '🌤️', 'กะดึก': '🌙' })[id] || '●';
+  const items = [];
+  for (let i = 0; i < sh.length; i++) for (let j = i + 1; j < sh.length; j++) items.push({ key: window._swPairKey(sh[i].id, sh[j].id), html: `<span class="sw-pair-ic">${EMO(sh[i].id)} ⇄ ${EMO(sh[j].id)}</span><b>${esc(sh[i].short)} ↔ ${esc(sh[j].short)}</b>` });
+  sh.forEach((a => sh.forEach((b => { if (a.id !== b.id) items.push({ key: window._swPairKey(a.id, b.id, true), html: `<span class="sw-pair-ic">${EMO(a.id)} → ${EMO(b.id)}</span><b>${esc(a.short)} → ${esc(b.short)}</b>` }); }))));
+  const cur = sel.value;
+  sel.innerHTML = items.map((it => `<option value="${esc(it.key)}">${it.key}</option>`)).join('');
+  box.innerHTML = items.map((it => `<button data-pair="${esc(it.key)}" onclick="swapPickPair('${esc(it.key)}')" class="sw-pair">${it.html}</button>`)).join('');
+  const M = window.swapPairMap();
+  if (cur && M[cur]) { const pr = M[cur]; sel.value = window._swPairKey(pr.from, pr.to, !pr.bidirectional); } else sel.value = items.length ? items[0].key : '';
+};
 let generatedSwapPlan = [];
 
 let excludeMList = [];
@@ -13,6 +55,7 @@ let draggedSwapUser = null;
 let currentSwapPair = null;
 
 window.openAutoSwapModal = async function() {
+  if (typeof window.swapRenderPairButtons === 'function') window.swapRenderPairButtons();
   const adminPanel = document.getElementById('adminSwapControls');
   const previewPanel = document.getElementById('swapPlanPreview');
   const managerToolbar = document.getElementById('managerSwapToolbar');
@@ -61,32 +104,25 @@ window.updateSwapMonthLabel = function() {
 window.clearExcludeStaff = function() {
   excludeMList = [];
   excludeNList = [];
-  renderExcludeTags('กะเช้า');
-  renderExcludeTags('กะดึก');
+  renderExcludeTags('from');
+  renderExcludeTags('to');
   const _pp = document.getElementById('swapPlanPreview');
   if (_pp) _pp.style.display = 'none';
-  const SHIFT_MAP_CHECK = {
-    M_N: true,
-    M_A: true,
-    A_N: true,
-    N_M: false,
-    M_only: false
-  };
-  const shiftPairVal = document.getElementById('swapShiftPair')?.value || 'M_N';
-  const isBidi = SHIFT_MAP_CHECK[shiftPairVal] !== false;
+  const _pr = window.swapCurrentPair();
+  const isBidi = _pr.bidirectional !== false;
   const excludeNBlock = document.getElementById('excludeNBlock');
-  if (excludeNBlock) {
-    excludeNBlock.style.display = isBidi ? '' : 'none';
-  }
+  if (excludeNBlock) excludeNBlock.style.display = isBidi ? '' : 'none';
   const excludeMLabel = document.getElementById('excludeMLabel');
-  if (excludeMLabel) {
-    if (shiftPairVal === 'N_M') excludeMLabel.innerHTML = '<span class="material-icons text-sm">dark_mode</span> อยู่ดึกต่อ (ไม่ไปเช้า)'; else if (shiftPairVal === 'M_only') excludeMLabel.innerHTML = '<span class="material-icons text-sm">wb_sunny</span> อยู่เช้าต่อ (ไม่ไปดึก)'; else excludeMLabel.innerHTML = '<span class="material-icons text-sm">wb_sunny</span> อยู่เช้าต่อ (ไม่ไปดึก)';
-  }
+  if (excludeMLabel) excludeMLabel.innerHTML = `<span class="material-icons text-sm">${window.shiftIcon ? window.shiftIcon(_pr.from) : 'schedule'}</span> อยู่${_pr.fromLabel}ต่อ (ไม่ไป${_pr.toLabel})`;
+  const excludeNLabel = document.getElementById('excludeNLabel');
+  if (excludeNLabel) excludeNLabel.innerHTML = `<span class="material-icons text-sm">${window.shiftIcon ? window.shiftIcon(_pr.to) : 'schedule'}</span> อยู่${_pr.toLabel}ต่อ (ไม่ไป${_pr.fromLabel})`;
 };
 
 window.searchExcludeStaff = function(shiftType) {
-  const inputId = shiftType === 'กะเช้า' ? 'searchExcludeM' : 'searchExcludeN';
-  const dropId = shiftType === 'กะเช้า' ? 'dropdownExcludeM' : 'dropdownExcludeN';
+  const side = shiftType === 'from' || shiftType === 'กะเช้า' ? 'from' : 'to';
+  const shiftId = window.swapCurrentPair()[side];
+  const inputId = side === 'from' ? 'searchExcludeM' : 'searchExcludeN';
+  const dropId = side === 'from' ? 'dropdownExcludeM' : 'dropdownExcludeN';
   const searchText = document.getElementById(inputId).value.toLowerCase();
   const dropdown = document.getElementById(dropId);
   const targetDept = document.getElementById('swapDeptSelect').value;
@@ -96,17 +132,17 @@ window.searchExcludeStaff = function(shiftType) {
   }
   const availableUsers = GLOBAL_USER_LIST.filter((u => {
     const uDept = u.department || 'AM';
-    if (u.allowed_shift !== shiftType) return false;
+    if (u.allowed_shift !== shiftId) return false;
     if (targetDept !== 'ALL' && uDept !== targetDept) return false;
     if (!u.username.toLowerCase().includes(searchText)) return false;
-    if (shiftType === 'กะเช้า' && excludeMList.find((e => e.id === u.id))) return false;
-    if (shiftType === 'กะดึก' && excludeNList.find((e => e.id === u.id))) return false;
+    if (side === 'from' && excludeMList.find((e => e.id === u.id))) return false;
+    if (side === 'to' && excludeNList.find((e => e.id === u.id))) return false;
     return true;
   }));
   if (availableUsers.length > 0) {
     dropdown.innerHTML = availableUsers.map((u => window.renderTemplate('tpl-swap-exclude-dropdown-item', {
       id: u.id,
-      shiftType: shiftType,
+      shiftType: side,
       username: u.username,
       dept: u.department || 'AM'
     }))).join('');
@@ -119,7 +155,7 @@ window.searchExcludeStaff = function(shiftType) {
 window.addExcludeStaff = function(userId, shiftType) {
   const user = GLOBAL_USER_LIST.find((u => u.id === userId));
   if (!user) return;
-  if (shiftType === 'กะเช้า') {
+  if (shiftType === 'from' || shiftType === 'กะเช้า') {
     excludeMList.push(user);
     document.getElementById('searchExcludeM').value = '';
     document.getElementById('dropdownExcludeM').classList.add('hidden');
@@ -133,17 +169,19 @@ window.addExcludeStaff = function(userId, shiftType) {
 };
 
 window.removeExcludeStaff = function(userId, shiftType) {
-  if (shiftType === 'กะเช้า') excludeMList = excludeMList.filter((u => u.id !== userId)); else excludeNList = excludeNList.filter((u => u.id !== userId));
+  if (shiftType === 'from' || shiftType === 'กะเช้า') excludeMList = excludeMList.filter((u => u.id !== userId)); else excludeNList = excludeNList.filter((u => u.id !== userId));
   const _pp = document.getElementById('swapPlanPreview');
   if (_pp) _pp.style.display = 'none';
   renderExcludeTags(shiftType);
 };
 
 window.renderExcludeTags = function(shiftType) {
-  const containerId = shiftType === 'กะเช้า' ? 'tagsExcludeM' : 'tagsExcludeN';
+  const side = shiftType === 'from' || shiftType === 'กะเช้า' ? 'from' : 'to';
+  shiftType = side;
+  const containerId = side === 'from' ? 'tagsExcludeM' : 'tagsExcludeN';
   const container = document.getElementById(containerId);
-  const list = shiftType === 'กะเช้า' ? excludeMList : excludeNList;
-  const colorClass = shiftType === 'กะเช้า' ? 'bg-orange-100 text-orange-800 border-orange-200' : 'bg-purple-100 text-purple-800 border-purple-200';
+  const list = side === 'from' ? excludeMList : excludeNList;
+  const colorClass = side === 'from' ? 'bg-orange-100 text-orange-800 border-orange-200' : 'bg-purple-100 text-purple-800 border-purple-200';
   if (!container) return;
   if (list.length === 0) {
     container.innerHTML = `<span class="text-gray-400 text-[10px] italic w-full text-center py-2">ยังไม่มีรายชื่อ</span>`;
@@ -286,44 +324,8 @@ window.generateSwapPlan = async function() {
     if (startDateVal && !(await window._swDateGuard(startDateVal, true))) return;
     const targetDept = document.getElementById('swapDeptSelect').value;
     const shiftPair = document.getElementById('swapShiftPair')?.value || 'M_N';
-    const SHIFT_MAP = {
-      M_N: {
-        from: 'กะเช้า',
-        to: 'กะดึก',
-        toLabel: 'ดึก',
-        fromLabel: 'เช้า',
-        bidirectional: true
-      },
-      M_A: {
-        from: 'กะเช้า',
-        to: 'กะกลาง',
-        toLabel: 'กลาง',
-        fromLabel: 'เช้า',
-        bidirectional: true
-      },
-      A_N: {
-        from: 'กะกลาง',
-        to: 'กะดึก',
-        toLabel: 'ดึก',
-        fromLabel: 'กลาง',
-        bidirectional: true
-      },
-      N_M: {
-        from: 'กะดึก',
-        to: 'กะเช้า',
-        toLabel: 'เช้า',
-        fromLabel: 'ดึก',
-        bidirectional: false
-      },
-      M_only: {
-        from: 'กะเช้า',
-        to: 'กะดึก',
-        toLabel: 'ดึก',
-        fromLabel: 'เช้า',
-        bidirectional: false
-      }
-    };
-    const pair = SHIFT_MAP[shiftPair] || SHIFT_MAP['M_N'];
+    const SHIFT_MAP = window.swapPairMap();
+    const pair = SHIFT_MAP[shiftPair] || window.swapCurrentPair();
     currentSwapPair = pair;
     if (!startDateVal || !endDateVal) return Swal.fire('แจ้งเตือน', 'กรุณาระบุวันที่เริ่มต้นและสิ้นสุด', 'warning');
     const startDateObj = new Date(startDateVal);
@@ -446,7 +448,7 @@ window.generateSwapPlan = async function() {
         } catch (e) {}
         if (pl.user_id == null || !t.scheduled_for || pl.target_shift === 'คงเดิม') return;
         const thDate = new Date(new Date(t.scheduled_for).getTime() + 7 * 36e5).toISOString().slice(0, 10);
-        const swapDay = pl.target_shift === pair.to || pl.target_shift === 'กะดึก' ? thDate : getSafeDateStr(thDate, -1);
+        const swapDay = pl.target_shift === pair.to || window._swIsNight(pl.target_shift) ? thDate : getSafeDateStr(thDate, -1);
         prevDay[String(pl.user_id)] = Number(swapDay.slice(8, 10));
       }));
     } catch (e) {
@@ -650,12 +652,7 @@ window.confirmAndSaveSwapPlan = async function() {
         let tasksToInsert = [];
         let leaveRequestsToInsert = [];
         const startDateStr = document.getElementById('swapStartDate').value;
-        const _p = currentSwapPair || {
-          to: 'กะดึก',
-          from: 'กะเช้า',
-          toLabel: 'ดึก',
-          fromLabel: 'เช้า'
-        };
+        const _p = currentSwapPair || window.swapCurrentPair();
         generatedSwapPlan.forEach((dayPlan => {
           dayPlan.morningToNight.forEach((user => {
             let exactTime = new Date(`${dayPlan.targetDate}T05:00:00+07:00`);

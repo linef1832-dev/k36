@@ -289,9 +289,7 @@
         </div>
 
         <div class="lv-tb-right">
-            <select id="leaveShiftFilter" onchange="renderLeaveTable()" class="lv-select">
-                <option value="all">ทุกกะ</option><option value="กะเช้า">กะเช้า</option><option value="กะกลาง">กะกลาง</option><option value="กะดึก">กะดึก</option>
-            </select>
+            <select id="leaveShiftFilter" onchange="renderLeaveTable()" class="lv-select" data-shift-options="leave" data-shift-all="ทุกกะ"><option value="all">ทุกกะ</option></select>
             <div class="lv-search">
                 <span class="material-icons">search</span>
                 <input type="text" id="leaveSearchInput" onkeyup="onLeaveSearch()" placeholder="ค้นหาชื่อ..." class="lv-input">
@@ -332,29 +330,7 @@
         <div class="lv2-grid">
             <section class="lv2-card lv2-time">
                 <div class="lv2-ch"><span class="material-icons">schedule</span>ช่วงเวลาเปิดให้จอง<small>เว้นว่าง = ปิดจองกะนั้น</small></div>
-                <div id="timeSettingsGroup" class="lv2-tlist">
-                <div class="lv2-trow" style="--sc:#fb923c">
-                    <span class="lv2-shift"><span class="lv2-dot"></span>เช้า</span>
-                    <label class="lv2-dt"><span>เปิด</span><input type="datetime-local" id="setStartM" class="lv2-in"></label>
-                    <span class="material-icons lv2-arrow">arrow_forward</span>
-                    <label class="lv2-dt"><span>ปิด</span><input type="datetime-local" id="setEndM" class="lv2-in"></label>
-                    <button type="button" class="lv2-clr" title="ล้างเวลากะเช้า" aria-label="ล้างเวลากะเช้า" onclick="['setStartM','setEndM'].forEach(function(id){var e=document.getElementById(id);e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))})"><span class="material-icons">backspace</span></button>
-                </div>
-                <div class="lv2-trow" style="--sc:#60a5fa">
-                    <span class="lv2-shift"><span class="lv2-dot"></span>กลาง</span>
-                    <label class="lv2-dt"><span>เปิด</span><input type="datetime-local" id="setStartA" class="lv2-in"></label>
-                    <span class="material-icons lv2-arrow">arrow_forward</span>
-                    <label class="lv2-dt"><span>ปิด</span><input type="datetime-local" id="setEndA" class="lv2-in"></label>
-                    <button type="button" class="lv2-clr" title="ล้างเวลากะกลาง" aria-label="ล้างเวลากะกลาง" onclick="['setStartA','setEndA'].forEach(function(id){var e=document.getElementById(id);e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))})"><span class="material-icons">backspace</span></button>
-                </div>
-                <div class="lv2-trow" style="--sc:#c084fc">
-                    <span class="lv2-shift"><span class="lv2-dot"></span>ดึก</span>
-                    <label class="lv2-dt"><span>เปิด</span><input type="datetime-local" id="setStartN" class="lv2-in"></label>
-                    <span class="material-icons lv2-arrow">arrow_forward</span>
-                    <label class="lv2-dt"><span>ปิด</span><input type="datetime-local" id="setEndN" class="lv2-in"></label>
-                    <button type="button" class="lv2-clr" title="ล้างเวลากะดึก" aria-label="ล้างเวลากะดึก" onclick="['setStartN','setEndN'].forEach(function(id){var e=document.getElementById(id);e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))})"><span class="material-icons">backspace</span></button>
-                </div>
-                </div>
+                <div id="timeSettingsGroup" class="lv2-tlist"></div>
             </section>
             <section class="lv2-card">
                 <div class="lv2-ch"><span class="material-icons">rule</span>กติกา</div>
@@ -379,11 +355,7 @@
             </section>
             <section class="lv2-card">
                 <div class="lv2-ch"><span class="material-icons">groups</span>หยุดได้ต่อวัน (คน)</div>
-                <div class="lv2-quota">
-                    <label style="--sc:#fb923c"><span><span class="lv2-dot"></span>เช้า</span><input type="number" id="setQuotaM" min="0" class="lv2-in"></label>
-                    <label style="--sc:#60a5fa"><span><span class="lv2-dot"></span>กลาง</span><input type="number" id="setQuotaA" min="0" class="lv2-in"></label>
-                    <label style="--sc:#c084fc"><span><span class="lv2-dot"></span>ดึก</span><input type="number" id="setQuotaN" min="0" class="lv2-in"></label>
-                </div>
+                <div class="lv2-quota" id="quotaSettingsGroup"></div>
             </section>
         </div>
     </div>

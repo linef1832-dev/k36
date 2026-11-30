@@ -40,6 +40,94 @@ let currentUser = {};
 
 let TEAM_LIST = [ 'Jun88', 'MK8', 'F168', 'PG688', 'JL69', 'NM9', 'VV72', 'TH26', 'BT678', 'K188' ];
 
+// ================================================================
+// กะการทำงาน (ศูนย์กลาง) — settings.shifts
+// [{ id:'กะเช้า', label:'กะเช้า', short:'เช้า', order:1, color:'#f59e0b', icon:'wb_sunny', pages:{...}, active:true }]
+// id = รหัสภายใน (ไม่เปลี่ยน ใช้ในข้อมูลทุกตาราง) · label = ชื่อแสดง (เปลี่ยนได้)
+// เวลาเข้า-เลิกงานเก็บที่ settings.open_time_<suffix> / close_time_<suffix> (suffix = id ตัด "กะ" หน้า)
+// ================================================================
+window.SHIFT_PAGES = [
+  [ 'dashboard', 'ลงเวลาพัก' ], [ 'breaktable', 'ตารางพัก' ], [ 'roster', 'จัดหน้าที่' ], [ 'leave', 'วันหยุด/ลา' ],
+  [ 'swap', 'สลับกะ' ], [ 'summary', 'สรุปยอด' ], [ 'users', 'พนักงาน (เลือกกะได้)' ], [ 'discord', 'Discord/บอท' ],
+  [ 'fine', 'ใบปรับ' ], [ 'withdrawal', 'รายงานถอน' ], [ 'other', 'หน้าอื่นๆ' ]
+];
+window._SHIFT_LEGACY = [
+  { id: 'กะเช้า', label: 'กะเช้า', short: 'เช้า', order: 1, color: '#f59e0b', icon: 'wb_sunny' },
+  { id: 'กะกลาง', label: 'กะกลาง', short: 'กลาง', order: 2, color: '#38bdf8', icon: 'cloud' },
+  { id: 'กะดึก', label: 'กะดึก', short: 'ดึก', order: 3, color: '#a78bfa', icon: 'dark_mode' }
+];
+window.SHIFT_DEFS = null;
+
+window.shiftSuffix = id => String(id || '').replace(/^กะ/, '');
+window._shiftNorm = s => {
+  const S = typeof SETTINGS !== 'undefined' && SETTINGS ? SETTINGS : {};
+  const suf = window.shiftSuffix(s.id);
+  const open = S[`open_time_${suf}`] || '', close = S[`close_time_${suf}`] || '';
+  const toM = v => { const m = /^(\d{1,2}):(\d{2})/.exec(String(v || '')); return m ? +m[1] * 60 + +m[2] : null; };
+  const o = toM(open), c = toM(close);
+  const pages = {};
+  window.SHIFT_PAGES.forEach((([k]) => { pages[k] = s.pages && typeof s.pages === 'object' && k in s.pages ? !!s.pages[k] : true; }));
+  return {
+    id: s.id, label: s.label || s.id, short: s.short || suf, order: +s.order || 0, color: s.color || '#94a3b8', icon: s.icon || 'schedule',
+    open: open, close: close, night: o !== null && c !== null ? c <= o : /ดึก/.test(s.id), pages: pages, active: s.active !== false
+  };
+};
+
+window.loadShiftDefs = function() {
+  const S = typeof SETTINGS !== 'undefined' && SETTINGS ? SETTINGS : {};
+  let arr = null;
+  try { arr = JSON.parse(S.shifts || 'null'); } catch (e) { arr = null; }
+  if (!Array.isArray(arr) || !arr.length) {
+    // ย้ายจากของเดิม: กะที่มี open_time_ หรือ 3 กะมาตรฐาน
+    const sufs = new Set([ 'เช้า', 'กลาง', 'ดึก' ]);
+    Object.keys(S).forEach((k => { if (k.startsWith('open_time_')) sufs.add(k.replace('open_time_', '')); }));
+    arr = [ ...sufs ].map(((suf, i) => { const L = window._SHIFT_LEGACY.find((x => x.id === 'กะ' + suf)); return L ? Object.assign({}, L) : { id: 'กะ' + suf, label: 'กะ' + suf, short: suf, order: 10 + i, color: '#94a3b8', icon: 'schedule' }; }));
+  }
+  window.SHIFT_DEFS = arr.map(window._shiftNorm).sort(((a, b) => a.order - b.order));
+  window.SHIFT_DEFS.forEach(((s, i) => { s.order = i + 1; }));
+  return window.SHIFT_DEFS;
+};
+
+window.getShifts = function(page) {
+  if (!window.SHIFT_DEFS) window.loadShiftDefs();
+  return window.SHIFT_DEFS.filter((s => s.active && (!page || s.pages[page] !== false)));
+};
+window.getShiftIds = page => window.getShifts(page).map((s => s.id));
+window.getShiftById = id => { if (!window.SHIFT_DEFS) window.loadShiftDefs(); return window.SHIFT_DEFS.find((s => s.id === id)) || null; };
+window.isShiftId = id => !!window.getShiftById(id);
+window.shiftLabel = id => { const s = window.getShiftById(id); return s ? s.label : String(id || ''); };
+window.shiftShort = id => { const s = window.getShiftById(id); return s ? s.short : window.shiftSuffix(id); };
+window.shiftColor = id => { const s = window.getShiftById(id); return s ? s.color : '#94a3b8'; };
+window.shiftIcon = id => { const s = window.getShiftById(id); return s ? s.icon : 'schedule'; };
+window.shiftIsNight = id => { const s = window.getShiftById(id); return s ? !!s.night : false; };
+window.shiftIsDay = id => { const s = window.getShiftById(id); return s ? !s.night : false; };
+window.defaultShiftId = page => { const a = window.getShifts(page); return a.length ? a[0].id : ''; };
+// สี Tailwind text-* สำหรับโค้ดเดิมที่ใช้คลาส
+window.shiftTextClass = id => { const c = window.shiftColor(id).toLowerCase(); return c === '#f59e0b' ? 'text-orange-500' : c === '#38bdf8' || c === '#60a5fa' ? 'text-blue-500' : c === '#a78bfa' ? 'text-purple-500' : 'text-slate-400'; };
+window.shiftOptionsHtml = function(page, opts) {
+  opts = opts || {};
+  let h = '';
+  if (opts.all !== undefined) h += `<option value="${opts.allValue !== undefined ? opts.allValue : 'all'}">${opts.all}</option>`;
+  if (opts.blank !== undefined) h += `<option value="">${opts.blank}</option>`;
+  window.getShifts(page).forEach((s => { h += `<option value="${s.id}">${opts.short ? s.short : s.label}</option>`; }));
+  return h;
+};
+// เติมตัวเลือกกะให้ <select data-shift-options="page" data-shift-all="ทุกกะ" data-shift-blank="-- เลือก --" data-shift-short="1">
+window.applyShiftOptions = function(root) {
+  (root || document).querySelectorAll('select[data-shift-options]').forEach((sel => {
+    const page = sel.dataset.shiftOptions || '';
+    const cur = sel.value;
+    const o = {};
+    if (sel.dataset.shiftAll !== undefined) { o.all = sel.dataset.shiftAll; if (sel.dataset.shiftAllValue !== undefined) o.allValue = sel.dataset.shiftAllValue; }
+    if (sel.dataset.shiftBlank !== undefined) o.blank = sel.dataset.shiftBlank;
+    if (sel.dataset.shiftShort !== undefined) o.short = true;
+    let extra = '';
+    if (sel.dataset.shiftExtra) extra = sel.dataset.shiftExtra.split(';;').map((x => { const i = x.indexOf('|'); return `<option value="${i < 0 ? x : x.slice(0, i)}">${i < 0 ? x : x.slice(i + 1)}</option>`; })).join('');
+    sel.innerHTML = window.shiftOptionsHtml(page === 'any' ? '' : page, o) + extra;
+    if (cur && [ ...sel.options ].some((x => x.value === cur))) sel.value = cur;
+  }));
+};
+
 let GLOBAL_USER_LIST = [];
 
 Object.defineProperty(window, 'currentUser', {
@@ -160,23 +248,23 @@ window.k36SyncOdTagsByShift = function(cfg, users) {
     const u = byId[String(r.user_id)] || byName[String(r.name || '').toLowerCase()];
     if (!u) return;
     const sh = String(u.allowed_shift || '');
-    const want = sh === 'กะดึก' ? 'night' : sh === 'กะเช้า' || sh === 'กะกลาง' ? 'day' : null;
+    const want = !window.isShiftId(sh) ? null : window.shiftIsNight(sh) ? 'night' : 'day';
     if (!want) return;
     const inDay = day.includes(h), inNight = night.includes(h);
     if (want === 'day' && !inDay) {
       day.push(h);
       night = night.filter((x => x !== h));
-      moved.push(`${h} → กะเช้า`);
+      moved.push(`${h} → กลุ่มกลางวัน`);
     } else if (want === 'night' && !inNight) {
       night.push(h);
       day = day.filter((x => x !== h));
-      moved.push(`${h} → กะดึก`);
+      moved.push(`${h} → กลุ่มกลางคืน`);
     } else if (want === 'day' && inNight) {
       night = night.filter((x => x !== h));
-      moved.push(`${h} เอาออกจากกะดึก`);
+      moved.push(`${h} เอาออกจากกลุ่มกลางคืน`);
     } else if (want === 'night' && inDay) {
       day = day.filter((x => x !== h));
-      moved.push(`${h} เอาออกจากกะเช้า`);
+      moved.push(`${h} เอาออกจากกลุ่มกลางวัน`);
     }
   }));
   if (!moved.length) return null;
@@ -225,7 +313,7 @@ window.k36RosterShiftMap = async function(dateStr) {
     if (error) throw error;
     (data || []).forEach((row => {
       const shift = String(row.key || '').split('_').slice(4).join('_');
-      if (![ 'กะเช้า', 'กะกลาง', 'กะดึก' ].includes(shift) || !row.value) return;
+      if (!window.isShiftId(shift) || !row.value) return;
       let rd = {};
       try {
         rd = typeof row.value === 'string' ? JSON.parse(row.value) : row.value;
@@ -1169,6 +1257,7 @@ async function showPage(pageName) {
     const updateDOM = () => {
       const appContent = document.getElementById('app-content');
       appContent.innerHTML = htmlContent;
+      try { if (typeof window.applyShiftOptions === 'function') window.applyShiftOptions(appContent); } catch (e) {}
       appContent.classList.remove('hidden');
       window._currentPageName = pageName;
       try {

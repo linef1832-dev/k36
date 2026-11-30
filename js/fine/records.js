@@ -376,7 +376,8 @@ window.renderFineTable = function() {
         if (dbUser.allowed_shift) {
           let sName = dbUser.allowed_shift.replace('กะ', '');
           let sColor = 'bg-gray-100 text-gray-600 border-gray-200 dark:bg-slate-800 dark:text-gray-400 dark:border-slate-700';
-          if (sName === 'เช้า') sColor = 'bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-900/50 dark:text-orange-300 dark:border-orange-800/50'; else if (sName === 'กลาง') sColor = 'bg-sky-100 text-sky-700 border-sky-200 dark:bg-sky-900/50 dark:text-sky-300 dark:border-sky-800/50'; else if (sName === 'ดึก') sColor = 'bg-purple-100 text-purple-700 border-purple-200 dark:bg-purple-900/50 dark:text-purple-300 dark:border-purple-800/50'; else if (sName === 'all' || sName === 'อิสระ') {
+          const _fd = window.getShiftById(dbUser.allowed_shift);
+          if (_fd) { sName = _fd.short; const _tc = window.shiftTextClass(_fd.id); sColor = _tc === 'text-orange-500' ? 'bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-900/50 dark:text-orange-300 dark:border-orange-800/50' : _tc === 'text-blue-500' ? 'bg-sky-100 text-sky-700 border-sky-200 dark:bg-sky-900/50 dark:text-sky-300 dark:border-sky-800/50' : _tc === 'text-purple-500' ? 'bg-purple-100 text-purple-700 border-purple-200 dark:bg-purple-900/50 dark:text-purple-300 dark:border-purple-800/50' : sColor; } else if (sName === 'all' || sName === 'อิสระ') {
             sName = 'อิสระ';
             sColor = 'bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-900/50 dark:text-emerald-300 dark:border-emerald-800/50';
           }

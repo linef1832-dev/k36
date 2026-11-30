@@ -174,43 +174,41 @@ window.summaryShiftOf = function(r, empKey, realUser, schMap) {
 };
 
 window.normalizeShiftName = function(shift) {
-  let s = String(shift || '').trim().replace('กะ', '');
-  if (s === 'เช้า') return 'กะเช้า';
-  if (s === 'กลาง') return 'กะกลาง';
-  if (s === 'ดึก') return 'กะดึก';
+  const raw = String(shift || '').trim();
+  if (window.isShiftId && window.isShiftId(raw)) return raw;
+  let s = raw.replace(/^กะ/, '');
   if (s === 'อิสระ' || s === 'all' || s === '') return 'กะอิสระ';
+  const hit = (window.getShifts ? window.getShifts() : []).find((d => d.short === s || d.label === raw));
+  if (hit) return hit.id;
+  if (window.isShiftId && window.isShiftId('กะ' + s)) return 'กะ' + s;
   return 'UNKNOWN';
 };
-
-const SHIFT_BADGE_STYLES = {
-  'กะเช้า': {
-    text: 'เช้า',
-    colorClass: 'bg-orange-500/20 text-orange-400 border-orange-500/50'
-  },
-  'กะกลาง': {
-    text: 'กลาง',
-    colorClass: 'bg-blue-500/20 text-blue-400 border-blue-500/50'
-  },
-  'กะดึก': {
-    text: 'ดึก',
-    colorClass: 'bg-purple-500/20 text-purple-400 border-purple-500/50'
-  },
-  'กะอิสระ': {
-    text: 'อิสระ',
-    colorClass: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50'
-  },
-  all: {
-    text: 'อิสระ',
-    colorClass: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50'
-  }
+// เดากะจากข้อความ (ชื่อพนักงาน/คอลัมน์) ตามชื่อย่อของกะที่มีในระบบ
+window.smGuessShift = function(text) {
+  const t = String(text || '');
+  const hit = (window.getShifts ? window.getShifts() : []).find((d => d.short && t.includes(d.short)));
+  return hit ? hit.id : 'UNKNOWN';
 };
 
+const SHIFT_BADGE_FIXED = {
+  'กะอิสระ': { text: 'อิสระ', colorClass: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50' },
+  all: { text: 'อิสระ', colorClass: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50' }
+};
+function smBadgeStyle(shift) {
+  if (SHIFT_BADGE_FIXED[shift]) return SHIFT_BADGE_FIXED[shift];
+  const d = window.getShiftById ? window.getShiftById(shift) : null;
+  if (!d) return null;
+  const tc = window.shiftTextClass(shift);
+  const map = { 'text-orange-500': 'bg-orange-500/20 text-orange-400 border-orange-500/50', 'text-blue-500': 'bg-blue-500/20 text-blue-400 border-blue-500/50', 'text-purple-500': 'bg-purple-500/20 text-purple-400 border-purple-500/50' };
+  return { text: d.short, colorClass: map[tc] || '', style: map[tc] ? '' : `background:${d.color}22;color:${d.color};border-color:${d.color}80` };
+}
+
 window.getShiftBadgeHtml = function(shift) {
-  const style = SHIFT_BADGE_STYLES[shift] || {
+  const style = smBadgeStyle(shift) || {
     text: 'ไม่ระบุ',
     colorClass: 'bg-slate-500/20 text-slate-400 border-slate-500/50'
   };
-  return `<span class="text-[10px] ${style.colorClass} border px-1.5 py-0.5 rounded shadow-sm ml-2">${style.text}</span>`;
+  return `<span class="text-[10px] ${style.colorClass} border px-1.5 py-0.5 rounded shadow-sm ml-2"${style.style ? ` style="${style.style}"` : ''}>${style.text}</span>`;
 };
 
 let _summaryDatesCacheTs = 0;
@@ -371,10 +369,7 @@ function getShiftFromName(name) {
       return window.normalizeShiftName(foundUser.allowed_shift);
     }
   }
-  if (searchName.includes('เช้า')) return 'กะเช้า';
-  if (searchName.includes('กลาง')) return 'กะกลาง';
-  if (searchName.includes('ดึก')) return 'กะดึก';
-  return 'UNKNOWN';
+  return window.smGuessShift(searchName);
 }
 
 function parseAmount(val) {
@@ -1001,7 +996,8 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
             }
             let extractedShiftFromTime = 'UNKNOWN';
             if (hour !== null) {
-              if (hour >= 8 && hour < 20) extractedShiftFromTime = 'กะเช้า'; else extractedShiftFromTime = 'กะดึก';
+              const _hh = (window.getShifts ? window.getShifts() : []).find((d => { const o = parseInt(d.open || '0'), c = parseInt(d.close || '0'); return d.night ? hour >= o || hour < c : hour >= o && hour < c; }));
+              if (_hh) extractedShiftFromTime = _hh.id;
             }
             const _res = smResolveEmp(empName, baseWord);
             const realUser = _res.user;
@@ -1266,15 +1262,13 @@ window.renderSummaryDashboard = function() {
     if (statsBox) statsBox.innerHTML = `<div class="sm-kpi-empty">\n            <span class="sm-ke-ic"><span class="material-icons">insights</span></span>\n            <div class="sm-ke-t">ยังไม่ได้เปิดข้อมูล</div>\n            <div class="sm-ke-s">เปิดยอดวันล่าสุดได้ในคลิกเดียว หรือเลือกวัน/อัปโหลดไฟล์ในขั้นที่ 1</div>\n            <div class="sm-ke-a">\n                <button onclick="smOpenLatest()" class="sm-btn primary"><span class="material-icons">bolt</span>เปิดยอดวันล่าสุด</button>\n                <button onclick="document.querySelector('#summaryApp .sm-ups').scrollIntoView({behavior:'smooth',block:'center'})" class="sm-btn"><span class="material-icons">upload_file</span>อัปโหลดไฟล์</button>\n            </div>\n        </div>`;
   } else {
     let shiftStats = {
-      'กะเช้า': 0,
-      'กะกลาง': 0,
-      'กะดึก': 0,
       UNKNOWN: 0,
       TOTAL: 0,
       TOTAL_YEST: 0,
       APPROVED: 0,
       REJECT: 0
     };
+    window.getShifts('summary').forEach((d => { shiftStats[d.id] = 0; }));
     let filteredData = pendingSummaryData;
     if (shiftFilter !== 'ALL') filteredData = filteredData.filter((item => smShiftMatch(item, shiftFilter)));
     if (odFilter !== 'ALL') filteredData = filteredData.filter((item => item.odType === odFilter || item.odType === undefined && odFilter === 'ปกติ'));
@@ -1296,9 +1290,7 @@ window.renderSummaryDashboard = function() {
         totalDiffHtml: grandDiffHtml,
         approved: shiftStats.APPROVED.toLocaleString(),
         reject: shiftStats.REJECT.toLocaleString(),
-        morning: shiftStats['กะเช้า'].toLocaleString(),
-        afternoon: shiftStats['กะกลาง'].toLocaleString(),
-        night: shiftStats['กะดึก'].toLocaleString()
+        shiftKpis: window.getShifts('summary').map((d => `<div class="sm-kpi"><div class="l"><span class="dot" style="background:${d.color}"></span>${d.label}</div><div class="v">${(shiftStats[d.id] || 0).toLocaleString()}</div></div>`)).join('')
       });
     }
     if (mainBox) {
@@ -1625,7 +1617,7 @@ window.fetchLeaderboardData = async function() {
       if (!name || name.toLowerCase().includes('system') || name.toLowerCase().includes('auto')) return;
       let shift = typeof getShiftFromName === 'function' ? getShiftFromName(name) : 'UNKNOWN';
       if (shift === 'UNKNOWN') {
-        if (name.includes('เช้า')) shift = 'กะเช้า'; else if (name.includes('กลาง')) shift = 'กะกลาง'; else if (name.includes('ดึก')) shift = 'กะดึก';
+        shift = window.smGuessShift(name);
       }
       if (shiftFilter !== 'ALL' && shift !== shiftFilter && !(shiftFilter === 'UNKNOWN' && shift === 'กะอิสระ')) return;
       if (!aggMap[name]) aggMap[name] = {

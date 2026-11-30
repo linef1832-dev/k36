@@ -38,7 +38,7 @@ window.swapPickPair = function(v) {
 };
 
 window.swapSyncPairUI = function() {
-  const v = (document.getElementById('swapShiftPair') || {}).value || 'M_N';
+  const v = (document.getElementById('swapShiftPair') || {}).value || '';
   document.querySelectorAll('#swPairs .sw-pair').forEach((b => b.classList.toggle('on', b.dataset.pair === v)));
 };
 
@@ -123,8 +123,7 @@ window.fetchPublicSwapSchedule = async function() {
         }
         validDataCount++;
         if (!origShift && (task.status === 'info_only' || targetShift === 'คงเดิม')) {
-          if (p.display_desc && p.display_desc.includes('เช้า')) origShift = 'กะเช้า';
-          if (p.display_desc && p.display_desc.includes('ดึก')) origShift = 'กะดึก';
+          if (p.display_desc) { const _m = window.getShifts().find((sd => p.display_desc.includes(sd.label) || p.display_desc.includes(sd.short))); if (_m) origShift = _m.id; }
         }
         let dateStr = '-';
         if (task.scheduled_for) dateStr = new Date(task.scheduled_for).toLocaleDateString('th-TH', {
@@ -143,14 +142,10 @@ window.fetchPublicSwapSchedule = async function() {
         let icon = '', kind = '', actionTitle = '', detailHtml = '';
         let swapTypeForFilter = 'same';
         if (task.status === 'info_only' || targetShift === 'คงเดิม') {
-          if (origShift === 'กะเช้า') {
-            icon = 'wb_sunny';
-            actionTitle = 'อยู่เช้าต่อ (ไม่ได้สลับ)';
-            kind = 'same sw-k-same-m';
-          } else if (origShift === 'กะดึก') {
-            icon = 'dark_mode';
-            actionTitle = 'อยู่ดึกต่อ (ไม่ได้สลับ)';
-            kind = 'same sw-k-same-n';
+          if (window.isShiftId(origShift)) {
+            icon = window.shiftIcon(origShift);
+            actionTitle = `อยู่${window._swShort(origShift)}ต่อ (ไม่ได้สลับ)`;
+            kind = window._swIsNight(origShift) ? 'same sw-k-same-n' : 'same sw-k-same-m';
           } else {
             icon = 'person_off';
             actionTitle = 'อยู่กะเดิม (ไม่ได้สลับ)';
@@ -159,18 +154,18 @@ window.fetchPublicSwapSchedule = async function() {
           detailHtml = `<span class="sw-st-plain">${_swEsc(p.display_desc || 'อยู่กะเดิมในรอบนี้')}</span>`;
           swapTypeForFilter = 'same';
           countSame++;
-        } else if (targetShift === 'กะดึก') {
-          icon = 'dark_mode';
+        } else if (window.isShiftId(targetShift) && window._swIsNight(targetShift)) {
+          icon = window.shiftIcon(targetShift);
           kind = 'night';
-          actionTitle = 'สลับไปดึก';
-          detailHtml = p.display_desc ? steps(p.display_desc, [ 'o', 'p' ]) : `<span class="sw-st sw-c-p last">เริ่มเข้าดึก ${_swEsc(dateStr)}</span>`;
+          actionTitle = `สลับไป${window._swShort(targetShift)}`;
+          detailHtml = p.display_desc ? steps(p.display_desc, [ 'o', 'p' ]) : `<span class="sw-st sw-c-p last">เริ่มเข้า${_swEsc(window._swShort(targetShift))} ${_swEsc(dateStr)}</span>`;
           swapTypeForFilter = 'night';
           countNight++;
-        } else if (targetShift === 'กะเช้า') {
-          icon = 'wb_sunny';
+        } else if (window.isShiftId(targetShift)) {
+          icon = window.shiftIcon(targetShift);
           kind = 'morning';
-          actionTitle = 'สลับไปเช้า';
-          detailHtml = p.display_desc ? steps(p.display_desc, [ 'p', 'y', 'g' ]) : `<span class="sw-st sw-c-g last">เริ่มเข้าเช้า ${_swEsc(dateStr)}</span>`;
+          actionTitle = `สลับไป${window._swShort(targetShift)}`;
+          detailHtml = p.display_desc ? steps(p.display_desc, [ 'p', 'y', 'g' ]) : `<span class="sw-st sw-c-g last">เริ่มเข้า${_swEsc(window._swShort(targetShift))} ${_swEsc(dateStr)}</span>`;
           swapTypeForFilter = 'morning';
           countMorning++;
         }
@@ -326,7 +321,7 @@ function _swapTaskXXDate(task) {
   } catch (e) {}
   if (!p || !p.user_id || !task.scheduled_for || p.target_shift === 'คงเดิม') return null;
   const swapDate = swapTaskDateTH(task.scheduled_for);
-  const offset = p.target_shift === 'กะเช้า' ? -1 : 0;
+  const offset = window._swOffset(p.target_shift, p.from_shift);
   return {
     user_id: p.user_id,
     user_name: p.user_name,

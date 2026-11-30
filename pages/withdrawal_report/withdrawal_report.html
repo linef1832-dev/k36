@@ -140,13 +140,7 @@
             <div class="wr-card">
                 <div class="wr-ch">
                     <h3><span class="material-icons">leaderboard</span>จำนวนเคสแต่ละคน</h3>
-                    <div class="wr-seg" id="caseShiftSeg">
-                        <button id="shiftBtn-ALL" onclick="filterByShift('ALL')" class="wr-on">ทุกกะ</button>
-                        <button id="shiftBtn-กะเช้า" onclick="filterByShift('กะเช้า')">🌅 เช้า</button>
-                        <button id="shiftBtn-กะกลาง" onclick="filterByShift('กะกลาง')">☀️ กลาง</button>
-                        <button id="shiftBtn-กะดึก" onclick="filterByShift('กะดึก')">🌙 ดึก</button>
-                        <button id="shiftBtn-ไม่ระบุ" onclick="filterByShift('ไม่ระบุ')">❓ ไม่ระบุ</button>
-                    </div>
+                    <div class="wr-seg" id="caseShiftSeg"></div>
                     <div class="wr-tools">
                         <button id="btnMyCase" onclick="toggleMyCase()"><span class="material-icons" style="font-size:16px">person</span>ของฉัน</button>
                         <label class="wr-search"><span class="material-icons">search</span><input type="text" id="staffSearchInput" placeholder="ค้นหาชื่อพนักงาน" oninput="searchStaff(this.value)" aria-label="ค้นหาพนักงาน"></label>
@@ -175,13 +169,7 @@
                     <button onclick="loadSummary()" class="wr-btn" style="height:36px">ค้นหา</button>
                 </div>
                 <span class="wr-lbl">กะ</span>
-                <select id="summaryShift" onchange="loadSummary()" class="wr-sel">
-                    <option value="ALL">ทุกกะ</option>
-                    <option value="กะเช้า">🌅 กะเช้า</option>
-                    <option value="กะกลาง">☀️ กะกลาง</option>
-                    <option value="กะดึก">🌙 กะดึก</option>
-                    <option value="ไม่ระบุ">❓ ไม่ระบุ</option>
-                </select>
+                <select id="summaryShift" onchange="loadSummary()" class="wr-sel" data-shift-options="withdrawal" data-shift-all="ทุกกะ" data-shift-all-value="ALL" data-shift-extra="ไม่ระบุ|❓ ไม่ระบุ"></select>
                 <span id="summaryDateRange" style="margin-left:auto;font-size:12px;font-weight:800;color:var(--k-mute)"></span>
             </div>
             <div class="wr-kpis" id="summaryCards">

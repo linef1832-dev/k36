@@ -88,11 +88,8 @@
     <div class="bt2-bar">
         <div class="bt2-seg" id="btShiftSeg" role="group" aria-label="กะ">
             <button type="button" data-s="all" onclick="btSetShift('all')">ทุกกะ</button>
-            <button type="button" data-s="กะเช้า" onclick="btSetShift('กะเช้า')">☀️ เช้า</button>
-            <button type="button" data-s="กะกลาง" onclick="btSetShift('กะกลาง')">🌤️ กลาง</button>
-            <button type="button" data-s="กะดึก" onclick="btSetShift('กะดึก')">🌙 ดึก</button>
         </div>
-        <select id="btShift" onchange="btRender()" style="display:none" aria-hidden="true"><option value="all">ทุกกะ</option><option value="กะเช้า">กะเช้า</option><option value="กะกลาง">กะกลาง</option><option value="กะดึก">กะดึก</option></select>
+        <select id="btShift" onchange="btRender()" style="display:none" aria-hidden="true"><option value="all">ทุกกะ</option></select>
         <select id="btDept" class="bt-sel" onchange="btRender()" aria-label="แผนก"><option value="all">ทุกแผนก</option></select>
         <select id="btTeam" class="bt-sel" onchange="btRender()" aria-label="เว็บ"><option value="all">ทุกเว็บ</option></select>
         <label class="bt2-search"><span class="material-icons">search</span><input id="btSearch" oninput="btRender()" placeholder="ค้นหาชื่อพนักงาน" aria-label="ค้นหาชื่อ"></label>

@@ -288,13 +288,13 @@
                     <div class="bg-[#151f32] p-5 rounded-2xl border border-slate-700 shadow-lg flex flex-col">
                         <div class="flex justify-between items-center mb-4 border-b border-slate-700 pb-3">
                             <h4 class="text-emerald-400 font-bold flex items-center gap-2"><span class="material-icons text-lg">work_history</span> กะการทำงาน <span class="text-[10px] text-gray-500 font-normal">เพิ่ม/ลบกะ และเวลาเข้า-เลิกงาน</span></h4>
-                            <button onclick="saveTimeSettings()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] px-3 py-1.5 rounded-lg shadow font-bold">บันทึกเวลา</button>
+                            <button onclick="saveTimeSettings()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] px-3 py-1.5 rounded-lg shadow font-bold">บันทึก</button>
                         </div>
                         <div class="flex justify-between items-center mb-3">
-                            <span class="text-xs text-gray-500">เพิ่มกะใหม่:</span>
+                            <span class="text-xs text-gray-500">กะทั้งหมดของระบบ · ชื่อ เวลาเข้า-เลิกงาน และหน้าที่ใช้ (ปุ่ม <span class="material-icons text-[11px] align-middle">tune</span>)</span>
                             <button onclick="addOperatingShift()" class="text-[10px] text-emerald-400 border border-emerald-500/50 hover:bg-emerald-900/30 px-3 py-1 rounded-lg transition flex items-center gap-1">+ เพิ่ม</button>
                         </div>
-                        <div id="operatingTimeContainer" class="space-y-3 mb-4 min-h-[120px] max-h-[250px] overflow-y-auto custom-scrollbar pr-1 flex-1"></div>
+                        <div id="operatingTimeContainer" class="mb-4 min-h-[120px] max-h-[360px] overflow-y-auto custom-scrollbar pr-1 flex-1"></div>
                         <p class="text-[10px] text-gray-500 mt-auto pt-3 border-t border-slate-700 flex items-center gap-1"><span class="material-icons text-[12px]">info</span> เวลาเข้า-เลิกงานใช้เป็นฐานของกฎรอบเวลาพัก (เช่น เริ่มจองได้หลังเข้างาน) — ตั้งกฎที่แผงรอบเวลาพัก → ตั้งค่า</p>
                     </div>
 
@@ -330,11 +330,8 @@
                                 </div>
                                 <div>
                                     <label class="block text-[10px] text-gray-500 mb-1">กะ</label>
-                                    <select id="clearScheduleShift" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-[11px] font-bold outline-none focus:border-red-500 shadow-inner cursor-pointer">
+                                    <select id="clearScheduleShift" data-shift-options="any" data-shift-all="ทุกกะ" data-shift-short="1" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-[11px] font-bold outline-none focus:border-red-500 shadow-inner cursor-pointer">
                                         <option value="all">ทุกกะ</option>
-                                        <option value="กะเช้า">เช้า</option>
-                                        <option value="กะกลาง">กลาง</option>
-                                        <option value="กะดึก">ดึก</option>
                                     </select>
                                 </div>
                             </div>
@@ -358,12 +355,12 @@
                         <div class="bg-[#151f32] p-5 rounded-2xl border border-slate-700 shadow-lg flex flex-col h-full">
                             <h4 class="text-indigo-400 font-bold mb-4 flex items-center gap-2 border-b border-slate-700 pb-3"><span class="material-icons text-lg">groups</span> ย้ายกะทุกคน (Bulk)</h4>
                             <div class="flex items-center gap-2 mb-4 mt-2">
-                                <select id="schFrom" class="flex-1 bg-slate-900 border border-slate-600 text-white p-2 rounded-lg text-xs outline-none focus:border-indigo-500">
-                                    <option value="กะเช้า">กะเช้า</option><option value="กะกลาง">กะกลาง</option><option value="กะดึก">กะดึก</option>
+                                <select id="schFrom" data-shift-options="any" class="flex-1 bg-slate-900 border border-slate-600 text-white p-2 rounded-lg text-xs outline-none focus:border-indigo-500">
+                                    
                                 </select>
                                 <span class="material-icons text-gray-500">arrow_forward</span>
-                                <select id="schTo" class="flex-1 bg-slate-900 border border-slate-600 text-white p-2 rounded-lg text-xs outline-none focus:border-indigo-500">
-                                    <option value="กะเช้า">กะเช้า</option><option value="กะกลาง">กะกลาง</option><option value="กะดึก">กะดึก</option>
+                                <select id="schTo" data-shift-options="any" class="flex-1 bg-slate-900 border border-slate-600 text-white p-2 rounded-lg text-xs outline-none focus:border-indigo-500">
+                                    
                                 </select>
                             </div>
                             <input type="datetime-local" id="schDate" class="w-full bg-slate-900 border border-slate-600 text-white p-2 rounded-lg text-xs outline-none focus:border-indigo-500 mb-4">
@@ -411,8 +408,8 @@
                         <div class="grid grid-cols-2 gap-4 mb-4">
                             <div>
                                 <label class="text-[10px] text-gray-400 mb-1 block">เปลี่ยนเป็นกะ</label>
-                                <select id="indivTargetShift" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-xs outline-none focus:border-teal-500 font-bold shadow-inner">
-                                    <option value="กะเช้า">กะเช้า</option><option value="กะกลาง">กะกลาง</option><option value="กะดึก">กะดึก</option>
+                                <select id="indivTargetShift" data-shift-options="any" class="w-full bg-slate-900 border border-slate-600 text-white p-2.5 rounded-lg text-xs outline-none focus:border-teal-500 font-bold shadow-inner">
+                                    
                                 </select>
                             </div>
                             <div>
@@ -443,9 +440,7 @@
                     <div class="flex items-center gap-4 flex-wrap">
                         <h4 class="text-sky-400 font-bold flex items-center gap-2 text-sm"><span class="material-icons text-base">history</span> ประวัติและสถานะเปลี่ยนกะ <span class="text-gray-500 text-[10px]">(กดป้ายสีเพื่อกรอง):</span></h4>
                         <div class="flex items-center gap-1.5 text-[10px] font-bold">
-                            <button onclick="filterIndivTaskLog('กะเช้า')" class="bg-orange-900/50 text-orange-400 border border-orange-700 px-2 py-1 rounded transition hover:bg-orange-900">เช้า: <span id="sumIndivM">0</span></button>
-                            <button onclick="filterIndivTaskLog('กะกลาง')" class="bg-blue-900/50 text-blue-400 border border-blue-700 px-2 py-1 rounded transition hover:bg-blue-900">กลาง: <span id="sumIndivA">0</span></button>
-                            <button onclick="filterIndivTaskLog('กะดึก')" class="bg-purple-900/50 text-purple-400 border border-purple-700 px-2 py-1 rounded transition hover:bg-purple-900">ดึก: <span id="sumIndivN">0</span></button>
+                            <span id="indivShiftFilterBtns"></span>
                             <button onclick="filterIndivTaskLog('')" class="bg-slate-700 text-white border border-slate-500 px-2 py-1 rounded hover:bg-slate-600 transition">แสดงทั้งหมด</button>
                         </div>
                     </div>
@@ -485,32 +480,7 @@
 
         <div id="adminView_users" class="hidden flex-col gap-5 w-full animate-fade-in">
             
-            <div class="ap-kpis">
-                <div class="ap-kpi" style="--c:#fb923c">
-                    <div class="ap-kpi-ic"><span class="material-icons">wb_sunny</span></div>
-                    <div id="countShiftM">
-                        <div class="ap-kpi-l">พนักงานกะเช้า</div>
-                        <div class="stat-total">0</div>
-                        <div class="ap-kpi-sub"><span class="ap-chip am">AM <span class="stat-am">0</span></span><span class="ap-chip od">OD <span class="stat-od">0</span></span></div>
-                    </div>
-                </div>
-                <div class="ap-kpi" style="--c:#60a5fa">
-                    <div class="ap-kpi-ic"><span class="material-icons">cloud</span></div>
-                    <div id="countShiftA">
-                        <div class="ap-kpi-l">พนักงานกะกลาง</div>
-                        <div class="stat-total">0</div>
-                        <div class="ap-kpi-sub"><span class="ap-chip am">AM <span class="stat-am">0</span></span><span class="ap-chip od">OD <span class="stat-od">0</span></span></div>
-                    </div>
-                </div>
-                <div class="ap-kpi" style="--c:#a78bfa">
-                    <div class="ap-kpi-ic"><span class="material-icons">dark_mode</span></div>
-                    <div id="countShiftN">
-                        <div class="ap-kpi-l">พนักงานกะดึก</div>
-                        <div class="stat-total">0</div>
-                        <div class="ap-kpi-sub"><span class="ap-chip am">AM <span class="stat-am">0</span></span><span class="ap-chip od">OD <span class="stat-od">0</span></span></div>
-                    </div>
-                </div>
-            </div>
+            <div class="ap-kpis" id="shiftKpis"></div>
             
             <section class="ap-card">
                 <div class="ap-ch">
@@ -532,7 +502,7 @@
                         <div class="ap-fields">
                             <div><label class="ap-lbl" for="newDept">แผนก</label><select id="newDept" class="ap-in"><option value="AM">แผนก AM</option><option value="OD">แผนก OD</option></select></div>
                             <div><label class="ap-lbl" for="newTeam">ทีม</label><select id="newTeam" class="ap-in"></select></div>
-                            <div><label class="ap-lbl" for="newAllowedShift">กะ</label><select id="newAllowedShift" class="ap-in"><option value="all">กะอิสระ</option><option value="กะเช้า">เช้า</option><option value="กะกลาง">กลาง</option><option value="กะดึก">ดึก</option></select></div>
+                            <div><label class="ap-lbl" for="newAllowedShift">กะ</label><select id="newAllowedShift" class="ap-in" data-shift-options="users" data-shift-all="กะอิสระ" data-shift-short="1"><option value="all">กะอิสระ</option></select></div>
                             <div><label class="ap-lbl" for="newCheckType">ระบบเช็คชื่อ</label><select id="newCheckType" class="ap-in"><option value="team">เช็คทีม + กะ</option><option value="shift">เช็คกะอย่างเดียว</option></select></div>
                             <div><label class="ap-lbl" for="newTag">TAG <small style="font-weight:600;color:var(--k-mute3)">(ไม่บังคับ)</small></label><select id="newTag" class="ap-in"><option value="">— ไม่มี —</option><option value="ONLINE">ONLINE</option><option value="TEMP">TEMP</option><option value="ONSITE">ONSITE</option></select></div>
                             <div style="display:flex;align-items:flex-end">
@@ -552,14 +522,14 @@
                 </div>
                 <div class="ap-tool">
                     <select id="filterUserDept" onchange="searchEmployee()" class="ap-in" style="width:auto" title="กรองแผนก"><option value="all">ทุกแผนก</option><option value="AM">เฉพาะ AM</option><option value="OD">เฉพาะ OD</option></select>
-                    <select id="filterUserShift" onchange="searchEmployee()" class="ap-in" style="width:auto" title="กรองกะ"><option value="all">ทุกกะ</option><option value="กะเช้า">กะเช้า</option><option value="กะกลาง">กะกลาง</option><option value="กะดึก">กะดึก</option></select>
+                    <select id="filterUserShift" onchange="searchEmployee()" class="ap-in" style="width:auto" title="กรองกะ" data-shift-options="any" data-shift-all="ทุกกะ"><option value="all">ทุกกะ</option></select>
                     <div class="ap-search">
                         <span class="material-icons">search</span>
                         <input type="text" id="searchUser" onkeyup="searchEmployee()" placeholder="ค้นหาชื่อพนักงาน" class="ap-in">
                     </div>
                     <div class="ap-bulk" title="ใช้กับคนที่ติกไว้ในตาราง">
                         <span class="ap-bulk-l"><span class="material-icons" style="font-size:15px">checklist</span>ที่เลือก</span>
-                        <select id="moveTargetShift" class="ap-in"><option value="">ย้ายกะไป…</option><option value="กะเช้า">เช้า</option><option value="กะกลาง">กลาง</option><option value="กะดึก">ดึก</option></select>
+                        <select id="moveTargetShift" class="ap-in" data-shift-options="users" data-shift-blank="ย้ายกะไป…" data-shift-short="1"><option value="">ย้ายกะไป…</option></select>
                         <button onclick="moveSelectedUsers()" class="ap-btn sm">ย้ายกะ</button>
                         <span class="ap-sep"></span>
                         <select id="moveTargetTeam" class="ap-in"><option value="">ย้ายทีมไป…</option></select>

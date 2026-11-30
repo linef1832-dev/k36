@@ -21,6 +21,7 @@ window.initWithdrawalReport = async function() {
   const firstTab = [ 'stats', 'summary', 'log', 'settings' ].find(_canViewTab) || 'stats';
   if (_canViewTab(firstTab)) window.switchCaseTab(firstTab);
   await _loadShiftMap();
+  _renderShiftSeg();
   await _loadBotStatus();
   await _loadCaseData();
   _subscribeRealtimeCases();
@@ -247,13 +248,22 @@ window.filterByType = function(type) {
 function _getShift(name, fullName, shiftMap) {
   if (shiftMap && shiftMap[name]) return shiftMap[name];
   const src = fullName || name || '';
-  if (/08.00-20.00|08:00-20:00/i.test(src)) return 'กะเช้า';
-  if (/20.00-08.00|20:00-08:00/i.test(src)) return 'กะดึก';
-  if (/กะกลาง|12.00-24.00|12:00-00:00/i.test(src)) return 'กะกลาง';
-  return 'ไม่ระบุ';
+  // เดาจากชื่อเต็ม: ชื่อกะ หรือช่วงเวลาเปิด–ปิดของกะ (เช่น 08.00-20.00)
+  const norm = String(src).replace(/\./g, ':');
+  const hit = window.getShifts().find((d => src.includes(d.label) || d.open && d.close && norm.includes(`${d.open}-${d.close}`)));
+  return hit ? hit.id : 'ไม่ระบุ';
 }
 
 let _shiftMap = {};
+
+function _renderShiftSeg() {
+  const seg = document.getElementById('caseShiftSeg');
+  if (!seg) return;
+  const esc = v => window.escapeHtml ? window.escapeHtml(v) : String(v ?? '');
+  seg.innerHTML = `<button id="shiftBtn-ALL" onclick="filterByShift('ALL')" class="${_activeShiftFilter === 'ALL' ? 'wr-on' : ''}">ทุกกะ</button>` +
+    window.getShifts('withdrawal').map((d => `<button id="shiftBtn-${esc(d.id)}" onclick="filterByShift('${esc(d.id)}')" class="${_activeShiftFilter === d.id ? 'wr-on' : ''}">${esc(d.short)}</button>`)).join('') +
+    `<button id="shiftBtn-ไม่ระบุ" onclick="filterByShift('ไม่ระบุ')" class="${_activeShiftFilter === 'ไม่ระบุ' ? 'wr-on' : ''}">❓ ไม่ระบุ</button>`;
+}
 
 async function _loadShiftMap() {
   try {
@@ -273,7 +283,7 @@ let _activeShiftFilter = 'ALL';
 
 window.filterByShift = function(shift) {
   _activeShiftFilter = _activeShiftFilter === shift ? 'ALL' : shift;
-  [ 'ALL', 'กะเช้า', 'กะกลาง', 'กะดึก', 'ไม่ระบุ' ].forEach((s => {
+  [ 'ALL', ...window.getShiftIds('withdrawal'), 'ไม่ระบุ' ].forEach((s => {
     const el = document.getElementById('shiftBtn-' + s);
     if (el) el.classList.toggle('wr-on', _activeShiftFilter === s);
   }));
@@ -324,11 +334,10 @@ function _renderStaffCards(counts, search) {
 
 window._caseShiftView = function(shift) {
   const s = String(shift || 'ไม่ระบุ');
-  const color = s === 'กะเช้า' ? '#f59e0b' : s === 'กะกลาง' ? '#0ea5e9' : s === 'กะดึก' ? '#818cf8' : '#64748b';
-  const icon = s === 'กะเช้า' ? '🌅' : s === 'กะกลาง' ? '☀️' : s === 'กะดึก' ? '🌙' : '❓';
+  const d = window.getShiftById(s);
   return {
-    color: color,
-    label: `${icon} ${s}`
+    color: d ? d.color : '#64748b',
+    label: d ? d.label : `❓ ${s}`
   };
 };
 

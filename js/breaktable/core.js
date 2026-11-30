@@ -20,16 +20,9 @@
     const d = new Date(ts);
     return `${d.getDate()} ${TH_MON[d.getMonth()]} ${d.getFullYear() + 543} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   };
-  const SHIFT_ICON = {
-    'กะเช้า': '☀️',
-    'กะกลาง': '🌤️',
-    'กะดึก': '🌙'
-  };
-  const SHIFT_CODE = {
-    'กะเช้า': 'D',
-    'กะกลาง': 'M',
-    'กะดึก': 'N'
-  };
+  const _EMO = { 'กะเช้า': '☀️', 'กะกลาง': '🌤️', 'กะดึก': '🌙' };
+  const SHIFT_ICON = new Proxy({}, { get: (_, k) => _EMO[k] || (window.getShiftById && window.getShiftById(k) ? '●' : '') });
+  const SHIFT_CODE = new Proxy({}, { get: (_, k) => ({ 'กะเช้า': 'D', 'กะกลาง': 'M', 'กะดึก': 'N' })[k] || (window.shiftShort ? String(window.shiftShort(k)).slice(0, 1).toUpperCase() : '') });
   const AV_COLORS = [ '#2563eb', '#db2777', '#059669', '#d97706', '#7c3aed', '#0891b2', '#dc2626', '#4f46e5', '#b45309', '#0d9488' ];
   const avColor = name => AV_COLORS[[ ...String(name || '') ].reduce(((a, c) => a + c.charCodeAt(0)), 0) % AV_COLORS.length];
   const initials = name => esc(String(name || '?').replace(/[^A-Za-z0-9ก-๙]/g, '').substring(0, 2).toUpperCase() || '?');
@@ -147,7 +140,7 @@
     Object.keys(groups).forEach((sh => {
       if (typeof window.sortSlotsByShift === 'function') groups[sh] = window.sortSlotsByShift(sh, groups[sh]);
     }));
-    const order = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+    const order = window.getShiftIds();
     const html = Object.keys(groups).sort(((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99))).map((shift => {
       const cnt = groups[shift].reduce(((a, sl) => a + (bySlot[sl] || []).length), 0);
       const cards = groups[shift].map((sl => {
@@ -188,7 +181,7 @@
     };
     const n = new Date;
     const nm = n.getHours() * 60 + n.getMinutes();
-    return [ 'กะเช้า', 'กะกลาง', 'กะดึก' ].filter((sh => {
+    return window.getShiftIds('breaktable').filter((sh => {
       const {open: open, close: close} = shiftHoursBT(sh);
       const o = toM(open), c = toM(close);
       if (o === null || c === null) return false;
@@ -491,6 +484,9 @@
   }
   window.initBreakTable = async function() {
     if (!$('btGrid')) return;
+    const _seg = $('btShiftSeg');
+    if (_seg) _seg.innerHTML = `<button type="button" data-s="all" onclick="btSetShift('all')">ทุกกะ</button>` + window.getShifts('breaktable').map((sd => `<button type="button" data-s="${esc(sd.id)}" onclick="btSetShift('${esc(sd.id)}')">${_EMO[sd.id] ? _EMO[sd.id] + ' ' : ''}${esc(sd.short)}</button>`)).join('');
+    if ($('btShift')) $('btShift').innerHTML = `<option value="all">ทุกกะ</option>` + window.getShifts('breaktable').map((sd => `<option value="${esc(sd.id)}">${esc(sd.label)}</option>`)).join('');
     const t = new Date;
     if (t.getHours() < 8) t.setDate(t.getDate() - 1);
     if (!$('wDate').value) $('wDate').value = iso(t);
@@ -508,7 +504,7 @@
     }
     const me = window.currentUser || {};
     const canAll = canPerm('dashboard_view_all_shifts');
-    if (!canAll && [ 'กะเช้า', 'กะกลาง', 'กะดึก' ].includes(me.allowed_shift)) {
+    if (!canAll && window.isShiftId(me.allowed_shift)) {
       $('btShift').value = me.allowed_shift;
       $('btShift').disabled = true;
     }

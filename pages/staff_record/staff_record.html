@@ -404,7 +404,7 @@
                         <div class="sr-search"><span class="material-icons">search</span><input id="srFilterName" class="sr-in" type="text" placeholder="ค้นหาชื่อพนักงาน" oninput="SR.page=1;srRender()"></div>
                         <select id="srFilterDay" class="sr-in" onchange="SR.page=1;srRender()" title="เลือกวัน"><option value="all">📅 ทั้งเดือน</option></select>
                         <select id="srFilterDept" class="sr-in" onchange="SR.page=1;srRender()" title="กรองแผนก"><option value="all">ทุกแผนก</option></select>
-                        <select id="srFilterShift" class="sr-in" onchange="SR.page=1;srRender()" title="กรองกะ"><option value="all">ทุกกะ</option><option value="กะเช้า">☀️ กะเช้า</option><option value="กะกลาง">🌤️ กะกลาง</option><option value="กะดึก">🌙 กะดึก</option></select>
+                        <select id="srFilterShift" class="sr-in" onchange="SR.page=1;srRender()" title="กรองกะ" data-shift-options="other" data-shift-all="ทุกกะ"></select>
                         <select id="srFilterTopic" class="sr-in" onchange="SR.page=1;srRender()" title="กรองเรื่อง"><option value="all">ทุกเรื่อง</option></select>
                     </div>
                     <div id="srDayHint" class="sr-dayhint" style="display:none"></div>
@@ -418,7 +418,7 @@
                 <div class="sr-card">
                     <div class="sr-tool">
                         <select id="srRankDept" class="sr-in" onchange="srRenderRank()" title="กรองแผนก"><option value="all">ทุกแผนก</option></select>
-                        <select id="srRankShift" class="sr-in" onchange="srRenderRank()" title="กรองกะ"><option value="all">ทุกกะ</option><option value="กะเช้า">☀️ กะเช้า</option><option value="กะกลาง">🌤️ กะกลาง</option><option value="กะดึก">🌙 กะดึก</option></select>
+                        <select id="srRankShift" class="sr-in" onchange="srRenderRank()" title="กรองกะ" data-shift-options="other" data-shift-all="ทุกกะ"></select>
                         <select id="srRankTopic" class="sr-in" onchange="srRenderRank()" title="เฉพาะเรื่อง"><option value="all">ทุกเรื่อง</option></select>
                     </div>
                     <div id="srRankBody" class="sr-rk"></div>

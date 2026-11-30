@@ -123,11 +123,8 @@ function renderIndivTaskLog(data) {
   const pendingContainer = document.getElementById('indivTaskLogPending');
   const completedContainer = document.getElementById('indivTaskLogCompleted');
   if (!pendingContainer || !completedContainer) return;
-  let counts = {
-    'กะเช้า': 0,
-    'กะกลาง': 0,
-    'กะดึก': 0
-  };
+  let counts = {};
+  window.getShiftIds().forEach((sid => { counts[sid] = 0; }));
   if (data) {
     data.forEach((t => {
       if (t.payload && t.payload.target_shift && counts[t.payload.target_shift] !== undefined) {
@@ -135,9 +132,8 @@ function renderIndivTaskLog(data) {
       }
     }));
   }
-  if (document.getElementById('sumIndivM')) document.getElementById('sumIndivM').innerText = counts['กะเช้า'];
-  if (document.getElementById('sumIndivA')) document.getElementById('sumIndivA').innerText = counts['กะกลาง'];
-  if (document.getElementById('sumIndivN')) document.getElementById('sumIndivN').innerText = counts['กะดึก'];
+  const _fb = document.getElementById('indivShiftFilterBtns');
+  if (_fb) _fb.innerHTML = window.getShifts().map((sd => `<button onclick="filterIndivTaskLog('${sd.id}')" class="px-2 py-1 rounded transition border" style="color:${sd.color};border-color:${sd.color}66;background:${sd.color}1f">${window.escapeHtml(sd.short)}: <span>${counts[sd.id] || 0}</span></button>`)).join(' ');
   if (!data || data.length === 0) {
     pendingContainer.innerHTML = '<span class="text-gray-500 italic">ไม่มีข้อมูล</span>';
     completedContainer.innerHTML = '<span class="text-gray-500 italic">ไม่มีข้อมูล</span>';
@@ -160,7 +156,7 @@ function createIndivLogItem(t, isCompleted = false) {
     }
   }
   const statusBadge = isCompleted ? '<span class="text-[9px] bg-green-900 text-green-300 px-1 rounded">สำเร็จ</span>' : '';
-  const shiftClass = p.target_shift === 'กะเช้า' ? 'text-orange-300' : p.target_shift === 'กะกลาง' ? 'text-blue-300' : 'text-purple-300';
+  const shiftClass = window.shiftTextClass(p.target_shift).replace('-500', '-300');
   return `<div class="flex justify-between border-b border-gray-700 py-1 indiv-log-item" data-shift="${p.target_shift}">\n        <span><span class="text-white font-bold user-name-span">${window.escapeHtml(p.user_name || '-')}</span> -> <span class="${shiftClass}">${p.target_shift}</span> <span class="text-[9px] text-gray-500">[${time}]</span> ${statusBadge}</span>\n        <span onclick="deleteTask(${t.id})" class="text-red-400 cursor-pointer material-icons text-xs hover:text-red-200">delete</span>\n     </div>`;
 }
 
@@ -197,7 +193,7 @@ async function deleteTask(id) {
         const {data: taskRow} = await appDB.from('scheduled_tasks').select('*').eq('id', id).maybeSingle();
         if (taskRow && taskRow.task_type === 'individual_shift_update' && taskRow.payload && taskRow.payload.user_id && taskRow.payload.target_shift !== 'คงเดิม') {
           const d = new Date(taskRow.scheduled_for);
-          if ((taskRow.payload.target_shift || '').includes('เช้า')) d.setDate(d.getDate() - 1);
+          if (window._swOffset ? window._swOffset(taskRow.payload.target_shift, taskRow.payload.from_shift) === -1 : window.shiftIsDay(taskRow.payload.target_shift)) d.setDate(d.getDate() - 1);
           const xxDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
           xxCleanup = {
             user_id: taskRow.payload.user_id,
@@ -326,91 +322,218 @@ window.processPendingTasks = async function() {
   }
 };
 
+// ================================================================ กะการทำงาน (ศูนย์กลางทั้งระบบ)
+window._sm = window._sm || { work: null, dirty: 0 };
+
+window._smWork = function() {
+  const W = window._sm;
+  if (!W.work) { W.work = JSON.parse(JSON.stringify(window.loadShiftDefs())); W.dirty = 0; }
+  return W.work;
+};
+
 function renderOperatingHours() {
   const container = document.getElementById('operatingTimeContainer');
   if (!container) return;
-  container.innerHTML = '';
-  const shifts = new Set;
-  Object.keys(SETTINGS).forEach((k => {
-    if (k.startsWith('open_time_')) shifts.add(k.replace('open_time_', ''));
+  const list = window._smWork();
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const isAdmin = typeof window.sysIsAdmin === 'function' ? window.sysIsAdmin() : true;
+  const users = Array.isArray(window.GLOBAL_USER_LIST) ? window.GLOBAL_USER_LIST : [];
+  const rows = list.map(((s, i) => {
+    const n = users.filter((u => u.allowed_shift === s.id)).length;
+    const onPages = window.SHIFT_PAGES.filter((([k]) => s.pages[k] !== false)).length;
+    return `<div class="sm-row${s.active ? '' : ' off'}" data-i="${i}">
+      <div class="sm-main">
+        <span class="sm-ic" style="color:${esc(s.color)}"><span class="material-icons">${esc(s.icon)}</span></span>
+        <input type="text" class="sm-name" data-f="label" value="${esc(s.label)}" placeholder="ชื่อกะ" ${isAdmin ? '' : 'disabled'}>
+        <span class="sm-time"><input type="time" data-f="open" value="${esc(s.open)}" ${isAdmin ? '' : 'disabled'}><span>–</span><input type="time" data-f="close" value="${esc(s.close)}" ${isAdmin ? '' : 'disabled'}>${s.night ? '<em title="ข้ามเที่ยงคืน">ข้ามคืน</em>' : ''}</span>
+        <span class="sm-meta">${n} คน · ใช้ ${onPages}/${window.SHIFT_PAGES.length} หน้า</span>
+        ${isAdmin ? `<span class="sm-act"><button type="button" data-act="up" title="เลื่อนขึ้น">▲</button><button type="button" data-act="down" title="เลื่อนลง">▼</button><button type="button" data-act="pages" title="หน้าที่ใช้กะนี้"><span class="material-icons">tune</span></button><button type="button" data-act="del" class="d" title="ลบกะ"><span class="material-icons">close</span></button></span>` : ''}
+      </div>
+      <div class="sm-pages" style="display:none">
+        <span class="lb">แสดงกะนี้ที่หน้า:</span>
+        ${window.SHIFT_PAGES.map((([k, lb]) => `<label class="sm-ck"><input type="checkbox" data-page="${k}" ${s.pages[k] !== false ? 'checked' : ''}><i></i>${esc(lb)}</label>`)).join('')}
+      </div>
+    </div>`;
+  })).join('');
+  container.innerHTML = `
+    <style>
+      .sm{font-size:12.5px;color:var(--k-tx2)}
+      .sm-row{border:1px solid var(--k-line);border-radius:10px;margin-bottom:6px;background:var(--k-sunk)}
+      .sm-row.off{opacity:.5}
+      .sm-main{display:flex;align-items:center;gap:8px;padding:6px 8px;flex-wrap:wrap}
+      .sm-ic .material-icons{font-size:18px;vertical-align:middle}
+      .sm-name{width:110px;height:28px;padding:0 8px;border-radius:7px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:900;font-size:13px;outline:none}
+      .sm-time{display:inline-flex;align-items:center;gap:4px}
+      .sm-time input{height:28px;padding:0 6px;border-radius:7px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:12px;outline:none;width:92px}
+      .sm-time span{color:var(--k-mute);font-weight:900}
+      .sm-time em{font-style:normal;font-size:9.5px;font-weight:900;color:#a78bfa;border:1px solid rgba(167,139,250,.45);padding:0 5px;border-radius:4px;margin-left:2px}
+      .sm-meta{font-size:10.5px;color:var(--k-mute);font-weight:700;white-space:nowrap;margin-left:auto}
+      .sm-act{display:inline-flex;gap:2px}
+      .sm-act button{width:24px;height:24px;border-radius:6px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx3);cursor:pointer;font-size:10px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+      .sm-act button .material-icons{font-size:14px}
+      .sm-act button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+      .sm-act button.d{color:var(--k-red-tx);border-color:rgba(239,68,68,.4)}
+      .sm-pages{display:flex;flex-wrap:wrap;gap:6px 10px;padding:6px 10px 9px 36px;border-top:1px dashed var(--k-line);align-items:center}
+      .sm-pages .lb{font-size:10.5px;color:var(--k-mute);font-weight:800;width:100%}
+      .sm-ck{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;cursor:pointer;color:var(--k-tx2)}
+      .sm-ck input{display:none}
+      .sm-ck i{width:15px;height:15px;border-radius:4px;border:1px solid var(--k-line3);background:var(--k-field);display:inline-flex;align-items:center;justify-content:center}
+      .sm-ck input:checked+i{background:#E8C15A;border-color:#E8C15A}
+      .sm-ck input:checked+i::after{content:'';width:4px;height:8px;border:solid #1b1406;border-width:0 2px 2px 0;transform:rotate(45deg);margin-top:-2px}
+      .sm-foot{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:11px;color:var(--k-mute)}
+    </style>
+    <div class="sm">
+      ${rows || '<div style="padding:16px;text-align:center;color:var(--k-mute)">ยังไม่มีกะ</div>'}
+      <div class="sm-foot"><span>${window._sm.dirty ? `มีการแก้ไข ${window._sm.dirty} รายการ ยังไม่บันทึก` : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span></div>
+    </div>`;
+  if (container._smBound) return;
+  container._smBound = true;
+  const collect = () => {
+    const L = window._smWork();
+    container.querySelectorAll('.sm-row').forEach((row => {
+      const s = L[+row.dataset.i]; if (!s) return;
+      const g = f => { const e = row.querySelector(`[data-f="${f}"]`); return e ? e.value : undefined; };
+      const label = (g('label') || '').trim(); if (label) s.label = label;
+      s.open = g('open') || ''; s.close = g('close') || '';
+      row.querySelectorAll('input[data-page]').forEach((cb => { s.pages[cb.dataset.page] = cb.checked; }));
+    }));
+  };
+  container._smCollect = collect;
+  container.addEventListener('input', (() => { window._sm.dirty++; const f = container.querySelector('.sm-foot span'); if (f) f.textContent = `มีการแก้ไข ${window._sm.dirty} รายการ ยังไม่บันทึก`; }));
+  container.addEventListener('change', (ev => { if (ev.target.matches('input[data-page]')) { collect(); window._sm.dirty++; } }));
+  container.addEventListener('click', (async ev => {
+    const b = ev.target.closest('button[data-act]'); if (!b) return;
+    const row = b.closest('.sm-row'); const i = +row.dataset.i; const L = window._smWork();
+    collect();
+    if (b.dataset.act === 'pages') { const p = row.querySelector('.sm-pages'); p.style.display = p.style.display === 'none' ? 'flex' : 'none'; return; }
+    if (b.dataset.act === 'up' && i > 0) { [L[i - 1], L[i]] = [ L[i], L[i - 1] ]; window._sm.dirty++; renderOperatingHours(); return; }
+    if (b.dataset.act === 'down' && i < L.length - 1) { [L[i + 1], L[i]] = [ L[i], L[i + 1] ]; window._sm.dirty++; renderOperatingHours(); return; }
+    if (b.dataset.act === 'del') { await window.deleteOperatingShift(L[i].id); }
   }));
-  if (!shifts.has('เช้า')) shifts.add('เช้า');
-  if (!shifts.has('กลาง')) shifts.add('กลาง');
-  if (!shifts.has('ดึก')) shifts.add('ดึก');
-  let opHtml = '';
-  shifts.forEach((suffix => {
-    const openVal = SETTINGS[`open_time_${suffix}`] || '00:00';
-    const closeVal = SETTINGS[`close_time_${suffix}`] || '23:59';
-    const color = suffix === 'เช้า' ? 'orange' : suffix === 'กลาง' ? 'blue' : 'purple';
-    opHtml += `\n            <div class="flex items-center gap-2 text-xs operating-row bg-slate-900/50 p-1 rounded border border-slate-700" data-suffix="${window.escapeHtml(suffix)}">\n                <span class="w-10 text-${color}-300 font-bold capitalize shift-label">${window.escapeHtml(suffix)}:</span>\n                <input type="time" class="bg-slate-800 text-white p-1 rounded border border-slate-600 text-center flex-1 open-input" value="${openVal}">\n                <span class="text-gray-500">-</span>\n                <input type="time" class="bg-slate-800 text-white p-1 rounded border border-slate-600 text-center flex-1 close-input" value="${closeVal}">\n                <button onclick="deleteOperatingShift(this.closest('.operating-row').dataset.suffix)" class="text-red-400 hover:text-red-300 ml-1" title="ลบกะนี้"><span class="material-icons text-sm">close</span></button>\n            </div>\n        `;
-  }));
-  container.innerHTML = opHtml;
 }
 
 async function addOperatingShift() {
   if (!window.sysRequireAdmin()) return;
-  const {value: name} = await Swal.fire({
-    title: 'ชื่อกะใหม่ (เช่น เช้า, สาย, ดึก)',
-    input: 'text',
-    showCancelButton: true
+  const r = await Swal.fire({
+    title: '<div style="font-size:15px;font-weight:900">เพิ่มกะใหม่</div>',
+    html: `<div style="text-align:left;font-size:12.5px;display:flex;flex-direction:column;gap:10px">
+      <label>ชื่อกะ (แสดงทุกหน้า)<br><input id="smNewLabel" type="text" placeholder="เช่น กะบ่าย" style="width:100%;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"></label>
+      <label>รหัสสั้น (ใช้ภายใน เปลี่ยนไม่ได้ภายหลัง · ไทย/อังกฤษ ไม่มีช่องว่าง)<br><input id="smNewSuf" type="text" placeholder="เช่น บ่าย" style="width:100%;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"></label>
+      <div style="display:flex;gap:8px;align-items:center"><label style="flex:1">เข้างาน<br><input id="smNewOpen" type="time" style="width:100%;height:34px;padding:0 8px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"></label><label style="flex:1">เลิกงาน<br><input id="smNewClose" type="time" style="width:100%;height:34px;padding:0 8px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"></label></div>
+      <div style="display:flex;gap:8px;align-items:center"><label style="flex:1">สี<br><input id="smNewColor" type="color" value="#34d399" style="width:100%;height:34px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field)"></label><label style="flex:2">ไอคอน (Material Icons)<br><input id="smNewIcon" type="text" value="schedule" style="width:100%;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"></label></div>
+      <div style="font-size:11px;color:var(--k-mute)">เพิ่มแล้วกะจะยังไม่มีผลจนกว่าจะกด "บันทึก" ที่แผง · เริ่มด้วยการแสดงทุกหน้า และยังไม่มีรอบเวลาพัก/สิทธิ์ใดๆ</div>
+    </div>`,
+    showCancelButton: true, confirmButtonText: 'เพิ่ม', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f',
+    preConfirm: () => {
+      const label = (document.getElementById('smNewLabel').value || '').trim();
+      const suf = (document.getElementById('smNewSuf').value || '').trim().replace(/^กะ/, '');
+      const open = document.getElementById('smNewOpen').value, close = document.getElementById('smNewClose').value;
+      if (!label) { Swal.showValidationMessage('ใส่ชื่อกะ'); return false; }
+      if (!suf || /[\s:'"<>|_]/.test(suf)) { Swal.showValidationMessage('รหัสสั้นห้ามว่าง/มีช่องว่าง/เครื่องหมาย : \' " < > | _'); return false; }
+      if (window._smWork().some((s => s.id === 'กะ' + suf))) { Swal.showValidationMessage('มีรหัสนี้อยู่แล้ว'); return false; }
+      if (!open || !close) { Swal.showValidationMessage('ใส่เวลาเข้า-เลิกงานให้ครบ'); return false; }
+      return { label: label, suf: suf, open: open, close: close, color: document.getElementById('smNewColor').value, icon: (document.getElementById('smNewIcon').value || 'schedule').trim() };
+    }
   });
-  const nm = String(name || '').trim().replace(/^กะ/, '');
-  if (nm) {
-    if (/[:'"<>]/.test(nm)) return Swal.fire('ชื่อไม่ถูกต้อง', 'ชื่อกะห้ามมีเครื่องหมาย : \' " < >', 'warning');
-    if (SETTINGS[`open_time_${nm}`]) return Swal.fire('Error', 'มีกะนี้อยู่แล้ว', 'error');
-    const name = nm;
-    SETTINGS[`open_time_${name}`] = '00:00';
-    SETTINGS[`close_time_${name}`] = '23:59';
-    renderOperatingHours();
-  }
+  if (!r.isConfirmed || !r.value) return;
+  const v = r.value;
+  const L = window._smWork();
+  const pages = {}; window.SHIFT_PAGES.forEach((([k]) => { pages[k] = true; }));
+  L.push({ id: 'กะ' + v.suf, label: v.label, short: v.suf, order: L.length + 1, color: v.color, icon: v.icon, open: v.open, close: v.close, night: false, pages: pages, active: true });
+  window._sm.dirty++;
+  renderOperatingHours();
 }
 
-async function deleteOperatingShift(suffix) {
+async function deleteOperatingShift(id) {
   if (!window.sysRequireAdmin()) return;
-  Swal.fire({
-    title: `ลบกะ "${suffix}"?`,
-    text: "การลบนี้จะทำให้การเช็คเวลาสำหรับกะนี้หายไป (แต่ไม่ลบข้อมูลในตาราง)",
-    icon: 'warning',
-    showCancelButton: true,
-    confirmButtonColor: '#d33',
-    confirmButtonText: 'ลบ'
-  }).then((async result => {
-    if (result.isConfirmed) {
-      const {error: dErr} = await appDB.from('settings').delete().in('key', [ `open_time_${suffix}`, `close_time_${suffix}` ]);
-      if (dErr) return Swal.fire('ลบไม่สำเร็จ', dErr.message, 'error');
-      delete SETTINGS[`open_time_${suffix}`];
-      delete SETTINGS[`close_time_${suffix}`];
-      if (typeof loadSettings === 'function') await loadSettings();
-      renderOperatingHours();
+  const s = window.getShiftById(id) || window._smWork().find((x => x.id === id));
+  if (!s) return;
+  const L = window._smWork();
+  const idx = L.findIndex((x => x.id === id));
+  const isNew = !window.getShiftById(id);
+  if (isNew) { L.splice(idx, 1); window._sm.dirty++; renderOperatingHours(); return; }
+  if (L.filter((x => x.id !== id)).length === 0) return Swal.fire('ลบไม่ได้', 'ต้องมีอย่างน้อย 1 กะ', 'warning');
+  const users = (Array.isArray(window.GLOBAL_USER_LIST) ? window.GLOBAL_USER_LIST : []).filter((u => u.allowed_shift === id));
+  const others = L.filter((x => x.id !== id && x.active));
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const r = await Swal.fire({
+    title: `<div style="font-size:15px;font-weight:900">ลบ ${esc(s.label)}?</div>`,
+    html: `<div style="text-align:left;font-size:12.5px">
+      ${users.length ? `<div style="font-weight:900;color:var(--k-amber-tx);margin-bottom:6px">มีพนักงาน ${users.length} คนอยู่กะนี้ — เลือกว่าจะย้ายใครไปกะไหน หรือลบออกจากระบบ</div>
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:11.5px"><span style="color:var(--k-mute)">ตั้งทุกคน:</span><select id="smAllTo" style="height:28px;padding:0 8px;border-radius:7px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800"><option value="">-- เลือก --</option>${others.map((o => `<option value="${esc(o.id)}">ย้ายไป ${esc(o.label)}</option>`)).join('')}<option value="__del__">ลบออกจากระบบ</option></select></div>
+      <div style="max-height:40vh;overflow:auto;border:1px solid var(--k-line);border-radius:10px">${users.map((u => `<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--k-line)"><b style="flex:1;color:var(--k-tx-strong)">${esc(u.username)}</b><span style="font-size:10.5px;color:var(--k-mute)">${esc(u.department || '')}</span><select class="smUserTo" data-uid="${esc(String(u.id))}" style="height:26px;padding:0 6px;border-radius:6px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:11.5px"><option value="">-- เลือก --</option>${others.map((o => `<option value="${esc(o.id)}">ย้ายไป ${esc(o.label)}</option>`)).join('')}<option value="__del__">ลบออกจากระบบ</option></select></div>`)).join('')}</div>` : '<div style="color:var(--k-mute);margin-bottom:6px">ไม่มีพนักงานอยู่กะนี้</div>'}
+      <div style="margin-top:10px;font-size:11.5px;color:var(--k-tx3);line-height:1.6">
+        • ข้อมูลเก่าของกะนี้ (การจองพัก, ตารางหน้าที่, วันหยุด) <b>เก็บไว้ดูในประวัติ</b><br>
+        • การตั้งค่าที่ผูกกับกะนี้ (รอบเวลาพัก, เพดานพัก, จำนวนคนต่อเว็บ, เวลาเข้า-เลิกงาน) จะถูกลบ
+      </div>
+    </div>`,
+    width: Math.min(560, window.innerWidth - 24), background: '#0b1120',
+    showCancelButton: true, confirmButtonText: 'ลบกะนี้', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#dc2626', cancelButtonColor: '#475569',
+    customClass: { popup: 'rounded-3xl border border-slate-700' },
+    didOpen: (el) => { const a = el.querySelector('#smAllTo'); if (a) a.addEventListener('change', (() => { el.querySelectorAll('.smUserTo').forEach((x => { x.value = a.value; })); })); },
+    preConfirm: () => {
+      const moves = [ ...Swal.getPopup().querySelectorAll('.smUserTo') ].map((x => ({ uid: x.dataset.uid, to: x.value })));
+      if (moves.some((m => !m.to))) { Swal.showValidationMessage('เลือกให้ครบทุกคนก่อน'); return false; }
+      return moves;
     }
-  }));
+  });
+  if (!r.isConfirmed) return;
+  const moves = r.value || [];
+  Swal.fire({ title: 'กำลังลบกะ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  try {
+    // 1. พนักงาน
+    const delIds = moves.filter((m => m.to === '__del__')).map((m => m.uid));
+    for (const m of moves.filter((m => m.to !== '__del__'))) { const { error } = await appDB.from('users').update({ allowed_shift: m.to }).eq('id', m.uid); if (error) throw error; }
+    if (delIds.length) { const { error } = await appDB.from('users').delete().in('id', delIds); if (error) throw error; }
+    // 2. การตั้งค่าที่ผูกกับกะ
+    const suf = window.shiftSuffix(id);
+    const delKeys = [ `open_time_${suf}`, `close_time_${suf}`, `quota_total_${suf}` ];
+    const { data: qk } = await appDB.from('settings').select('key').like('key', `roster_quota_%_${id}`);
+    (qk || []).forEach((x => delKeys.push(x.key)));
+    // เวลา/โควตาวันหยุดของกะนี้ในทุกแผนก (<dept>_start_<id> ฯลฯ และคีย์เดิม M/A/N)
+    const lvL = ({ 'กะเช้า': 'M', 'กะกลาง': 'A', 'กะดึก': 'N' })[id];
+    const lvSuffixes = lvL ? [ `start${lvL}`, `end${lvL}`, `quota_${lvL.toLowerCase()}` ] : [ `start_${id}`, `end_${id}`, `quota_${id}` ];
+    Object.keys(SETTINGS || {}).forEach((k => { if (lvSuffixes.some((sx => k.endsWith('_' + sx)))) delKeys.push(k); }));
+    const ups = [];
+    const stripShift = (key) => { try { const o = JSON.parse(SETTINGS[key] || 'null'); if (!o || typeof o !== 'object') return; let ch = false; Object.keys(o).forEach((d => { if (o[d] && typeof o[d] === 'object' && id in o[d]) { delete o[d][id]; ch = true; } })); if (ch) { ups.push({ key: key, value: JSON.stringify(o) }); SETTINGS[key] = JSON.stringify(o); } } catch (e) {} };
+    [ 'custom_time_slots', 'break_min_remain', 'break_web_groups' ].forEach(stripShift);
+    // 3. รายการกะ
+    L.splice(L.findIndex((x => x.id === id)), 1);
+    ups.push({ key: 'shifts', value: JSON.stringify(L.map(((x, i) => ({ id: x.id, label: x.label, short: x.short, order: i + 1, color: x.color, icon: x.icon, pages: x.pages, active: x.active !== false })))) });
+    const { error: e1 } = await appDB.from('settings').delete().in('key', delKeys); if (e1) throw e1;
+    const { error: e2 } = await appDB.from('settings').upsert(ups); if (e2) throw e2;
+    delKeys.forEach((k => delete SETTINGS[k]));
+    SETTINGS.shifts = ups[ups.length - 1].value;
+    try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่ากะการทำงาน', performed_by: window.currentUser?.username || 'admin', target_details: `ลบกะ ${s.label} (${id}) · ย้าย ${moves.length - delIds.length} คน · ลบ ${delIds.length} คน` } ]); } catch (e) {}
+    window._sm.work = null; window._sm.dirty = 0;
+    window.loadShiftDefs(); window.applyCustomTimeSlots && window.applyCustomTimeSlots(); window.applyShiftOptions && window.applyShiftOptions();
+    if (typeof window.fetchUsers === 'function') await window.fetchUsers();
+    renderOperatingHours();
+    Swal.fire({ icon: 'success', title: `ลบ ${s.label} แล้ว`, timer: 1400, showConfirmButton: false });
+  } catch (e) { Swal.fire('ลบไม่สำเร็จ', e.message || String(e), 'error'); }
 }
 
 async function saveTimeSettings() {
   if (!window.sysRequireAdmin()) return;
-  const updates = [];
   const container = document.getElementById('operatingTimeContainer');
-  const rows = container.querySelectorAll('.operating-row');
-  let bad = '';
-  rows.forEach((row => {
-    const suffix = row.dataset.suffix || row.querySelector('.shift-label').innerText.replace(':', '').trim();
-    const openVal = row.querySelector('.open-input').value;
-    const closeVal = row.querySelector('.close-input').value;
-    if (!openVal || !closeVal) bad = suffix;
-    updates.push({
-      key: `open_time_${suffix}`,
-      value: openVal
-    });
-    updates.push({
-      key: `close_time_${suffix}`,
-      value: closeVal
-    });
-  }));
-  if (bad) return Swal.fire('เวลาไม่ครบ', `กะ ${bad} ยังใส่เวลาเปิด/ปิดไม่ครบ`, 'warning');
-  const {error: error} = await appDB.from('settings').upsert(updates);
+  if (container && container._smCollect) container._smCollect();
+  const L = window._smWork();
+  for (const s of L) {
+    if (!s.label) return Swal.fire('ชื่อว่าง', `กะ ${s.id} ยังไม่มีชื่อ`, 'warning');
+    if (!s.open || !s.close) return Swal.fire('เวลาไม่ครบ', `${s.label} ยังใส่เวลาเข้า/เลิกงานไม่ครบ`, 'warning');
+  }
+  const ups = [ { key: 'shifts', value: JSON.stringify(L.map(((x, i) => ({ id: x.id, label: x.label, short: x.short, order: i + 1, color: x.color, icon: x.icon, pages: x.pages, active: x.active !== false })))) } ];
+  L.forEach((s => { const suf = window.shiftSuffix(s.id); ups.push({ key: `open_time_${suf}`, value: s.open }); ups.push({ key: `close_time_${suf}`, value: s.close }); }));
+  const { error } = await appDB.from('settings').upsert(ups);
   if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
-  updates.forEach((u => SETTINGS[u.key] = u.value));
-  Swal.fire('Saved', 'บันทึกเวลาเปิด-ปิดเรียบร้อย', 'success');
+  ups.forEach((u => { SETTINGS[u.key] = u.value; }));
+  try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่ากะการทำงาน', performed_by: window.currentUser?.username || 'admin', target_details: `บันทึกกะ: ${L.map((x => `${x.label} ${x.open}-${x.close}`)).join(', ')}` } ]); } catch (e) {}
+  window._sm.work = null; window._sm.dirty = 0;
+  window.loadShiftDefs(); if (window.applyCustomTimeSlots) window.applyCustomTimeSlots(); if (window.applyShiftOptions) window.applyShiftOptions();
+  if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
+  renderOperatingHours();
+  if (typeof window.renderManualTimeSlots === 'function') window.renderManualTimeSlots();
+  Swal.fire({ icon: 'success', title: 'บันทึกกะการทำงานแล้ว', text: 'มีผลทุกหน้าทันที', timer: 1500, showConfirmButton: false });
 }
 
 async function saveDailyLimit() {
@@ -508,7 +631,7 @@ function populateIndivUserSelect(filter = "") {
   let count = 0;
   sortedData.forEach((u => {
     if (filter === "" || u.username.toLowerCase().includes(filter.toLowerCase())) {
-      const shiftColor = u.allowed_shift === 'กะเช้า' ? 'text-orange-600' : u.allowed_shift === 'กะกลาง' ? 'text-blue-600' : 'text-purple-600';
+      const shiftColor = window.shiftTextClass(u.allowed_shift).replace('-500', '-600');
       const itemDiv = document.createElement('div');
       itemDiv.className = "flex items-center gap-2 px-2 py-1.5 hover:bg-blue-50 border-b border-gray-100 last:border-0 cursor-pointer select-none transition";
       itemDiv.innerHTML = `\n                <input type="checkbox" class="indiv-user-cb w-4 h-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500 cursor-pointer" value="${u.id}" data-name="${window.escapeHtml(u.username)}">\n                <div class="flex-1 text-xs flex justify-between items-center">\n                    <span class="font-bold text-slate-700">${window.escapeHtml(u.username)}</span>${window.getTagBadge ? window.getTagBadge(u.tag, u.department) : ""}\n                    <span class="text-[9px] ${shiftColor} bg-gray-100 px-1.5 py-0.5 rounded ml-1 font-bold">${u.allowed_shift}</span>\n                </div>\n            `;
@@ -619,11 +742,12 @@ window.renderUserTableDirectly = function() {
     }));
     depBadge += `</select>`;
     const teamBadge = `<button class="bg-indigo-900/50 text-indigo-300 text-xs px-2.5 py-1 rounded-md font-bold hover:bg-indigo-800 transition border border-indigo-700/50 shadow-inner" onclick="updateUserTeam('${u.id}', '${window.escapeJsAttr(u.team || '')}')">${window.escapeHtml(u.team || '-')}</button>`;
-    let shiftColor = u.allowed_shift === 'กะเช้า' ? 'text-orange-400' : u.allowed_shift === 'กะกลาง' ? 'text-blue-400' : u.allowed_shift === 'กะดึก' ? 'text-purple-400' : 'text-gray-400';
+    let shiftColor = window.isShiftId(u.allowed_shift) ? window.shiftTextClass(u.allowed_shift).replace('-500', '-400') : 'text-gray-400';
     let shiftSelect = `<select onchange="updateUserShift(this, ${u.id}, this.value)" class="bg-slate-900 ${shiftColor} text-xs p-1.5 rounded-md border border-slate-700 font-bold outline-none cursor-pointer hover:bg-slate-950 shadow-inner text-center">`;
-    [ 'all', 'กะเช้า', 'กะกลาง', 'กะดึก' ].forEach((opt => {
-      shiftSelect += `<option value="${opt}" ${u.allowed_shift === opt ? 'selected' : ''} class="text-white">${opt}</option>`;
+    [ 'all', ...window.getShiftIds('users') ].forEach((opt => {
+      shiftSelect += `<option value="${opt}" ${u.allowed_shift === opt ? 'selected' : ''} class="text-white">${opt === 'all' ? 'all' : window.escapeHtml(window.shiftLabel(opt))}</option>`;
     }));
+    if (u.allowed_shift && u.allowed_shift !== 'all' && !window.getShiftIds('users').includes(u.allowed_shift)) shiftSelect += `<option value="${window.escapeHtml(u.allowed_shift)}" selected class="text-white">${window.escapeHtml(window.shiftLabel(u.allowed_shift))} (ไม่ใช้แล้ว)</option>`;
     shiftSelect += `</select>`;
     const checkType = u.check_type || 'team';
     const typeBadge = `<button class="${checkType === 'shift' ? 'bg-fuchsia-900/40 text-fuchsia-400 border-fuchsia-800/50' : 'bg-emerald-900/40 text-emerald-400 border-emerald-800/50'} text-[10px] px-2 py-1 rounded-md font-bold hover:opacity-80 border shadow-inner transition" onclick="updateCheckType(this, ${u.id}, '${checkType}')">${checkType === 'shift' ? 'เน้นกะ' : 'เน้นทีม'}</button>`;
@@ -688,23 +812,8 @@ window.renderPaginationControls = function(totalUsers, totalPages) {
 };
 
 function fastRecalculateStats() {
-  let stats = {
-    'กะเช้า': {
-      total: 0,
-      AM: 0,
-      OD: 0
-    },
-    'กะกลาง': {
-      total: 0,
-      AM: 0,
-      OD: 0
-    },
-    'กะดึก': {
-      total: 0,
-      AM: 0,
-      OD: 0
-    }
-  };
+  const stats = {};
+  window.getShiftIds().forEach((sid => { stats[sid] = { total: 0, AM: 0, OD: 0 }; }));
   GLOBAL_USER_LIST.forEach((u => {
     if (stats[u.allowed_shift]) {
       stats[u.allowed_shift].total++;
@@ -719,9 +828,9 @@ function fastRecalculateStats() {
       if (el.querySelector('.stat-od')) el.querySelector('.stat-od').innerText = st.OD;
     }
   };
-  updateBox('countShiftM', stats['กะเช้า']);
-  updateBox('countShiftA', stats['กะกลาง']);
-  updateBox('countShiftN', stats['กะดึก']);
+  const kp = document.getElementById('shiftKpis');
+  if (kp) kp.innerHTML = window.getShifts().map((sd => `<div class="ap-kpi" style="--c:${sd.color}"><div class="ap-kpi-ic"><span class="material-icons">${window.escapeHtml(sd.icon)}</span></div><div id="countShift_${window.escapeHtml(sd.id)}"><div class="ap-kpi-l">พนักงาน${window.escapeHtml(sd.label)}</div><div class="stat-total">0</div><div class="ap-kpi-sub"><span class="ap-chip am">AM <span class="stat-am">0</span></span><span class="ap-chip od">OD <span class="stat-od">0</span></span></div></div></div>`)).join('');
+  window.getShiftIds().forEach((sid => updateBox(`countShift_${sid}`, stats[sid])));
 }
 
 window.updateUserDepartment = async function(id, newDept) {
@@ -1028,6 +1137,8 @@ window.loadSettings = async function() {
         SETTINGS[row.key] = row.value;
       }));
     }
+    if (typeof window.loadShiftDefs === 'function') window.loadShiftDefs();
+    if (typeof window.applyShiftOptions === 'function') window.applyShiftOptions();
 
     const _g = parseInt(SETTINGS.break_gap_min) || 0;
     const gEl = document.getElementById('gapValueInput'), uEl = document.getElementById('gapUnitInput');
@@ -1129,7 +1240,7 @@ window._saveWebGroups = async function(all) {
   if (typeof window.clearSettingCache === "function") window.clearSettingCache();
 };
 
-window._wgShift = window._wgShift || 'กะเช้า';
+window._wgShift = window._wgShift || window.defaultShiftId();
 
 window.wgPickShift = function(sh) {
   window._wgShift = sh;
@@ -1137,7 +1248,7 @@ window.wgPickShift = function(sh) {
 };
 
 window._wgNormalize = function(all, dept) {
-  const SH = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+  const SH = window.getShiftIds();
   if (Array.isArray(all[dept])) {
     const old = all[dept];
     all[dept] = {};
@@ -1195,7 +1306,7 @@ window.copyWebGroupsToAllShifts = async function(dept) {
   if (!ask.isConfirmed) return;
   const all = JSON.parse(JSON.stringify(window._breakWebGroups || {}));
   const byShift = window._wgNormalize(all, dept);
-  [ 'กะเช้า', 'กะกลาง', 'กะดึก' ].forEach((s => {
+  window.getShiftIds().forEach((s => {
     byShift[s] = JSON.parse(JSON.stringify(src));
   }));
   await window._saveWebGroups(all);
@@ -1232,7 +1343,7 @@ window.removeWebGroup = async function(dept, idx) {
   await window.renderQuotaSettings();
 };
 
-window._bq = window._bq || { dept: null, shift: 'กะเช้า', date: null, pending: {} };
+window._bq = window._bq || { dept: null, shift: '', date: null, pending: {} };
 
 window.bqPick = function(k, v) {
   window._bq[k] = v;
@@ -1307,8 +1418,8 @@ window.renderQuotaSettings = async function() {
   const t = new Date;
   const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
   if (!B.date) B.date = today;
-  const shifts = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
-  const SH_SHORT = { 'กะเช้า': 'เช้า', 'กะกลาง': 'กลาง', 'กะดึก': 'ดึก' };
+  const shifts = window.getShiftIds();
+  const SH_SHORT = {}; window.getShifts().forEach((sd => { SH_SHORT[sd.id] = sd.short; }));
   const depts = window.getQuotaDepts();
   if (!B.dept || !depts.includes(B.dept)) B.dept = depts[0];
   if (!shifts.includes(B.shift)) B.shift = shifts[0];

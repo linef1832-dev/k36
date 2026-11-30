@@ -11,7 +11,7 @@ window.loadDutyAssignmentMap = async function(filteredData, shiftFilterUi) {
     const deptsToTry = [ 'AM', 'OD', 'AMQL', 'ODQL' ];
     const myDept = typeof currentUser !== 'undefined' && currentUser ? currentUser.department || currentUser.dept : '';
     if (myDept && !deptsToTry.includes(myDept)) deptsToTry.unshift(myDept);
-    const shiftsToTry = shiftFilterUi && shiftFilterUi !== 'ALL' ? [ shiftFilterUi ] : [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+    const shiftsToTry = shiftFilterUi && shiftFilterUi !== 'ALL' ? [ shiftFilterUi ] : window.getShiftIds('summary');
     const keys = [];
     dates.forEach((date => {
       deptsToTry.forEach((dept => {
@@ -161,21 +161,14 @@ window.exportSummaryToExcel = async function() {
         cell.font = {
           bold: true
         };
-        if (cell.value === 'เช้า') {
-          cell.fill = solid('FFFFEDD5');
+        const _d = (window.getShifts ? window.getShifts() : []).find((x => x.short === cell.value || x.id === cell.value));
+        if (_d) {
+          const hex = String(_d.color || '#64748b').replace('#', '').toUpperCase().padStart(6, '0');
+          cell.fill = solid('FFF8FAFC');
           cell.font.color = {
-            argb: 'FFEA580C'
+            argb: 'FF' + hex
           };
-        } else if (cell.value === 'กลาง') {
-          cell.fill = solid('FFEFF6FF');
-          cell.font.color = {
-            argb: 'FF2563EB'
-          };
-        } else if (cell.value === 'ดึก') {
-          cell.fill = solid('FFF3E8FF');
-          cell.font.color = {
-            argb: 'FF9333EA'
-          };
+          cell.value = _d.short;
         } else if (cell.value === 'อิสระ' || cell.value === 'all') {
           cell.fill = solid('FFECFDF5');
           cell.font.color = {

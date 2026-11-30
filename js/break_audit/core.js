@@ -167,7 +167,7 @@
     const fill = (el, arr, allLabel) => {
       if (el) el.innerHTML = `<option value="all">${allLabel}</option>` + arr.map((v => `<option value="${esc(v)}">${esc(v)}</option>`)).join('');
     };
-    const SHIFTS = [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
+    const SHIFTS = window.getShiftIds();
     const extra = [ ...new Set(_users.map((u => u.allowed_shift)).filter(Boolean)) ].filter((x => SHIFTS.indexOf(x) < 0));
     const sSel = $('baShift');
     if (sSel) {
@@ -733,11 +733,8 @@
       const shiftBadge = (() => {
         if (p.unknown) return `<span title="Telegram ID ${esc(p.id)} ยังไม่ผูกกับพนักงานคนไหน — ใส่ที่หน้า พนักงาน" style="display:inline-flex;align-items:center;gap:3px;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:800;color:var(--k-amber-tx);background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.4);vertical-align:middle"><span class="material-icons" style="font-size:12px">person_off</span>ไม่อยู่ในระบบ</span>`;
         const sh = shiftOf(_users.find((x => x.id === p.uid)) || _users.find((x => x.username === p.name)), p.name);
-        const B = {
-          'กะเช้า': [ '☀️', 'เช้า', '#fbbf24' ],
-          'กะกลาง': [ '🌤️', 'กลาง', '#60a5fa' ],
-          'กะดึก': [ '🌙', 'ดึก', '#a78bfa' ]
-        }[sh];
+        const _sd = window.getShiftById(sh);
+        const B = _sd ? [ ({ 'กะเช้า': '☀️', 'กะกลาง': '🌤️', 'กะดึก': '🌙' })[sh] || '●', _sd.short, _sd.color ] : null;
         if (!B) return '';
         return `<span title="${esc(sh)}" style="display:inline-flex;align-items:center;gap:3px;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:800;color:${B[2]};background:${B[2]}1f;border:1px solid ${B[2]}55;vertical-align:middle">${B[0]} ${B[1]}</span>`;
       })();
