@@ -153,6 +153,11 @@
                     <div class="oa-flabel"><span class="material-icons">language</span>เว็บ</div>
                     <div id="oaReadSites" class="oa-chipwrap"></div>
                 </div>
+                <!-- (AP96) สถานะส่วนเสริมรายเครื่อง จากตาราง oa_ext_status (ส่วนเสริม ≥3.6.1 ส่งทุก 60 วิ) -->
+                <div class="oa-fbox">
+                    <div class="oa-flabel" style="cursor:pointer;user-select:none" onclick="oa_toggleExt()"><span class="material-icons">extension</span>สถานะส่วนเสริม <span id="oaExtSum" class="text-xs font-normal text-slate-400 ml-2"></span><span class="material-icons text-sm ml-auto" id="oaExtChev">expand_more</span></div>
+                    <div id="oaExtBox" style="display:none" class="mt-2"></div>
+                </div>
                 <!-- กล่องตัวเลข = แท็บ กดเลือกดูรายการแต่ละกลุ่ม · รายการย้ายกลุ่มเองเมื่อครบ 10 นาที -->
                 <div class="grid grid-cols-2 gap-3" id="oaReadTabs">
                     <button type="button" class="oa-kpi oa-kpi-tab" data-view="read" onclick="oa_setReadView('read')"><div class="oa-kpi-n" id="oaReadPend" style="color:#dc2626">–</div><div class="oa-kpi-l">🔴 อ่านไม่ตอบ เกิน 10 นาที<small id="oaReadPendSub">ยังไม่มีใครตอบ · แสดงเสมอทุกวัน</small></div></button>
@@ -413,6 +418,15 @@ html:not(.dark) #oaApp .oa-read-datefield input[type=date]{color-scheme:light}
 #oaApp .oa-read-datenote{font-size:11px;color:var(--k-mute);font-weight:600;margin-left:auto}
 @media (max-width:720px){#oaApp .oa-read-datenote{margin-left:0;width:100%}}
 #oaApp .pc-read-late{border-left:3px solid #f97316}
+#oaApp .oa-ext-t{width:100%;border-collapse:collapse;font-size:12px}
+#oaApp .oa-ext-t th{font-size:11px;color:var(--k-mute);font-weight:700;text-align:left;padding:4px 6px;border-bottom:1px solid rgba(148,163,184,.2)}
+#oaApp .oa-ext-t td{padding:5px 6px;border-bottom:1px solid rgba(148,163,184,.08);white-space:nowrap}
+#oaApp .oa-ext-ok{color:#22c55e;font-weight:700}
+#oaApp .oa-ext-bad{color:#f87171;font-weight:700}
+#oaApp .oa-ext-warn{color:#fbbf24;font-weight:700}
+#oaApp .oa-ext-dim{color:var(--k-mute)}
+#oaApp .oa-ext-miss{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#oaApp .oa-ext-miss span{background:rgba(248,113,113,.12);color:#f87171;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
 #oaApp .pc-age.late{color:#f97316}
 
 #oaApp .oa-pager{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px 4px 4px;grid-column:1/-1}
