@@ -401,6 +401,7 @@ window.clearSummaryData = async function() {
   viewMode = 'preview';
   if (window.uploadedFileDates) window.uploadedFileDates.clear();
   window.pendingFileNames = [];
+  if (window._smFileSigs) window._smFileSigs.clear();
   if (window.selectedSummaryDates) window.selectedSummaryDates.clear();
   const dateFilter = document.getElementById('summaryDateFilter');
   if (dateFilter) dateFilter.value = '';
@@ -664,6 +665,7 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
         summaryActiveWebFilter = 'ALL';
         window.uploadedFileDates.clear();
         window.pendingFileNames = [];
+        if (window._smFileSigs) window._smFileSigs.clear();
         if (window.selectedSummaryDates) window.selectedSummaryDates.clear();
       }
       const customSystemsAll = smCustomSystems();
@@ -678,11 +680,14 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
           skippedFiles.push(`${file.name} (ไม่ใช่ไฟล์ Excel/CSV)`);
           continue;
         }
-        if (window.pendingFileNames.includes(fileName)) {
-          skippedFiles.push(`${file.name} (ซ้ำในรอบนี้)`);
+        const fileSig = `${fileName}|${file.size}|${file.lastModified || 0}`;
+        window._smFileSigs = window._smFileSigs || new Set;
+        if (window._smFileSigs.has(fileSig)) {
+          skippedFiles.push(`${file.name} (ไฟล์เดิม ซ้ำในรอบนี้)`);
           continue;
         }
-        window.pendingFileNames.push(fileName);
+        window._smFileSigs.add(fileSig);
+        if (!window.pendingFileNames.includes(fileName)) window.pendingFileNames.push(fileName);
         let fileSystem = fallbackSystemName || '';
         let fileSysHow = fallbackSystemName ? 'ช่องที่เลือก' : '';
         const fileWeb = smWebFromFileName(fileName);
@@ -737,7 +742,7 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
                 includeEmpty: true
               }, ((cell, colNumber) => {
                 let val = cell.value;
-                if (val && typeof val === 'object' && val.text) val = val.text; else if (val && typeof val === 'object' && 'result' in val) val = val.result;
+                if (val && typeof val === 'object' && Array.isArray(val.richText)) val = val.richText.map((t => t.text || '')).join(''); else if (val && typeof val === 'object' && val.text) val = val.text; else if (val && typeof val === 'object' && 'result' in val) val = val.result;
                 if (val && val instanceof Date && !isNaN(val)) {
                   const iso = val.toISOString();
                   val = `${iso.split('T')[0]} ${iso.split('T')[1].split('.')[0]}`;
@@ -1121,6 +1126,7 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
         } catch (e) {
           console.error(`Error in file ${file.name}:`, e);
           window.pendingFileNames = window.pendingFileNames.filter((n => n !== fileName));
+          if (window._smFileSigs) window._smFileSigs.delete(fileSig);
           errorFiles.push(`${file.name} (${e.message})`);
         }
       }
@@ -1827,7 +1833,11 @@ window.saveSummaryToSupabase = async function() {
         ...oldParts
       };
       Object.entries(newParts[d]).forEach((([p, box]) => {
-        const old = oldParts[p] || {};
+        const oldAll = oldParts[p] || {};
+        // เทียบ/หักลบเฉพาะเว็บที่อยู่ในไฟล์ชุดนี้ · เว็บอื่นที่เคยบันทึกไว้ในช่วงเดียวกัน (เช่น อัป Jun88 ไปแล้ว ตอนนี้อัป MK8) ต้องคงไว้ ไม่ถูกลบ
+        const boxWebs = new Set(Object.values(box).map((o => lc(o.website))));
+        const old = {}, keep = {};
+        Object.entries(oldAll).forEach((([k, ov]) => { if (boxWebs.has(lc(ov.website))) old[k] = ov; else keep[k] = ov; }));
         new Set([ ...Object.keys(old), ...Object.keys(box) ]).forEach((k => {
           const nv = box[k], ov = old[k];
           const t = target[k] = target[k] || {
@@ -1846,7 +1856,7 @@ window.saveSummaryToSupabase = async function() {
           if (nv && nv.system) t.system = nv.system;
           t._touched = true;
         }));
-        nextParts[p] = box;
+        nextParts[p] = { ...keep, ...box };
       }));
       Object.values(target).forEach((t => {
         if (!t._touched) return;

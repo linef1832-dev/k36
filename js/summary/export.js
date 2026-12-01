@@ -794,6 +794,9 @@ window.deleteSummaryDate = function(dateStr) {
       try {
         const {error: delErr} = await appDB.from('transaction_daily_summary').delete().eq('date', dateStr);
         if (delErr) throw delErr;
+        // ลบ snapshot แยกช่วง (summary_parts_v1_<วันที่>) ด้วย ไม่งั้นอัปไฟล์เดิมซ้ำหลังลบ ระบบจะคิดว่าเคยบันทึกแล้ว → ไม่บันทึกอะไรเลย
+        const {error: pdErr} = await appDB.from('settings').delete().eq('key', `summary_parts_v1_${dateStr}`);
+        if (pdErr) console.warn('delete summary_parts', pdErr.message);
         await appDB.from('settings').update({
           value: '[]'
         }).eq('key', 'saved_excel_files');
