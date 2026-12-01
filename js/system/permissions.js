@@ -1154,6 +1154,21 @@ window.bsrValidateSave = function(work, depts) {
   return { ok: true, work: W };
 };
 
+// "ตอนนี้" บนแกนเวลาของวันทำงาน (work_date) ของกะนั้น — กะข้ามคืนหลังเที่ยงคืน work_date คือเมื่อวาน และเวลาปัจจุบันนับต่อจาก 24:00
+// คืน null ถ้า work_date ไม่ใช่วันทำงานที่กำลังเดินอยู่ (วันอื่น → ไม่ต้องเช็คเวลา)
+window._bsrLiveNowMin = function(workDate, shiftName) {
+  const now = new Date;
+  const fmt = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = fmt(now);
+  const y = new Date(now.getTime()); y.setDate(y.getDate() - 1);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  if (workDate === today) return nowMin;
+  const H = window._bsrShiftHours(shiftName);
+  const night = H ? H.e > 1440 : (typeof window.shiftIsNight === 'function' && window.shiftIsNight(shiftName));
+  if (workDate === fmt(y) && night && (!H || nowMin < H.e - 1440)) return nowMin + 1440;
+  return null;
+};
+
 // กฎตอนพนักงานจอง — คืน { ok, msg }
 window.bsrCheckBooking = function(dateVal, shiftName, slot, myBookings) {
   const R = window.getBreakSlotRules();
@@ -1165,18 +1180,17 @@ window.bsrCheckBooking = function(dateVal, shiftName, slot, myBookings) {
     const diff = Math.round((d1 - d0) / 86400000);
     if (diff > R.advanceDays) return { ok: false, msg: `จองล่วงหน้าได้ไม่เกิน ${R.advanceDays} วัน` };
   }
-  if (rg && dateVal === today) {
-    const nowMin = now.getHours() * 60 + now.getMinutes();
-    if (R.cutoff) { let start = rg.s; if (nowMin > start + 720) start += 1440; if (nowMin > start - R.cutoffMin) return { ok: false, msg: `ต้องจองก่อนรอบเริ่มอย่างน้อย ${R.cutoffMin} นาที (รอบ ${slot})` }; }
+  const liveMin = window._bsrLiveNowMin(dateVal, shiftName); // null = ไม่ใช่วันทำงานที่กำลังเดิน
+  if (rg && liveMin !== null && R.cutoff) {
+    let start = rg.s; if (liveMin > start + 720) start += 1440;
+    if (liveMin > start - R.cutoffMin) return { ok: false, msg: `ต้องจองก่อนรอบเริ่มอย่างน้อย ${R.cutoffMin} นาที (รอบ ${slot})` };
   }
-  if (R.firstBook && dateVal === today && !(myBookings || []).some((b => b.shift_name === shiftName))) {
+  if (R.firstBook && liveMin !== null && !(myBookings || []).some((b => b.shift_name === shiftName))) {
     const H = window._bsrShiftHours(shiftName);
     if (H) {
-      const nowMin = now.getHours() * 60 + now.getMinutes();
       const openAt = (H.s + R.firstBookMin) % 1440;
-      // อยู่ในกะไหม (รองรับข้ามคืน) แล้วเลย openAt หรือยัง
-      let n = nowMin; if (n < H.s) n += 1440;
-      if (n < H.s + R.firstBookMin) return { ok: false, msg: `เริ่มจองครั้งแรกได้ตั้งแต่ ${String(Math.floor(openAt / 60)).padStart(2, '0')}:${String(openAt % 60).padStart(2, '0')} (หลังเข้างาน ${R.firstBookMin} นาที)` };
+      // liveMin อยู่บนแกนเดียวกับ H (กะข้ามคืนหลังเที่ยงคืนถูกบวก 1440 แล้ว) → ก่อนเข้างาน = ยังจองไม่ได้
+      if (liveMin < H.s + R.firstBookMin) return { ok: false, msg: `เริ่มจองครั้งแรกได้ตั้งแต่ ${String(Math.floor(openAt / 60)).padStart(2, '0')}:${String(openAt % 60).padStart(2, '0')} (หลังเข้างาน ${R.firstBookMin} นาที)` };
     }
   }
   return { ok: true };
@@ -1185,14 +1199,12 @@ window.bsrCheckBooking = function(dateVal, shiftName, slot, myBookings) {
 window.bsrCheckCancel = function(item) {
   const R = window.getBreakSlotRules();
   if (!R.cancelCutoff || !item) return { ok: true };
-  const now = new Date;
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  if (item.work_date !== today) return { ok: true };
+  const liveMin = window._bsrLiveNowMin(item.work_date, item.shift_name);
+  if (liveMin === null) return { ok: true };
   const rg = window._bsrRange(item.time_slot);
   if (!rg) return { ok: true };
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-  let start = rg.s; if (nowMin > start + 720) start += 1440;
-  if (nowMin > start - R.cancelCutoffMin) return { ok: false, msg: `ยกเลิกได้ก่อนรอบเริ่มอย่างน้อย ${R.cancelCutoffMin} นาที` };
+  let start = rg.s; if (liveMin > start + 720) start += 1440;
+  if (liveMin > start - R.cancelCutoffMin) return { ok: false, msg: `ยกเลิกได้ก่อนรอบเริ่มอย่างน้อย ${R.cancelCutoffMin} นาที` };
   return { ok: true };
 };
 

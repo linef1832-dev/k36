@@ -355,7 +355,7 @@ window.saveData = async function(e) {
       }
       if (window.deptMulti(myDep)) {
         try {
-          const {data: supRow} = await appDB.from('settings').select('value').eq('key', `duty_odql_sup_${dateVal}_${sName}`).maybeSingle();
+          const {data: supRow} = await appDB.from('settings').select('value').eq('key', window.dutyMultiSupKey(myDep, dateVal, sName)).maybeSingle();
           const sups = supRow && supRow.value ? JSON.parse(supRow.value) || {} : {};
           (sups[String(currentUser.id)] || []).forEach((t => {
             if (t && !allowedTeams.includes(t)) allowedTeams.push(t);
@@ -627,7 +627,8 @@ async function fetchData() {
         'ช่วงที่ 2': 2,
         'ช่วงที่ 3': 3
       };
-      if (pOrder[pA] !== pOrder[pB]) return pOrder[pA] - pOrder[pB];
+      const oA = pOrder[pA] || 9, oB = pOrder[pB] || 9;
+      if (oA !== oB) return oA - oB;
       return a.time_slot.localeCompare(b.time_slot);
     }));
     globalScheduleData = data;
