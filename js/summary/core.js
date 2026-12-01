@@ -1043,7 +1043,7 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
               const ws = empWebs[`${r.date}|${String(r.empName).toLowerCase()}`];
               if (fileMajorWeb) {
                 r.website = fileMajorWeb;
-                smNoteIssue('inferweb', r.rawAccount, r.empName, r.website);
+                smNoteIssue('fileweb', r.rawAccount, r.empName, r.website);
               } else if (ws && ws.size === 1) {
                 r.website = [ ...ws ][0];
                 smNoteIssue('inferweb', r.rawAccount, r.empName, r.website);
@@ -1146,6 +1146,7 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
           ambiguous: [ 'ชื่อซ้ำหลายคน', '#ef4444' ],
           nouser: [ 'ไม่พบชื่อในระบบ', '#ef4444' ],
           inferweb: [ 'บัญชีไม่มีชื่อเว็บ · ใช้เว็บที่คนนี้ทำ', '#f59e0b' ],
+          fileweb: [ 'บัญชีไม่มีชื่อเว็บ · ใช้เว็บของไฟล์นี้', '#38bdf8' ],
           noweb: [ 'ไม่รู้ว่าเว็บไหน', '#ef4444' ]
         };
         const iss = [ ...window._smMapIssues.values() ].sort(((a, b) => b.n - a.n));
