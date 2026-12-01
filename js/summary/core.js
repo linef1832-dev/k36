@@ -946,12 +946,20 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
             const rawAccount = firstWord;
             let baseWord = '';
             if (firstWord && firstWord !== 'system' && firstWord !== 'auto' && firstWord !== '-' && firstWord !== 'nan' && !firstWord.includes('202') && firstWord !== 'null') {
+              // ท้ายยูสเป็นชื่อเว็บเต็ม (jun88) หรือตัวย่อ (jun, mk, vv, bt …) ก็ได้ · ตัวย่อต้องเหลือชื่อคน ≥ 3 ตัว กันตัดชื่อจริงขาด
+              let _hit = null;
               for (let w of Object.keys(webNameMap)) {
-                if (firstWord.endsWith(w) && firstWord.length > w.length) {
-                  if (fileSystem === 'K36') webName = webNameMap[w];
-                  firstWord = firstWord.slice(0, -w.length);
-                  break;
-                }
+                if (firstWord.endsWith(w) && firstWord.length > w.length) { _hit = { suf: w, web: webNameMap[w] }; break; }
+              }
+              if (!_hit) {
+                const al = [];
+                Object.entries(BRAND_ALIASES).forEach((([web, arr]) => arr.forEach((a => { const n = String(a).toLowerCase().replace(/[\s_\-]+/g, ''); if (n.length >= 2 && !/\d/.test(n)) al.push({ suf: n, web: web }); }))));
+                al.sort(((a, b) => b.suf.length - a.suf.length));
+                _hit = al.find((x => firstWord.endsWith(x.suf) && firstWord.length - x.suf.length >= 5)) || null;
+              }
+              if (_hit) {
+                if (fileSystem === 'K36') webName = webNameMap[_hit.web.toLowerCase()] || _hit.web;
+                firstWord = firstWord.slice(0, -_hit.suf.length);
               }
               baseWord = firstWord;
               if (firstWord.startsWith('odol')) {
