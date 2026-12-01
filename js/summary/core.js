@@ -899,11 +899,9 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
                 window._unknownTcgBrands.add(rawWeb);
               }
             }
-            {
-              const stT = rawStatus.trim();
-              // ยังไม่จบรายการ ไม่นับ: pending/processing/new · ไทย: ขึ้นต้นด้วย "รอ" (รอดำเนินการ, รออนุมัติ, รอการชำระเงิน…) · "ใหม่" · "กำลังดำเนินการ"
-              if (stT.includes('PENDING') || stT.includes('PROCESSING') || stT === 'NEW' || stT.startsWith('รอ') || stT === 'ใหม่' || stT.includes('กำลังดำเนินการ')) continue;
-            }
+            // กติกาสถานะ (ยืนยันกับผู้ดูแล 1 ธ.ค. 69): นับทุกสถานะที่มีชื่อพนักงาน
+            //   K36: Approved → สำเร็จ · Rejected: Risk / Rejected: Finance → ปฏิเสธ · Automated withdrawal completed ไม่มีชื่อพนักงาน → ไม่นับ
+            //   TCG: ถอนเงินสำเร็จ / รอการชำระเงินจากบุคคลที่สาม / ใหม่ → สำเร็จ (พนักงานอนุมัติแล้ว) · ปฏิเสธ / ปฏิเสธการจ่ายเงิน → ปฏิเสธ
             if (rawStatus.includes('REJECT') || rawStatus.includes('DECLINE') || rawStatus.includes('CANCEL') || rawStatus.includes('FAIL') || rawStatus.includes('REFUND') || rawStatus.includes('ปฏิเสธ') || rawStatus.includes('ยกเลิก')) {
               txStatus = 'Reject';
               amount = 0;
