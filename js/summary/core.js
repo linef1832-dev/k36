@@ -588,23 +588,10 @@ function smNoteIssue(kind, raw, mapped, web) {
   window._smMapIssues.set(k, o);
 }
 
+// ใช้กติกาจับคู่ชื่อชุดเดียวกับตอนอัปโหลด (ตรง → ตัดตัวแรก → ใกล้เคียงแบบไม่กำกวม) จะได้ไม่เพี้ยนระหว่างหน้าอัปโหลดกับหน้าย้อนหลัง
 function getRealDbUser(rawName) {
-  if (!window.GLOBAL_USER_LIST || window.GLOBAL_USER_LIST.length === 0) return null;
-  if (!summaryUserCacheMap || summaryUserCacheMap.size !== window.GLOBAL_USER_LIST.length || summaryUserCacheRef !== window.GLOBAL_USER_LIST) {
-    buildSummaryUserCache();
-  }
-  const searchName = String(rawName || '').toLowerCase().trim();
-  if (!searchName) return null;
-  if (summaryUserCacheMap.has(searchName)) return summaryUserCacheMap.get(searchName);
-  if (searchName.match(/^[man]/)) {
-    const strippedSearchName = searchName.substring(1);
-    if (summaryUserCacheMap.has(strippedSearchName)) return summaryUserCacheMap.get(strippedSearchName);
-  }
-  const match = summarySortedUserCache.find((u => {
-    const dbName = String(u.username || '').toLowerCase().trim();
-    return dbName.length >= 3 && (searchName.startsWith(dbName) || dbName.startsWith(searchName));
-  }));
-  return match || null;
+  const r = smResolveEmp(rawName, rawName);
+  return r && r.user || null;
 }
 
 window.processExcelUpload = async function(event, fallbackSystemName) {
@@ -773,7 +760,8 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
             amount: -1,
             status: -1,
             emp: -1,
-            web: -1
+            web: -1,
+            when: []
           };
           let headerFound = false;
           let startDataRow = 1;
@@ -805,11 +793,14 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
               let cAmt = rowClean.findIndex((c => c.includes('actualw/d')));
               if (cEmp === -1) cEmp = rowClean.findIndex((c => c.includes('approvedby') || c.includes('ตรวจสอบโดย')));
               if (cEmp !== -1 && cStat !== -1 && cAmt !== -1) {
+                // เวลาที่ใช้ตัดวัน/กะ = เวลาที่พนักงานอนุมัติ (Risk Verification Date / Finance Approval Date) ไม่ใช่เวลาที่ลูกค้ากดถอน (Requested Date)
+                const cWhen = [ rowClean.findIndex((c => c.includes('riskverificationdate'))), rowClean.findIndex((c => c.includes('financeapprovaldate'))), rowClean.findIndex((c => c.includes('approveddate') || c.includes('วันที่อนุมัติ'))) ].filter((i => i !== -1));
                 colMap = {
                   emp: cEmp,
                   status: cStat,
                   amount: cAmt,
-                  web: cEmp
+                  web: cEmp,
+                  when: cWhen
                 };
                 headerFound = true;
                 startDataRow = r + 1;
@@ -839,34 +830,6 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
           }
           const defaultFromName = !!defaultWeb;
           const sysWebs = smWebList().filter((w => smSystemOf(w, customSystemsAll) === fileSystem));
-          if (!defaultWeb) {
-            for (let r = startDataRow; r < Math.min(startDataRow + 50, parsedRowsData.length); r++) {
-              if (!parsedRowsData[r]) continue;
-              if (fileSystem === 'TCG') {
-                let rawWeb = colMap.web !== -1 ? String(parsedRowsData[r][colMap.web] || '').trim().toLowerCase() : '';
-                defaultWeb = matchBrandToWeb(rawWeb);
-                if (!defaultWeb) {
-                  for (let w of Object.keys(webNameMap)) {
-                    if (rawWeb.startsWith(w.substring(0, 2)) || rawWeb.includes(w)) {
-                      defaultWeb = webNameMap[w];
-                      break;
-                    }
-                  }
-                }
-              } else {
-                let rawApp = colMap.emp !== -1 ? String(parsedRowsData[r][colMap.emp] || '').trim().toLowerCase() : '';
-                let fw = rawApp.split(/[\s\r\n]+/)[0] || '';
-                for (let w of Object.keys(webNameMap)) {
-                  if (fw.endsWith(w)) {
-                    defaultWeb = webNameMap[w];
-                    break;
-                  }
-                }
-              }
-              if (defaultWeb) break;
-            }
-          }
-          if (!defaultWeb) { const _d = (window.TEAM_DEFS || []).find((t => t.system === fileSystem)) || (window.TEAM_DEFS || [])[0]; defaultWeb = _d ? _d.name : ''; }
           if (fileSystem === 'TCG' && headerFound && colMap.status !== -1 && parsedRowsData.length > startDataRow) {
             const STATUS_WORDS = [ 'จ่าย', 'paid', 'success', 'approved', 'reject', 'cancel', 'fail', 'ปฏิเสธ', 'ยกเลิก', 'pending' ];
             let sampleRow = null;
@@ -915,7 +878,9 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
             let rowDate = null;
             let hour = null;
             {
-              const when = smParseWhen(cellData);
+              let when = { date: null, hour: null };
+              if (colMap.when && colMap.when.length) when = smParseWhen(colMap.when.map((ci => cellData[ci])));
+              if (!when.date) when = smParseWhen(cellData);
               if (when.date) {
                 rowDate = when.date;
                 hour = when.hour;
@@ -943,6 +908,7 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
                 window._unknownTcgBrands.add(rawWeb);
               }
             }
+            if (rawStatus.includes('PENDING') || rawStatus.includes('PROCESSING') || rawStatus.includes('รอดำเนินการ') || rawStatus.includes('รออนุมัติ') || rawStatus.includes('กำลังดำเนินการ')) continue; // ยังไม่จบรายการ ไม่นับ
             if (rawStatus.includes('REJECT') || rawStatus.includes('DECLINE') || rawStatus.includes('CANCEL') || rawStatus.includes('FAIL') || rawStatus.includes('REFUND') || rawStatus.includes('ปฏิเสธ') || rawStatus.includes('ยกเลิก')) {
               txStatus = 'Reject';
               amount = 0;
@@ -950,7 +916,7 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
             let firstWord = rawApproveStr.split(/[\s\r\n]+/)[0] || '';
             const rawAccount = firstWord;
             let baseWord = '';
-            if (firstWord && firstWord !== 'system' && firstWord !== 'auto' && firstWord !== '-' && firstWord !== 'nan' && !firstWord.includes('202') && firstWord !== 'null') {
+            if (firstWord && firstWord !== 'system' && firstWord !== 'auto' && firstWord !== '-' && firstWord !== 'nan' && !/^\d{4}-\d{2}/.test(firstWord) && !/^\d{1,2}[\/.]\d{1,2}[\/.]\d{2,4}/.test(firstWord) && firstWord !== 'null') {
               // ท้ายยูสเป็นชื่อเว็บเต็ม (jun88) หรือตัวย่อ (jun, mk, vv, bt …) ก็ได้ · ตัวย่อต้องเหลือชื่อคน ≥ 3 ตัว กันตัดชื่อจริงขาด
               let _hit = null;
               for (let w of Object.keys(webNameMap)) {
@@ -1744,6 +1710,7 @@ window.saveSummaryToSupabase = async function() {
           employee_name: emp,
           website: web,
           system: item.system || 'UNKNOWN',
+          od_type: item.odType || 'ปกติ',
           count: 0,
           total_amount: 0,
           approved_count: 0,
@@ -1911,17 +1878,8 @@ window.saveSummaryToSupabase = async function() {
       const {error: psErr} = await appDB.from('settings').upsert(partSaves);
       if (psErr) throw new Error('บันทึกยอดแล้ว แต่บันทึกข้อมูลแยกกะไม่สำเร็จ: ' + psErr.message);
     }
-    if (window.pendingFileNames && window.pendingFileNames.length > 0) {
-      const {data: savedFilesData} = await appDB.from('settings').select('value').eq('key', 'saved_excel_files').single();
-      let savedFilesList = savedFilesData && savedFilesData.value ? JSON.parse(savedFilesData.value) : [];
-      savedFilesList = [ ...new Set([ ...savedFilesList, ...window.pendingFileNames ]) ];
-      const {error: sfErr} = await appDB.from('settings').upsert([ {
-        key: 'saved_excel_files',
-        value: JSON.stringify(savedFilesList)
-      } ]);
-      if (sfErr) console.warn('saved_excel_files', sfErr.message);
-      window.pendingFileNames = [];
-    }
+    window.pendingFileNames = [];
+    if (window._smFileSigs) window._smFileSigs.clear();
     const savedDates = saveDates.slice();
     window.uploadedFileDates.clear();
     if (window.clearQueryCache) window.clearQueryCache('sum_');
@@ -1957,6 +1915,22 @@ window.saveSummaryToSupabase = async function() {
   } catch (e) {
     Swal.fire('Error', e.message, 'error');
   }
+};
+
+// อ่านประเภท OD/ODOL ของแต่ละ คน|เว็บ จาก snapshot ที่บันทึกไว้ (summary_parts_v1_<วัน>) เพราะตารางหลักไม่มีคอลัมน์นี้
+window.smLoadOdTypes = async function(dates) {
+  const out = {};
+  try {
+    const keys = (dates || []).filter(Boolean).map((d => `summary_parts_v1_${d}`));
+    if (!keys.length) return out;
+    const {data: data} = await appDB.from('settings').select('key, value').in('key', keys);
+    (data || []).forEach((r => {
+      let parts = {};
+      try { parts = JSON.parse(r.value) || {}; } catch (e) {}
+      Object.values(parts).forEach((box => Object.entries(box || {}).forEach((([k, o]) => { if (o && o.od_type) out[k] = o.od_type; }))));
+    }));
+  } catch (e) {}
+  return out;
 };
 
 window.fetchHistoricalSummary = async function(silent = false) {
@@ -2003,6 +1977,7 @@ window.fetchHistoricalSummary = async function(silent = false) {
     }
     const [todayRes, yestRes, schedulesRes] = _entry.promise ? await _entry.promise : _entry.data;
     if (todayRes.error) throw todayRes.error;
+    const odTypes = await window.smLoadOdTypes([ dateVal ]);
     let yestMap = {};
     if (yestRes.data) {
       yestRes.data.forEach((r => yestMap[`${window.cleanKeyStr(r.employee_name, r.website)}`] = parseInt(r.count) || 0));
@@ -2036,6 +2011,7 @@ window.fetchHistoricalSummary = async function(silent = false) {
           count: todayCount,
           totalAmount: parseFloat(r.total_amount) || 0,
           shift: actualShift,
+          odType: odTypes[`${empKey}|${String(r.website || '').trim().toLowerCase()}`] || 'ปกติ',
           yestCount: yestCount,
           approvedCount: appCount,
           rejectCount: rejCount

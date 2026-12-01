@@ -293,7 +293,7 @@ window.exportSummaryToExcel = async function() {
         zoomScaleNormal: 80,
         showGridLines: false
       } ];
-      const SHIFT_ORDER = [ 'เช้า', 'กลาง', 'ดึก', 'อิสระ', 'all', 'UNKNOWN' ];
+      const SHIFT_ORDER = (window.getShifts ? window.getShifts() : []).map((d => d.short)).concat([ 'อิสระ', 'all', 'UNKNOWN' ]);
       const shiftRank = sh => {
         const i = SHIFT_ORDER.indexOf(String(sh || 'UNKNOWN'));
         return i === -1 ? 99 : i;
@@ -718,6 +718,7 @@ window.fetchMultipleHistoricalSummary = async function() {
     const data = mainRes.data || [];
     const schData = schRes.data || [];
     const yestData = yestRes.data || [];
+    const odTypes = typeof window.smLoadOdTypes === 'function' ? await window.smLoadOdTypes(dates) : {};
     let schMap = {};
     schData.forEach((s => schMap[`${s.work_date}_${(s.staff_name || '').toLowerCase().trim()}`] = s.shift_name));
     let yestMap = {};
@@ -749,6 +750,7 @@ window.fetchMultipleHistoricalSummary = async function() {
             approvedCount: 0,
             rejectCount: 0,
             shift: actualShift,
+            odType: odTypes[`${empKey}|${String(r.website || '').trim().toLowerCase()}`] || 'ปกติ',
             yestCount: yestMap[key] || 0
           };
         }
@@ -797,9 +799,6 @@ window.deleteSummaryDate = function(dateStr) {
         // ลบ snapshot แยกช่วง (summary_parts_v1_<วันที่>) ด้วย ไม่งั้นอัปไฟล์เดิมซ้ำหลังลบ ระบบจะคิดว่าเคยบันทึกแล้ว → ไม่บันทึกอะไรเลย
         const {error: pdErr} = await appDB.from('settings').delete().eq('key', `summary_parts_v1_${dateStr}`);
         if (pdErr) console.warn('delete summary_parts', pdErr.message);
-        await appDB.from('settings').update({
-          value: '[]'
-        }).eq('key', 'saved_excel_files');
         if (window.clearQueryCache) window.clearQueryCache('sum_');
         if (window._sumCache) delete window._sumCache[`daily_${dateStr}`];
         window.selectedSummaryDates.delete(dateStr);
@@ -846,24 +845,10 @@ window.saveWebLogo = async function() {
   try {
     if (fileInput.files && fileInput.files.length > 0) {
       let file = fileInput.files[0];
-      if (typeof window.compressImage === 'function') {
-        const before = file.size;
-        file = await window.compressImage(file, {
-          maxWidth: 400,
-          maxHeight: 400,
-          quality: .9,
-          skipUnderKB: 60
-        });
-        if (file.size < before) {
-          Swal.update({
-            html: `<div class="text-sm">ย่อรูปจาก ${(before / 1024).toFixed(0)} KB → <b class="text-emerald-400">${(file.size / 1024).toFixed(0)} KB</b><br>กำลังอัปโหลด...</div>`
-          });
-        }
-      }
       const fileExt = file.name.split('.').pop() || 'webp';
       const fileName = `logo_${web}_${Date.now()}.${fileExt}`;
       const {error: uploadError} = await appDB.storage.from('staff_images').upload(`logos/${fileName}`, await window.compressImageFile(file, {
-        maxDim: 900,
+        maxDim: 400,
         quality: .85
       }), {
         cacheControl: '31536000',
