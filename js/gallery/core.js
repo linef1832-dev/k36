@@ -97,10 +97,32 @@ window.initGalleryApp = function() {
     const lvKey = `gallery_last_view_${currentUser.username}`;
     const prev = localStorage.getItem(lvKey);
     window._galleryPrevView = prev || new Date(Date.now() - 3 * 864e5).toISOString();
-    window.safeSetItem ? window.safeSetItem(lvKey, (new Date).toISOString()) : localStorage.setItem(lvKey, (new Date).toISOString());
+    const nowIso = (new Date).toISOString();
+    window.safeSetItem ? window.safeSetItem(lvKey, nowIso) : localStorage.setItem(lvKey, nowIso);
+    // ป้าย "ใหม่" ข้ามเครื่อง: เก็บเวลาเปิดล่าสุดต่อคนไว้ในฐานข้อมูลด้วย (ถ้าเครื่องนี้ไม่มีค่าหรือเก่ากว่า ใช้ของฐานข้อมูล)
+    if (typeof appDB !== 'undefined') (async () => {
+      try {
+        const {data: data} = await appDB.from('settings').select('value').eq('key', lvKey).maybeSingle();
+        const sv = data && data.value ? String(data.value) : '';
+        if (sv && (!prev || sv > prev)) { window._galleryPrevView = sv; if (_galleryAllData.length) _renderGalleryGrid(); }
+        await appDB.from('settings').upsert([ { key: lvKey, value: nowIso } ]);
+      } catch (e) {}
+    })();
   } catch (e) {}
   setTimeout((() => initGalleryDragDrop()), 300);
+  initGalleryRealtime();
 };
+
+// (6) คนอื่นอัป/ลบ/เปลี่ยนชื่อรูป → เห็นทันที ไม่ต้องรอ cache 15 วิ
+function initGalleryRealtime() {
+  if (window._galleryRt || typeof appDB === 'undefined') return;
+  try {
+    window._galleryRt = appDB.channel('gallery-realtime').on('postgres_changes', { event: '*', schema: 'public', table: 'image_gallery' }, (() => {
+      clearTimeout(window._galleryRtTimer);
+      window._galleryRtTimer = setTimeout((() => { if (!document.getElementById('galleryGrid')) return; _galleryLastFetch = 0; fetchGalleryImages(); }), 400);
+    })).subscribe();
+  } catch (e) {}
+}
 
 window.switchGalleryMode = function(mode) {
   const modePerm = {
@@ -118,6 +140,16 @@ window.switchGalleryMode = function(mode) {
     }
   }
   currentGalleryMode = mode;
+  {
+    // ช่องเลือกแท็บตอนอัปโหลด: ตามแท็บที่เปิดอยู่เสมอ (เปลี่ยนเองได้ก่อนกดอัป)
+    const um = document.getElementById('uploadMode');
+    if (um) {
+      const names = { general: '📁 ทั่วไป', bonus: '🎁 โบนัสไทม์', reach: '📣 รีชเมนู', card: '🃏 การ์ดเมนู', logo: '🏷️ LOGO', promo: '📌 โพสโปรโมท' };
+      const perm = { bonus: 'gallery_tab_bonus', reach: 'gallery_tab_reach', card: 'gallery_tab_card', logo: 'gallery_tab_logo', promo: 'gallery_tab_promo' };
+      um.innerHTML = Object.keys(names).filter((k => !perm[k] || canPerm(perm[k]))).map((k => `<option value="${k}">อัปเข้า: ${names[k]}</option>`)).join('');
+      um.value = mode;
+    }
+  }
   const tabBtn = {
     general: 'tabGeneral',
     bonus: 'tabBonus',
@@ -268,8 +300,7 @@ function _renderGalleryGrid() {
       pagEl.innerHTML = '';
     }
   }
-  const isAdminG = canPerm('gallery_delete');
-  const canDelG = isAdminG || typeof window.hasUserPerm === 'function' && window.hasUserPerm('gallery_delete');
+  const canDelG = canPerm('gallery_delete');
   const lastViewG = new Date(window._galleryPrevView || Date.now() - 3 * 864e5);
   grid.innerHTML = pageData.map(((img, i) => {
     const realIdx = start + i;
@@ -326,10 +357,12 @@ window.handleImageUpload = async function(input) {
   const upSel = document.getElementById('uploadCategory');
   let category = upSel && upSel.value ? upSel.value : document.getElementById('galleryFilter').value;
   if (category === 'all' || !category) category = 'ทั่วไป';
-  const currentSuffix = GALLERY_MODE_SUFFIX[currentGalleryMode] || '';
+  const _um = document.getElementById('uploadMode');
+  const uploadMode = _um && _um.value && GALLERY_MODE_SUFFIX[_um.value] !== undefined ? _um.value : currentGalleryMode;
+  const currentSuffix = GALLERY_MODE_SUFFIX[uploadMode] || '';
   category += currentSuffix;
   const displayCategory = category.replace(currentSuffix, '');
-  const modeText = GALLERY_MODE_UPLOAD_TEXT[currentGalleryMode] || '';
+  const modeText = GALLERY_MODE_UPLOAD_TEXT[uploadMode] || '';
   if (!files || files.length === 0) return;
   Swal.fire({
     title: 'กำลังอัปโหลด...',
@@ -399,7 +432,7 @@ window.handleImageUpload = async function(input) {
   document.getElementById('galleryFilter').value = displayCategory;
   _galleryPage = 1;
   if (window._galleryMarkDirty) window._galleryMarkDirty();
-  fetchGalleryImages();
+  if (uploadMode !== currentGalleryMode) switchGalleryMode(uploadMode); else fetchGalleryImages(); // อัปเข้าแท็บอื่น → พาไปดูแท็บนั้นเลย
   if (failCount === 0) Swal.fire({
     icon: 'success',
     title: 'เสร็จสิ้น',
@@ -532,7 +565,7 @@ window.downloadAllInFilter = async function() {
     try {
       const zip = new JSZip;
       const imgFolder = zip.folder(folderName);
-      let count = 0;
+      let count = 0, failed = [];
       const usedNames = new Set;
       const uniqName = n => {
         let name = String(n || '').replace(/[\\/:*?"<>|]+/g, '_').trim() || `image_${count}.jpg`;
@@ -548,20 +581,28 @@ window.downloadAllInFilter = async function() {
         usedNames.add(name.toLowerCase());
         return name;
       };
-      for (const img of currentGalleryData) {
-        try {
-          const response = await fetch(img.url);
-          const blob = await response.blob();
-          const fileName = uniqName(img.name || `image_${Date.now()}_${count}.jpg`);
-          imgFolder.file(fileName, blob);
-          count++;
-          Swal.update({
-            text: `กำลังดึงรูป... (${count}/${currentGalleryData.length})`
-          });
-        } catch (fetchErr) {
-          console.error("ดึงรูปไม่สำเร็จ:", img.url, fetchErr);
+      // ดึงทีละ 4 รูปพร้อมกัน (เร็วกว่าทีละรูป ~3–4 เท่า) · ชื่อไฟล์ตั้งตามลำดับเดิมเพื่อให้ซ้ำแบบเดียวกัน
+      const _list = currentGalleryData.map(((img, i) => ({ img: img, name: uniqName(img.name || `image_${Date.now()}_${i}.jpg`) })));
+      let _i = 0, _done = 0;
+      const _worker = async () => {
+        while (_i < _list.length) {
+          const it = _list[_i++];
+          try {
+            const response = await fetch(it.img.url);
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const blob = await response.blob();
+            imgFolder.file(it.name, blob);
+            count++;
+          } catch (fetchErr) {
+            failed.push(it.name);
+            console.error("ดึงรูปไม่สำเร็จ:", it.img.url, fetchErr);
+          }
+          _done++;
+          Swal.update({ text: `กำลังดึงรูป... (${_done}/${_list.length})${failed.length ? ` · โหลดไม่ได้ ${failed.length}` : ''}` });
         }
-      }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, _list.length) }, _worker));
+      if (failed.length) imgFolder.file('_รูปที่โหลดไม่ได้.txt', failed.join('\n'));
       Swal.update({
         text: `กำลังบีบอัดเป็นไฟล์ ZIP...`
       });
@@ -575,9 +616,9 @@ window.downloadAllInFilter = async function() {
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(link.href);
-      Swal.fire({
+      if (failed.length) Swal.fire({ icon: 'warning', title: `ได้ ${count} รูป · โหลดไม่ได้ ${failed.length} รูป`, html: `<div style="text-align:left;font-size:12px;max-height:40vh;overflow:auto">${failed.map((n => '• ' + window.escapeHtml(n))).join('<br>')}</div><div style="font-size:11px;opacity:.7;margin-top:6px">รายชื่อนี้อยู่ในไฟล์ _รูปที่โหลดไม่ได้.txt ใน ZIP ด้วย</div>` }); else Swal.fire({
         icon: 'success',
-        title: 'ดาวน์โหลดเสร็จสิ้น!',
+        title: `ดาวน์โหลดครบ ${count} รูป!`,
         timer: 1500,
         showConfirmButton: false
       });

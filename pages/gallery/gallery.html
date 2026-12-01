@@ -61,7 +61,7 @@
 #btnBulkDelete{ width:100%; height:35px; border-radius:11px; font-size:11.5px; margin-bottom:5px; justify-content:center; }
 #adminUploadControls{ display:flex; flex-direction:column; gap:5px; }
 #adminUploadControls.hidden{ display:none; }
-#uploadCategory{
+#uploadCategory,#uploadMode{
     width:100%; height:34px; border-radius:11px; font-size:12px; padding:0 10px;
     background:rgba(2,8,19,0.55); color:light-dark(#9a7813,#f5e3ae); outline:none; cursor:pointer;
     border:1px solid rgba(232,193,90,0.4);
@@ -172,7 +172,7 @@
     .gx-side-label{ display:none; }
     .gx-tabs{ flex-direction:row; flex-wrap:wrap; flex:1 1 100%; }
     .gx-tab{ width:auto; flex:1; justify-content:center; padding:7px 8px; font-size:11.5px; }
-    .gx-select, .gx-btn, #btnBulkDelete, .gx-upload-label, #uploadCategory{ width:auto; flex:1 1 130px; margin-bottom:0; }
+    .gx-select, .gx-btn, #btnBulkDelete, .gx-upload-label, #uploadCategory, #uploadMode{ width:auto; flex:1 1 130px; margin-bottom:0; }
     #adminUploadControls{ flex-direction:row; flex:1 1 100%; }
     .gx-back{ margin-top:0; width:auto; flex:0 0 auto; padding:0 12px; }
 }
@@ -261,6 +261,7 @@
         <button onclick="downloadAllInFilter()" class="gx-btn gx-btn-dl"><span class="material-icons">download_for_offline</span> โหลดทั้งหมด</button>
         <div id="adminUploadControls" class="hidden">
             <select id="uploadCategory"><option value="ทั่วไป">ทั่วไป</option></select>
+            <select id="uploadMode" title="อัปเข้าแท็บไหน (ค่าเริ่มต้น = แท็บที่เปิดอยู่)"></select>
             <label class="gx-upload-label">
                 <span class="material-icons">cloud_upload</span> อัปโหลดรูป
                 <input type="file" id="imageInput" accept="image/*" multiple class="hidden" onchange="handleImageUpload(this)">
