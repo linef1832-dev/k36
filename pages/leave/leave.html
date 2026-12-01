@@ -1,300 +1,371 @@
 <div id="leaveApp" class="fade-in flex flex-col h-full relative overflow-hidden" style="height:calc(100vh - 2rem)">
-<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* ===== ตารางวันหยุด — แบบ "ของฉัน | ทีม" · Prompt · #1a1a1a / #f5f5f5 / #e63946 ===== */
-#leaveApp{ --lv-ink:#1a1a1a; --lv-paper:#f5f5f5; --lv-red:#e63946; --lv-grey:#e5e5e5;
-    font-family:'Prompt',sans-serif; background:var(--lv-paper); color:var(--lv-ink);
-    border:1px solid var(--lv-ink); border-radius:0; box-shadow:none; }
-#leaveApp [class*="shadow"], #leaveApp .lv-btn, #leaveApp .leave-type-btn{ box-shadow:none !important; text-shadow:none !important; }
-#leaveApp button, #leaveApp input, #leaveApp select{ font-family:'Prompt',sans-serif; }
-#leaveApp svg.lvi{ width:16px; height:16px; flex:none; }
 
-/* header */
-.lv-header{ flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; padding:0 22px; min-height:58px; border-bottom:1px solid var(--lv-ink); background:var(--lv-paper); }
-.lv-title{ font-size:19px; font-weight:600; letter-spacing:-.01em; display:flex; align-items:center; gap:10px; margin:0; }
-.lv-title #currentDeptLabel{ font-size:11px; font-weight:400; border:1px solid var(--lv-ink); padding:1px 8px; border-radius:0 !important; background:transparent !important; color:var(--lv-ink) !important; }
-#leaveApp #leaveDeptTabs{ display:flex; border:1px solid var(--lv-ink); background:transparent; padding:0; border-radius:0; overflow-x:auto; }
-#leaveApp #leaveDeptTabs .dept-segment-btn{ height:32px; padding:0 14px; font-size:13px; font-weight:400; border-radius:0 !important; background:transparent; color:var(--lv-ink) !important; border-left:1px solid var(--lv-ink); white-space:nowrap; }
-#leaveApp #leaveDeptTabs .dept-segment-btn:first-child{ border-left:none; }
-#leaveApp #leaveDeptTabs .dept-segment-btn.active{ background:var(--lv-ink); color:var(--lv-paper) !important; font-weight:500; }
-#leaveApp #leaveDeptTabs .dept-segment-btn:not(.active):hover{ background:var(--lv-grey); }
-.lv-tools{ display:flex; align-items:center; gap:8px; margin-left:auto; flex-wrap:wrap; }
-.lv-month-nav{ display:flex; align-items:center; height:36px; border:1px solid var(--lv-ink); }
-.lv-month-nav button{ width:36px; height:100%; display:flex; align-items:center; justify-content:center; color:var(--lv-ink); }
-.lv-month-nav button:hover{ background:var(--lv-grey); }
-.lv-month-nav .lv-month-mid{ position:relative; width:118px; height:100%; display:flex; align-items:center; justify-content:center; border-left:1px solid var(--lv-ink); border-right:1px solid var(--lv-ink); }
-.lv-month-nav .lv-month-mid span{ font-size:14px; font-weight:500; pointer-events:none; }
-.lv-btn{ height:36px; padding:0 13px; border:1px solid var(--lv-ink); background:var(--lv-paper); color:var(--lv-ink); font-size:13px; font-weight:400; display:inline-flex; align-items:center; gap:7px; white-space:nowrap; border-radius:0; }
-.lv-btn:hover{ background:var(--lv-grey); }
-.lv-btn-dark{ background:var(--lv-ink); color:var(--lv-paper); }
-.lv-btn-dark:hover{ background:#000; }
-.lv-btn-dark svg{ stroke:var(--lv-paper); }
-.lv-chip-toggle.lv-on{ background:var(--lv-ink); color:var(--lv-paper); }
-.lv-chip-toggle.lv-on svg{ stroke:var(--lv-paper); }
-#leaveApp:has(#leaveManagerControls.hidden) #btnToggleSettings{ display:none; }
+#leaveApp{
+    background:linear-gradient(180deg,var(--k-sunk) 0%,var(--k-panel2) 100%);
+    border-radius:22px; border:1px solid rgba(232,193,90,0.14);
+    box-shadow:0 0 0 1px rgba(255,255,255,0.02), 0 18px 60px -18px rgba(0,0,0,0.85);
+}
 
-/* body split */
-.lv-body{ flex:1 1 0; min-height:0; display:flex; position:relative; }
-.lv-me{ width:380px; flex:none; border-right:1px solid var(--lv-ink); display:flex; flex-direction:column; gap:16px; padding:20px 22px; overflow-y:auto; }
-.lv-me-head{ display:flex; align-items:center; gap:12px; }
-.lv-avatar{ width:52px; height:52px; border:1px solid var(--lv-ink); flex:none; display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:300; overflow:hidden; }
-.lv-avatar img{ width:100%; height:100%; object-fit:cover; display:block; }
-.lv-me-name{ font-size:18px; font-weight:600; line-height:1.1; }
-.lv-me-sub{ font-size:12px; font-weight:300; }
-.lv-me-count{ margin-left:auto; text-align:right; line-height:1; }
-.lv-me-count b{ font-size:30px; font-weight:600; color:var(--lv-red); }
-.lv-me-count b.ok{ color:var(--lv-ink); }
-.lv-me-count span{ font-size:13px; font-weight:300; }
-.lv-me-count small{ display:block; font-size:10px; font-weight:300; margin-top:3px; }
-.lv-win{ border:1px solid var(--lv-ink); padding:10px 13px; font-size:12px; display:flex; flex-direction:column; gap:4px; }
-.lv-win > div{ display:flex; justify-content:space-between; gap:10px; }
-.lv-win .on{ color:var(--lv-red); font-weight:500; }
-.lv-win .off{ font-weight:300; }
-#bookingStatusText span{ background:transparent !important; border:none !important; padding:0 !important; border-radius:0 !important; font-size:12px !important; color:var(--lv-ink) !important; }
-#bookingStatusText .text-green-400{ color:var(--lv-red) !important; font-weight:500 !important; }
-#bookingStatusText .text-red-400{ font-weight:300 !important; }
-.lv-sec-t{ font-size:12px; font-weight:600; display:flex; justify-content:space-between; align-items:center; }
-.lv-sec-t small{ font-weight:300; font-size:11px; }
-#leaveTypeToolbar{ display:flex; flex-wrap:wrap; gap:6px; }
+.lv-header{
+    flex-shrink:0; z-index:30; position:relative;
+    display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px;
+    padding:9px 14px;
+    background:linear-gradient(120deg,var(--k-panel) 0%,var(--k-panel2) 60%,var(--k-panel2) 100%);
+    border-bottom:1px solid rgba(232,193,90,0.20);
+}
+.lv-title-wrap{ display:flex; align-items:center; gap:10px; min-width:0; }
+.lv-title-icon{
+    width:34px; height:34px; border-radius:11px; flex-shrink:0;
+    display:flex; align-items:center; justify-content:center;
+    background:linear-gradient(145deg,#f7e7b6,#E8C15A 55%,#c99a33);
+    color:#3a2c07; box-shadow:0 6px 16px -6px rgba(232,193,90,0.7), inset 0 1px 0 rgba(255,255,255,0.6);
+}
+.lv-title-icon .material-icons{ font-size:18px; }
+.lv-title{ font-size:0.95rem; font-weight:800; letter-spacing:0.01em; color:var(--k-tx); display:flex; align-items:center; gap:8px; line-height:1.2; }
+.lv-subtitle{ font-size:10px; color:var(--k-mute); display:flex; align-items:center; gap:6px; margin-top:2px; }
+
+.lv-header .dept-segment-container{
+    background:color-mix(in srgb,var(--k-panel2) 55.0%,transparent); border:1px solid rgba(232,193,90,0.16);
+    box-shadow:inset 0 2px 6px rgba(0,0,0,0.45);
+}
+.lv-header .dept-segment-btn{ padding:0.32rem 0.9rem; font-size:0.7rem; }
+.lv-header .dept-segment-btn:not(.active):hover{ color:var(--k-gold-tx); background:rgba(232,193,90,0.07); }
+.lv-header .dept-segment-btn.active{ box-shadow:0 4px 14px -4px rgba(0,0,0,0.6), 0 0 0 1px rgba(232,193,90,0.35); }
+
+.lv-tools{ display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin-left:auto; }
+
+.lv-toolbar{
+    flex-shrink:0; z-index:25;
+    display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px;
+    padding:7px 14px;
+    background:color-mix(in srgb,var(--k-panel2) 40.0%,transparent);
+    border-bottom:1px solid rgba(232,193,90,0.14);
+    box-shadow:inset 0 4px 10px -8px rgba(0,0,0,0.7);
+}
+
+.lv-tb-left, .lv-tb-right{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.lv-tb-right{ margin-left:auto; }
+
+#leaveTypeToolbar{
+    display:flex; flex-wrap:wrap; align-items:center; gap:6px;
+    padding:5px 10px; border-radius:14px;
+    background:color-mix(in srgb,var(--k-panel2) 55.0%,transparent); border:1px solid rgba(232,193,90,0.18);
+    box-shadow:inset 0 2px 6px rgba(0,0,0,0.4);
+}
 #leaveTypeToolbar.hidden{ display:none; }
-#leaveApp .leave-type-btn{ height:32px; padding:0 11px !important; border:1px solid var(--lv-ink) !important; background:var(--lv-paper) !important; color:var(--lv-ink) !important; font-size:12px !important; font-weight:400 !important; border-radius:0 !important; opacity:1 !important; transform:none !important; }
-#leaveApp .leave-type-btn:hover{ background:var(--lv-grey) !important; }
-#leaveApp .leave-type-btn.lv-act{ background:var(--lv-red) !important; color:var(--lv-paper) !important; font-weight:500 !important; }
-.lv-dow{ display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); font-size:10px; font-weight:300; text-align:center; }
-.lv-cal{ display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); padding:1px 0 0 1px; }
-.lv-cal button, .lv-cal span.lv-d{ height:50px; margin:-1px 0 0 -1px; border:1px solid var(--lv-ink); background:var(--lv-paper); color:var(--lv-ink); display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:13px; line-height:1.15; padding:0; }
-.lv-cal span.lv-d{ border-color:transparent; }
-.lv-cal small{ font-size:9px; font-weight:300; }
-.lv-cal button:hover{ background:var(--lv-grey); }
-.lv-cal button.on{ background:var(--lv-red); color:var(--lv-paper); font-weight:600; }
-.lv-cal button.on2{ background:var(--lv-ink); color:var(--lv-paper); font-weight:600; }
-.lv-cal button.on3{ border:2px solid var(--lv-ink); font-weight:600; }
-.lv-cal button.lk{ background:var(--lv-grey); cursor:not-allowed; }
-.lv-cal button.full{ color:var(--lv-red); font-weight:600; }
-.lv-cal button.dis{ cursor:not-allowed; color:#8a8a8a; }
-.lv-me-list{ border-top:1px solid var(--lv-ink); padding-top:12px; font-size:12px; display:flex; flex-direction:column; gap:6px; margin-top:auto; }
-.lv-me-list > div{ display:flex; justify-content:space-between; }
-.lv-me-list a{ font-size:11px; text-decoration:underline; cursor:pointer; }
-.lv-me-list a:hover{ color:var(--lv-red); }
-.lv-me-note{ font-size:12px; font-weight:300; line-height:1.6; border:1px solid var(--lv-ink); padding:12px 14px; }
+.lv-type-label{
+    font-size:10.5px; font-weight:800; color:var(--k-gold-tx);
+    display:flex; align-items:center; gap:4px; letter-spacing:0.03em; white-space:nowrap;
+}
+#leaveTypeToolbar .leave-type-btn{
+    border-radius:9999px !important; padding:5px 12px !important; font-size:10.5px !important;
+    box-shadow:0 4px 12px -5px rgba(0,0,0,0.45) !important;
+    border:1px solid color-mix(in srgb,var(--k-tx-strong) 22.0%,transparent);
+    transition:transform .15s, opacity .2s, box-shadow .15s, filter .15s !important;
+}
+#leaveTypeToolbar .leave-type-btn:hover{ transform:translateY(-1px); filter:brightness(1.07); }
 
-.lv-team{ flex:1 1 0; min-width:0; display:flex; flex-direction:column; }
-.lv-toolbar{ flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:12px 22px 10px; border-bottom:1px solid var(--lv-ink); }
-.lv-team-t{ font-size:15px; font-weight:600; margin-right:4px; }
-.lv-search{ display:flex; align-items:center; gap:6px; height:34px; border:1px solid var(--lv-ink); padding:0 10px; }
-.lv-search input{ border:none; background:transparent; font-size:12px; width:120px; outline:none; color:var(--lv-ink); }
-#leaveShiftFilter{ height:34px; border:1px solid var(--lv-ink); background:var(--lv-paper); color:var(--lv-ink); padding:0 10px; font-size:12px; border-radius:0; }
-.lv-tb-right{ margin-left:auto; display:flex; gap:6px; }
-.lv-tb-right .lv-btn{ height:34px; font-size:12px; }
-.lv-hint{ font-size:11px; font-weight:300; padding:8px 22px; border-top:1px solid var(--lv-ink); flex:none; display:flex; gap:16px; flex-wrap:wrap; }
+.lv-input, .lv-select{
+    height:30px; border-radius:11px; font-size:12px; font-weight:700;
+    background:color-mix(in srgb,var(--k-panel2) 55.0%,transparent); border:1px solid color-mix(in srgb,var(--k-tx-strong) 10.0%,transparent); color:var(--k-tx);
+    outline:none; transition:border-color .15s, box-shadow .15s;
+}
+.lv-input:focus, .lv-select:focus{ border-color:rgba(232,193,90,0.65); box-shadow:0 0 0 3px rgba(232,193,90,0.15); }
+.lv-select{ padding:0 10px; cursor:pointer; }
+.lv-search{ position:relative; }
+.lv-search .material-icons{ position:absolute; left:9px; top:50%; transform:translateY(-50%); font-size:16px; color:var(--k-tx3); pointer-events:none; }
+.lv-search input{ width:140px; padding:0 10px 0 30px; }
 
-/* table */
-.lv-table-wrap{ flex:1 1 0; overflow:auto; background:var(--lv-paper); }
+.lv-month-nav{
+    display:flex; align-items:center; height:30px; border-radius:11px; overflow:hidden;
+    background:color-mix(in srgb,var(--k-panel2) 55.0%,transparent); border:1px solid rgba(232,193,90,0.22);
+}
+.lv-month-nav button{ height:100%; padding:0 7px; display:flex; align-items:center; color:var(--k-gold-tx); transition:background .15s,color .15s; }
+.lv-month-nav button:hover{ background:rgba(232,193,90,0.12); color:var(--k-gold-tx); }
+.lv-month-nav .lv-month-mid{ position:relative; width:104px; height:100%; display:flex; align-items:center; justify-content:center; }
+.lv-month-nav .lv-month-mid span{ font-size:11.5px; font-weight:800; color:var(--k-gold-tx); pointer-events:none; letter-spacing:0.02em; }
+
+.lv-btn{
+    height:30px; padding:0 11px; border-radius:11px;
+    font-size:11px; font-weight:800; letter-spacing:0.02em;
+    display:inline-flex; align-items:center; gap:5px;
+    transition:transform .15s, box-shadow .15s, filter .15s;
+    box-shadow:0 5px 14px -6px rgba(0,0,0,0.4); white-space:nowrap;
+}
+.lv-btn:hover{ transform:translateY(-1px); filter:brightness(1.08); }
+.lv-btn:active{ transform:scale(0.97); }
+.lv-btn .material-icons{ font-size:15px; }
+.lv-btn-excel{ background:linear-gradient(135deg,#10b981,#059669); color:#fff; border:1px solid color-mix(in srgb,var(--k-tx-strong) 18.0%,transparent); }
+.lv-btn-history{ background:linear-gradient(135deg,#6366f1,#4f46e5); color:#fff; border:1px solid color-mix(in srgb,var(--k-tx-strong) 18.0%,transparent); }
+.lv-btn-back{ background:transparent; color:var(--k-tx2); border:1px solid color-mix(in srgb,var(--k-tx-strong) 16.0%,transparent); box-shadow:none; }
+.lv-btn-back:hover{ color:var(--k-gold-tx); border-color:rgba(232,193,90,0.45); background:rgba(232,193,90,0.06); }
+
+.lv-chip-toggle{
+    height:30px; padding:0 12px; border-radius:10px;
+    font-size:11px; font-weight:800; display:inline-flex; align-items:center; gap:5px; cursor:pointer;
+    background:color-mix(in srgb,var(--k-panel2) 55.0%,transparent); border:1px solid color-mix(in srgb,var(--k-tx-strong) 12.0%,transparent); color:var(--k-mute); transition:all .15s;
+}
+.lv-chip-toggle .material-icons{ font-size:15px; }
+.lv-chip-toggle:hover{ color:var(--k-gold-tx); background:rgba(232,193,90,0.06); border-color:rgba(232,193,90,0.5); }
+.lv-chip-toggle.lv-on{
+    background:linear-gradient(145deg,#f7e7b6,#E8C15A 60%,#d4a93c);
+    border-color:rgba(232,193,90,0.8); color:#2c2105;
+    box-shadow:0 4px 12px -5px rgba(232,193,90,0.7);
+}
+.lv-collapsed{ display:none !important; }
+#leaveApp:has(#leaveManagerControls.hidden) #btnToggleSettings{ display:none; }
+.lv-divider{ width:1px; height:22px; background:rgba(232,193,90,0.22); margin:0 3px; flex-shrink:0; }
+
+#leaveManagerControls{
+    flex-shrink:0; z-index:20;
+    display:flex; flex-wrap:wrap; align-items:stretch; gap:8px;
+    padding:8px 12px; animation:fadeIn .2s ease;
+    background:var(--k-panel2); border-bottom:1px solid color-mix(in srgb,var(--k-tx-strong) 5.0%,transparent);
+    box-shadow:inset 0 6px 14px -10px rgba(0,0,0,0.8);
+}
+.lv-set-head{
+    display:flex; flex-direction:column; justify-content:center; gap:2px;
+    padding-right:14px; margin-right:2px; flex-shrink:0;
+    border-right:1px solid rgba(232,193,90,0.18);
+}
+.lv-set-head .lv-set-title{ display:flex; align-items:center; gap:6px; font-size:13px; font-weight:800; color:var(--k-gold-tx); }
+.lv-set-head .lv-set-sub{ font-size:9px; color:var(--k-tx3); }
+.lv-card{
+    flex-shrink:0; display:flex; flex-direction:column; justify-content:center; gap:4px;
+    padding:5px 9px; border-radius:11px;
+    background:linear-gradient(160deg,var(--k-panel),var(--k-panel2));
+    border:1px solid color-mix(in srgb,var(--k-tx-strong) 7.0%,transparent);
+    box-shadow:0 4px 12px -6px rgba(0,0,0,0.6);
+}
+.lv-card-label{
+    font-size:9px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase;
+    color:var(--k-mute); display:flex; align-items:center; gap:4px; line-height:1;
+}
+.lv-card-label .dot{ width:6px; height:6px; border-radius:99px; display:inline-block; }
+.lv-card-row{ display:flex; align-items:center; gap:6px; }
+.lv-mini-input{
+    background:color-mix(in srgb,var(--k-panel2) 60.0%,transparent); border:1px solid color-mix(in srgb,var(--k-tx-strong) 10.0%,transparent); color:var(--k-tx);
+    border-radius:8px; font-size:10.5px; font-weight:700; text-align:center;
+    padding:3px 4px; outline:none; transition:border-color .15s, box-shadow .15s;
+}
+.lv-mini-input:focus{ border-color:rgba(232,193,90,0.6); box-shadow:0 0 0 3px rgba(232,193,90,0.12); }
+.lv-mini-input[type="datetime-local"]{ width:118px; font-family:monospace; font-size:10px; text-align:left; cursor:pointer; }
+.lv-w10{ width:42px; }
+.lv-shift-tag{ font-size:9.5px; font-weight:800; line-height:1; }
+.lv-quota-card{
+    border:1px solid rgba(232,193,90,0.55) !important;
+    background:linear-gradient(160deg,var(--k-card),var(--k-panel2));
+    box-shadow:0 4px 14px -6px rgba(0,0,0,0.6), 0 0 18px -8px rgba(232,193,90,0.35);
+}
+.lv-quota-card .lv-card-label{ color:var(--k-gold-tx); }
+.lv-btn-save{ background:linear-gradient(135deg,#22c55e,#15803d); color:#fff; border:1px solid color-mix(in srgb,var(--k-tx-strong) 20.0%,transparent); margin-left:auto; height:34px; align-self:center; font-size:11px; padding:0 13px; }
+.lv-btn-staff{ background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:1px solid color-mix(in srgb,var(--k-tx-strong) 20.0%,transparent); height:34px; align-self:center; font-size:11px; }
+.lv-toggle-track{ transition:background .2s; }
+
+.lv-table-wrap{ flex:1 1 0%; overflow:auto; position:relative; background:var(--k-panel2); }
 #leaveTableMain{ border-collapse:separate !important; border-spacing:0 !important; }
-#leaveTableMain th, #leaveTableMain td{ border-color:var(--lv-ink) !important; background:var(--lv-paper); color:var(--lv-ink); border-radius:0 !important; }
-#leaveTableMain thead th{ background:var(--lv-ink) !important; color:var(--lv-paper) !important; min-width:44px !important; padding:5px 3px !important; font-weight:500; border-bottom:1px solid var(--lv-ink) !important; }
-#leaveTableMain thead th > div:first-child{ font-size:13px !important; border-bottom:1px solid rgba(245,245,245,.35) !important; margin-bottom:3px !important; padding-bottom:2px !important; color:var(--lv-paper); }
-#leaveTableMain thead th span{ font-size:9px !important; color:var(--lv-paper) !important; font-family:'Prompt',sans-serif !important; font-weight:400 !important; }
-#leaveTableMain thead th span.lv-full{ color:#ff8a93 !important; font-weight:600 !important; }
-#leaveTableMain th.locked-day-col{ background:#4a4a4a !important; }
-#leaveTableMain th.locked-day-col > *{ opacity:.6; }
-#leaveTableMain #tableWorkingRow th{ background:var(--lv-paper) !important; color:var(--lv-ink) !important; font-weight:400; border-bottom:1px solid var(--lv-ink) !important; }
-#leaveTableMain #tableWorkingRow th span{ color:var(--lv-ink) !important; font-size:9px !important; }
-#leaveTableMain #tableWorkingRow th .material-icons{ display:none; }
-#leaveTableMain tbody tr{ height:44px !important; }
-#leaveTableMain tbody td{ padding:0 !important; font-size:12px; }
-#leaveTableMain tbody td[class*="left-"]{ padding:4px 8px !important; }
-#leaveTableMain tbody td .text-\[9px\] span, #leaveTableMain tbody td [class*="text-[9px]"] span{ background:transparent !important; border:none !important; padding:0 !important; color:var(--lv-ink) !important; font-weight:400 !important; }
-#leaveTableMain tbody td .rounded-full{ border:1px solid var(--lv-ink) !important; background:transparent !important; color:var(--lv-ink) !important; border-radius:0 !important; font-weight:500 !important; }
-#leaveTableMain tbody td .rounded-full.bg-red-100{ background:var(--lv-red) !important; color:var(--lv-paper) !important; border-color:var(--lv-red) !important; }
-#leaveTableMain tbody tr.lv-me-row td[class*="left-"]{ border-left:3px solid var(--lv-red) !important; }
-#leaveTableMain tbody tr.lv-me-row td .font-bold{ color:var(--lv-red); }
-#leaveTableMain td.lv-b{ color:var(--lv-paper); font-weight:600; }
-#leaveTableMain td.lv-b-X{ background:var(--lv-red) !important; }
-#leaveTableMain td.lv-b-XX{ background:var(--lv-ink) !important; }
-#leaveTableMain td.lv-b-X4, #leaveTableMain td.lv-b-KL, #leaveTableMain td.lv-b-TX, #leaveTableMain td.lv-b-PN, #leaveTableMain td.lv-b-KP, #leaveTableMain td.lv-b-TL, #leaveTableMain td.lv-b-other{ background:var(--lv-paper) !important; color:var(--lv-ink); outline:2px solid var(--lv-ink); outline-offset:-2px; }
-#leaveTableMain td.lv-lock{ background:var(--lv-grey) !important; }
-#leaveTableMain td .lv-swtag{ font-size:9px; font-weight:300; color:#8a8a8a; }
-#leaveTableMain td.lv-b .lv-swtag{ color:inherit; opacity:.75; }
-#leaveTableMain tbody td.cursor-pointer:hover{ background:var(--lv-grey); }
-#leaveTableMain tbody td.hover-cell-active{ box-shadow:inset 0 0 0 2px var(--lv-ink) !important; }
+#leaveTableMain thead th{ background-color:var(--k-panel); background-clip:padding-box; min-width:56px !important; padding:4px 3px !important; }
+#leaveTableMain thead th[class*="emerald"]{ background-color:var(--k-card); }
+#leaveTableMain th.locked-day-col{ background-color:var(--k-panel2) !important; }
+#leaveTableMain th.locked-day-col > *{ opacity:0.5; }
+#leaveTableMain thead th[class*="left-0"]{ min-width:40px !important; }
+#leaveTableMain thead th[class*="left-["]{ min-width:140px !important; }
+#leaveTableMain tbody tr{ height:42px !important; }
+#leaveTableMain tbody td{ padding:3px 4px !important; }
+#tableHeaderRow th > div:first-child{ font-size:12px !important; margin-bottom:2px !important; padding-bottom:1px !important; }
+#tableHeaderRow th span, #tableWorkingRow th span{ font-size:8.5px !important; }
+#tableHeaderRow th .flex.flex-col, #tableWorkingRow th .flex.flex-col{ gap:1px !important; }
+#tableWorkingRow th .material-icons{ font-size:10px !important; }
+#tableBody td .text-\[9px\], #tableBody td [class*="text-[9px]"]{ font-size:8px !important; margin-top:2px !important; }
 
-#leaveApp #leaveTableMain thead th{ box-shadow:0 1px 0 0 var(--lv-ink) !important; }
-#leaveApp #leaveTableMain thead::after{ display:none; }
-#leaveApp #leaveTableMain tbody td.sticky{ z-index:10; }
-
-/* settings drawer */
-#leaveManagerControls{ position:absolute; top:0; right:0; bottom:0; width:380px; max-width:100%; z-index:40; background:var(--lv-paper); border-left:1px solid var(--lv-ink); display:flex; flex-direction:column; gap:16px; padding:20px 22px; overflow-y:auto; }
-#leaveManagerControls.lv-collapsed, #leaveManagerControls.hidden{ display:none !important; }
-.lv2-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
-.lv2-title{ font-size:16px; font-weight:600; }
-.lv2-sub{ font-size:11px; font-weight:300; }
-.lv2-dirty-tag{ display:none; color:var(--lv-red); font-weight:500; }
-.lv2-dirty .lv2-dirty-tag{ display:inline; }
-.lv2-close{ width:34px; height:34px; border:1px solid var(--lv-ink); display:flex; align-items:center; justify-content:center; flex:none; }
-.lv2-close:hover{ background:var(--lv-grey); }
-.lv2-open{ display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--lv-ink); cursor:pointer; font-size:13px; }
-.lv2-open input{ width:18px; height:18px; accent-color:var(--lv-red); margin:0; }
-.lv2-open small{ margin-left:auto; font-size:10px; font-weight:300; }
-.lv2-open .on, .lv2-open input:checked ~ .off{ display:none; }
-.lv2-open input:checked ~ .on{ display:inline; }
-.lv2-card{ display:flex; flex-direction:column; gap:8px; }
-.lv2-ch{ font-size:12px; font-weight:600; display:flex; align-items:center; justify-content:space-between; }
-.lv2-ch small{ font-weight:300; font-size:10.5px; }
-.lv2-ch .material-icons{ display:none; }
-.lv2-tlist{ display:flex; flex-direction:column; gap:10px; }
-.lv2-trow{ display:grid; grid-template-columns:44px 1fr 28px; grid-template-rows:auto auto; gap:4px 8px; align-items:center; }
-.lv2-shift{ grid-row:1 / span 2; font-size:13px; font-weight:500; }
-.lv2-dot{ display:none; }
-.lv2-dt{ display:flex; align-items:center; gap:6px; }
-.lv2-dt > span{ font-size:10px; font-weight:300; width:22px; flex:none; }
-.lv2-in{ height:34px; border:1px solid var(--lv-ink); background:var(--lv-paper); color:var(--lv-ink); padding:0 9px; font-size:12px; border-radius:0; outline:none; min-width:0; width:100%; }
-.lv2-in:focus{ border-color:var(--lv-red); }
-.lv2-arrow{ display:none; }
-.lv2-clr{ grid-row:1 / span 2; width:28px; height:28px; display:flex; align-items:center; justify-content:center; border:1px solid var(--lv-ink); }
-.lv2-clr:hover{ background:var(--lv-red); color:var(--lv-paper); }
-.lv2-clr .material-icons{ font-size:15px; }
-.lv2-rules{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-.lv2-rule{ display:flex; flex-direction:column; gap:5px; }
-.lv2-rule.wide{ grid-column:1 / -1; }
-.lv2-rl{ font-size:11px; font-weight:500; }
-.lv2-num{ display:flex; align-items:center; gap:6px; }
-.lv2-num span{ font-size:11px; font-weight:300; white-space:nowrap; }
-.lv2-month{ display:flex; align-items:center; height:34px; border:1px solid var(--lv-ink); }
-.lv2-month button{ width:32px; height:100%; display:flex; align-items:center; justify-content:center; }
-.lv2-month button:hover{ background:var(--lv-grey); }
-.lv2-month .material-icons{ font-size:16px; }
-.lv2-mm{ position:relative; flex:1; text-align:center; font-size:12.5px; font-weight:500; border-left:1px solid var(--lv-ink); border-right:1px solid var(--lv-ink); height:100%; display:flex; align-items:center; justify-content:center; }
-.lv2-mm input{ position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
-.lv2-quota{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-.lv2-quota label{ display:flex; flex-direction:column; gap:5px; font-size:11px; font-weight:500; }
-.lv2-quota label > span{ display:flex; gap:6px; }
-.lv2-quota .lv2-in{ text-align:center; font-size:14px; font-weight:600; }
-.lv2-actions{ margin-top:auto; display:flex; flex-direction:column; gap:8px; padding-top:14px; border-top:1px solid var(--lv-ink); }
-.lv2-btn{ height:44px; border:1px solid var(--lv-ink); background:var(--lv-paper); color:var(--lv-ink); font-size:14px; display:inline-flex; align-items:center; justify-content:center; gap:8px; border-radius:0; }
-.lv2-btn:hover{ background:var(--lv-grey); }
-.lv2-btn .material-icons{ font-size:18px; }
-.lv2-save{ background:var(--lv-red); border-color:var(--lv-red); color:var(--lv-paper); font-weight:500; }
-.lv2-save:hover{ background:#c92f3b; }
-.lv2-dirty .lv2-save{ outline:2px solid var(--lv-ink); outline-offset:2px; }
-
-@media (max-width:980px){ .lv-body{ flex-direction:column; overflow-y:auto; } .lv-me{ width:auto; border-right:none; border-bottom:1px solid var(--lv-ink); overflow:visible; } .lv-team{ flex:none; min-height:420px; } .lv-me-list{ margin-top:0; } }
-@media (max-width:600px){ .lv-header{ padding:10px 14px; } .lv-tools{ margin-left:0; width:100%; } .lv-me, .lv-toolbar, .lv-hint{ padding-left:14px; padding-right:14px; } #leaveManagerControls{ width:100%; } }
+#leaveManagerControls.lv2{display:flex;flex-direction:column;flex-wrap:nowrap;gap:12px;padding:14px 16px;background:var(--k-panel);border-bottom:1px solid var(--k-line);max-height:none}
+#leaveManagerControls.lv2.lv-collapsed{display:none!important}
+.lv2 .lv2-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.lv2 .lv2-hl{display:flex;align-items:center;gap:11px;min-width:0}
+.lv2 .lv2-ic{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:rgba(232,193,90,.16);color:#E8C15A;flex:none}
+.lv2 .lv2-ic .material-icons{font-size:20px}
+.lv2 .lv2-title{font-size:15px;font-weight:900;color:var(--k-tx-strong)}
+.lv2 #settingTargetLabel{color:#E8C15A}
+.lv2 .lv2-sub{font-size:11.5px;font-weight:700;color:var(--k-mute);display:flex;gap:8px;flex-wrap:wrap}
+.lv2 .lv2-dirty-tag{display:none;color:var(--k-amber-tx)}
+.lv2.lv2-dirty .lv2-dirty-tag{display:inline}
+.lv2 .lv2-open{display:flex;align-items:center;gap:10px;padding:7px 14px 7px 9px;border-radius:14px;background:var(--k-sunk);border:1px solid var(--k-line2);cursor:pointer;margin-left:auto}
+.lv2 .lv2-sw{position:relative;width:44px;height:24px;border-radius:99px;background:var(--k-line3);transition:background .2s;flex:none}
+.lv2 .lv2-sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);transition:left .2s}
+.lv2 .peer:checked + .lv2-sw{background:#22c55e}
+.lv2 .peer:checked + .lv2-sw::after{left:23px}
+.lv2 .peer:focus-visible + .lv2-sw{outline:2px solid #E8C15A;outline-offset:2px}
+.lv2 .lv2-open-t{display:flex;flex-direction:column;line-height:1.2}
+.lv2 .lv2-open-t b{font-size:13px;font-weight:900;color:var(--k-tx-strong)}
+.lv2 .lv2-open-t small{font-size:10.5px;font-weight:700;color:var(--k-mute2)}
+.lv2 .lv2-open-t .on{display:none;color:var(--k-green-tx)}
+.lv2 .peer:checked ~ .lv2-open-t .on{display:inline}
+.lv2 .peer:checked ~ .lv2-open-t .off{display:none}
+.lv2 .lv2-actions{display:flex;gap:8px}
+.lv2 .lv2-btn{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 15px;border-radius:12px;font-size:13px;font-weight:800;white-space:nowrap;border:1px solid var(--k-line3);background:var(--k-btn);color:var(--k-tx2);transition:background .15s,color .15s,filter .15s}
+.lv2 .lv2-btn:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+.lv2 .lv2-btn .material-icons{font-size:18px}
+.lv2 .lv2-save{background:#16a34a;border-color:#16a34a;color:#fff;box-shadow:0 6px 16px rgba(22,163,74,.25)}
+.lv2 .lv2-save:hover{background:#16a34a;color:#fff;filter:brightness(1.08)}
+.lv2.lv2-dirty .lv2-save{box-shadow:0 0 0 3px rgba(245,158,11,.45),0 6px 16px rgba(22,163,74,.25)}
+.lv2 .lv2-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,.8fr);gap:12px;align-items:stretch}
+.lv2 .lv2-card{background:var(--k-sunk);border:1px solid var(--k-line);border-radius:16px;padding:12px 14px;min-width:0}
+.lv2 .lv2-ch{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:900;color:var(--k-tx2);margin-bottom:10px}
+.lv2 .lv2-ch .material-icons{font-size:17px;color:var(--k-mute)}
+.lv2 .lv2-ch small{margin-left:auto;font-size:10.5px;font-weight:700;color:var(--k-mute2)}
+.lv2 .lv2-tlist{display:flex;flex-direction:column;gap:7px}
+.lv2 .lv2-trow{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 6px;border-radius:12px;background:var(--k-panel);border:1px solid var(--k-line)}
+.lv2 .lv2-shift{display:flex;align-items:center;gap:7px;width:58px;flex:none;font-size:13px;font-weight:900;color:var(--k-tx-strong);padding-left:6px}
+.lv2 .lv2-dot{width:9px;height:9px;border-radius:99px;background:var(--sc);box-shadow:0 0 0 3px color-mix(in srgb,var(--sc) 22%,transparent);flex:none;display:inline-block}
+.lv2 .lv2-dt{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
+.lv2 .lv2-dt > span{font-size:10.5px;font-weight:800;color:var(--k-mute);flex:none}
+.lv2 .lv2-in{height:34px;padding:0 9px;border-radius:9px;background:var(--k-field);border:1px solid var(--k-line3);color:var(--k-tx-strong);font-size:12.5px;font-weight:700;outline:none;min-width:0;transition:border-color .15s,box-shadow .15s}
+.lv2 .lv2-in:focus{border-color:#E8C15A;box-shadow:0 0 0 3px rgba(232,193,90,.18)}
+.lv2 .lv2-dt .lv2-in{flex:1;width:100%;font-family:ui-monospace,monospace;font-size:12px;cursor:pointer}
+.lv2 .lv2-arrow{font-size:15px;color:var(--k-mute2);flex:none}
+.lv2 .lv2-clr{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--k-mute2);flex:none}
+.lv2 .lv2-clr:hover{background:var(--k-red-bg);color:var(--k-red-tx)}
+.lv2 .lv2-clr .material-icons{font-size:16px}
+.lv2 .lv2-rules{display:flex;flex-direction:column;gap:9px}
+.lv2 .lv2-rule{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.lv2 .lv2-rl{font-size:12.5px;font-weight:700;color:var(--k-tx3)}
+.lv2 .lv2-num{display:flex;align-items:center;gap:6px}
+.lv2 .lv2-num span{font-size:11.5px;font-weight:700;color:var(--k-mute)}
+.lv2 .lv2-num .lv2-in{width:58px;text-align:center;font-size:14px;font-weight:900}
+.lv2 .lv2-month{display:flex;align-items:center;height:34px;border-radius:9px;background:var(--k-field);border:1px solid var(--k-line3);overflow:hidden}
+.lv2 .lv2-month button{width:30px;height:100%;display:flex;align-items:center;justify-content:center;color:var(--k-mute)}
+.lv2 .lv2-month button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
+.lv2 .lv2-month .material-icons{font-size:17px}
+.lv2 .lv2-mm{position:relative;min-width:96px;text-align:center;font-size:12.5px;font-weight:900;color:var(--k-tx-strong)}
+.lv2 .lv2-mm input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.lv2 .lv2-quota{display:flex;flex-direction:column;gap:7px}
+.lv2 .lv2-quota label{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 6px 5px 10px;border-radius:11px;background:var(--k-panel);border:1px solid var(--k-line)}
+.lv2 .lv2-quota label > span{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:900;color:var(--k-tx-strong)}
+.lv2 .lv2-quota .lv2-in{width:60px;text-align:center;font-size:15px;font-weight:900;color:var(--sc)}
+@media (max-width:1180px){ .lv2 .lv2-grid{grid-template-columns:1fr 1fr} .lv2 .lv2-time{grid-column:1/-1} }
+@media (max-width:680px){ .lv2 .lv2-grid{grid-template-columns:1fr} .lv2 .lv2-open{margin-left:0} .lv2 .lv2-trow{flex-wrap:wrap} .lv2 .lv2-dt{flex:1 1 40%} .lv2 .lv2-arrow{display:none} .lv2 .lv2-actions{width:100%} .lv2 .lv2-btn{flex:1;justify-content:center} }
 </style>
-
+    
     <div class="lv-header">
-        <h1 class="lv-title">ตารางวันหยุด <span id="currentDeptLabel">AM</span><span id="rtStatus" class="realtime-dot" title="Realtime Status"></span></h1>
+        <div class="lv-title-wrap">
+            <div class="lv-title-icon"><span class="material-icons">event_available</span></div>
+            <div>
+                <h1 class="lv-title">ตารางวันหยุด <span id="currentDeptLabel" class="text-[10px] bg-rose-600 px-2 rounded shadow">AM</span></h1>
+                <div class="lv-subtitle">
+                    <span id="bookingStatusText">โหลดข้อมูล...</span>
+                    <span id="rtStatus" class="realtime-dot" title="Realtime Status"></span>
+                </div>
+            </div>
+        </div>
+
         <div class="dept-segment-container" id="leaveDeptTabs"></div>
+
         <div class="lv-tools">
             <div class="lv-month-nav">
-                <button id="btnPrevMonth" onclick="changeMonth(-1)" type="button" aria-label="เดือนก่อน"><svg class="lvi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+                <button id="btnPrevMonth" onclick="changeMonth(-1)" type="button"><span class="material-icons text-sm">chevron_left</span></button>
                 <div class="lv-month-mid">
                     <span id="viewMonthDisplay">เดือน ปี</span>
                     <input type="month" id="viewMonthPicker" onchange="jumpToMonth()" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20">
                 </div>
-                <button id="btnNextMonth" onclick="changeMonth(1)" type="button" aria-label="เดือนถัดไป"><svg class="lvi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+                <button id="btnNextMonth" onclick="changeMonth(1)" type="button"><span class="material-icons text-sm">chevron_right</span></button>
             </div>
-            <button id="btnToggleSettings" type="button" class="lv-btn lv-chip-toggle"
-                onclick="document.getElementById('leaveManagerControls').classList.toggle('lv-collapsed'); this.classList.toggle('lv-on');">
-                <svg class="lvi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> ตั้งค่า
-            </button>
-            <button onclick="showPage('dashboard')" class="lv-btn"><svg class="lvi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg> กลับ</button>
+            <button onclick="showPage('dashboard')" class="lv-btn lv-btn-back"><span class="material-icons">arrow_back</span> กลับ</button>
         </div>
     </div>
+    
+    <div class="lv-toolbar">
+        <div class="lv-tb-left">
+            <div id="leaveTypeToolbar" class="hidden">
+                <span class="lv-type-label"><span class="material-icons text-[14px]">edit_calendar</span> ใส่ในตาราง:</span>
+                <button id="ltBtn_X" onclick="setLeaveType('X')" class="leave-type-btn opacity-100 ring-2 ring-red-500 ring-offset-1 scale-105 dark:ring-offset-slate-900 bg-red-500 text-white px-3 py-1 rounded-lg text-xs font-bold transition shadow-sm">✕ (ปกติ)</button>
+        <button id="ltBtn_XX" onclick="setLeaveType('XX')" class="leave-type-btn opacity-50 bg-yellow-400 text-yellow-900 px-3 py-1 rounded-lg text-xs font-bold transition shadow-sm">XX (สลับกะ)</button>
+        <button id="ltBtn_X4" onclick="setLeaveType('X4')" class="leave-type-btn opacity-50 bg-pink-500 text-white px-3 py-1 rounded-lg text-xs font-bold transition shadow-sm">X4 (ลาครึ่งวัน)</button>
+        <button id="ltBtn_KL" onclick="setLeaveType('KL')" class="leave-type-btn opacity-50 bg-green-500 text-white px-3 py-1 rounded-lg text-xs font-bold transition shadow-sm">KL (ลากิจ+ป่วย)</button>
+        <button id="ltBtn_TX" onclick="setLeaveType('TX')" class="leave-type-btn opacity-50 bg-blue-500 text-white px-3 py-1 rounded-lg text-xs font-bold transition shadow-sm">TX (สลับวันหยุด)</button>
+        <button id="ltBtn_PN" onclick="setLeaveType('PN')" class="leave-type-btn opacity-50 bg-amber-800 text-white px-3 py-1 rounded-lg text-xs font-bold transition shadow-sm">PN (พักร้อน)</button>
+        <button id="ltBtn_KP" onclick="setLeaveType('KP')" class="leave-type-btn opacity-50 bg-yellow-700 text-white px-3 py-1 rounded-lg text-xs font-bold transition shadow-sm">KP (ขาดงาน)</button>
+            </div>
+        </div>
 
-    <div class="lv-body">
-        <!-- ซ้าย: ของฉัน -->
-        <aside class="lv-me custom-scrollbar">
-            <div class="lv-me-head">
-                <div class="lv-avatar" id="lvMeAvatar">รูป</div>
-                <div><div class="lv-me-name" id="lvMeName">—</div><div class="lv-me-sub" id="lvMeSub"></div></div>
-                <div class="lv-me-count"><b id="lvMeUsed">0</b><span id="lvMeLimit">/4</span><small>วันหยุด (X) ที่ใช้แล้ว</small></div>
+        <div class="lv-tb-right">
+            <select id="leaveShiftFilter" onchange="renderLeaveTable()" class="lv-select" data-shift-options="leave" data-shift-all="ทุกกะ"><option value="all">ทุกกะ</option></select>
+            <div class="lv-search">
+                <span class="material-icons">search</span>
+                <input type="text" id="leaveSearchInput" onkeyup="onLeaveSearch()" placeholder="ค้นหาชื่อ..." class="lv-input">
             </div>
-            <div class="lv-win">
-                <div id="bookingStatusText">โหลดข้อมูล...</div>
-                <div id="lvLockText" class="off"></div>
-            </div>
-            <div>
-                <div class="lv-sec-t" style="margin-bottom:8px">ชนิดที่จะจอง</div>
-                <div id="leaveTypeToolbar" class="hidden">
-                    <button id="ltBtn_X" onclick="setLeaveType('X')" class="leave-type-btn lv-act">X หยุด</button>
-                    <button id="ltBtn_XX" onclick="setLeaveType('XX')" class="leave-type-btn">XX สลับกะ</button>
-                    <button id="ltBtn_X4" onclick="setLeaveType('X4')" class="leave-type-btn">X4 ครึ่งวัน</button>
-                    <button id="ltBtn_KL" onclick="setLeaveType('KL')" class="leave-type-btn">KL ลากิจ/ป่วย</button>
-                    <button id="ltBtn_TX" onclick="setLeaveType('TX')" class="leave-type-btn">TX สลับวันหยุด</button>
-                    <button id="ltBtn_PN" onclick="setLeaveType('PN')" class="leave-type-btn">PN พักร้อน</button>
-                    <button id="ltBtn_KP" onclick="setLeaveType('KP')" class="leave-type-btn">KP ขาดงาน</button>
+            <div class="lv-divider"></div>
+            <button id="btnToggleSettings" type="button" class="lv-chip-toggle"
+                onclick="document.getElementById('leaveManagerControls').classList.toggle('lv-collapsed'); this.classList.toggle('lv-on');">
+                <span class="material-icons">settings_suggest</span> ตั้งค่า
+            </button>
+            <button id="btnExportExcel" onclick="exportLeaveToExcel()" class="hidden lv-btn lv-btn-excel">
+                <span class="material-icons">download</span> Excel
+            </button>
+            <button onclick="openHistoryModal()" class="lv-btn lv-btn-history">
+                <span class="material-icons">history</span> ประวัติ
+            </button>
+        </div>
+    </div>
+    
+    <div id="leaveManagerControls" class="hidden lv-collapsed custom-scrollbar lv2">
+        <div class="lv2-head">
+            <div class="lv2-hl">
+                <span class="lv2-ic"><span class="material-icons">tune</span></span>
+                <div>
+                    <div class="lv2-title">ตั้งค่าการจองวันหยุด · <span id="settingTargetLabel">AM</span></div>
+                    <div class="lv2-sub">ตั้งค่าแล้วกด "บันทึก" ทุกครั้ง <span class="lv2-dirty-tag">● มีการแก้ไขที่ยังไม่บันทึก</span></div>
                 </div>
-                <div id="lvTypeNote" class="lv-me-sub">พนักงานจองได้เฉพาะ X (วันหยุดปกติ)</div>
-            </div>
-            <div id="lvMyCalWrap">
-                <div class="lv-sec-t" style="margin-bottom:8px"><span>กดวันเพื่อจอง</span><small>ตัวเลขเล็ก = ที่ว่างของกะคุณ</small></div>
-                <div class="lv-dow"><span>จ</span><span>อ</span><span>พ</span><span>พฤ</span><span>ศ</span><span>ส</span><span>อา</span></div>
-                <div class="lv-cal" id="lvMyCal"></div>
-            </div>
-            <div id="lvMeNote" class="lv-me-note" style="display:none"></div>
-            <div class="lv-me-list" id="lvMyList"></div>
-        </aside>
-
-        <!-- ขวา: ทีม -->
-        <section class="lv-team">
-            <div class="lv-toolbar">
-                <span class="lv-team-t" id="lvTeamTitle">ทีม</span>
-                <label class="lv-search"><svg class="lvi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input type="text" id="leaveSearchInput" onkeyup="onLeaveSearch()" placeholder="ค้นหาชื่อ" aria-label="ค้นหาชื่อ"></label>
-                <select id="leaveShiftFilter" onchange="renderLeaveTable()" data-shift-options="leave" data-shift-all="ทุกกะ" aria-label="กรองกะ"><option value="all">ทุกกะ</option></select>
-                <div class="lv-tb-right">
-                    <button onclick="openHistoryModal()" class="lv-btn"><svg class="lvi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg> ประวัติ</button>
-                    <button id="btnExportExcel" onclick="exportLeaveToExcel()" class="hidden lv-btn lv-btn-dark"><svg class="lvi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg> Excel</button>
-                </div>
-            </div>
-            <div class="lv-table-wrap custom-scrollbar fast-render-list">
-                <table class="w-full text-xs" id="leaveTableMain">
-                    <thead class="sticky top-0 z-20">
-                        <tr id="tableHeaderRow"></tr>
-                    </thead>
-                    <tbody id="tableBody"></tbody>
-                </table>
-            </div>
-            <div class="lv-hint"><span><b style="font-weight:600">แดง</b> = X หยุด</span><span><b style="font-weight:600">ดำ</b> = XX สลับกะ</span><span><b style="font-weight:600">กรอบหนา</b> = KL / PN / TX / X4 / KP</span><span><b style="font-weight:600">เทา</b> = วันที่ล็อก</span><span style="margin-left:auto">หัวหน้ากดช่องของคนอื่นเพื่อแก้ให้ได้</span></div>
-        </section>
-
-        <!-- ลิ้นชักตั้งค่า (หัวหน้า) -->
-        <div id="leaveManagerControls" class="hidden lv-collapsed custom-scrollbar lv2">
-            <div class="lv2-head">
-                <div><div class="lv2-title">ตั้งค่า · <span id="settingTargetLabel">AM</span></div><div class="lv2-sub">แก้แล้วกด "บันทึก" ทุกครั้ง <span class="lv2-dirty-tag">· ยังไม่บันทึก</span></div></div>
-                <button type="button" class="lv2-close" aria-label="ปิดตั้งค่า" onclick="document.getElementById('leaveManagerControls').classList.add('lv-collapsed'); document.getElementById('btnToggleSettings').classList.remove('lv-on');"><svg class="lvi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
             </div>
             <label for="setForceOpen" class="lv2-open">
-                <input type="checkbox" id="setForceOpen" onchange="toggleLeaveStatus(this.checked)">
-                <b class="on" style="font-weight:500">เปิดจองตลอด (ไม่ดูเวลา)</b><b class="off" style="font-weight:500">ใช้ช่วงเวลาจองตามกะ</b>
-                <small>บันทึกทันที</small>
+                <input type="checkbox" id="setForceOpen" onchange="toggleLeaveStatus(this.checked)" class="sr-only peer">
+                <span class="lv2-sw"></span>
+                <span class="lv2-open-t"><b class="on">เปิดจองตลอด</b><b class="off">ใช้ช่วงเวลาจอง</b><small>สวิตช์นี้บันทึกทันที</small></span>
             </label>
+            <div class="lv2-actions">
+                <button id="btnManageNewStaff" onclick="openManageSpecialModal()" class="lv2-btn"><span class="material-icons">group_add</span>จัดการรายชื่อ</button>
+                <button onclick="executeSaveSettings()" class="lv2-btn lv2-save"><span class="material-icons">save</span>บันทึก <span id="saveBtnLabel">AM</span></button>
+            </div>
+        </div>
+        <div class="lv2-grid">
             <section class="lv2-card lv2-time">
-                <div class="lv2-ch">เวลาเปิด–ปิดจอง<small>เว้นว่าง = ปิดกะนั้น</small></div>
+                <div class="lv2-ch"><span class="material-icons">schedule</span>ช่วงเวลาเปิดให้จอง<small>เว้นว่าง = ปิดจองกะนั้น</small></div>
                 <div id="timeSettingsGroup" class="lv2-tlist"></div>
             </section>
             <section class="lv2-card">
-                <div class="lv2-ch">หยุดได้ต่อวัน (คน)</div>
-                <div class="lv2-quota" id="quotaSettingsGroup"></div>
-            </section>
-            <section class="lv2-card">
-                <div class="lv2-ch">กติกา</div>
+                <div class="lv2-ch"><span class="material-icons">rule</span>กติกา</div>
                 <div class="lv2-rules">
-                    <div class="lv2-rule"><span class="lv2-rl">หยุดได้ต่อคน (X)</span><div class="lv2-num"><input type="number" id="setPersonLimit" min="0" class="lv2-in"><span>วัน/เดือน</span></div></div>
-                    <div class="lv2-rule"><span class="lv2-rl">บังคับให้ดูเดือน</span>
+                    <div class="lv2-rule">
+                        <span class="lv2-rl">หยุดได้คนละ</span>
+                        <div class="lv2-num"><input type="number" id="setPersonLimit" min="0" class="lv2-in"><span>วัน/เดือน</span></div>
+                    </div>
+                    <div class="lv2-rule">
+                        <span class="lv2-rl">บังคับให้ดูเดือน</span>
                         <div class="lv2-month">
                             <button type="button" onclick="changeAdminMonth(-1)" aria-label="เดือนก่อน"><span class="material-icons">chevron_left</span></button>
                             <div class="lv2-mm"><span id="setMonthDisplay">เลือกเดือน</span><input type="month" id="setAllowedMonth" onchange="window.updateThaiMonthDisplay()" class="month-full-click" aria-label="เลือกเดือน"></div>
                             <button type="button" onclick="changeAdminMonth(1)" aria-label="เดือนถัดไป"><span class="material-icons">chevron_right</span></button>
                         </div>
                     </div>
-                    <div class="lv2-rule wide"><span class="lv2-rl">ให้ลงได้เฉพาะวันที่</span><div class="lv2-num"><input type="number" id="setStartDay" placeholder="1" min="1" max="31" class="lv2-in"><span>ถึง</span><input type="number" id="setEndDay" placeholder="31" min="1" max="31" class="lv2-in"></div></div>
+                    <div class="lv2-rule">
+                        <span class="lv2-rl">ให้ลงได้เฉพาะวันที่</span>
+                        <div class="lv2-num"><input type="number" id="setStartDay" placeholder="1" min="1" max="31" class="lv2-in"><span>ถึง</span><input type="number" id="setEndDay" placeholder="31" min="1" max="31" class="lv2-in"></div>
+                    </div>
                 </div>
             </section>
-            <div class="lv2-actions">
-                <button id="btnManageNewStaff" onclick="openManageSpecialModal()" class="lv2-btn"><span class="material-icons">group_add</span>จัดการรายชื่อ</button>
-                <button onclick="executeSaveSettings()" class="lv2-btn lv2-save">บันทึกตั้งค่า <span id="saveBtnLabel">AM</span></button>
-            </div>
+            <section class="lv2-card">
+                <div class="lv2-ch"><span class="material-icons">groups</span>หยุดได้ต่อวัน (คน)</div>
+                <div class="lv2-quota" id="quotaSettingsGroup"></div>
+            </section>
         </div>
+    </div>
+    
+    <div class="lv-table-wrap custom-scrollbar fast-render-list">
+        <table class="w-full text-xs" id="leaveTableMain">
+            <thead class="sticky top-0 z-20 bg-slate-50 dark:bg-slate-800 shadow-sm text-slate-600 dark:text-gray-300">
+                <tr id="tableHeaderRow"></tr>
+            </thead>
+            <tbody id="tableBody" class="text-slate-700 dark:text-gray-200 divide-y divide-gray-100 dark:divide-slate-700"></tbody>
+        </table>
     </div>
 </div>

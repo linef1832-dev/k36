@@ -258,7 +258,7 @@ window.renderLeaveTable = function() {
     const totalByShift = totalByShiftDay[d];
     const _rowsWork = window.getShifts('leave').map((sd => { const w = Math.max(0, (totalByShift[sd.id] || 0) - (absentCounts[`${dateStr}_${sd.id}`] || 0)); return `<div class="flex justify-between items-center"><span class="text-[9px] font-bold" style="color:${sd.color}">${sd.short}</span><span class="text-[10px] font-mono font-extrabold text-emerald-700 dark:text-emerald-300">${w}/${totalByShift[sd.id] || 0}</span></div>`; })).join('');
     workingRowHtml += `<th data-col="${d - 1}" class="p-1 border-b border-r dark:border-slate-700 align-middle bg-emerald-50 dark:bg-[#0a1f1a] min-w-[75px]"><div class="flex flex-col gap-0.5">${_rowsWork}</div></th>`;
-    const _rowsCnt = window.getShifts('leave').map((sd => { const c = shiftDailyCounts[`${dateStr}_${sd.id}`] || 0; const q = window.lvQuota(s, sd.id); const full = c >= q; return `<div class="flex justify-between items-center"><span class="text-[10px] font-bold" style="color:${sd.color}">${sd.short}</span><span class="text-[11px] font-mono font-bold${full ? ' lv-full' : ''}">${c}/${q}</span></div>`; })).join('');
+    const _rowsCnt = window.getShifts('leave').map((sd => { const c = shiftDailyCounts[`${dateStr}_${sd.id}`] || 0; const q = window.lvQuota(s, sd.id); const full = c >= q; return `<div class="flex justify-between items-center"><span class="text-[10px] font-bold" style="color:${sd.color}">${sd.short}</span><span class="text-[11px] font-mono font-bold ${full ? 'text-red-500 dark:text-red-400' : 'text-slate-700 dark:text-gray-200'}">${c}/${q}</span></div>`; })).join('');
     let bgClass = "bg-slate-50 dark:bg-slate-800";
     let isLocked = false;
     if (s.startDay && d < s.startDay) isLocked = true;
@@ -272,7 +272,6 @@ window.renderLeaveTable = function() {
   if (thead) thead.insertAdjacentHTML('beforebegin', workingRowHtml);
   thead.innerHTML = headerHtml;
   let bodyHtml = '';
-  let _meInfo = null;
   staffListToRender.forEach(((u, index) => {
     const isMe = String(u.id) === String(currentUser.id);
     const strUid = String(u.id);
@@ -314,8 +313,7 @@ window.renderLeaveTable = function() {
       }
     }
     breakdownHtml = `<div class="text-[9px] leading-tight mt-1.5 flex flex-nowrap overflow-x-auto custom-scrollbar pb-1 gap-x-1">${detailItems.join('')}</div>`;
-    let rowHtml = `<tr class="transition ${rowClass}${isMe ? ' lv-me-row' : ''} h-[56px]">`;
-    const myDays = isMe ? [] : null;
+    let rowHtml = `<tr class="transition ${rowClass} h-[56px]">`;
     rowHtml += `<td class="p-2 sticky left-0 z-10 bg-white dark:bg-slate-900 border-r dark:border-slate-700 shadow-[inset_0_-1px_0_0_#e5e7eb] dark:shadow-[inset_0_-1px_0_0_#334155] text-[10px] text-center text-gray-400 font-mono w-[40px] min-w-[40px] max-w-[40px]">${index + 1}</td>`;
     rowHtml += `<td class="p-2 sticky left-[39px] z-10 bg-white dark:bg-slate-900 border-r dark:border-slate-700 shadow-[inset_0_-1px_0_0_#e5e7eb] dark:shadow-[inset_0_-1px_0_0_#334155] text-xs ${nameClass} w-[140px] min-w-[140px] max-w-[140px]">\n        <div class="flex justify-between items-start gap-1">\n            <div class="flex flex-col min-w-0 flex-1">\n                <div class="flex items-center"><span class="truncate max-w-[70px] font-bold text-[13px]">${window.escapeHtml(u.username)}</span>${removeBtn}</div>\n                ${breakdownHtml}\n            </div>\n            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full border shrink-0 mt-0.5 ${isPersonalFull ? 'bg-red-100 text-red-600 border-red-200' : 'bg-gray-100 text-gray-500 border-gray-200 shadow-inner'}">${myTotal}/${s.limit}</span>\n        </div>\n    </td>`;
     const shiftTimeline = _timelineOf(u);
@@ -337,10 +335,10 @@ window.renderLeaveTable = function() {
       if (s.endDay && d > s.endDay) isDateLocked = true;
       let activeShiftForThisDay = shiftTimeline[d];
       let shiftBgColor = '';
+      const _sbg = { 'กะเช้า': 'bg-amber-100 dark:bg-[#4a3615]', 'กะดึก': 'bg-indigo-100 dark:bg-[#3d2c6b]', 'กะกลาง': 'bg-sky-100 dark:bg-[#1e4875]' }[activeShiftForThisDay];
       let shiftStyle = '';
-      // แสดงชื่อกะเล็กๆ เฉพาะวันที่กะต่างจากกะประจำ (ช่วงสลับกะ) — แทนการระบายสีพื้น
-      const _swTag = window.isShiftId(activeShiftForThisDay) && activeShiftForThisDay !== u.allowed_shift ? `<span class="lv-swtag">${window.escapeHtml(window.shiftShort(activeShiftForThisDay))}</span>` : '';
-      let cellClass = `cursor-pointer`;
+      if (_sbg) shiftBgColor = _sbg; else if (window.isShiftId(activeShiftForThisDay)) shiftStyle = ` style="background:${window.shiftColor(activeShiftForThisDay)}33"`;
+      let cellClass = `cursor-pointer ${shiftBgColor}`;
       let cellContent = "";
       let baseDeptColor = 'bg-rose-500';
       if (window.deptIsTrainer(currentViewDept)) baseDeptColor = 'bg-indigo-500'; else if (window.deptMode(currentViewDept) === 'od') baseDeptColor = 'bg-fuchsia-500';
@@ -348,18 +346,18 @@ window.renderLeaveTable = function() {
         if (isBooked) {
           let badgeStyle = getLeaveBadgeStyle(leaveReason, baseDeptColor);
           cellClass = `cursor-not-allowed opacity-70 ${badgeStyle}`;
-          cellContent = `<div class="flex flex-col items-center justify-center w-full h-full text-[12px] font-bold">${window.escapeHtml(leaveReason)}${_swTag}</div>`;
+          cellContent = `<div class="flex items-center justify-center w-full h-full text-white text-[12px] font-bold">${window.escapeHtml(leaveReason)}</div>`;
         } else {
-          cellClass = `lv-lock cursor-not-allowed`;
-          cellContent = `<div class="flex items-center justify-center w-full h-full"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8a8a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>`;
+          cellClass = `${shiftBgColor} cursor-not-allowed opacity-40`;
+          cellContent = `<div class="flex items-center justify-center w-full h-full"><span class="material-icons text-gray-400 dark:text-slate-500 text-xs">lock</span></div>`;
         }
       } else {
         if (isBooked) {
           let badgeStyle = getLeaveBadgeStyle(leaveReason, baseDeptColor);
-          cellClass = `cursor-pointer ${badgeStyle}`;
-          cellContent = `<div class="flex flex-col items-center justify-center w-full h-full text-[12px] font-bold">${window.escapeHtml(leaveReason)}${_swTag}</div>`;
+          cellClass = `cursor-pointer hover:opacity-90 transition-opacity duration-300 ${badgeStyle}`;
+          cellContent = `<div class="flex items-center justify-center w-full h-full text-white text-[12px] font-bold animate-fade-in">${window.escapeHtml(leaveReason)}</div>`;
         } else {
-          cellContent = _swTag ? `<div class="flex items-center justify-center w-full h-full">${_swTag}</div>` : '';
+          cellContent = '';
         }
       }
       let hoverAttr = `data-col="${d - 1}"`;
@@ -386,11 +384,9 @@ window.renderLeaveTable = function() {
         }
       }
       rowHtml += `<td class="border-r border-b dark:border-slate-700 text-center ${cellClass}"${shiftStyle} ${clickAttr} ${hoverAttr}>${cellContent}</td>`;
-      if (myDays) myDays.push({ d, dateStr, leaveReason, isBooked, isDateLocked, isShiftFull, dayQuota, currentShiftCount, isPersonalFull, isShiftOpen: isThisUserShiftOpen, clickAttr, swTag: _swTag });
     }
     rowHtml += `</tr>`;
     bodyHtml += rowHtml;
-    if (myDays) _meInfo = { u, myDays, myTotal, limit: s.limit, isPersonalFull, isShiftOpen: isThisUserShiftOpen, myLeaveData };
   }));
   if (staffListToRender.length === 0) {
     const isSp = currentViewDept === 'SPECIAL';
@@ -399,63 +395,4 @@ window.renderLeaveTable = function() {
     bodyHtml = `<tr><td colspan="${daysInMonth + 2}" class="p-10 text-center text-gray-400">ไม่พบรายชื่อในแผนก ${displayDeptText}${hint}</td></tr>`;
   }
   tbody.innerHTML = bodyHtml;
-  const _teamT = document.getElementById('lvTeamTitle');
-  if (_teamT) _teamT.textContent = `ทีม ${displayDeptText} · ${allDeptUsers.length} คน`;
-  window.renderLeaveMyPanel(_meInfo, { s, isAdmin, canRequest, year, month, daysInMonth, displayDeptText, inDept: allDeptUsers.some((x => String(x.id) === String(currentUser.id))) });
-};
-
-// ===== ฝั่งซ้าย "ของฉัน": ปฏิทินส่วนตัว ใช้กติกาเดียวกับตารางทีม (clickAttr ชุดเดียวกัน) =====
-window.renderLeaveMyPanel = function(info, ctx) {
-  const $ = id => document.getElementById(id);
-  const esc = window.escapeHtml || (x => x);
-  const nameEl = $('lvMeName'), subEl = $('lvMeSub'), usedEl = $('lvMeUsed'), limEl = $('lvMeLimit'), lockEl = $('lvLockText'), cal = $('lvMyCal'), wrap = $('lvMyCalWrap'), note = $('lvMeNote'), list = $('lvMyList'), typeNote = $('lvTypeNote');
-  if (!cal) return;
-  const s = ctx.s || {};
-  const me = typeof currentUser !== 'undefined' ? currentUser : {};
-  if (nameEl) nameEl.textContent = me.username || '—';
-  if (lockEl) lockEl.innerHTML = (s.startDay || s.endDay) ? `<span>ล็อกวัน</span><span>ลงได้เฉพาะ ${esc(String(s.startDay || 1))}–${esc(String(s.endDay || ctx.daysInMonth))}</span>` : `<span>ล็อกวัน</span><span>ไม่มี</span>`;
-  if (typeNote) typeNote.style.display = ctx.isAdmin ? 'none' : '';
-  if (!info) {
-    if (subEl) subEl.textContent = window.isShiftId(me.allowed_shift) ? `${esc(window.deptLabel(window.normDept(me.department)) || '')} · ${esc(window.shiftShort(me.allowed_shift))}` : (window.deptLabel(window.normDept(me.department)) || '');
-    if (usedEl) { usedEl.textContent = '–'; usedEl.classList.add('ok'); }
-    if (limEl) limEl.textContent = '';
-    if (wrap) wrap.style.display = 'none';
-    if (list) list.innerHTML = '';
-    if (note) { note.style.display = ''; note.textContent = ctx.inDept ? 'คุณอยู่ในแผนกนี้แต่ถูกกรองออกจากตาราง — ล้างคำค้น/ตัวกรองกะเพื่อจองจากฝั่งนี้' : (ctx.isAdmin ? `คุณไม่ได้อยู่ในกลุ่ม ${ctx.displayDeptText} — จองหรือแก้ให้คนอื่นได้โดยกดช่องในตารางด้านขวา` : `คุณไม่ได้อยู่ในกลุ่ม ${ctx.displayDeptText}`); }
-    return;
-  }
-  const u = info.u;
-  if (wrap) wrap.style.display = '';
-  if (note) note.style.display = 'none';
-  if (subEl) subEl.textContent = `${ctx.displayDeptText} · ${window.isShiftId(u.allowed_shift) ? esc(window.shiftShort(u.allowed_shift)) : 'ทุกกะ'}`;
-  if (usedEl) { usedEl.textContent = String(info.myTotal); usedEl.classList.toggle('ok', !info.isPersonalFull); }
-  if (limEl) limEl.textContent = `/${info.limit}`;
-  const first = new Date(ctx.year, ctx.month, 1);
-  const lead = (first.getDay() + 6) % 7;
-  let html = '';
-  for (let i = 0; i < lead; i++) html += `<span class="lv-d"></span>`;
-  info.myDays.forEach((dd => {
-    let cls = '', small = '', label = String(dd.d);
-    if (dd.isBooked) {
-      cls = dd.leaveReason === 'X' ? 'on' : dd.leaveReason === 'XX' ? 'on2' : 'on3';
-      small = esc(dd.leaveReason);
-    } else if (dd.isDateLocked && !ctx.isAdmin) { cls = 'lk'; small = 'ล็อก'; }
-    else if (!dd.isShiftOpen && !ctx.isAdmin) { cls = 'dis'; small = 'ปิด'; }
-    else if (dd.isShiftFull && !ctx.isAdmin) { cls = 'full'; small = 'เต็ม'; }
-    else if (dd.isPersonalFull && !ctx.isAdmin) { cls = 'dis'; small = 'ครบโควตา'; }
-    else small = dd.dayQuota ? `${Math.max(0, dd.dayQuota - dd.currentShiftCount)} ว่าง` : '–';
-    const click = dd.clickAttr || '';
-    html += `<button type="button" class="${cls}" ${click} aria-label="วันที่ ${dd.d}">${label}<small>${small}</small></button>`;
-  }));
-  const tail = (lead + info.myDays.length) % 7;
-  if (tail) for (let i = tail; i < 7; i++) html += `<span class="lv-d"></span>`;
-  cal.innerHTML = html;
-  if (list) {
-    const mine = info.myDays.filter((dd => dd.isBooked));
-    const thM = [ 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.' ][ctx.month];
-    list.innerHTML = `<div class="lv-sec-t"><span>รายการของคุณเดือนนี้</span><small>${mine.length} รายการ</small></div>` + (mine.length ? mine.map((dd => {
-      const canRm = /toggleLeaveTable\('[^']+', 'remove'/.test(dd.clickAttr || '');
-      return `<div><span>${dd.d} ${thM} · ${esc(dd.leaveReason)}</span>${canRm ? `<a ${dd.clickAttr}>ยกเลิก</a>` : ''}</div>`;
-    })).join('') : `<div style="font-weight:300">ยังไม่มี</div>`);
-  }
 };
