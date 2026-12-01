@@ -592,11 +592,14 @@ function _galleryRipple(imageUrl) {
       wrap.style.background = 'linear-gradient(90deg,#1e293b 25%,#273449 50%,#1e293b 75%)';
       wrap.style.backgroundSize = '200% 100%';
       wrap.style.animation = '_gSkeleton 1.5s ease-in-out infinite';
-      img.onload = () => {
+      const _show = () => {
         img.style.opacity = '1';
         wrap.style.background = '';
         wrap.style.animation = '';
       };
+      img.onload = _show;
+      img.onerror = _show;
+      if (img.complete && img.naturalWidth) _show(); // รูปที่อยู่ใน cache โหลดเสร็จก่อนผูก onload → โชว์ทันที ไม่ค้างเป็นโครง
     }));
   }));
   const grid = document.getElementById('galleryGrid');

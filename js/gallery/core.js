@@ -445,8 +445,13 @@ window.deleteSelectedImages = async function() {
       title: 'กำลังลบ...',
       didOpen: () => Swal.showLoading()
     });
+    // เก็บ path ไฟล์ใน storage ไว้ก่อนลบแถว (รูปเต็ม + รูปย่อ) จะได้ลบไฟล์จริงด้วย ไม่ให้ค้างกินพื้นที่
+    const _toPath = u => { try { const m = /\/object\/(?:public\/)?staff_images\/([^?#]+)/.exec(String(u || '')); return m ? decodeURIComponent(m[1]) : null; } catch (e) { return null; } };
+    const _paths = [];
+    _galleryAllData.filter((r => ids.includes(String(r.id)))).forEach((r => { [ r.url, r.thumb_url ].forEach((u => { const p = _toPath(u); if (p && !_paths.includes(p)) _paths.push(p); })); }));
     const {error: error} = await appDB.from('image_gallery').delete().in('id', ids);
     if (error) Swal.fire('Error', error.message, 'error'); else {
+      if (_paths.length) { try { await appDB.storage.from('staff_images').remove(_paths); } catch (e) { console.warn('ลบไฟล์รูปใน storage ไม่สำเร็จ', e); } }
       if (window._galleryMarkDirty) window._galleryMarkDirty();
       fetchGalleryImages();
       Swal.fire({
