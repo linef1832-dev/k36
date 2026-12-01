@@ -90,7 +90,7 @@ function smDetectSystem(rows) {
   for (let r = 0; r < Math.min(10, (rows || []).length); r++) {
     const rc = (rows[r] || []).map((c => String(c).replace(/[\s\r\n]+/g, '').toLowerCase()));
     if (rc.some((c => c.includes('ข้อมูลการอนุมัติครั้งแรก') || c.includes('จำนวนที่จ่ายจริง')))) return { sys: 'TCG', how: 'หัวตารางในไฟล์' };
-    if (rc.some((c => c.includes('approvedby') || c.includes('ตรวจสอบโดย'))) && rc.some((c => c === 'status' || c === 'สถานะ'))) return { sys: 'K36', how: 'หัวตารางในไฟล์' };
+    if (rc.some((c => c.includes('riskverification') || c.includes('actualw/d') || c.includes('approvedby') || c.includes('ตรวจสอบโดย'))) && rc.some((c => c === 'status' || c === 'สถานะ'))) return { sys: 'K36', how: 'หัวตารางในไฟล์' };
   }
   const wide = (rows || []).slice(0, 10).some((row => (row || []).length >= 32));
   return wide ? { sys: 'K36', how: 'จำนวนคอลัมน์' } : { sys: 'K36', how: 'ค่าเริ่มต้น' };
@@ -1021,6 +1021,17 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
             });
           }
           {
+            // ไฟล์ K36 ชื่อไฟล์เหมือนกันทุกเว็บ → ดูเว็บจากท้ายชื่อยูส · ถ้าทั้งไฟล์เป็นเว็บเดียวชัดเจน (≥90%) ให้แถวที่ชื่อยูสไม่มีเว็บท้ายใช้เว็บนั้น
+            let fileMajorWeb = '';
+            {
+              const wc = {};
+              let n = 0;
+              extractedRows.forEach((r => { if (!r.noWeb && r.website) { wc[r.website] = (wc[r.website] || 0) + 1; n++; } }));
+              const top = Object.entries(wc).sort(((a, b) => b[1] - a[1]))[0];
+              if (top && n >= 5 && top[1] / n >= 0.9) fileMajorWeb = top[0];
+            }
+            const fsRec = (window._smFileSys || []).find((f => f.name === file.name));
+            if (fsRec) fsRec.web = fileMajorWeb || (defaultFromName ? defaultWeb : '');
             const empWebs = {};
             extractedRows.forEach((r => {
               if (r.noWeb) return;
@@ -1030,7 +1041,10 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
             extractedRows.forEach((r => {
               if (!r.noWeb) return;
               const ws = empWebs[`${r.date}|${String(r.empName).toLowerCase()}`];
-              if (ws && ws.size === 1) {
+              if (fileMajorWeb) {
+                r.website = fileMajorWeb;
+                smNoteIssue('inferweb', r.rawAccount, r.empName, r.website);
+              } else if (ws && ws.size === 1) {
                 r.website = [ ...ws ][0];
                 smNoteIssue('inferweb', r.rawAccount, r.empName, r.website);
               } else {
@@ -1124,7 +1138,7 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
       let resultHtml = `ดึงข้อมูลมาได้ <b>${totalExtracted}</b> รายการ (เฉพาะ OD)<br><span class="text-sm text-green-600 font-bold">(ยอดถูกบวกทบกันเรียบร้อยแล้ว)</span>`;
       if (window._smFileSys && window._smFileSys.length) {
         const SYS_C = { K36: '#60a5fa', WG: '#34d399', TCG: '#f472b6' };
-        resultHtml += `<div style="margin-top:10px;text-align:left;font-size:12px;line-height:1.7">` + window._smFileSys.map((f => `<div><span style="display:inline-block;min-width:38px;padding:0 7px;border-radius:6px;font-weight:900;color:#fff;background:${SYS_C[f.sys] || '#64748b'}">${escapeHtml(f.sys)}</span> ${escapeHtml(f.name)} <span style="opacity:.65">— ระบบดูจาก${escapeHtml(f.how)}</span></div>`)).join('') + `</div>`;
+        resultHtml += `<div style="margin-top:10px;text-align:left;font-size:12px;line-height:1.7">` + window._smFileSys.map((f => `<div><span style="display:inline-block;min-width:38px;padding:0 7px;border-radius:6px;font-weight:900;color:#fff;background:${SYS_C[f.sys] || '#64748b'}">${escapeHtml(f.sys)}</span> ${escapeHtml(f.name)}${f.web ? ` <b style="color:#fbbf24">→ ${escapeHtml(f.web)}</b>` : ''} <span style="opacity:.65">— ระบบดูจาก${escapeHtml(f.how)}</span></div>`)).join('') + `</div>`;
       }
       if (window._smMapIssues && window._smMapIssues.size) {
         const KIND = {
