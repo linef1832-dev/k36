@@ -1161,6 +1161,7 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
         const SEV = { nouser: 3, ambiguous: 3, noweb: 3, guess: 2, inferweb: 1, fileweb: 0 };
         const merged = new Map;
         [ ...window._smMapIssues.values() ].forEach((x => {
+          if (x.kind === 'fileweb') return; // เว็บได้จากไฟล์แน่นอนแล้ว ไม่มีอะไรให้ตัดสินใจ ไม่ต้องแจ้ง
           const k = `${String(x.raw).toLowerCase()}\u0001${String(x.mapped).toLowerCase()}`;
           const o = merged.get(k) || { raw: x.raw, mapped: x.mapped, web: '', n: 0, kinds: [] };
           if (x.web && x.web !== '-' && x.web !== 'ไม่ระบุเว็บ') o.web = x.web;
@@ -1174,15 +1175,16 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
           return o;
         })).sort(((a, b) => (SEV[b.kind] || 0) - (SEV[a.kind] || 0) || b.n - a.n));
         const tot = iss.reduce(((a, x) => a + x.n), 0);
-        resultHtml += `<div style="margin-top:14px;text-align:left"><div style="font-weight:900;font-size:13px;color:#f59e0b">⚠ ระบบต้องเดา ${tot.toLocaleString()} รายการ — ตรวจก่อนบันทึก</div><div style="max-height:220px;overflow:auto;margin-top:6px;border:1px solid rgba(148,163,184,.3);border-radius:10px"><table style="width:100%;font-size:11.5px;border-collapse:collapse"><tr style="background:rgba(148,163,184,.12)"><th style="padding:5px 6px;text-align:left">บัญชีในไฟล์</th><th style="padding:5px 6px;text-align:left">นับให้</th><th style="padding:5px 6px;text-align:left">เว็บ</th><th style="padding:5px 6px">รายการ</th><th style="padding:5px 6px;text-align:left">เหตุผล</th></tr>${iss.slice(0, 40).map((x => `<tr style="border-top:1px solid rgba(148,163,184,.15)"><td style="padding:4px 6px;font-family:monospace">${window.escapeHtml(x.raw || '-')}</td><td style="padding:4px 6px;font-weight:800">${window.escapeHtml(x.mapped || '-')}</td><td style="padding:4px 6px">${window.escapeHtml(x.web || '-')}</td><td style="padding:4px 6px;text-align:center">${x.n}</td><td style="padding:4px 6px;font-weight:800">${x.kinds.map((k => `<div style="color:${KIND[k][1]}">${KIND[k][0]}</div>`)).join('')}</td></tr>`)).join('')}</table></div>${iss.length > 40 ? `<div style="font-size:11px;opacity:.7;margin-top:4px">แสดง 40 จาก ${iss.length} แบบ</div>` : ''}</div>`;
+        if (iss.length) resultHtml += `<div style="margin-top:14px;text-align:left"><div style="font-weight:900;font-size:13px;color:#f59e0b">⚠ ระบบต้องเดา ${tot.toLocaleString()} รายการ — ตรวจก่อนบันทึก</div><div style="max-height:220px;overflow:auto;margin-top:6px;border:1px solid rgba(148,163,184,.3);border-radius:10px"><table style="width:100%;font-size:11.5px;border-collapse:collapse"><tr style="background:rgba(148,163,184,.12)"><th style="padding:5px 6px;text-align:left">บัญชีในไฟล์</th><th style="padding:5px 6px;text-align:left">นับให้</th><th style="padding:5px 6px;text-align:left">เว็บ</th><th style="padding:5px 6px">รายการ</th><th style="padding:5px 6px;text-align:left">เหตุผล</th></tr>${iss.slice(0, 40).map((x => `<tr style="border-top:1px solid rgba(148,163,184,.15)"><td style="padding:4px 6px;font-family:monospace">${window.escapeHtml(x.raw || '-')}</td><td style="padding:4px 6px;font-weight:800">${window.escapeHtml(x.mapped || '-')}</td><td style="padding:4px 6px">${window.escapeHtml(x.web || '-')}</td><td style="padding:4px 6px;text-align:center">${x.n}</td><td style="padding:4px 6px;font-weight:800">${x.kinds.map((k => `<div style="color:${KIND[k][1]}">${KIND[k][0]}</div>`)).join('')}</td></tr>`)).join('')}</table></div>${iss.length > 40 ? `<div style="font-size:11px;opacity:.7;margin-top:4px">แสดง 40 จาก ${iss.length} แบบ</div>` : ''}</div>`;
       }
       if (skippedFiles.length > 0) resultHtml += `<br><br><span class="text-xs text-orange-500"><b>ข้ามไฟล์ซ้ำ:</b><br>${skippedFiles.join('<br>')}</span>`;
       if (errorFiles.length > 0) resultHtml += `<br><br><span class="text-xs text-red-500"><b>ไฟล์ที่มีปัญหา:</b><br>${errorFiles.join('<br>')}</span>`;
+      const _hasIssue = !![ ...(window._smMapIssues || new Map).values() ].find((x => x.kind !== 'fileweb'));
       if (totalExtracted > 0) Swal.fire({
-        icon: window._smMapIssues && window._smMapIssues.size ? 'warning' : 'success',
+        icon: _hasIssue ? 'warning' : 'success',
         title: 'ประมวลผลเสร็จสิ้น!',
         html: resultHtml,
-        width: window._smMapIssues && window._smMapIssues.size ? 680 : undefined,
+        width: _hasIssue ? 680 : undefined,
         showConfirmButton: true,
         confirmButtonColor: '#10b981'
       }); else Swal.fire({
