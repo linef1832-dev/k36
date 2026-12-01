@@ -257,8 +257,13 @@ async function oa_fetchShifts(f, t) {
 }
 
 async function oa_fetchSites(f, t) {
+  return oa_fetchSitesDays(oa_daysBetween(f, t), f, t);
+}
+
+async function oa_fetchSitesDays(days, f, t) {
   const wm = {};
-  const days = oa_daysBetween(f, t), chunks = [];
+  f = f || (days[0] || ''); t = t || (days[days.length - 1] || '');
+  const chunks = [];
   for (let i = 0; i < days.length; i += 31) chunks.push(days.slice(i, i + 31));
   await Promise.all(chunks.map((async ch => {
     try {
@@ -950,8 +955,6 @@ window.oa_render = function() {
   }));
   const recent = list.slice().sort(((a, b) => oa_ts(b[1].last) - oa_ts(a[1].last) || b[1].n - a[1].n));
   o._byUser = by;
-  o._list = list;
-  o._max = max;
   const set = (id, v) => {
     const e = document.getElementById(id);
     if (e) e.textContent = v;
@@ -963,7 +966,6 @@ window.oa_render = function() {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1
   }) : '–');
-  if (o.tab === 'rank') oa_renderRank(list, max);
   const L = document.getElementById('oaList');
   if (!L) return;
   if (!list.length) {
@@ -1021,40 +1023,19 @@ window.oa_gotoActPage = function(p) {
   });
 };
 
-window.oa_renderRank = function(list, max) {
-  const P = document.getElementById('oaPodium');
-  if (P) {
-    const medal = [ '🥇', '🥈', '🥉' ], cls = [ 'p1', 'p2', 'p3' ];
-    P.innerHTML = [ 0, 1, 2 ].map((i => {
-      const it = list[i];
-      if (!it) return `<div class="oa-pod ${cls[i]} empty"><div class="medal">${medal[i]}</div><div class="nm">—</div><div class="cnt">0</div><div class="unit">แชท</div></div>`;
-      const x = it[1];
-      return `<div class="oa-pod ${cls[i]}"><div class="medal">${medal[i]}</div><div class="nm">${oa_esc(x.name)}</div><div class="dp">${x.dept && x.dept !== '-' ? oa_esc(x.dept) : '&nbsp;'}</div><div class="cnt">${x.n}</div><div class="unit">แชท</div></div>`;
-    })).join('');
-  }
-  const R = document.getElementById('oaRankList');
-  if (!R) return;
-  if (!list.length) {
-    R.innerHTML = '<div class="text-center text-slate-400 py-10 text-sm">ยังไม่มีข้อมูล</div>';
-    return;
-  }
-  R.innerHTML = list.map((([id, x], i) => `<div class="oa-row oa-row-static">\n            <span class="oa-rank">${oa_rankBadge(i)}</span>\n            <div class="min-w-0"><div class="oa-name truncate">${oa_esc(x.name)}</div><div class="oa-meta">${x.dept && x.dept !== '-' ? oa_esc(x.dept) : ''}</div><div class="oa-bar"><i style="width:${oa_barW(x.n, max)}%"></i></div></div>\n            <div class="oa-n">${x.n}<small>แชท</small></div>\n        </div>`)).join('');
-};
-
 window.oa_setTab = function(tb) {
   const o = window._oa;
+  if (tb === 'rank') tb = 'list';
   o.tab = tb;
   document.querySelectorAll('.oa-tabs button').forEach((b => b.classList.toggle('on', b.dataset.t === tb)));
-  const vl = document.getElementById('oaViewList'), vr = document.getElementById('oaViewRank'), va = document.getElementById('oaViewAct'), vd = document.getElementById('oaViewRead');
+  const vl = document.getElementById('oaViewList'), va = document.getElementById('oaViewAct'), vd = document.getElementById('oaViewRead');
   if (vl) vl.style.display = tb === 'list' ? '' : 'none';
-  if (vr) vr.style.display = tb === 'rank' ? '' : 'none';
   if (va) va.style.display = tb === 'act' ? '' : 'none';
   if (vd) vd.style.display = tb === 'read' ? '' : 'none';
   const fp = document.querySelector('#oaApp .oa-fp');
   if (fp) fp.style.display = tb === 'act' || tb === 'read' ? 'none' : '';
   if (tb === 'act') oa_loadAct();
   if (tb === 'read') { window._oaRead._stale = false; oa_loadRead(true); }
-  if (tb === 'rank' && o._list) oa_renderRank(o._list, o._max || 1);
 };
 
 window.oa_toggle = function(id) {
@@ -1610,32 +1591,35 @@ window.oa_loadAct = async function (force) {
     A._reqId = (A._reqId || 0) + 1; const myReq = A._reqId;
     try {
         const PAGE = 1000;
-        // โหลดย้อนไปอีก 90 วันก่อนช่วงที่เลือก (6: เดิม 30) เพื่อให้รู้ว่าแชทไหน "ยังติดป้ายค้างอยู่" (ใส่ไว้ก่อนช่วงนี้แต่ยังไม่เอาออก)
-        const d0 = new Date(f + 'T12:00:00'); d0.setDate(d0.getDate() - 90);
+        // โหลดย้อนไปอีก 30 วันก่อนช่วงที่เลือก เพื่อให้รู้ว่าแชทไหน "ยังติดป้ายค้างอยู่" (ใส่ไว้ก่อนช่วงนี้แต่ยังไม่เอาออก)
+        const d0 = new Date(f + 'T12:00:00'); d0.setDate(d0.getDate() - 30);
         const p2 = n => String(n).padStart(2, '0');
         const f0 = d0.getFullYear() + '-' + p2(d0.getMonth() + 1) + '-' + p2(d0.getDate());
-        const q = (withCount) => window.appDB.from('oa_actions').select('work_date, username, action, oa_name, chat_id, chat_name, acted_at', withCount ? { count: 'exact' } : undefined).gte('work_date', f0).lte('work_date', t).order('acted_at', { ascending: false }).order('chat_id', { ascending: true }).order('username', { ascending: true }).order('action', { ascending: true });
-        const first = await q(true).range(0, PAGE - 1);
-        if (first.error) throw first.error;
-        let all = first.data || [];
-        const total = typeof first.count === 'number' ? first.count : 0;
-        if (all.length === PAGE) {
-            if (total > PAGE) {
-                const starts = []; for (let st = PAGE; st < total; st += PAGE) starts.push(st);
-                for (let i = 0; i < starts.length; i += 4) {
-                    const res = await Promise.all(starts.slice(i, i + 4).map(st => q(false).range(st, st + PAGE - 1)));
-                    res.forEach(rz => { if (rz.error) throw rz.error; all = all.concat(rz.data || []); });
-                }
-            } else {
-                let off = PAGE;
-                for (;;) { const { data, error } = await q(false).range(off, off + PAGE - 1); if (error) throw error; all = all.concat(data || []); if (!data || data.length < PAGE) break; off += PAGE; }
-            }
+        // ไม่นับ count (ช้าบนตารางใหญ่) — ดึงทีละหน้าจนหมด เรียงคงที่
+        const q = () => window.appDB.from('oa_actions').select('work_date, username, action, oa_name, chat_id, chat_name, acted_at').gte('work_date', f0).lte('work_date', t).order('acted_at', { ascending: false }).order('chat_id', { ascending: true }).order('username', { ascending: true }).order('action', { ascending: true });
+        let all = [];
+        for (let off = 0; off < 50 * PAGE; off += PAGE) {
+            const { data, error } = await q().range(off, off + PAGE - 1);
+            if (error) throw error;
+            all = all.concat(data || []);
+            if (!data || data.length < PAGE) break;
         }
-        // (7) ตารางจัดหน้าที่ของช่วงที่โหลด (รวม 30 วันก่อนหน้า) — โหลดใหม่เฉพาะเมื่อช่วงเปลี่ยน
-        if (!A.siteMap || A._smFrom !== f0 || A._smTo !== t) { A.siteMap = await oa_fetchSites(f0, t); A._smFrom = f0; A._smTo = t; }
         if (myReq !== A._reqId) return;
         A.rows = all; A._from = f; A._to = t; A.loaded = true; A._at = Date.now();
+        // แสดงรายการทันที แล้วค่อยเติม "เว็บ" ตามหลัง — โหลดตารางจัดหน้าที่เฉพาะวันที่มีการกดจริง (ไม่ใช่ทั้ง 30+ วัน)
         oa_renderAct();
+        const days = [...new Set(all.map(r => r.work_date).filter(Boolean))].sort();
+        const need = days.filter(d => !(A._smDays || {})[d]);
+        if (need.length) {
+            A.siteMap = A.siteMap || {}; A._smDays = A._smDays || {};
+            const chunks = []; for (let i = 0; i < need.length; i += 15) chunks.push(need.slice(i, i + 15));
+            for (const ch of chunks) {
+                const wm = await oa_fetchSitesDays(ch);
+                if (myReq !== A._reqId) return;
+                Object.assign(A.siteMap, wm); ch.forEach(d => { A._smDays[d] = true; });
+            }
+            oa_renderAct();
+        }
     } catch (e) {
         if (myReq !== A._reqId) return;
         if (!sameRange) { const L = document.getElementById('oaActList'); if (L) L.innerHTML = '<div class="text-center text-red-400 py-10 text-sm">โหลดไม่ได้ — ลองกดรีเฟรชอีกครั้ง</div>'; }

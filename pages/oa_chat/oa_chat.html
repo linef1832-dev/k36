@@ -31,10 +31,6 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
                 <span>รายการแชท</span>
             </button>
-            <button data-t="rank" onclick="oa_setTab('rank')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
-                <span>จัดอันดับ</span>
-            </button>
             <button data-t="act" onclick="oa_setTab('act')">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
                 <span>ดำเนินการ</span>
@@ -85,12 +81,6 @@
             <div id="oaList" class="divide-y divide-gray-50 dark:divide-slate-700/50"><div class="text-center text-slate-400 py-12 text-sm">กำลังโหลด...</div></div>
         </div>
         
-        <div id="oaViewRank" style="display:none" class="space-y-4">
-            <div id="oaPodium" class="oa-podium"></div>
-            <div class="oa-panel p-0 overflow-hidden">
-                <div class="px-4 py-3 border-b border-gray-100 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200">🏆 อันดับทั้งหมด</div>
-                <div id="oaRankList" class="divide-y divide-gray-50 dark:divide-slate-700/50"></div>
-            </div>
         </div>
 
         <div id="oaViewAct" style="display:none" class="space-y-4">
@@ -235,18 +225,6 @@
     #oaApp .oa-seg button { padding:8px 16px; border:0; border-radius:10px; background:transparent; color:#64748b; font-size:13px; font-weight:700; cursor:pointer; transition:.15s; }
     #oaApp .oa-seg button.on { background:#10b981; color:#fff; box-shadow:0 3px 10px rgba(16,185,129,.35); }
 
-    #oaApp .oa-podium { display:grid; grid-template-columns:1fr 1.15fr 1fr; gap:10px; align-items:end; }
-    #oaApp .oa-pod { border-radius:18px; padding:16px 12px 18px; text-align:center; position:relative; color:#fff; box-shadow:0 10px 26px rgba(0,0,0,.14); }
-    #oaApp .oa-pod.p1 { background:linear-gradient(160deg,#fbbf24,#f59e0b); order:2; padding-top:26px; }
-    #oaApp .oa-pod.p2 { background:linear-gradient(160deg,#cbd5e1,#94a3b8); order:1; }
-    #oaApp .oa-pod.p3 { background:linear-gradient(160deg,#fb923c,#ea580c); order:3; }
-    #oaApp .oa-pod .medal { font-size:26px; line-height:1; }
-    #oaApp .oa-pod .nm { font-weight:900; font-size:14px; margin-top:8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    #oaApp .oa-pod .dp { font-size:11px; opacity:.9; margin-top:1px; }
-    #oaApp .oa-pod .cnt { font:900 30px ui-monospace,Consolas,monospace; margin-top:8px; line-height:1; }
-    #oaApp .oa-pod .unit { font-size:11px; opacity:.9; }
-    #oaApp .oa-pod.empty { background:#f1f5f9; color:#94a3b8; box-shadow:none; }
-    .dark #oaApp .oa-pod.empty { background:#0f172a; }
 
     #oaApp .oa-row { display:grid; grid-template-columns:40px 1fr auto 22px; align-items:center; gap:14px; padding:13px 16px; cursor:pointer; transition:background .12s; }
     #oaApp .oa-row:hover { background:#f8fafc; } .dark #oaApp .oa-row:hover { background:rgba(255,255,255,.03); }
