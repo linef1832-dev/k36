@@ -359,18 +359,8 @@ function parseAmount(val) {
   return parseFloat(cleanVal) || 0;
 }
 
-const BRAND_ALIASES = {
-  PG688: [ 'pg688', 'pg', 'pgsoft', 'pg soft', 'pg-soft', 'pgslot', 'pg slot' ],
-  JL69: [ 'jl69', 'jl', 'jili', 'jiligames', 'jili games', 'jili gaming' ],
-  NM9: [ 'nm9', 'nm' ],
-  VV72: [ 'vv72', 'vv' ],
-  Jun88: [ 'jun88', 'jun' ],
-  MK8: [ 'mk8', 'mk' ],
-  TH26: [ 'th26' ],
-  BT678: [ 'bt678', 'bt' ],
-  K188: [ 'k188' ],
-  F168: [ 'f168' ]
-};
+// ตัวย่อเว็บมาจาก ตั้งค่าระบบ → รายการเว็บ (ช่อง "ตัวย่อ") · เว็บที่ยังไม่ตั้งใช้ค่าเดิมที่เคยฝังในโค้ด
+function smBrandAliases() { return window.teamAliasMap ? window.teamAliasMap() : {}; }
 
 function matchBrandToWeb(rawWeb) {
   if (!rawWeb) return '';
@@ -379,6 +369,7 @@ function matchBrandToWeb(rawWeb) {
   // ชื่อเว็บจากตั้งค่าระบบ → รายการเว็บ ตรงตัวก่อน
   const _reg = (typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : []).find((n => n.toLowerCase().replace(/[\s_\-]+/g, '') === normalized));
   if (_reg) return _reg;
+  const BRAND_ALIASES = smBrandAliases();
   for (const [webCode, aliases] of Object.entries(BRAND_ALIASES)) {
     for (const alias of aliases) {
       const normAlias = alias.replace(/[\s_\-]+/g, '');
@@ -388,9 +379,9 @@ function matchBrandToWeb(rawWeb) {
   for (const [webCode, aliases] of Object.entries(BRAND_ALIASES)) {
     for (const alias of aliases) {
       const normAlias = alias.replace(/[\s_\-]+/g, '');
-      if (normAlias.length >= 2 && (normalized.startsWith(normAlias) || normalized.includes(normAlias))) {
-        return webCode;
-      }
+      if (normAlias.length < 2) continue;
+      // ตัวย่อสั้น (≤3 ตัว) ต้องขึ้นต้นเท่านั้น กันชนกลางคำ · ตัวย่อยาวอยู่ตรงไหนก็ได้
+      if (normalized.startsWith(normAlias) || (normAlias.length > 3 && normalized.includes(normAlias))) return webCode;
     }
   }
   return '';
@@ -924,7 +915,7 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
               }
               if (!_hit) {
                 const al = [];
-                Object.entries(BRAND_ALIASES).forEach((([web, arr]) => arr.forEach((a => { const n = String(a).toLowerCase().replace(/[\s_\-]+/g, ''); if (n.length >= 2 && !/\d/.test(n)) al.push({ suf: n, web: web }); }))));
+                Object.entries(smBrandAliases()).forEach((([web, arr]) => arr.forEach((a => { const n = String(a).toLowerCase().replace(/[\s_\-]+/g, ''); if (n.length >= 2 && !/\d/.test(n)) al.push({ suf: n, web: web }); }))));
                 al.sort(((a, b) => b.suf.length - a.suf.length));
                 _hit = al.find((x => firstWord.endsWith(x.suf) && firstWord.length - x.suf.length >= 5)) || null;
               }
@@ -1291,9 +1282,10 @@ window.renderSummaryDashboard = function() {
       shiftStats.REJECT += item.rejectCount || 0;
       if (shiftStats[item.shift] !== undefined) shiftStats[item.shift] += item.count; else shiftStats['UNKNOWN'] += item.count;
     }));
+    const showDiff = viewMode !== 'monthly_history'; // ดูหลายวันรวมกัน "เทียบเมื่อวาน" ไม่มีความหมาย → ไม่แสดง
     let grandDiff = shiftStats.TOTAL - shiftStats.TOTAL_YEST;
     let grandDiffHtml = '';
-    if (grandDiff !== 0) grandDiffHtml = buildDiffBadge(grandDiff, 'ml-2 bg-slate-900 border-none scale-110');
+    if (showDiff && grandDiff !== 0) grandDiffHtml = buildDiffBadge(grandDiff, 'ml-2 bg-slate-900 border-none scale-110');
     if (statsBox) {
       statsBox.innerHTML = getTpl('tpl-shift-stats', {
         total: shiftStats.TOTAL.toLocaleString(),
@@ -1359,7 +1351,7 @@ window.renderSummaryDashboard = function() {
             displayDate = `วันที่ ${parseInt(d)} ${monthNames[parseInt(m) - 1]} ${parseInt(y) + 543}`;
           }
           let groupDiff = dGroup.totalCount - dGroup.totalYestCount;
-          let groupDiffHtml = buildDiffBadge(groupDiff);
+          let groupDiffHtml = showDiff ? buildDiffBadge(groupDiff) : '';
           const groupRows = [];
           const groupHead = getTpl('tpl-date-group-start', {
             displayDate: displayDate,
@@ -1385,7 +1377,7 @@ window.renderSummaryDashboard = function() {
               if (data.odType === 'ODOL') odBadge = '<span class="text-[9px] bg-pink-600 text-white px-1.5 py-0.5 rounded-full ml-1 font-bold shadow">ODOL</span>';
               let webTags = data.webs.map((w => {
                 let diffNum = w.count - (w.yestCount || 0);
-                let diffHtml = buildDiffBadge(diffNum, '');
+                let diffHtml = showDiff ? buildDiffBadge(diffNum, '') : '';
                 return getTpl('tpl-web-subcard', {
                   website: w.website,
                   diffHtml: diffHtml,
@@ -1400,7 +1392,7 @@ window.renderSummaryDashboard = function() {
               })).join('');
               let quickWebBadges = data.webs.map((w => `<span class="bg-slate-900 border border-slate-600 px-1.5 py-0.5 rounded text-[10px] text-gray-300 whitespace-nowrap shadow-sm"><b class="text-sky-400">${w.website}:</b> ${w.count}</span>`)).join('');
               let empDiff = data.totalCount - data.totalYestCount;
-              let empDiffHtml = buildDiffBadge(empDiff, 'mt-1');
+              let empDiffHtml = showDiff ? buildDiffBadge(empDiff, 'mt-1') : '';
               groupRows.push(getTpl('tpl-emp-row', {
                 index: index + 1,
                 name: name,

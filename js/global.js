@@ -54,7 +54,7 @@ window.loadTeamList = function() {
     try { localStorage.setItem('k36_team_list', S.team_list); } catch (e) {}
   }
   if (!Array.isArray(arr)) arr = [];
-  window.TEAM_DEFS = arr.filter((t => t && String(t.name || '').trim())).map((t => ({ name: String(t.name).trim(), system: String(t.system || '').trim() })));
+  window.TEAM_DEFS = arr.filter((t => t && String(t.name || '').trim())).map((t => ({ name: String(t.name).trim(), system: String(t.system || '').trim(), aliases: String(t.aliases || '').trim() })));
   TEAM_LIST.length = 0;
   window.TEAM_DEFS.forEach((t => TEAM_LIST.push(t.name)));
   return window.TEAM_DEFS;
@@ -84,6 +84,18 @@ window.ensureTeamList = function(force) {
   return window._teamListLoaded;
 };
 try { window.loadTeamList(); } catch (e) {} // ใช้ค่าที่จำไว้ในเครื่องทันที
+// ตัวย่อ/ชื่อเรียกอื่นของเว็บ (ใช้จับท้ายยูสพนักงาน และคอลัมน์แบรนด์ของ TCG) — ตั้งได้ที่ ตั้งค่าระบบ → รายการเว็บ
+// ถ้าเว็บไหนยังไม่ได้ตั้ง ใช้ค่าเดิมที่เคยฝังในโค้ด เพื่อให้กติกาเหมือนเดิม
+window.TEAM_ALIAS_DEFAULTS = { PG688: 'pg, pgsoft, pg soft, pg-soft, pgslot, pg slot', JL69: 'jl, jili, jiligames, jili games, jili gaming', NM9: 'nm', VV72: 'vv', Jun88: 'jun', MK8: 'mk', BT678: 'bt' };
+window.teamAliases = function(name) {
+  if (!window.TEAM_DEFS) window.loadTeamList();
+  const t = window.TEAM_DEFS.find((x => x.name === name));
+  const raw = t && t.aliases ? t.aliases : (window.TEAM_ALIAS_DEFAULTS[name] || '');
+  const out = [ String(name).toLowerCase() ];
+  String(raw).split(/[,\n;]+/).map((a => a.trim().toLowerCase())).filter(Boolean).forEach((a => { if (!out.includes(a)) out.push(a); }));
+  return out;
+};
+window.teamAliasMap = function() { const o = {}; (window.TEAM_DEFS || []).forEach((t => { o[t.name] = window.teamAliases(t.name); })); return o; };
 window.teamSystem = name => { if (!window.TEAM_DEFS) window.loadTeamList(); const t = window.TEAM_DEFS.find((x => x.name === name)); return t ? t.system : ''; };
 // <select data-team-options data-team-all="ทุกเว็บ" data-team-all-value="all" data-team-blank="— เลือก —" data-team-extra="v|label;;v|label" data-team-sort="1" data-team-upper="1">
 window.teamOptionsHtml = function(opts) {

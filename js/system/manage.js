@@ -255,6 +255,7 @@ function renderTeamList() {
       <span class="tl-n">${i + 1}</span>
       <input type="text" class="tl-name" data-f="name" value="${esc(t.name)}" placeholder="ชื่อเว็บ" ${isAdmin ? '' : 'disabled'}>
       <select class="tl-sys" data-f="system" ${isAdmin ? '' : 'disabled'}>${sysOpts(t.system)}</select>
+      <input type="text" class="tl-name tl-alias" data-f="aliases" value="${esc(t.aliases || '')}" placeholder="${esc((window.TEAM_ALIAS_DEFAULTS || {})[t.name] || 'เช่น jun, j88')}" title="ตัวย่อ/ชื่อเรียกอื่น คั่นด้วยจุลภาค — ใช้จับท้ายยูสพนักงาน (odolyonjun → ${esc(t.name)}) และชื่อแบรนด์ในไฟล์ TCG" ${isAdmin ? '' : 'disabled'}>
       ${isAdmin ? `<span class="tl-act">
         <button type="button" data-act="up" title="เลื่อนขึ้น" ${i === 0 ? 'disabled' : ''}><span class="material-icons">expand_less</span></button>
         <button type="button" data-act="down" title="เลื่อนลง" ${i === list.length - 1 ? 'disabled' : ''}><span class="material-icons">expand_more</span></button>
@@ -264,7 +265,8 @@ function renderTeamList() {
   container.innerHTML = `
     <style>
       .tl{font-size:12.5px;color:var(--k-tx2)}
-      .tl-head,.tl-row{display:grid;grid-template-columns:24px minmax(0,1fr) 84px 92px;gap:8px;align-items:center}
+      .tl-head,.tl-row{display:grid;grid-template-columns:24px minmax(0,1fr) 84px minmax(0,1.3fr) 92px;gap:8px;align-items:center}
+      .tl-alias{font-weight:600;font-family:ui-monospace,monospace;font-size:12px}
       .tl-head{padding:0 10px 6px;font-size:10.5px;font-weight:800;color:var(--k-mute);text-transform:uppercase}
       .tl-head span:last-child{text-align:center}
       .tl-row{padding:6px 10px;border:1px solid var(--k-line);border-radius:10px;margin-bottom:5px;background:var(--k-sunk);transition:background .15s}
@@ -285,7 +287,7 @@ function renderTeamList() {
       .tl-foot button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
     </style>
     <div class="tl">
-      ${rows ? `<div class="tl-head"><span>#</span><span>เว็บ</span><span>ระบบ</span><span>จัดการ</span></div>${rows}` : '<div class="sm-empty"><span class="material-icons">language</span>ยังไม่มีเว็บ — กด "+ เพิ่ม" เพื่อสร้างรายการเว็บของระบบ</div>'}
+      ${rows ? `<div class="tl-head"><span>#</span><span>เว็บ</span><span>ระบบ</span><span title="ตัวย่อ/ชื่อเรียกอื่น ใช้จับท้ายยูสพนักงานและแบรนด์ในไฟล์สรุปยอด">ตัวย่อ (สรุปยอด)</span><span>จัดการ</span></div>${rows}` : '<div class="sm-empty"><span class="material-icons">language</span>ยังไม่มีเว็บ — กด "+ เพิ่ม" เพื่อสร้างรายการเว็บของระบบ</div>'}
       <div class="tl-foot${window._tl.dirty ? ' dirty' : ''}"><span class="material-icons">${window._tl.dirty ? 'edit' : 'check_circle'}</span><span>${window._tl.dirty ? `มีการแก้ไข ${window._tl.dirty} รายการ ยังไม่บันทึก` : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span>${window._tl.dirty ? '<button type="button" onclick="discardTeamList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>' : ''}</div>
     </div>`;
   if (container._tlBound) return;
@@ -294,9 +296,10 @@ function renderTeamList() {
     const L = window._tlWork();
     container.querySelectorAll('.tl-row').forEach((row => {
       const t = L[+row.dataset.i]; if (!t) return;
-      const n = row.querySelector('[data-f="name"]'), sy = row.querySelector('[data-f="system"]');
+      const n = row.querySelector('[data-f="name"]'), sy = row.querySelector('[data-f="system"]'), al = row.querySelector('[data-f="aliases"]');
       if (n) t.name = n.value.trim();
       if (sy) t.system = sy.value;
+      if (al) t.aliases = al.value.trim();
     }));
   };
   container._tlCollect = collect;
@@ -466,7 +469,7 @@ window.saveTeamList = async function() {
     Object.assign(userMoves, r.value || {});
   }
   Swal.fire({ title: 'กำลังบันทึก…', didOpen: () => Swal.showLoading(), allowOutsideClick: false });
-  const value = JSON.stringify(L.map((t => ({ name: t.name.trim(), system: t.system || '' }))));
+  const value = JSON.stringify(L.map((t => ({ name: t.name.trim(), system: t.system || '', aliases: String(t.aliases || '').trim() }))));
   const { error } = await appDB.from('settings').upsert([ { key: 'team_list', value: value } ]);
   if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
   SETTINGS.team_list = value;
