@@ -223,11 +223,22 @@ window.openAddFileModal = function() {
   if (catEl) catEl.value = '';
   document.getElementById('currentFileUrl')?.classList.add('hidden');
   document.getElementById('currentCoverContainer')?.classList.add('hidden');
+  window._fRemoveCover = false;
   _fSetSubmit(false);
+};
+
+window._fRemoveCover = false;
+window.filesToggleRemoveCover = function() {
+  window._fRemoveCover = !window._fRemoveCover;
+  const b = document.getElementById('removeCoverBtn'), l = document.getElementById('currentCoverLabel'), im = document.getElementById('currentFileCover');
+  if (b) { b.textContent = window._fRemoveCover ? 'ยกเลิก (เก็บรูปปกไว้)' : 'เอารูปปกออก'; }
+  if (l) l.textContent = window._fRemoveCover ? 'จะลบรูปปกตอนบันทึก' : 'รูปปัจจุบัน';
+  if (im) im.style.opacity = window._fRemoveCover ? '.3' : '';
 };
 
 window.editFileLink = function(id) {
   if (!_fIsAdmin()) return;
+  window._fRemoveCover = false;
   const f = globalAppFiles.find(x => String(x.id) === String(id));
   if (!f) return Swal.fire('Error', 'ไม่พบข้อมูลไฟล์', 'error');
   document.getElementById('fileModal').classList.remove('hidden');
@@ -250,6 +261,10 @@ window.editFileLink = function(id) {
   }
   const cc = document.getElementById('currentCoverContainer'), ci = document.getElementById('currentFileCover');
   if (cc && ci) {
+    ci.style.opacity = '';
+    const l = document.getElementById('currentCoverLabel'), b = document.getElementById('removeCoverBtn');
+    if (l) l.textContent = 'รูปปัจจุบัน';
+    if (b) b.textContent = 'เอารูปปกออก';
     if (f.cover_url) {
       ci.src = f.cover_url;
       cc.classList.remove('hidden');
@@ -285,6 +300,12 @@ window.saveFileData = async function(e) {
   if (!title) return;
   if (externalUrl && !_fSafeUrl(externalUrl)) return Swal.fire('ลิงก์ไม่ถูกต้อง', 'ลิงก์ต้องขึ้นต้นด้วย http:// หรือ https://', 'warning');
   if (!id && !externalUrl && (!fileInput.files || fileInput.files.length === 0)) return Swal.fire('เตือน', 'กรุณาวางลิงก์ดาวน์โหลด หรือ เลือกไฟล์อัปโหลดอย่างน้อย 1 รายการครับ', 'warning');
+  if (externalUrl && fileInput.files && fileInput.files.length > 0) {
+    const pick = await Swal.fire({ icon: 'question', title: 'ใส่ทั้งลิงก์และไฟล์', text: 'รายการหนึ่งใช้ได้อย่างเดียว — จะใช้อันไหน?', showCancelButton: true, showDenyButton: true, confirmButtonText: `ใช้ไฟล์ที่เลือก (${fileInput.files.length})`, denyButtonText: 'ใช้ลิงก์', cancelButtonText: 'ยกเลิก' });
+    if (pick.isDismissed) return;
+    if (pick.isConfirmed) document.getElementById('fileExternalUrl').value = ''; else fileInput.value = '';
+    return window.saveFileData(e);
+  }
   const withTimeout = (promise, ms, label) => Promise.race([ promise, new Promise((_, rej) => setTimeout(() => rej(new Error(`${label} ใช้เวลานานเกินไป (เกิน ${Math.round(ms / 1e3)} วินาที)\n\n• ไฟล์อาจใหญ่เกินไป หรือเน็ตช้า\n• ลองย่อไฟล์ให้เล็กลง แล้วอัปใหม่`)), ms)) ]);
   const MAX_MB = 480;
   const allFiles = fileInput && fileInput.files ? Array.from(fileInput.files) : [];
@@ -312,7 +333,8 @@ window.saveFileData = async function(e) {
         const fileExt = file.name.split('.').pop();
         const fileName = `app_${Date.now()}_${Math.floor(Math.random() * 1e3)}_${index}.${fileExt}`;
         const limitMs = Math.min(18e5, Math.max(18e4, mb * 1e4));
-        const { error: uploadError } = await withTimeout(appDB.storage.from('staff_images').upload(`files/${fileName}`, await window.compressImageFile(file, { maxDim: 2e3, quality: .85 }), { cacheControl: '3600', upsert: false }), limitMs, `อัปโหลด "${file.name}"`);
+        // ไฟล์ในคลังคือของจริงให้คนโหลดไปใช้ → อัปต้นฉบับทั้งก้อน ไม่ย่อรูป (รูปปกเท่านั้นที่ย่อ)
+        const { error: uploadError } = await withTimeout(appDB.storage.from('staff_images').upload(`files/${fileName}`, file, { cacheControl: '3600', upsert: false }), limitMs, `อัปโหลด "${file.name}"`);
         if (uploadError) throw new Error(`อัปโหลดไฟล์ ${file.name} ไม่สำเร็จ: ${uploadError.message || ''}`);
         const { data: pub } = appDB.storage.from('staff_images').getPublicUrl(`files/${fileName}`);
         uploaded.push(pub.publicUrl);
@@ -341,8 +363,9 @@ window.saveFileData = async function(e) {
       if (idx === -1) throw new Error('ไฟล์นี้ถูกลบไปแล้วโดยผู้ใช้อื่น');
       const cur = list[idx];
       if (finalFileUrls) oldUrls = _fUrls(cur);
-      if (finalCoverUrl) oldCover = cur.cover_url;
-      list[idx] = { ...cur, title, desc, category, url: finalFileUrls || cur.url, cover_url: finalCoverUrl || cur.cover_url || '', updated_at: Date.now() };
+      const dropCover = window._fRemoveCover && !finalCoverUrl;
+      if (finalCoverUrl || dropCover) oldCover = cur.cover_url;
+      list[idx] = { ...cur, title, desc, category, url: finalFileUrls || cur.url, cover_url: finalCoverUrl || (dropCover ? '' : cur.cover_url || ''), updated_at: Date.now() };
     } else {
       list.unshift({ id: 'file_' + Date.now(), title, url: finalFileUrls || [], cover_url: finalCoverUrl || '', desc, category, created_at: Date.now() });
     }

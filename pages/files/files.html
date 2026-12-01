@@ -144,7 +144,7 @@
             </div>
             <div><label class="fm-l" for="fileDesc">รายละเอียด / รหัสผ่าน (ถ้ามี)</label><input type="text" id="fileDesc" maxlength="300" placeholder="อธิบายเพิ่มเติม หรือรหัสแตกไฟล์" class="fm-in"></div>
             <div><label class="fm-l" for="fileCoverInput">รูปหน้าปก (ถ้ามี)</label><input type="file" id="fileCoverInput" accept="image/*">
-                <div id="currentCoverContainer" class="hidden fm-cover"><img id="currentFileCover" src="" alt=""><span>รูปปัจจุบัน</span></div>
+                <div id="currentCoverContainer" class="hidden fm-cover"><img id="currentFileCover" src="" alt=""><span id="currentCoverLabel">รูปปัจจุบัน</span><button type="button" id="removeCoverBtn" onclick="filesToggleRemoveCover()" style="margin-left:auto;font-size:11px;font-weight:800;padding:4px 9px;border-radius:7px;border:1px solid rgba(239,68,68,.4);background:rgba(239,68,68,.08);color:#ef4444;cursor:pointer">เอารูปปกออก</button></div>
             </div>
             <button type="submit" id="fileSubmitBtn">บันทึกไฟล์</button>
         </form>
