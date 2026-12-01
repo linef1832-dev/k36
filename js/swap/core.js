@@ -314,6 +314,13 @@ function hasSwapLeaveConflict(targetDateStr, direction, leaveLookup) {
   return dates.some(check);
 }
 
+// ฝั่งรายการ (MtoN = from→to, NtoM = to→from) → กติกาวันหยุดจริงตามกะปลายทางของฝั่งนั้น
+window._swListDir = function(listKey) {
+  const pr = currentSwapPair || window.swapCurrentPair();
+  const toShift = listKey === 'MtoN' ? pr.to : pr.from;
+  return window._swIsNight(toShift) ? 'MtoN' : 'NtoM';
+};
+
 function getSwapConflictMsg(direction) {
   return direction === 'MtoN' ? 'พนักงานมีวันหยุดชนกับช่วงเข้าดึก (วันสลับกะ หรือวันถัดไป)' : 'พนักงานมีวันหยุดติดกับวันสลับกะ (วันก่อนหน้า วันสลับ หรือวันถัดไป) จะกลายเป็นหยุดติดกันหลายวัน';
 }
@@ -369,7 +376,9 @@ window.generateSwapPlan = async function() {
     const alreadyIds = new Set;
     const alreadyNames = new Set;
     try {
-      const {data: existingTasks, error: existErr} = await window.selectAllRows((() => appDB.from('scheduled_tasks').select('payload, scheduled_for, status').eq('task_type', 'individual_shift_update').in('status', [ 'pending', 'info_only' ]).order('id', {
+      // นับเฉพาะคิวที่ยังมีผล: ตั้งแต่ 2 วันก่อนวันเริ่มแผนเป็นต้นไป (คิวเก่าที่ค้างเลยวันไปนานแล้วไม่ควรล็อกคนไว้)
+      const _since = getSafeDateStr(startDateVal, -2);
+      const {data: existingTasks, error: existErr} = await window.selectAllRows((() => appDB.from('scheduled_tasks').select('payload, scheduled_for, status').eq('task_type', 'individual_shift_update').in('status', [ 'pending', 'info_only' ]).gte('scheduled_for', `${_since}T00:00:00+07:00`).order('id', {
         ascending: true
       })));
       if (existErr) throw existErr;
@@ -494,8 +503,11 @@ window.generateSwapPlan = async function() {
         if (pick !== -1) buckets[pick].push(u); else failed.push(u);
       }));
     };
-    placeStaff(mStaff, 'MtoN', mBuckets, failedMStaff);
-    placeStaff(nStaff, 'NtoM', nBuckets, failedNStaff);
+    // กติกาวันหยุด XX ขึ้นกับ "กะปลายทาง" ของแต่ละฝั่ง: ไปกะข้ามคืน = XX วันสลับ (MtoN) · ไปกะกลางวัน = พัก 1 วันแล้วเริ่มวันถัดไป (NtoM)
+    const _mDir = window._swIsNight(pair.to) ? 'MtoN' : 'NtoM';
+    const _nDir = window._swIsNight(pair.from) ? 'MtoN' : 'NtoM';
+    placeStaff(mStaff, _mDir, mBuckets, failedMStaff);
+    placeStaff(nStaff, _nDir, nBuckets, failedNStaff);
     window._swapPlanNote = {
       kept: keptSameDay,
       moved: movedNear,
@@ -557,6 +569,11 @@ window.generateSwapPlan = async function() {
       const mList = mBuckets[i] || [];
       const nList = nBuckets[i] || [];
       if (mList.length === 0 && nList.length === 0) continue;
+      // คำอธิบายใช้ชื่อกะจริงของคู่ที่เลือก (ไม่ใช่ เช้า/ดึก ตายตัว)
+      const S = window._swShort;
+      const descOf = (fromId, toId) => window._swIsNight(toId)
+        ? `ทำ${S(fromId)}วันสุดท้าย: ${prevDateDisplay} → เริ่มเข้า${S(toId)}วันแรก: ${displayDate}`
+        : `ทำ${S(fromId)}${window._swIsNight(fromId) ? 'คืน' : 'วัน'}สุดท้าย: ${lastNightDisplay} → หยุดพัก 1 วัน (${restDateDisplay}) → เริ่มเข้า${S(toId)}: ${startMornDisplay}`;
       generatedSwapPlan.push({
         dayNumber: i + 1,
         targetDate: dateStr,
@@ -564,8 +581,8 @@ window.generateSwapPlan = async function() {
         targetMornDate: startMornStr,
         morningToNight: mList,
         nightToMorning: nList,
-        descMtoN: `ทำเช้าวันสุดท้าย: ${prevDateDisplay} → เริ่มเข้าดึกวันแรก: ${displayDate}`,
-        descNtoM: `ทำดึกคืนสุดท้าย: ${lastNightDisplay} → หยุดพัก 1 วัน (${restDateDisplay}) → เริ่มเข้าเช้า: ${startMornDisplay}`
+        descMtoN: descOf(pair.from, pair.to),
+        descNtoM: descOf(pair.to, pair.from)
       });
     }
     window.renderSwapPlanPreviewUI();
@@ -654,53 +671,21 @@ window.confirmAndSaveSwapPlan = async function() {
         let leaveRequestsToInsert = [];
         const startDateStr = document.getElementById('swapStartDate').value;
         const _p = currentSwapPair || window.swapCurrentPair();
+        // ไปกะข้ามคืน: เปลี่ยนกะ 05:00 ของวันสลับ + XX วันสลับ · ไปกะกลางวัน: XX วันสลับ (วันพัก) + เปลี่ยนกะ 05:00 วันถัดไป
+        const pushEntry = (user, dayPlan, toShift, fromShift, desc) => {
+          const nightTarget = window._swIsNight(toShift);
+          const taskDate = nightTarget ? dayPlan.targetDate : (dayPlan.targetMornDate || dayPlan.targetNextDate);
+          tasksToInsert.push({
+            task_type: 'individual_shift_update',
+            payload: { user_id: user.id, user_name: user.username, target_shift: toShift, from_shift: fromShift, display_desc: desc },
+            scheduled_for: new Date(`${taskDate}T05:00:00+07:00`).toISOString(),
+            status: 'pending'
+          });
+          leaveRequestsToInsert.push({ user_id: user.id, user_name: user.username, leave_date: dayPlan.targetDate, reason: 'XX', status: 'approved' });
+        };
         generatedSwapPlan.forEach((dayPlan => {
-          dayPlan.morningToNight.forEach((user => {
-            let exactTime = new Date(`${dayPlan.targetDate}T05:00:00+07:00`);
-            tasksToInsert.push({
-              task_type: 'individual_shift_update',
-              payload: {
-                user_id: user.id,
-                user_name: user.username,
-                target_shift: _p.to,
-                from_shift: _p.from,
-                display_desc: dayPlan.descMtoN
-              },
-              scheduled_for: exactTime.toISOString(),
-              status: 'pending'
-            });
-            leaveRequestsToInsert.push({
-              user_id: user.id,
-              user_name: user.username,
-              leave_date: dayPlan.targetDate,
-              reason: 'XX',
-              status: 'approved'
-            });
-          }));
-          dayPlan.nightToMorning.forEach((user => {
-            const mornDate = dayPlan.targetMornDate || dayPlan.targetNextDate;
-            let exactTime = new Date(`${mornDate}T05:00:00+07:00`);
-            tasksToInsert.push({
-              task_type: 'individual_shift_update',
-              payload: {
-                user_id: user.id,
-                user_name: user.username,
-                target_shift: _p.from,
-                from_shift: _p.to,
-                display_desc: dayPlan.descNtoM
-              },
-              scheduled_for: exactTime.toISOString(),
-              status: 'pending'
-            });
-            const restDate = getSafeDateStr(mornDate, -1);
-            leaveRequestsToInsert.push({
-              user_id: user.id,
-              user_name: user.username,
-              leave_date: restDate,
-              reason: 'XX',
-              status: 'approved'
-            });
-          }));
+          dayPlan.morningToNight.forEach((user => pushEntry(user, dayPlan, _p.to, _p.from, dayPlan.descMtoN)));
+          dayPlan.nightToMorning.forEach((user => pushEntry(user, dayPlan, _p.from, _p.to, dayPlan.descNtoM)));
         }));
         excludeMList.forEach((user => {
           tasksToInsert.push({

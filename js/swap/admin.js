@@ -32,7 +32,8 @@ window.openSwapUserMenu = function(userId, dayIndex, direction) {
     inputOptions[`day:${i}`] = `🗓️ คิวที่ ${plan.dayNumber} - ${displayDate}${tag}`;
   }));
   inputOptions['exclude'] = '❌ ไม่ต้องสลับกะ (อยู่กะเดิม)';
-  const directionLabel = direction === 'MtoN' ? '☀️ → 🌙 เช้าไปดึก' : '🌙 → ☀️ ดึกไปเช้า';
+  const _pr = currentSwapPair || window.swapCurrentPair();
+  const directionLabel = direction === 'MtoN' ? `${_pr.fromLabel} → ${_pr.toLabel}` : `${_pr.toLabel} → ${_pr.fromLabel}`;
   Swal.fire({
     title: `จัดการ ${user.username}`,
     text: `ประเภทปัจจุบัน: ${directionLabel}`,
@@ -62,12 +63,13 @@ window.moveSwapUserToDay = function(userId, fromDayIndex, toDayIndex, direction)
   if (!targetPlan || !sourcePlan) return;
   const userLeaves = window.globalUserLeaves ? window.globalUserLeaves[userId] || new Set : new Set;
   const targetDateStr = targetPlan.targetDate;
-  const hasConflict = hasSwapLeaveConflict(targetDateStr, direction, userLeaves);
+  const _realDir = window._swListDir(direction);
+  const hasConflict = hasSwapLeaveConflict(targetDateStr, _realDir, userLeaves);
   if (hasConflict) {
     Swal.fire({
       icon: 'warning',
       title: 'ย้ายไม่ได้!',
-      text: getSwapConflictMsg(direction),
+      text: getSwapConflictMsg(_realDir),
       confirmButtonColor: '#f59e0b'
     });
     return;
@@ -603,6 +605,7 @@ window.reactivateSavedSwap = async function(taskId) {
       user_id: p.user_id,
       user_name: p.user_name,
       target_shift: newTargetShift,
+      from_shift: originalShift,
       display_desc: newDesc
     };
     const {error: updErr} = await appDB.from('scheduled_tasks').update({

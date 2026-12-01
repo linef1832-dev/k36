@@ -46,9 +46,10 @@ window.swapDrop = function(event, toDayIndex, shiftType) {
   let hasConflict = false;
   let conflictMsg = '';
   const targetDateStr = targetPlan.targetDate;
-  if (hasSwapLeaveConflict(targetDateStr, shiftType, userLeaves)) {
+  const _realDir = window._swListDir(shiftType);
+  if (hasSwapLeaveConflict(targetDateStr, _realDir, userLeaves)) {
     hasConflict = true;
-    conflictMsg = getSwapConflictMsg(shiftType);
+    conflictMsg = getSwapConflictMsg(_realDir);
   }
   if (hasConflict) {
     Swal.fire({

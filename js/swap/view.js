@@ -338,7 +338,7 @@ window.deleteAllSwapSchedules = async function() {
   let deptName = activeSwapDeptFilter === 'TRAINER' ? 'ผู้สอน' : window.deptLabel(activeSwapDeptFilter);
   Swal.fire({
     title: `ล้างตารางสลับกะ ${deptName}?`,
-    text: `ข้อมูลการสลับกะจะถูกลบ (สามารถกดกู้คืนได้ภายหลัง)`,
+    text: `ลบเฉพาะคิวที่ยังไม่สลับ (รอสลับ/อยู่กะเดิม) — ประวัติที่สลับสำเร็จแล้วยังอยู่ · กู้คืนได้ภายหลัง`,
     icon: 'warning',
     showCancelButton: true,
     confirmButtonColor: '#ef4444',
@@ -351,7 +351,7 @@ window.deleteAllSwapSchedules = async function() {
         didOpen: () => Swal.showLoading()
       });
       try {
-        const {data: data} = await window.selectAllRows((() => appDB.from('scheduled_tasks').select('id, task_type, payload, scheduled_for, status').eq('task_type', 'individual_shift_update').order('id', {
+        const {data: data} = await window.selectAllRows((() => appDB.from('scheduled_tasks').select('id, task_type, payload, scheduled_for, status').eq('task_type', 'individual_shift_update').in('status', [ 'pending', 'info_only' ]).order('id', {
           ascending: true
         })));
         if (data && data.length > 0) {

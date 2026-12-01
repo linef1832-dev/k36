@@ -57,6 +57,20 @@ window.processPendingTasks = async function() {
   if (!window.sysIsAdmin()) return;
   if (window._procTasksRunning) return;
   window._procTasksRunning = true;
+  // ถ้าติดตั้ง sql/k36_apply_due_shift_tasks.sql แล้ว ให้ฐานข้อมูลเป็นคนสลับ (atomic + มี pg_cron รันเองทุก 5 นาที) · ไม่มีก็ใช้วิธีเดิมด้านล่าง
+  try {
+    const r = await appDB.rpc('k36_apply_due_shift_tasks');
+    if (!r.error && r.data && r.data.ok) {
+      window._procTasksRunning = false;
+      const n = Number(r.data.applied) || 0;
+      if (n) {
+        if (typeof fetchUsers === 'function') await fetchUsers();
+        if (typeof window.k36AutoSyncOdTags === 'function') await window.k36AutoSyncOdTags();
+        Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 3e3 }).fire({ icon: 'success', title: `ถึงเวลาย้ายกะอัตโนมัติสำเร็จ ${n} คน` });
+      }
+      return;
+    }
+  } catch (e) {}
   try {
     const now = (new Date).toISOString();
     const {data: data} = await appDB.from('scheduled_tasks').select('*').eq('status', 'pending').lte('scheduled_for', now);
