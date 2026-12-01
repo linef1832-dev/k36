@@ -1301,11 +1301,13 @@ document.addEventListener('keydown', (e => {
     e.preventDefault();
     window.noteFindReplace();
   }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+  // กำลังพิมพ์ในช่องเดียว → Ctrl+Z/Y ย้อนตัวอักษรแบบปกติของเบราว์เซอร์ · ย้อนทั้งตารางใช้ปุ่มบนแถบเครื่องมือ หรือกด Esc ออกจากช่องก่อน
+  const _typingCell = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('nt-ebody') && window._noteSel && !(window._noteSel.r2 > window._noteSel.r1 || window._noteSel.x2 > window._noteSel.x1);
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !_typingCell) {
     e.preventDefault();
     window.noteCmd(e.shiftKey ? 'redo' : 'undo');
   }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !_typingCell) {
     e.preventDefault();
     window.noteCmd('redo');
   }

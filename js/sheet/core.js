@@ -40,6 +40,23 @@ window.initSheetRealtime = function() {
         const typing = a && a.closest && a.closest('#sheetApp') && /INPUT|SELECT|TEXTAREA/.test(a.tagName);
         if (sig() !== before && !typing && typeof initCalculator === 'function') initCalculator();
       }), 350);
+    })).on('postgres_changes', {
+      event: '*',
+      schema: 'public',
+      table: 'settings'
+    }, (payload => {
+      // เนื้อหาหน้าข้อความ (sheet_note_<id>) เปลี่ยนจากคนอื่น → ถ้ากำลังเปิดหน้านั้นอยู่และไม่ได้แก้ไขอยู่ ให้โหลดใหม่ทันที
+      const key = payload.new && payload.new.key || payload.old && payload.old.key || '';
+      if (!key.startsWith('sheet_note_')) return;
+      const id = key.slice('sheet_note_'.length);
+      let note = null;
+      try { note = payload.new && payload.new.value ? window.noteToV3(JSON.parse(payload.new.value)) : null; } catch (e) { note = null; }
+      if (note) { window._noteCache[id] = note; window._noteRaw = window._noteRaw || {}; window._noteRaw[id] = payload.new.value; } else delete window._noteCache[id];
+      if (String(window._currentNoteSheetId) === String(id) && !window._noteEditing && note) {
+        window._currentNote = note;
+        if (typeof window.renderNoteTable === 'function') window.renderNoteTable();
+        if (window.Swal) Swal.mixin({ toast: true, position: 'bottom-end', showConfirmButton: false, timer: 1800 }).fire({ icon: 'info', title: 'หน้านี้ถูกอัปเดตจากคนอื่น — แสดงเวอร์ชันล่าสุดแล้ว' });
+      }
     })).subscribe();
   } catch (e) {
     console.warn('Sheet realtime ใช้ไม่ได้:', e.message);

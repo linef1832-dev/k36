@@ -167,16 +167,13 @@ window.saveSheetData = async function() {
   });
   try {
     let oldCoverPath = null;
+    const _prevCover = id ? ((window.GLOBAL_SHEETS.find((s => String(s.id) === String(id))) || {}).cover_url || '') : '';
+    const _prevPath = _prevCover.includes('supabase.co') && _prevCover.includes('files/covers/') ? 'files/covers/' + _prevCover.split('files/covers/')[1].split('?')[0] : null;
     if (coverFileInput && coverFileInput.files && coverFileInput.files.length > 0) {
       Swal.update({
         text: `กำลังอัปโหลดรูปภาพหน้าปก...`
       });
-      if (id) {
-        const sheetToEdit = window.GLOBAL_SHEETS.find((s => String(s.id) === String(id)));
-        if (sheetToEdit && sheetToEdit.cover_url && sheetToEdit.cover_url.includes('supabase.co') && sheetToEdit.cover_url.includes('files/covers/')) {
-          oldCoverPath = 'files/covers/' + sheetToEdit.cover_url.split('files/covers/')[1].split('?')[0];
-        }
-      }
+      oldCoverPath = _prevPath;
       const coverFile = coverFileInput.files[0];
       const coverName = `sheet_cover_${Date.now()}_${Math.floor(Math.random() * 1e3)}.${coverFile.name.split('.').pop()}`;
       const {error: coverError} = await appDB.storage.from('staff_images').upload(`files/covers/${coverName}`, await window.compressImageFile(coverFile, {
@@ -229,6 +226,8 @@ window.saveSheetData = async function() {
       if (nErr) throw nErr;
       window._noteCache[savedId] = noteData;
     }
+    // รูปปกเดิมที่อัปโหลดไว้ ถ้าถูกแทนด้วยรูปใหม่ / ลิงก์ใหม่ / ถูกล้างออก → ลบออกจาก storage ไม่ให้ค้าง
+    if (!oldCoverPath && _prevPath && finalCoverUrl !== _prevCover) oldCoverPath = _prevPath;
     if (oldCoverPath) {
       try {
         await appDB.storage.from('staff_images').remove([ oldCoverPath ]);

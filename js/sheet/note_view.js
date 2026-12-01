@@ -636,23 +636,38 @@ window.renderNoteTable = function() {
   const note = window._currentNote;
   if (!wrap || !note) return;
   const term = (document.getElementById('noteSearch')?.value || '').toLowerCase().trim();
-  const hi = txt => {
-    let e = _nEsc(txt);
-    if (term) e = e.replace(new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), (m => `<mark class="bg-yellow-300 rounded px-0.5">${m}</mark>`));
-    return e.replace(/(https?:\/\/[^\s<]+)/g, (u => `<a href="${u.replace(/"/g, '&quot;')}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="text-blue-600 underline hover:text-blue-800">${u}</a>`));
-  };
+  // เน้นคำค้นเฉพาะในข้อความ · ลิงก์ทำจาก URL ดิบก่อน (href ไม่โดน <mark> แทรก) แล้วค่อยเน้นคำในตัวหนังสือของลิงก์
+  const mark = e => term ? e.replace(new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), (m => `<mark class="bg-yellow-300 rounded px-0.5">${m}</mark>`)) : e;
+  const hi = txt => String(txt == null ? '' : txt).split(/(https?:\/\/[^\s]+)/g).map(((part, i) => i % 2 ? `<a href="${_nEsc(part)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="text-blue-600 underline hover:text-blue-800">${mark(_nEsc(part))}</a>` : mark(_nEsc(part)))).join('');
   const rows = note.rows || [];
   if (rows.length === 0) {
     wrap.innerHTML = '<div class="text-center text-slate-500 py-16"><span class="material-icons text-4xl opacity-40">table_chart</span><p class="mt-2 text-sm">ยังไม่มีเนื้อหา — กด "แก้ไขหน้านี้" หรือวางจาก Google Sheet ใน "จัดการชีท"</p></div>';
     return;
   }
   const keep = rows.map((r => !term || r.some((c => !c.h && String(c.t).toLowerCase().includes(term)))));
+  // ตอนกรองแถว: ช่องผสานแนวตั้งถูก "คลี่" ให้แต่ละแถวที่แสดงมีช่องครบทุกคอลัมน์ (ช่องที่ซ่อนเพราะผสานจากแถวบน → แสดงสำเนาของช่องต้น) คอลัมน์จะไม่เลื่อน
+  const anchorOf = (ri, x) => {
+    for (let rr = ri; rr >= 0; rr--) for (let xx = x; xx >= 0; xx--) {
+      const a = rows[rr] && rows[rr][xx];
+      if (a && !a.h && rr + (a.rs || 1) > ri && xx + (a.cs || 1) > x) return { r: rr, x: xx, c: a };
+    }
+    return null;
+  };
+  const cellsOf = (r, ri) => {
+    if (!term) return r.map((c => ({ c: c, rs: c.rs || 1 })));
+    return r.map(((c, x) => {
+      if (!c.h) return { c: c, rs: 1 };
+      const a = anchorOf(ri, x);
+      if (a && a.r < ri && a.x === x) return { c: a.c, rs: 1 }; // ซ่อนเพราะผสานแนวตั้ง → แสดงสำเนาช่องต้น
+      return { c: c, rs: 1 }; // ซ่อนเพราะผสานแนวนอน → ข้ามเหมือนเดิม
+    }));
+  };
   const cnt = document.getElementById('noteCount');
   if (cnt) cnt.innerText = `${keep.filter(Boolean).length}/${rows.length} แถว`;
   const cols = note.cols || [];
   const rowH = note.rowH || [];
   const colgroup = `<colgroup><col style="width:42px">${cols.map((w => `<col style="width:${Math.max(60, Math.round((w || 100) * 1.15))}px">`)).join('')}<col style="width:36px"></colgroup>`;
-  wrap.innerHTML = `\n        <div class="bg-white rounded-lg shadow-inner inline-block" style="min-width:100%">\n        <table class="border-collapse" style="font-family:'Sarabun',system-ui,sans-serif;table-layout:fixed;width:${42 + 36 + cols.reduce(((a, w) => a + Math.max(60, Math.round((w || 100) * 1.15))), 0)}px">\n            ${colgroup}\n            <thead><tr><th class="${_nHdrCls} nt-stick-tl"></th>${cols.map(((_, x) => `<th class="${_nHdrCls} nt-stick-top">${_nColName(x)}</th>`)).join('')}<th class="${_nHdrCls} nt-stick-top"></th></tr></thead>\n            <tbody>${rows.map(((r, ri) => keep[ri] ? `<tr style="${rowH[ri] ? `height:${rowH[ri]}px` : ''}"><td class="${_nHdrCls} nt-stick-left">${ri + 1}</td>${r.map((c => c.h ? '' : `<td colspan="${c.cs || 1}" rowspan="${term ? 1 : c.rs || 1}" ${c.t ? `onclick="copyNoteCell(this)" data-v="${_nEsc(c.t)}" title="คลิกเพื่อก๊อปปี้"` : ''} class="px-3 py-2 align-top whitespace-pre-wrap leading-snug ${c.b ? 'font-bold' : ''} ${c.t ? 'cursor-copy hover:outline hover:outline-2 hover:outline-purple-500 hover:-outline-offset-2' : ''}" style="${window._noteCellStyle(c, false)}">${c.clip ? `<div class="nt-clip" style="background:${c.bg || '#fff'}">${hi(c.t)}</div>` : `<div class="nt-body">${hi(c.t)}</div>`}</td>`)).join('')}<td class="border border-[#cbd5e1] text-center align-middle bg-slate-50"><button onclick="copyNoteRow(this)" title="ก๊อปทั้งแถว" class="text-slate-400 hover:text-purple-600 p-1"><span class="material-icons text-[15px]">content_copy</span></button></td></tr>` : '')).join('')}\n            </tbody>\n        </table></div>`;
+  wrap.innerHTML = `\n        <div class="bg-white rounded-lg shadow-inner inline-block" style="min-width:100%">\n        <table class="border-collapse" style="font-family:'Sarabun',system-ui,sans-serif;table-layout:fixed;width:${42 + 36 + cols.reduce(((a, w) => a + Math.max(60, Math.round((w || 100) * 1.15))), 0)}px">\n            ${colgroup}\n            <thead><tr><th class="${_nHdrCls} nt-stick-tl"></th>${cols.map(((_, x) => `<th class="${_nHdrCls} nt-stick-top">${_nColName(x)}</th>`)).join('')}<th class="${_nHdrCls} nt-stick-top"></th></tr></thead>\n            <tbody>${rows.map(((r, ri) => keep[ri] ? `<tr style="${rowH[ri] ? `height:${rowH[ri]}px` : ''}"><td class="${_nHdrCls} nt-stick-left">${ri + 1}</td>${cellsOf(r, ri).map((({ c: c, rs: rs }) => c.h ? '' : `<td colspan="${c.cs || 1}" rowspan="${rs}" ${c.t ? `onclick="copyNoteCell(this)" data-v="${_nEsc(c.t)}" title="คลิกเพื่อก๊อปปี้"` : ''} class="px-3 py-2 align-top whitespace-pre-wrap leading-snug ${c.b ? 'font-bold' : ''} ${c.t ? 'cursor-copy hover:outline hover:outline-2 hover:outline-purple-500 hover:-outline-offset-2' : ''}" style="${window._noteCellStyle(c, false)}">${c.clip ? `<div class="nt-clip" style="background:${c.bg || '#fff'}">${hi(c.t)}</div>` : `<div class="nt-body">${hi(c.t)}</div>`}</td>`)).join('')}<td class="border border-[#cbd5e1] text-center align-middle bg-slate-50"><button onclick="copyNoteRow(this)" title="ก๊อปทั้งแถว" class="text-slate-400 hover:text-purple-600 p-1"><span class="material-icons text-[15px]">content_copy</span></button></td></tr>` : '')).join('')}\n            </tbody>\n        </table></div>`;
   requestAnimationFrame((() => {
     const MAX_H = 230;
     wrap.querySelectorAll('.nt-body').forEach((d => {
