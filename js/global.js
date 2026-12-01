@@ -1535,6 +1535,7 @@ async function showPage(pageName) {
   try { await window.ensureDeptList(); } catch (e) {}
   window.cleanupPageSubscriptions();
   window.cleanupPageIntervals();
+  try { window.dispatchEvent(new CustomEvent('k36:page-change', { detail: { from: window._currentPageName, to: pageName } })); } catch (e) {}
   document.querySelectorAll('#gdPreview').forEach((el => el.remove()));
   const _prevApp = document.getElementById('app-content');
   if (window._currentPageName && _prevApp && _prevApp.innerHTML && _prevApp.innerHTML.length > 50) {

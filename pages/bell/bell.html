@@ -83,6 +83,7 @@
 .bell-badge.online{background:rgba(16,185,129,.13);color:var(--k-green-tx);border-color:rgba(16,185,129,.3)}
 .bell-badge.ringing{background:rgba(249,115,22,.15);color:var(--k-amber-tx);border-color:rgba(249,115,22,.4);animation:blBlink 1.2s infinite}
 .bell-badge.confirmed{background:rgba(59,130,246,.13);color:#3b82f6;border-color:rgba(59,130,246,.35)}
+.bell-badge.missed{background:rgba(100,116,139,.15);color:var(--k-mute);border-color:rgba(100,116,139,.35)}
 @keyframes blBlink{50%{opacity:.55}}
 .bell-ringbtn{flex:none;display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 10px;border-radius:9px;font-size:12px;font-weight:900;color:#1b1406;background:#fbbf24}
 .bell-ringbtn:hover{filter:brightness(1.06)}
@@ -210,6 +211,7 @@
                     <p>รองรับ .mp3 / .wav ไม่เกิน 5 MB · เสียงที่เลือกมีผลกับพนักงานทุกคนในการเรียกครั้งถัดไป</p>
                 </div>
             </div>
+            <div id="bellReleaseInfo" style="padding:8px 14px;font-size:11px;font-weight:700;color:var(--k-mute2)">—</div>
         </div>
     </div>
 </div>
@@ -241,12 +243,7 @@
                 <span class="bl-hlbl">แผนก</span>
                 <div class="bl-seg" id="bellHistDept"></div>
                 <span class="bl-hlbl">กะ</span>
-                <div class="bl-seg" id="bellHistShift">
-                    <button data-s="ALL" onclick="bell_setHistShift('ALL')" class="bell-pbtn">ทุกกะ</button>
-                    <button data-s="เช้า" onclick="bell_setHistShift('เช้า')" class="bell-pbtn">🌅 เช้า</button>
-                    <button data-s="กลาง" onclick="bell_setHistShift('กลาง')" class="bell-pbtn">☀️ กลาง</button>
-                    <button data-s="ดึก" onclick="bell_setHistShift('ดึก')" class="bell-pbtn">🌙 ดึก</button>
-                </div>
+                <div class="bl-seg" id="bellHistShift"></div>
             </div>
             <div style="overflow-x:auto">
                 <table class="bl-table">

@@ -22,6 +22,12 @@ window._bellHistPeriod = '7';
 
 const BELL_ONLINE_WINDOW_MS = 60 * 1e3;
 
+// (1) เรียกแล้วไม่ตอบเกินเวลานี้ → แสดงเป็น "ไม่ตอบ" ไม่นับรอยืนยัน · (13) ที่ติ๊กไว้คงอยู่ถ้าหลุดออฟไลน์ไม่เกินเวลานี้
+const BELL_RING_TTL_MS = 30 * 60 * 1e3;
+const BELL_SEL_GRACE_MS = 3 * 60 * 1e3;
+const BELL_HIST_PAGE = 1e3;
+const BELL_HIST_MAX = 5e4;
+
 const BELL_RELEASE_KEY = 'bell_app_release';
 
 const BELL_SOUNDS_KEY = 'bell_sounds';
@@ -89,7 +95,15 @@ function bell_isOnline(p) {
 }
 
 function bell_can(id) {
-  return typeof window.hasUserPerm !== 'function' ? true : window.hasUserPerm(id);
+  return typeof window.hasUserPerm === 'function' && !!window.hasUserPerm(id);
+}
+
+// เริ่ม "วันทำงาน" = 08:00 (00:00–07:59 นับเป็นของเมื่อวาน) — กติกาเดียวกับหน้าอื่น
+function bell_workDayStart(d) {
+  const t = new Date(d || bell_now());
+  if (t.getHours() < 8) t.setDate(t.getDate() - 1);
+  t.setHours(8, 0, 0, 0);
+  return t;
 }
 
 function bell_verCmp(a, b) {
@@ -158,19 +172,19 @@ window.bell_load = async function() {
   if (!window.appDB) return;
   try {
     await Promise.all([ window.bell_loadUsers(), window.bell_loadPresence(), window.bell_loadShifts(), window.bell_loadRelease() ]);
-    if (!window._bellShTimer) window._bellShTimer = setInterval((() => {
-      const pg = document.getElementById('bellApp');
-      if (document.hidden || !pg || !pg.isConnected || pg.offsetParent === null) return;
-      window.bell_loadShifts().then((() => {
-        try {
-          bell_render();
-        } catch (e) {}
-      }));
-    }), 5 * 60 * 1e3);
     bell_render();
   } catch (e) {
     bell_setStatus('โหลดข้อมูลไม่สำเร็จ: ' + (e.message || e), 'err');
   }
+};
+
+// (1) ปิดแถวประวัติที่ "รอยืนยัน" ค้างเกินเวลา → "ไม่ตอบ" (ถ้าพนักงานมากดยืนยันทีหลัง แอปจะเขียนทับเป็น "เข้างานแล้ว" เอง)
+window.bell_closeStaleHistory = async function() {
+  if (!window.appDB || !window._bellCanRing) return;
+  try {
+    const cutoff = new Date(bell_now().getTime() - BELL_RING_TTL_MS).toISOString();
+    await window.appDB.from('bell_history').update({ status: 'ไม่ตอบ' }).eq('status', 'รอยืนยัน').lt('ring_at', cutoff);
+  } catch (e) {}
 };
 
 window.bell_refreshPresence = async function() {
@@ -187,7 +201,16 @@ function bell_rows() {
     const p = window._bellPresence[id];
     const online = bell_isOnline(p);
     let st = 'offline';
-    if (online) st = p.status === 'ringing' ? 'ringing' : p.status === 'confirmed' ? 'confirmed' : 'online';
+    if (online) {
+      const nowMs = bell_now().getTime();
+      const ringMs = p.ring_at ? new Date(p.ring_at).getTime() : NaN;
+      if (p.status === 'ringing') st = !isNaN(ringMs) && nowMs - ringMs > BELL_RING_TTL_MS ? 'missed' : 'ringing';
+      else if (p.status === 'confirmed') {
+        // ยืนยันของวันทำงานก่อนหน้า → แสดงเป็นแค่ "เปิดแอปอยู่" ไม่นับ KPI วันนี้
+        const cMs = p.confirmed_at ? new Date(p.confirmed_at).getTime() : ringMs;
+        st = !isNaN(cMs) && cMs >= bell_workDayStart().getTime() ? 'confirmed' : 'online';
+      } else st = 'online';
+    }
     return {
       id: id,
       username: u.username,
@@ -209,7 +232,7 @@ function bell_visibleRows() {
     if (!q) return true;
     return (r.username || '').toLowerCase().includes(q) || (r.team || '').toLowerCase().includes(q) || (r.department || '').toLowerCase().includes(q);
   })).sort(((a, b) => {
-    const rank = r => r.st === 'ringing' ? 0 : r.st === 'confirmed' ? 1 : r.online ? 2 : 3;
+    const rank = r => r.st === 'ringing' ? 0 : r.st === 'missed' ? 1 : r.st === 'confirmed' ? 2 : r.online ? 3 : 4;
     return rank(a) - rank(b) || (a.username || '').localeCompare(b.username || '', 'th');
   }));
 }
@@ -240,10 +263,12 @@ const BELL_BADGE = {
   confirmed: {
     t: '✅ ยืนยันแล้ว',
     c: 'confirmed'
+  },
+  missed: {
+    t: '🔕 ไม่ตอบ',
+    c: 'missed'
   }
 };
-
-if (window._bellTick) clearInterval(window._bellTick);
 
 window._bellTickNow = function() {
   const now = Date.now();
@@ -254,15 +279,6 @@ window._bellTickNow = function() {
   }));
 };
 
-window._bellTick = setInterval((() => {
-  if (document.hidden || !document.getElementById('bellList')) return;
-  const now = Date.now();
-  const fmt = sec => sec < 60 ? sec + ' วิ' : Math.floor(sec / 60) + ' นาที';
-  document.querySelectorAll('#bellApp [data-wait-since]').forEach((el => {
-    const t = new Date(el.dataset.waitSince).getTime();
-    if (!isNaN(t)) el.textContent = (el.dataset.prefix || '') + fmt(Math.max(0, Math.round((now - t) / 1e3)));
-  }));
-}), 1e3);
 
 const BELL_AV_COLORS = [ '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#ef4444', '#14b8a6', '#6366f1', '#f97316', '#0ea5e9' ];
 
@@ -275,6 +291,7 @@ function bell_avColor(name) {
 }
 
 function bell_renderSide(all) {
+  all = all.filter(bell_inDept);
   const ringing = all.filter((r => r.st === 'ringing')).sort(((a, b) => new Date(a.p && a.p.ring_at || 0) - new Date(b.p && b.p.ring_at || 0)));
   const box = document.getElementById('bellWaitList');
   const sideHtml = ringing.length ? ringing.map((r => `<div class="bl-wait"><span class="material-icons" style="font-size:16px;color:#f97316">notifications_active</span><b>${bell_esc(r.username)}</b><span data-wait-since="${bell_esc(r.p && r.p.ring_at || '')}" data-prefix="รอ "></span></div>`)).join('') : '<div class="bl-wait-empty">ยังไม่มีคนที่รอยืนยัน</div>';
@@ -324,20 +341,31 @@ window.bell_render = function() {
     const el = document.getElementById(id);
     if (el) el.textContent = v;
   };
-  setTxt('bellCountAll', all.length);
-  setTxt('bellCountOnline', all.filter((r => r.online)).length);
-  setTxt('bellCountOffline', all.filter((r => !r.online)).length);
-  setTxt('bellCountWaiting', all.filter((r => r.st === 'ringing')).length);
-  setTxt('bellCountConfirmed', all.filter((r => r.st === 'confirmed')).length);
+  const scoped = all.filter(bell_inDept);
+  setTxt('bellCountAll', scoped.length);
+  setTxt('bellCountOnline', scoped.filter((r => r.online)).length);
+  setTxt('bellCountOffline', scoped.filter((r => !r.online)).length);
+  setTxt('bellCountWaiting', scoped.filter((r => r.st === 'ringing')).length);
+  setTxt('bellCountConfirmed', scoped.filter((r => r.st === 'confirmed')).length);
   document.querySelectorAll('#bellFilterBar .bell-fbtn').forEach((b => b.classList.toggle('active', b.dataset.f === window._bellFilter)));
-  const onlineIds = new Set(all.filter((r => r.online)).map((r => r.id)));
+  // (13) ถอดออกจากที่เลือกเฉพาะคนที่ออฟไลน์นานเกิน grace (heartbeat สะดุดแป๊บเดียวไม่หลุด)
+  const nowMs = bell_now().getTime();
+  const byId = {};
+  all.forEach((r => { byId[r.id] = r; }));
   [ ...window._bellSelected ].forEach((id => {
-    if (!onlineIds.has(id)) window._bellSelected.delete(id);
+    const r = byId[id];
+    const seen = r && r.p && r.p.last_seen ? new Date(r.p.last_seen).getTime() : 0;
+    if (!r || !r.online && nowMs - seen > BELL_SEL_GRACE_MS) window._bellSelected.delete(id);
   }));
   setTxt('bellSelCount', window._bellSelected.size);
   setTxt('bellSelCount2', window._bellSelected.size);
   const sr = document.querySelector('.bell-selring');
   if (sr) sr.disabled = window._bellSelected.size === 0;
+  const sa = document.getElementById('bellSelectAll');
+  if (sa) {
+    const visOn = bell_visibleRows().filter((r => r.online));
+    sa.checked = visOn.length > 0 && visOn.every((r => window._bellSelected.has(r.id)));
+  }
   bell_renderGroups(all);
   bell_renderSide(all);
   const list = document.getElementById('bellList');
@@ -365,24 +393,26 @@ window.bell_render = function() {
     const outdated = ver && relVer && bell_verCmp(relVer, ver) > 0;
     const verBadge = r.online && ver ? `<span class="bell-ver ${outdated ? 'outdated' : ''}">v${bell_esc(ver)}${outdated ? ' ⚠️ ตกรุ่น' : ''}</span>` : '';
     let when = '';
-    if (r.p && r.p.ring_at && (r.st === 'ringing' || r.st === 'confirmed')) {
+    if (r.p && r.p.ring_at && (r.st === 'ringing' || r.st === 'confirmed' || r.st === 'missed')) {
       const rt = `<span class="bw-ring">📣 เรียก ${bell_timeTxt(r.p.ring_at)}</span>`;
       if (r.st === 'confirmed' && r.p.confirmed_at) {
         const sec = Math.max(0, (new Date(r.p.confirmed_at) - new Date(r.p.ring_at)) / 1e3);
         when = `${rt}<span class="bw-ok">✅ ตอบ ${bell_timeTxt(r.p.confirmed_at)}</span><span class="bw-sec">${sec < 60 ? sec.toFixed(1) + ' วิ' : Math.floor(sec / 60) + ' นาที ' + Math.round(sec % 60) + ' วิ'}</span>`;
+      } else if (r.st === 'missed') {
+        when = `${rt}<span class="bw-sec">ไม่ตอบใน ${Math.round(BELL_RING_TTL_MS / 6e4)} นาที</span>`;
       } else {
         when = `${rt}<span class="bw-wait" data-wait-since="${bell_esc(r.p.ring_at)}" data-prefix="⏳ รอ ">⏳ รอ</span>`;
       }
     }
     const ringBtn = window._bellCanRing && r.online ? `\n            <button onclick="bell_ringOne('${r.id}')" class="bell-ringbtn"><span class="material-icons" style="font-size:14px">notifications_active</span> เรียก</button>` : '';
-    return `\n        <div class="bell-row ${r.online ? '' : 'offline'} ${window._bellSelected.has(r.id) ? 'sel' : ''}" ${r.online ? `onclick="if(!event.target.closest('button'))bell_toggleOne('${r.id}', !window._bellSelected.has('${r.id}'))"` : 'title="ยังไม่เปิดแอป เรียกไม่ได้"'}>\n            <span class="bell-check"></span>\n            <span class="bl-av" style="--av:${bell_avColor(r.username)}">${bell_esc(String(r.username || '?').slice(0, 2).toUpperCase())}<i class="${r.st === 'offline' ? '' : r.st === 'online' ? 'on' : r.st}"></i></span>\n            <div class="flex-1 min-w-0">\n                <div class="bell-name truncate">${bell_esc(r.username)}${bell_shiftOf(r) ? `<span class="bell-shtag">กะ${bell_shiftOf(r)}</span>` : ''} ${verBadge}</div>\n                <div class="bell-sub">${bell_esc(r.team || '-')}${r.department ? ' · ' + bell_esc(r.department) : ''}</div>\n                <div class="bell-when">${when}</div>\n            </div>\n            <span class="bell-badge ${badge.c}">${badge.t}</span>\n            ${ringBtn}\n        </div>`;
+    return `\n        <div class="bell-row ${r.online ? '' : 'offline'} ${window._bellSelected.has(r.id) ? 'sel' : ''}" ${r.online ? `onclick="if(!event.target.closest('button'))bell_toggleOne('${r.id}', !window._bellSelected.has('${r.id}'))"` : 'title="ยังไม่เปิดแอป เรียกไม่ได้"'}>\n            <span class="bell-check"></span>\n            <span class="bl-av" style="--av:${bell_avColor(r.username)}">${bell_esc(String(r.username || '?').slice(0, 2).toUpperCase())}<i class="${r.st === 'offline' ? '' : r.st === 'online' || r.st === 'missed' ? 'on' : r.st}"></i></span>\n            <div class="flex-1 min-w-0">\n                <div class="bell-name truncate">${bell_esc(r.username)}${bell_shiftOf(r) ? `<span class="bell-shtag">กะ${bell_shiftOf(r)}</span>` : ''} ${verBadge}</div>\n                <div class="bell-sub">${bell_esc(r.team || '-')}${r.department ? ' · ' + bell_esc(r.department) : ''}</div>\n                <div class="bell-when">${when}</div>\n            </div>\n            <span class="bell-badge ${badge.c}">${badge.t}</span>\n            ${ringBtn}\n        </div>`;
   })).join(''));
 };
 
 window._bellShift = {};
 
 function bell_workDate() {
-  const t = new Date;
+  const t = bell_now();
   if (t.getHours() < 8) t.setDate(t.getDate() - 1);
   return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 }
@@ -391,7 +421,9 @@ function bell_workDate() {
 function bell_normShift(v) {
   v = String(v || '');
   if (!v) return '';
-  const d = (window.getShifts ? window.getShifts() : []).find((x => v === x.id || v === x.label || v === window.shiftSuffix(x.id) || v === x.short || v.includes(x.short)));
+  const all = window.getShifts ? window.getShifts() : [];
+  let d = all.find((x => v === x.id || v === x.label || v === window.shiftSuffix(x.id) || v === x.short));
+  if (!d) d = all.slice().sort(((a, b) => String(b.short || '').length - String(a.short || '').length)).find((x => x.short && v.includes(x.short)));
   return d ? window.shiftSuffix(d.id) : '';
 }
 window.bell_renderShiftButtons = bell_renderShiftButtons;
@@ -399,7 +431,8 @@ function bell_renderShiftButtons() {
   const box = document.querySelector('#bellRingControls .bl-quick');
   if (!box) return;
   const esc = window.escapeHtml;
-  box.innerHTML = window.getShifts('other').map((d => { const suf = window.shiftSuffix(d.id); return `<button class="bell-shift" data-s="${esc(suf)}" onclick="bell_ringShift('${esc(suf)}')"><span class="ic"><span class="material-icons" style="color:${d.color}">${esc(d.icon)}</span></span><span class="t">เรียก${esc(d.label)}<small>ทุกคนที่เปิดแอป</small></span><span class="n" id="bellShN_${esc(suf)}">0</span></button>`; })).join('');
+  box.innerHTML = window.getShifts('other').map((d => { const suf = window.shiftSuffix(d.id); return `<button class="bell-shift" data-s="${esc(suf)}" onclick="bell_ringShift('${esc(suf)}')"><span class="ic"><span class="material-icons" style="color:${d.color}">${esc(d.icon)}</span></span><span class="t">เรียก${esc(d.label)}<small>ทุกคนที่เปิดแอป</small></span><span class="n" id="bellShN_${esc(suf)}">0</span></button>`; })).join('')
+    + `<button class="bell-shift" data-s="*" onclick="bell_ringShift('*')"><span class="ic"><span class="material-icons" style="color:#f59e0b">campaign</span></span><span class="t">เรียกทุกคน<small>ทุกกะ รวมคนไม่ระบุกะ</small></span><span class="n" id="bellShN_all">0</span></button>`;
 }
 
 window.bell_loadShifts = async function() {
@@ -466,6 +499,11 @@ function bell_renderDept(all) {
 function bell_renderGroups(all) {
   bell_renderDept(all);
   all = all.filter(bell_inDept);
+  const nAll = document.getElementById('bellShN_all');
+  const onAllCnt = all.filter((r => r.online)).length;
+  if (nAll) nAll.textContent = onAllCnt;
+  const bAll = document.querySelector('.bell-shift[data-s="*"]');
+  if (bAll) bAll.disabled = onAllCnt === 0;
   window.getShifts('other').map((d => window.shiftSuffix(d.id))).forEach((sh => {
     const on = all.filter((r => r.online && bell_shiftOf(r) === sh)).length;
     const n = document.getElementById('bellShN_' + sh);
@@ -479,17 +517,19 @@ function bell_renderGroups(all) {
 }
 
 window.bell_ringShift = function(sh) {
-  const rows = bell_rows().filter((r => r.online && bell_shiftOf(r) === sh && bell_inDept(r)));
+  const everyone = sh === '*';
+  const rows = bell_rows().filter((r => r.online && (everyone || bell_shiftOf(r) === sh) && bell_inDept(r)));
   const dl = window._bellDept && window._bellDept !== 'ALL' ? ` แผนก ${window._bellDept}` : '';
+  if (everyone) sh = 'ทุกคน';
   if (!rows.length) {
-    bell_setStatus(`ไม่มีพนักงานกะ${sh}${dl}เปิดแอปอยู่`, 'warn');
+    bell_setStatus(`ไม่มีพนักงาน${everyone ? '' : 'กะ' + sh}${dl}เปิดแอปอยู่`, 'warn');
     return;
   }
   const go = () => bell_ring(rows);
   if (window.Swal) {
     Swal.fire({
       icon: 'question',
-      title: `เรียกกะ${sh}${dl}?`,
+      title: `เรียก${everyone ? '' : 'กะ'}${sh}${dl}?`,
       text: `ทั้งหมด ${rows.length} คนที่เปิดแอปอยู่`,
       showCancelButton: true,
       confirmButtonText: '🔔 เรียกเลย',
@@ -498,7 +538,7 @@ window.bell_ringShift = function(sh) {
     }).then((r => {
       if (r.isConfirmed) go();
     }));
-  } else if (confirm(`เรียกพนักงานกะ${sh}${dl} ทั้งหมด ${rows.length} คน?`)) go();
+  } else if (confirm(`เรียกพนักงาน${everyone ? '' : 'กะ'}${sh}${dl} ทั้งหมด ${rows.length} คน?`)) go();
 };
 
 window.bell_toggleOne = function(id, on) {
@@ -521,6 +561,12 @@ window.bell_clearSelection = function() {
 
 async function bell_ring(rows) {
   if (!window.appDB) return;
+  // ดึงสถานะล่าสุดก่อนเรียก — คนที่เพิ่งปิดแอปจะไม่ถูกเรียกค้างไว้
+  try {
+    await window.bell_loadPresence();
+    const ids = new Set((rows || []).map((r => r.id)));
+    rows = bell_rows().filter((r => ids.has(r.id)));
+  } catch (e) {}
   rows = (rows || []).filter((r => r.online));
   if (rows.length === 0) {
     bell_setStatus('ยังไม่ได้เลือกพนักงานที่เปิดแอปอยู่', 'warn');
@@ -536,9 +582,10 @@ async function bell_ring(rows) {
   await Promise.all(rows.map((async r => {
     const token = bell_uuid();
     const prevTok = r.p && r.p.status === 'ringing' && r.p.ring_token ? r.p.ring_token : null;
+    const prevExpired = prevTok && r.p.ring_at && bell_now().getTime() - new Date(r.p.ring_at).getTime() > BELL_RING_TTL_MS;
     let histMade = false;
     try {
-      const ins = await window.appDB.from('bell_history').insert([ {
+      const base = {
         user_id: r.id,
         username: r.username,
         name: r.username,
@@ -547,7 +594,13 @@ async function bell_ring(rows) {
         rung_by: rungBy,
         ring_at: nowIso,
         status: 'รอยืนยัน'
-      } ]);
+      };
+      // (6) เก็บแผนก/กะ ณ เวลาที่เรียก — ถ้าตารางยังไม่มีคอลัมน์ (ยังไม่รัน sql/bell_history_dept_shift.sql) ให้บันทึกแบบเดิม
+      let ins = window._bellHistExtraCols === false ? await window.appDB.from('bell_history').insert([ base ]) : await window.appDB.from('bell_history').insert([ { ...base, department: r.department || null, shift: bell_shiftOf(r) || null } ]);
+      if (ins.error && window._bellHistExtraCols !== false && /column|schema cache/i.test(String(ins.error.message || ''))) {
+        window._bellHistExtraCols = false;
+        ins = await window.appDB.from('bell_history').insert([ base ]);
+      } else if (!ins.error && window._bellHistExtraCols !== false) window._bellHistExtraCols = true;
       if (ins.error) throw ins.error;
       histMade = true;
       const up = await window.appDB.from('bell_presence').update({
@@ -559,7 +612,7 @@ async function bell_ring(rows) {
       if (up.error) throw up.error;
       if (Array.isArray(up.data) && up.data.length === 0) throw new Error('ไม่พบสถานะแอปของ ' + r.username);
       if (prevTok && prevTok !== token) window.appDB.from('bell_history').update({
-        status: 'เรียกซ้ำ'
+        status: prevExpired ? 'ไม่ตอบ' : 'เรียกซ้ำ'
       }).eq('ring_token', prevTok).eq('status', 'รอยืนยัน').then((() => {}), (() => {}));
       ok++;
     } catch (e) {
@@ -643,14 +696,38 @@ window.bell_closeHistory = function() {
   if (m) m.classList.remove('hidden');
 };
 
+// (16) ช่วงเวลา: "วันนี้" = ตั้งแต่ 08:00 ของวันทำงานนี้ · 7/30 วัน = ย้อน N วันทำงาน (เริ่ม 08:00)
+function bell_histSince(p) {
+  if (p === 'today') return bell_workDayStart();
+  if (p === '7' || p === '30') {
+    const d = bell_workDayStart();
+    d.setDate(d.getDate() - (parseInt(p, 10) - 1));
+    return d;
+  }
+  return null;
+}
+
+// (3) โหลดตามช่วงที่เลือกจริง (ไม่จำกัด 2,000 แถว) — "ทั้งหมด" โหลดทีละหน้าจนครบ
 window.bell_loadHistory = async function() {
   if (!window.appDB) return;
+  const seq = window._bellHistSeq = (window._bellHistSeq || 0) + 1;
+  const since = bell_histSince(window._bellHistPeriod);
+  const cnt = document.getElementById('bellHistCount');
+  if (cnt) cnt.textContent = 'กำลังโหลด…';
   try {
-    const {data: data, error: error} = await window.appDB.from('bell_history').select('*').order('ring_at', {
-      ascending: false
-    }).limit(2e3);
-    if (error) throw error;
-    window._bellHistory = data || [];
+    const out = [];
+    for (let from = 0; from < BELL_HIST_MAX; from += BELL_HIST_PAGE) {
+      let q = window.appDB.from('bell_history').select('*').order('ring_at', { ascending: false }).range(from, from + BELL_HIST_PAGE - 1);
+      if (since) q = q.gte('ring_at', since.toISOString());
+      const {data: data, error: error} = await q;
+      if (error) throw error;
+      if (seq !== window._bellHistSeq) return;
+      out.push(...(data || []));
+      if (!data || data.length < BELL_HIST_PAGE) break;
+    }
+    window._bellHistory = out;
+    window._bellHistLoadedPeriod = window._bellHistPeriod;
+    window._bellHistTruncated = out.length >= BELL_HIST_MAX;
   } catch (e) {
     window._bellHistory = [];
     bell_setStatus('โหลดประวัติไม่สำเร็จ: ' + (e.message || e), 'err');
@@ -661,7 +738,10 @@ window.bell_loadHistory = async function() {
 window.bell_setHistPeriod = function(p) {
   window._bellHistPeriod = p;
   window._bellHistPage = 1;
-  bell_renderHistory();
+  const loaded = window._bellHistLoadedPeriod;
+  // ข้อมูลที่โหลดไว้ครอบคลุมช่วงใหม่อยู่แล้ว (เช่น เคยโหลด "ทั้งหมด" แล้วมาเลือก "วันนี้") → กรองในเครื่อง ไม่ต้องโหลดใหม่
+  const rank = x => x === 'all' ? 3 : x === '30' ? 2 : x === '7' ? 1 : 0;
+  if (loaded && rank(loaded) >= rank(p)) bell_renderHistory(); else window.bell_loadHistory();
 };
 
 window._bellHistDept = window._bellHistDept || 'ALL';
@@ -678,14 +758,23 @@ function bell_histUser(r) {
 }
 
 function bell_histDept(r) {
+  if (r && r.department) return String(r.department).trim();
   const u = bell_histUser(r);
   return u && u.department || '';
 }
 
 function bell_histShift(r) {
+  if (r && r.shift) return bell_normShift(r.shift) || String(r.shift);
   const u = bell_histUser(r);
-  const sh = String(u && u.allowed_shift || '');
-  return sh.replace('กะ', '') || '';
+  return bell_normShift(u && u.allowed_shift) || '';
+}
+
+function bell_renderHistShiftButtons() {
+  const box = document.getElementById('bellHistShift');
+  if (!box) return;
+  const esc = bell_esc;
+  const html = `<button type="button" data-s="ALL" onclick="bell_setHistShift('ALL')" class="bell-pbtn">ทุกกะ</button>` + window.getShifts().map((d => { const suf = window.shiftSuffix(d.id); return `<button type="button" data-s="${esc(suf)}" onclick="bell_setHistShift(this.dataset.s)" class="bell-pbtn"><span class="material-icons" style="font-size:14px;vertical-align:-3px;color:${esc(d.color)}">${esc(d.icon)}</span> ${esc(d.short)}</button>`; })).join('');
+  if (box._h !== html) { box._h = html; box.innerHTML = html; }
 }
 
 window.bell_setHistDept = function(d) {
@@ -717,15 +806,7 @@ window.bell_onHistSearch = function() {
 
 function bell_histFiltered() {
   const q = ((document.getElementById('bellHistSearch') || {}).value || '').trim().toLowerCase();
-  const p = window._bellHistPeriod;
-  let since = null;
-  const now = bell_now();
-  if (p === 'today') {
-    since = new Date(now);
-    since.setHours(0, 0, 0, 0);
-  } else if (p === '7' || p === '30') {
-    since = new Date(now.getTime() - parseInt(p, 10) * 864e5);
-  }
+  const since = bell_histSince(window._bellHistPeriod);
   const dF = window._bellHistDept, sF = window._bellHistShift;
   return window._bellHistory.filter((r => {
     if (since && new Date(r.ring_at) < since) return false;
@@ -737,6 +818,8 @@ function bell_histFiltered() {
 }
 
 window.bell_renderHistory = function() {
+  bell_renderHistShiftButtons();
+  if (window._bellHistShift !== 'ALL' && !window.getShifts().some((d => window.shiftSuffix(d.id) === window._bellHistShift))) window._bellHistShift = 'ALL';
   document.querySelectorAll('#bellHistPeriod .bell-pbtn').forEach((b => b.classList.toggle('active', b.dataset.p === window._bellHistPeriod)));
   const depts = [ ...new Set(((window._bellHistory || []).map(bell_histDept)).filter(Boolean)) ].sort();
   const dBox = document.getElementById('bellHistDept');
@@ -757,7 +840,7 @@ window.bell_renderHistory = function() {
   window._bellHistPage = Math.min(Math.max(1, window._bellHistPage || 1), pages);
   const pg = window._bellHistPage;
   const pageRows = rows.slice((pg - 1) * BELL_HIST_PER, pg * BELL_HIST_PER);
-  if (cnt) cnt.textContent = `${rows.length.toLocaleString('en-US')} รายการ`;
+  if (cnt) cnt.textContent = `${rows.length.toLocaleString('en-US')} รายการ${window._bellHistTruncated ? ` (แสดง ${BELL_HIST_MAX.toLocaleString('en-US')} แถวล่าสุด)` : ''}`;
   if (pag) {
     if (pages <= 1) pag.innerHTML = ''; else {
       const nums = [];
@@ -771,7 +854,7 @@ window.bell_renderHistory = function() {
   body.innerHTML = pageRows.map((r => {
     const done = r.status === 'เข้างานแล้ว';
     const dep = bell_histDept(r), sh = bell_histShift(r);
-    return `<tr class="bell-hist-row">\n            <td class="font-bold">${bell_esc(r.name || r.username || '')}</td>\n            <td class="text-center bell-hist-muted">${bell_esc(dep || '-')}</td>\n            <td class="text-center bell-hist-muted">${sh ? 'กะ' + bell_esc(sh) : '-'}</td>\n            <td class="text-center bell-hist-muted">${bell_esc(r.team || '-')}</td>\n            <td class="text-center">${bell_esc(bell_full(r.ring_at))}</td>\n            <td class="text-center">${bell_esc(bell_full(r.confirmed_at)) || '-'}</td>\n            <td class="text-center">${r.elapsed_sec != null ? bell_hms(r.elapsed_sec) : '-'}</td>\n            <td class="text-center"><span class="bell-badge ${done ? 'confirmed' : r.status === 'รอยืนยัน' ? 'ringing' : 'offline'}" style="animation:none">${bell_esc(r.status || '')}</span></td>\n            <td class="text-center bell-hist-muted">${bell_esc(r.rung_by || '')}</td>\n        </tr>`;
+    return `<tr class="bell-hist-row">\n            <td class="font-bold">${bell_esc(r.name || r.username || '')}</td>\n            <td class="text-center bell-hist-muted">${bell_esc(dep || '-')}</td>\n            <td class="text-center bell-hist-muted">${sh ? 'กะ' + bell_esc(sh) : '-'}</td>\n            <td class="text-center bell-hist-muted">${bell_esc(r.team || '-')}</td>\n            <td class="text-center">${bell_esc(bell_full(r.ring_at))}</td>\n            <td class="text-center">${bell_esc(bell_full(r.confirmed_at)) || '-'}</td>\n            <td class="text-center">${r.elapsed_sec != null ? bell_hms(r.elapsed_sec) : '-'}</td>\n            <td class="text-center"><span class="bell-badge ${done ? 'confirmed' : r.status === 'รอยืนยัน' ? 'ringing' : r.status === 'ไม่ตอบ' ? 'missed' : 'offline'}" style="animation:none">${bell_esc(r.status || '')}</span></td>\n            <td class="text-center bell-hist-muted">${bell_esc(r.rung_by || '')}</td>\n        </tr>`;
   })).join('');
 };
 
@@ -827,6 +910,15 @@ window.bell_renderSounds = function() {
   })).join('');
 };
 
+window.bell_stopPreview = function() {
+  try {
+    if (window._bellAudio) {
+      window._bellAudio.pause();
+      window._bellAudio = null;
+    }
+  } catch (e) {}
+};
+
 window.bell_previewSound = function(url) {
   try {
     if (window._bellAudio) {
@@ -864,6 +956,11 @@ window.bell_removeSound = async function(idx) {
     window._bellSounds = latest;
     if (window._bellSound && window._bellSound.url === removed.url) await window.bell_selectSound(0);
     bell_renderSounds();
+    // ลบไฟล์ใน storage ด้วย (ไม่ให้ค้างเป็นขยะ) — ล้มเหลวก็ไม่กระทบรายการ
+    try {
+      const m = /\/object\/(?:public\/)?bell-app\/(.+?)(?:\?|$)/.exec(String(removed.url || ''));
+      if (m) await window.appDB.storage.from(BELL_BUCKET).remove([ decodeURIComponent(m[1]) ]);
+    } catch (e) {}
   } catch (e) {
     bell_setStatus('ลบไม่สำเร็จ: ' + (e.message || e), 'err');
   }
@@ -956,12 +1053,30 @@ window.initBell = async function() {
   hide('bellSelBar', window._bellCanRing);
   hide('bellBtnHistory', bell_can('bell_history'));
   hide('bellSoundCard', bell_can('bell_sound'));
+  hide('bellReleaseInfo', bell_can('bell_app_update'));
+  window._bellHistLoadedPeriod = null;
+  window._bellHistory = [];
   await window.bell_loadSounds();
   await window.bell_load();
+  window.bell_closeStaleHistory();
   window.bell_subscribe();
-  if (typeof window.registerPageInterval === 'function') {
-    window.registerPageInterval(setInterval((() => {
-      if (window._currentPageName === 'bell' && !document.hidden) window.bell_render();
-    }), 5e3));
+  // (15) interval ทุกตัวผูกกับหน้า → ถูกล้างตอนออกจากหน้า ไม่ค้างทั้งแท็บ
+  const reg = id => typeof window.registerPageInterval === 'function' ? window.registerPageInterval(id) : id;
+  reg(setInterval((() => {
+    if (window._currentPageName === 'bell' && !document.hidden) window.bell_render();
+  }), 5e3));
+  reg(setInterval((() => {
+    if (document.hidden || !document.getElementById('bellList')) return;
+    window._bellTickNow();
+  }), 1e3));
+  reg(setInterval((() => {
+    if (window._currentPageName !== 'bell' || document.hidden) return;
+    window.bell_loadShifts().then((() => { try { bell_render(); } catch (e) {} }));
+    window.bell_closeStaleHistory();
+  }), 5 * 60 * 1e3));
+  if (!window._bellLeaveBound) {
+    window._bellLeaveBound = true;
+    // (17) ออกจากหน้า → หยุดเสียงตัวอย่าง
+    window.addEventListener('k36:page-change', (() => window.bell_stopPreview()));
   }
 };
