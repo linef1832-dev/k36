@@ -70,6 +70,7 @@ window.smLoadWebSystems = async function() { smRenderDropLabels(); };
 
 function smRenderDropLabels() {
   const cs = smCustomSystems();
+  const SYS_C = { K36: '#60a5fa', WG: '#34d399', TCG: '#f472b6' };
   [ 'K36', 'WG', 'TCG' ].forEach((sys => {
     const el = document.getElementById('smDropWebs_' + sys);
     if (el) {
@@ -77,6 +78,22 @@ function smRenderDropLabels() {
       el.textContent = ws.length ? ws.join(', ') : 'ยังไม่มีเว็บ';
     }
   }));
+  const all = document.getElementById('smDropWebs_ALL');
+  if (all) all.innerHTML = [ 'K36', 'WG', 'TCG' ].map((sys => {
+    const ws = smWebList().filter((w => smSystemOf(w, cs) === sys));
+    return ws.length ? `<span style="color:${SYS_C[sys]};font-weight:900">${sys}</span> ${window.escapeHtml(ws.join(', '))}` : '';
+  })).filter(Boolean).join(' <span style="opacity:.4">·</span> ') || 'ยังไม่มีเว็บ';
+}
+
+function smDetectSystem(rows) {
+  // ดูจากหัวตาราง 10 แถวแรก: TCG มีคอลัมน์เฉพาะตัว · K36/WG ใช้ status/approvedby · ไม่รู้ → K36
+  for (let r = 0; r < Math.min(10, (rows || []).length); r++) {
+    const rc = (rows[r] || []).map((c => String(c).replace(/[\s\r\n]+/g, '').toLowerCase()));
+    if (rc.some((c => c.includes('ข้อมูลการอนุมัติครั้งแรก') || c.includes('จำนวนที่จ่ายจริง')))) return { sys: 'TCG', how: 'หัวตารางในไฟล์' };
+    if (rc.some((c => c.includes('approvedby') || c.includes('ตรวจสอบโดย'))) && rc.some((c => c === 'status' || c === 'สถานะ'))) return { sys: 'K36', how: 'หัวตารางในไฟล์' };
+  }
+  const wide = (rows || []).slice(0, 10).some((row => (row || []).length >= 32));
+  return wide ? { sys: 'K36', how: 'จำนวนคอลัมน์' } : { sys: 'K36', how: 'ค่าเริ่มต้น' };
 }
 
 function smWebFromFileName(fileName) {
@@ -639,6 +656,7 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
       let errorFiles = [];
       window._unknownTcgBrands = new Set;
       window._smMapIssues = new Map;
+      window._smFileSys = [];
       if (viewMode !== 'preview' || window._smFresh) {
         window._smFresh = false;
         pendingSummaryData = [];
@@ -665,9 +683,13 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
           continue;
         }
         window.pendingFileNames.push(fileName);
-        let fileSystem = fallbackSystemName || 'K36';
+        let fileSystem = fallbackSystemName || '';
+        let fileSysHow = fallbackSystemName ? 'ช่องที่เลือก' : '';
         const fileWeb = smWebFromFileName(fileName);
-        if (fileWeb && [ 'K36', 'WG', 'TCG' ].includes(fileWeb.sys)) fileSystem = fileWeb.sys;
+        if (!fileSystem && fileWeb && [ 'K36', 'WG', 'TCG' ].includes(fileWeb.sys)) {
+          fileSystem = fileWeb.sys;
+          fileSysHow = 'ชื่อไฟล์ (' + fileWeb.web + ')';
+        }
         try {
           let parsedRowsData = [];
           if (fileName.endsWith('.csv')) {
@@ -732,6 +754,12 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
             const t = String(c == null ? '' : c).trim();
             return /^=\s*"?[^=]/.test(t) && !/^=\s*[\d(+-]/.test(t) ? t.replace(/^=\s*"?/, '').replace(/"$/, '') : t;
           }))));
+          if (!fileSystem) {
+            const guess = smDetectSystem(parsedRowsData);
+            fileSystem = guess.sys;
+            fileSysHow = guess.how;
+          }
+          window._smFileSys.push({ name: file.name, sys: fileSystem, how: fileSysHow });
           const webNameMap = {};
           smWebList().slice().sort(((a, b) => b.length - a.length)).forEach((w => {
             webNameMap[w.toLowerCase()] = w;
@@ -1094,6 +1122,10 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
         console.warn('[TCG] พบแบรนด์ที่ระบบยังไม่รู้จัก (รายการเหล่านี้ถูกจัดเป็น default web):', Array.from(window._unknownTcgBrands));
       }
       let resultHtml = `ดึงข้อมูลมาได้ <b>${totalExtracted}</b> รายการ (เฉพาะ OD)<br><span class="text-sm text-green-600 font-bold">(ยอดถูกบวกทบกันเรียบร้อยแล้ว)</span>`;
+      if (window._smFileSys && window._smFileSys.length) {
+        const SYS_C = { K36: '#60a5fa', WG: '#34d399', TCG: '#f472b6' };
+        resultHtml += `<div style="margin-top:10px;text-align:left;font-size:12px;line-height:1.7">` + window._smFileSys.map((f => `<div><span style="display:inline-block;min-width:38px;padding:0 7px;border-radius:6px;font-weight:900;color:#fff;background:${SYS_C[f.sys] || '#64748b'}">${escapeHtml(f.sys)}</span> ${escapeHtml(f.name)} <span style="opacity:.65">— ระบบดูจาก${escapeHtml(f.how)}</span></div>`)).join('') + `</div>`;
+      }
       if (window._smMapIssues && window._smMapIssues.size) {
         const KIND = {
           guess: [ 'เดาชื่อ', '#f59e0b' ],

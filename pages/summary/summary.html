@@ -53,6 +53,7 @@
 #summaryApp .sm-empty-s{font-size:13px;font-weight:700;color:var(--k-mute2);padding:10px 0}
 #summaryApp .sm-ups{display:flex;flex-direction:column;gap:8px}
 #summaryApp .sm-drop{--c:#60a5fa;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:13px;border:1.5px dashed color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 6%,var(--k-panel2));cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
+#summaryApp .sm-drop-all{padding:14px 14px;min-height:84px}
 #summaryApp .sm-drop:hover,#summaryApp .sm-drop.bg-slate-100{background:color-mix(in srgb,var(--c) 14%,var(--k-panel2)) !important;border-color:var(--c)}
 #summaryApp .sm-dic{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex:none;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)}
 #summaryApp .sm-dname{font-size:13.5px;font-weight:900;color:var(--k-tx-strong)}
@@ -221,23 +222,11 @@
                     <div>
                         <div class="sm-sub"><span class="material-icons">upload_file</span>อัปโหลดไฟล์ Excel ใหม่</div>
                         <div class="sm-ups">
-                            <label class="sm-drop" style="--c:#60a5fa" ondragover="handleDragOverExcel(event)" ondragleave="handleDragLeaveExcel(event)" ondrop="handleDropExcel(event, 'K36')">
-                                <span class="sm-dic pointer-events-none"><span class="material-icons">description</span></span>
-                                <span class="pointer-events-none min-w-0"><span class="sm-dname block">ระบบ K36</span><span class="sm-dwebs block" id="smDropWebs_K36"></span></span>
+                            <label class="sm-drop sm-drop-all" style="--c:#a78bfa" ondragover="handleDragOverExcel(event)" ondragleave="handleDragLeaveExcel(event)" ondrop="handleDropExcel(event)">
+                                <span class="sm-dic pointer-events-none"><span class="material-icons">upload_file</span></span>
+                                <span class="pointer-events-none min-w-0"><span class="sm-dname block">ลากไฟล์ Excel/CSV มาวางที่นี่ — ใส่ K36 · WG · TCG ปนกันได้เลย</span><span class="sm-dwebs block" id="smDropWebs_ALL"></span><span class="sm-dwebs block" style="opacity:.6">ระบบดูเองจากชื่อไฟล์/หัวตารางว่าไฟล์ไหนเป็นระบบไหน · เลือกหลายไฟล์พร้อมกันได้</span></span>
                                 <span class="sm-dcta pointer-events-none"><span class="material-icons">file_upload</span>เลือกไฟล์</span>
-                                <input type="file" accept=".xlsx, .csv" class="hidden" onchange="processExcelUpload(event, 'K36')">
-                            </label>
-                            <label class="sm-drop" style="--c:#34d399" ondragover="handleDragOverExcel(event)" ondragleave="handleDragLeaveExcel(event)" ondrop="handleDropExcel(event, 'WG')">
-                                <span class="sm-dic pointer-events-none"><span class="material-icons">description</span></span>
-                                <span class="pointer-events-none min-w-0"><span class="sm-dname block">ระบบ WG</span><span class="sm-dwebs block" id="smDropWebs_WG"></span></span>
-                                <span class="sm-dcta pointer-events-none"><span class="material-icons">file_upload</span>เลือกไฟล์</span>
-                                <input type="file" accept=".xlsx, .csv" class="hidden" onchange="processExcelUpload(event, 'WG')">
-                            </label>
-                            <label class="sm-drop" style="--c:#f472b6" ondragover="handleDragOverExcel(event)" ondragleave="handleDragLeaveExcel(event)" ondrop="handleDropExcel(event, 'TCG')">
-                                <span class="sm-dic pointer-events-none"><span class="material-icons">description</span></span>
-                                <span class="pointer-events-none min-w-0"><span class="sm-dname block">ระบบ TCG</span><span class="sm-dwebs block" id="smDropWebs_TCG"></span></span>
-                                <span class="sm-dcta pointer-events-none"><span class="material-icons">file_upload</span>เลือกไฟล์</span>
-                                <input type="file" accept=".xlsx, .csv" class="hidden" onchange="processExcelUpload(event, 'TCG')">
+                                <input type="file" accept=".xlsx, .csv" multiple class="hidden" onchange="processExcelUpload(event)">
                             </label>
                         </div>
                     </div>
