@@ -1149,9 +1149,24 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
           fileweb: [ 'บัญชีไม่มีชื่อเว็บ · ใช้เว็บของไฟล์นี้', '#38bdf8' ],
           noweb: [ 'ไม่รู้ว่าเว็บไหน', '#ef4444' ]
         };
-        const iss = [ ...window._smMapIssues.values() ].sort(((a, b) => b.n - a.n));
+        // รวมบัญชีเดียวกันเป็นแถวเดียว (คนเดียวแจ้งได้หลายเหตุผล) · นับรายการไม่ซ้ำ · เหตุผลแดงมาก่อน
+        const SEV = { nouser: 3, ambiguous: 3, noweb: 3, guess: 2, inferweb: 1, fileweb: 0 };
+        const merged = new Map;
+        [ ...window._smMapIssues.values() ].forEach((x => {
+          const k = `${String(x.raw).toLowerCase()}\u0001${String(x.mapped).toLowerCase()}`;
+          const o = merged.get(k) || { raw: x.raw, mapped: x.mapped, web: '', n: 0, kinds: [] };
+          if (x.web && x.web !== '-' && x.web !== 'ไม่ระบุเว็บ') o.web = x.web;
+          o.n = Math.max(o.n, x.n);
+          if (!o.kinds.includes(x.kind)) o.kinds.push(x.kind);
+          merged.set(k, o);
+        }));
+        const iss = [ ...merged.values() ].map((o => {
+          o.kinds.sort(((a, b) => (SEV[b] || 0) - (SEV[a] || 0)));
+          o.kind = o.kinds[0];
+          return o;
+        })).sort(((a, b) => (SEV[b.kind] || 0) - (SEV[a.kind] || 0) || b.n - a.n));
         const tot = iss.reduce(((a, x) => a + x.n), 0);
-        resultHtml += `<div style="margin-top:14px;text-align:left"><div style="font-weight:900;font-size:13px;color:#f59e0b">⚠ ระบบต้องเดา ${tot.toLocaleString()} รายการ — ตรวจก่อนบันทึก</div><div style="max-height:220px;overflow:auto;margin-top:6px;border:1px solid rgba(148,163,184,.3);border-radius:10px"><table style="width:100%;font-size:11.5px;border-collapse:collapse"><tr style="background:rgba(148,163,184,.12)"><th style="padding:5px 6px;text-align:left">บัญชีในไฟล์</th><th style="padding:5px 6px;text-align:left">นับให้</th><th style="padding:5px 6px;text-align:left">เว็บ</th><th style="padding:5px 6px">รายการ</th><th style="padding:5px 6px;text-align:left">เหตุผล</th></tr>${iss.slice(0, 40).map((x => `<tr style="border-top:1px solid rgba(148,163,184,.15)"><td style="padding:4px 6px;font-family:monospace">${window.escapeHtml(x.raw || '-')}</td><td style="padding:4px 6px;font-weight:800">${window.escapeHtml(x.mapped || '-')}</td><td style="padding:4px 6px">${window.escapeHtml(x.web || '-')}</td><td style="padding:4px 6px;text-align:center">${x.n}</td><td style="padding:4px 6px;color:${KIND[x.kind][1]};font-weight:800">${KIND[x.kind][0]}</td></tr>`)).join('')}</table></div>${iss.length > 40 ? `<div style="font-size:11px;opacity:.7;margin-top:4px">แสดง 40 จาก ${iss.length} แบบ</div>` : ''}</div>`;
+        resultHtml += `<div style="margin-top:14px;text-align:left"><div style="font-weight:900;font-size:13px;color:#f59e0b">⚠ ระบบต้องเดา ${tot.toLocaleString()} รายการ — ตรวจก่อนบันทึก</div><div style="max-height:220px;overflow:auto;margin-top:6px;border:1px solid rgba(148,163,184,.3);border-radius:10px"><table style="width:100%;font-size:11.5px;border-collapse:collapse"><tr style="background:rgba(148,163,184,.12)"><th style="padding:5px 6px;text-align:left">บัญชีในไฟล์</th><th style="padding:5px 6px;text-align:left">นับให้</th><th style="padding:5px 6px;text-align:left">เว็บ</th><th style="padding:5px 6px">รายการ</th><th style="padding:5px 6px;text-align:left">เหตุผล</th></tr>${iss.slice(0, 40).map((x => `<tr style="border-top:1px solid rgba(148,163,184,.15)"><td style="padding:4px 6px;font-family:monospace">${window.escapeHtml(x.raw || '-')}</td><td style="padding:4px 6px;font-weight:800">${window.escapeHtml(x.mapped || '-')}</td><td style="padding:4px 6px">${window.escapeHtml(x.web || '-')}</td><td style="padding:4px 6px;text-align:center">${x.n}</td><td style="padding:4px 6px;font-weight:800">${x.kinds.map((k => `<div style="color:${KIND[k][1]}">${KIND[k][0]}</div>`)).join('')}</td></tr>`)).join('')}</table></div>${iss.length > 40 ? `<div style="font-size:11px;opacity:.7;margin-top:4px">แสดง 40 จาก ${iss.length} แบบ</div>` : ''}</div>`;
       }
       if (skippedFiles.length > 0) resultHtml += `<br><br><span class="text-xs text-orange-500"><b>ข้ามไฟล์ซ้ำ:</b><br>${skippedFiles.join('<br>')}</span>`;
       if (errorFiles.length > 0) resultHtml += `<br><br><span class="text-xs text-red-500"><b>ไฟล์ที่มีปัญหา:</b><br>${errorFiles.join('<br>')}</span>`;
