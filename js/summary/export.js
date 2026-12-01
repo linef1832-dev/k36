@@ -314,7 +314,7 @@ window.exportSummaryToExcel = async function() {
       };
       const deptCmp = (a, b) => {
         const x = deptRank(a), y = deptRank(b);
-        return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2]);
+        return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || String(x[3]).localeCompare(String(y[3]));
       };
       const sortedEmps = Object.values(empGroups).sort(((a, b) => shiftRank(a.shift) - shiftRank(b.shift) || deptCmp(a.dept, b.dept) || b.totalApproved - a.totalApproved));
       const groupKey = e => `${e.shift}|${e.dept}`;
