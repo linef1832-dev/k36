@@ -354,11 +354,11 @@ window.trimNoteGrid = function(note) {
     length: W
   }, ((_, x) => rows.some(((r, ri) => {
     const a = anchor(ri, x);
-    return a && a.c.t && a.x === x;
+    return a && a.x === x && (a.c.t || (a.c.cs || 1) > 1 || (a.c.rs || 1) > 1);
   }))));
   const rowHas = rows.map(((r, ri) => r.some(((c, x) => {
     const a = anchor(ri, x);
-    return a && a.c.t && a.r === ri;
+    return a && a.r === ri && (a.c.t || (a.c.cs || 1) > 1 || (a.c.rs || 1) > 1);
   }))));
   for (let x = W - 1; x >= 0; x--) {
     if (colHas[x]) continue;

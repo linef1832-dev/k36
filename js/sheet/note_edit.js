@@ -1229,7 +1229,7 @@ window.noteFindReplace = async function() {
     if (c.h || !c.t) return;
     const hits = (String(c.t).match(re) || []).length;
     if (!hits) return;
-    c.t = String(c.t).replace(re, v.r);
+    c.t = String(c.t).replace(re, (() => v.r));
     cellCount++;
     hitCount += hits;
   };
@@ -1269,6 +1269,10 @@ document.addEventListener('click', (e => {
 document.addEventListener('keydown', (e => {
   if (!window._noteEditing) return;
   if (e.key === 'Delete' && window._noteSel) {
+    const _ae = document.activeElement;
+    const _typing = _ae && _ae.classList && _ae.classList.contains('nt-ebody');
+    const _multi = window._noteSel.r2 > window._noteSel.r1 || window._noteSel.x2 > window._noteSel.x1;
+    if (_typing && !_multi) return; // กำลังพิมพ์ในช่องเดียว → Delete ลบทีละตัวอักษรตามปกติ
     e.preventDefault();
     _nSnap();
     _nSelCells().forEach((o => {
