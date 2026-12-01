@@ -4,7 +4,9 @@
     ips: []
   };
   let myIp = null;
+  let myIps = [];
   let myIpChecked = false;
+  let rtSub = null;
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, (c => ({
     '&': '&amp;',
     '<': '&lt;',
@@ -26,7 +28,13 @@
       if (t) clearTimeout(t);
     }));
   };
-  async function fetchMyIp() {
+  async function fetchMyIps() {
+    if (typeof window.probeCurrentIps === 'function') {
+      try {
+        const ips = await window.probeCurrentIps();
+        if (ips && ips.length) return ips;
+      } catch (e) {}
+    }
     const probes = [ async () => {
       const r = await tfetch('https://api.ipify.org?format=json');
       return (await r.json()).ip;
@@ -38,13 +46,10 @@
       const r = await tfetch('https://api64.ipify.org?format=json');
       return (await r.json()).ip;
     } ];
-    for (const p of probes) {
-      try {
-        const ip = await p();
-        if (ip) return ip;
-      } catch (e) {}
-    }
-    return null;
+    const res = await Promise.all(probes.map((p => p().catch((() => null)))));
+    const out = [];
+    res.forEach((ip => { const n = ip ? window.ipNorm(ip) : ''; if (n && !out.includes(n)) out.push(n); }));
+    return out;
   }
   function normalize(d) {
     const o = d && typeof d === 'object' ? d : {};
@@ -97,7 +102,11 @@
     render();
     return false;
   }
-  const geoCache = {};
+  // แคชประเทศ/ISP ไว้ 7 วันใน localStorage — ไม่ยิง ipwho.is ซ้ำทุกครั้งที่เปิดหน้า
+  const GEO_LS = 'ip_allow_geo_v1', GEO_TTL = 7 * 864e5;
+  let geoCache = {};
+  try { const raw = JSON.parse(localStorage.getItem(GEO_LS) || '{}'); const now = Date.now(); Object.keys(raw).forEach((k => { if (raw[k] && raw[k].t && now - raw[k].t < GEO_TTL) geoCache[k] = raw[k].g; })); } catch (e) { geoCache = {}; }
+  const geoPersist = () => { try { const o = {}; Object.keys(geoCache).forEach((k => { if (geoCache[k]) o[k] = { t: Date.now(), g: geoCache[k] }; })); window.safeSetItem ? window.safeSetItem(GEO_LS, JSON.stringify(o)) : localStorage.setItem(GEO_LS, JSON.stringify(o)); } catch (e) {} };
   async function fetchGeo(ip) {
     if (geoCache[ip] !== undefined) return geoCache[ip];
     try {
@@ -108,6 +117,7 @@
         country: d.country || '',
         isp: d.connection && d.connection.isp || ''
       } : null;
+      if (geoCache[ip]) geoPersist();
     } catch (e) {
       geoCache[ip] = null;
     }
@@ -124,27 +134,10 @@
       if (geoCache[x.ip] !== undefined) paintGeo(x.ip); else fetchGeo(x.ip).then((() => paintGeo(x.ip)));
     }));
   }
-  function ipMatches(ip, pattern) {
-    if (!ip || !pattern) return false;
-    if (pattern.includes('*')) return ip.startsWith(pattern.replace(/\*+$/, ''));
-    return ip === pattern;
-  }
-  const myIpAllowed = () => !!myIp && ipData.ips.some((x => ipMatches(myIp, x.ip)));
-  function validIpInput(v) {
-    if (!/^[0-9a-fA-F:.]+\*?$/.test(v) || v.length < 3) return false;
-    const oct = n => /^\d{1,3}$/.test(n) && +n <= 255;
-    if (/^[0-9.]+$/.test(v)) {
-      const p = v.split('.');
-      return p.length === 4 && p.every(oct);
-    }
-    if (/^[0-9.]+\*$/.test(v)) {
-      if (!/\.\*$/.test(v)) return false;
-      const p = v.slice(0, -2).split('.');
-      return p.length >= 1 && p.length <= 3 && p.every(oct);
-    }
-    if (v.endsWith('*')) return /:\*$/.test(v) && v.indexOf(':') > 0;
-    return v.includes(':');
-  }
+  // กติกาเทียบ/ตรวจรูปแบบ อยู่ที่เดียวใน global.js (ใช้ตัวเดียวกับตอน login) — หน้านี้บอก "เข้าได้" = login ก็ผ่านจริง
+  const ipMatches = (ip, pattern) => window.ipRuleMatch(ip, pattern);
+  const ipsAllowed = ips => (ips || []).some((ip => ipData.ips.some((x => ipMatches(ip, x.ip)))));
+  const myIpAllowed = () => ipsAllowed(myIps);
   function renderHero() {
     const on = ipData.enabled;
     const hero = $('ipAllowHero');
@@ -174,7 +167,7 @@
   }
   function renderMe() {
     const el = $('ipAllowMyIp');
-    if (el) el.textContent = myIp || (myIpChecked ? 'ตรวจสอบไม่ได้' : 'กำลังตรวจสอบ…');
+    if (el) el.textContent = myIps.length ? myIps.join('  /  ') : (myIpChecked ? 'ตรวจสอบไม่ได้' : 'กำลังตรวจสอบ…');
     const st = $('ipAllowMyStatus');
     if (st) {
       if (!myIpChecked) {
@@ -188,11 +181,11 @@
         st.textContent = '✓ อยู่ในรายการ · เข้าระบบได้';
       } else {
         st.className = 'ia-me-st no';
-        st.textContent = ipData.enabled ? '✕ ไม่อยู่ในรายการ · ถูกบล็อกถ้าออกแล้วเข้าใหม่' : '✕ ยังไม่อยู่ในรายการ';
+        st.textContent = ipData.enabled ? '✕ ไม่อยู่ในรายการ · จะถูกให้ออกในรอบตรวจถัดไป' : '✕ ยังไม่อยู่ในรายการ';
       }
     }
     const b = $('ipAllowAddMeBtn');
-    if (b) b.style.display = myIp && !myIpAllowed() ? '' : 'none';
+    if (b) b.style.display = myIps.length && !myIpAllowed() ? '' : 'none';
   }
   window.ipAllowRenderList = function() {
     const list = $('ipAllowList');
@@ -209,7 +202,7 @@
     }
     list.innerHTML = rows.map((item => {
       const range = item.ip.includes('*');
-      const me = myIp && ipMatches(myIp, item.ip);
+      const me = myIps.some((ip => ipMatches(ip, item.ip)));
       const when = item.added_at ? new Date(item.added_at).toLocaleDateString('th-TH', {
         day: 'numeric',
         month: 'short',
@@ -255,7 +248,7 @@
         const ok = await Swal.fire({
           icon: 'warning',
           title: 'IP ของคุณไม่อยู่ในรายการ',
-          html: `IP ตอนนี้ <b class="ia-mono">${esc(myIp)}</b><br>ถ้าเปิด แล้วคุณออกจากระบบ จะ<b>เข้ากลับไม่ได้</b> จนกว่าจะใช้ IP ที่อยู่ในรายการ`,
+          html: `IP ตอนนี้ <b class="ia-mono">${esc(myIps.join(' / '))}</b><br>ถ้าเปิด ระบบจะให้คุณออกในรอบตรวจถัดไป และ<b>เข้ากลับไม่ได้</b> จนกว่าจะใช้ IP ที่อยู่ในรายการ`,
           showCancelButton: true,
           showDenyButton: true,
           confirmButtonText: 'เปิดเลย',
@@ -266,12 +259,14 @@
         });
         if (ok.isDenied) {
           const done = await mutate((d => {
-            if (!d.ips.some((x => ipMatches(myIp, x.ip)))) d.ips.push({
-              ip: myIp,
-              note: 'เพิ่มอัตโนมัติก่อนเปิดบังคับ',
-              added_by: window.currentUser && currentUser.username || '-',
-              added_at: (new Date).toISOString()
-            });
+            myIps.forEach((ip => {
+              if (!d.ips.some((x => ipMatches(ip, x.ip)))) d.ips.push({
+                ip: ip,
+                note: 'เพิ่มอัตโนมัติก่อนเปิดบังคับ',
+                added_by: window.currentUser && currentUser.username || '-',
+                added_at: (new Date).toISOString()
+              });
+            }));
             d.enabled = true;
           }));
           if (done) {
@@ -283,26 +278,44 @@
         if (!ok.isConfirmed) return;
       }
     }
+    let already = false;
     const done = await mutate((d => {
+      // ค่าจริงใน DB ถูกคนอื่นเปลี่ยนไปแล้ว → ไม่เขียนทับ แค่แสดงค่าล่าสุด
+      if (d.enabled === turningOn) { already = true; return false; }
       d.enabled = turningOn;
     }));
+    if (already) return toast(turningOn ? 'มีคนเปิดบังคับไปแล้ว — แสดงค่าล่าสุดให้' : 'มีคนปิดไปแล้ว — แสดงค่าล่าสุดให้');
     if (done) toast(turningOn ? '🔒 เปิดบังคับตรวจ IP แล้ว' : '🔓 ปิดการตรวจ IP แล้ว');
   };
   window.ipAllowAdd = async function(ipArg, noteArg) {
     const ipEl = $('ipAllowNewIp'), noteEl = $('ipAllowNewNote');
-    const ip = String(ipArg || (ipEl ? ipEl.value : '')).trim().replace(/\s+/g, '');
+    const rawIp = String(ipArg || (ipEl ? ipEl.value : ''));
     const note = String(noteArg !== undefined ? noteArg : noteEl ? noteEl.value : '').trim().slice(0, 80);
-    if (!validIpInput(ip)) {
+    const chk = window.ipRuleValidate(rawIp);
+    if (!chk.ok) {
       Swal.fire({
         icon: 'warning',
         title: 'รูปแบบไม่ถูกต้อง',
-        html: 'กรอกเป็น IP เต็ม เช่น <b class="ia-mono">49.228.10.55</b><br>หรือทั้งช่วง ให้ลงท้ายด้วย <b class="ia-mono">.*</b> เช่น <b class="ia-mono">49.228.*</b> หรือ <b class="ia-mono">49.228.10.*</b><br><span style="font-size:12px;opacity:.8">ห้ามใช้ * ติดกับตัวเลข เช่น 49.22* เพราะจะเปิดกว้างเกินไป</span>'
+        html: `<div style="margin-bottom:8px;color:var(--k-red-tx);font-weight:700">${esc(chk.err)}</div>กรอกเป็น IP เต็ม เช่น <b class="ia-mono">49.228.10.55</b><br>หรือทั้งช่วง ให้ลงท้ายด้วย <b class="ia-mono">.*</b> เช่น <b class="ia-mono">49.228.*</b> หรือ <b class="ia-mono">49.228.10.*</b><br><span style="font-size:12px;opacity:.8">IPv6 ใช้ได้ทั้งแบบเต็ม/ย่อ (::) และช่วงแบบ <b class="ia-mono">2405:9800:*</b></span>`
       });
       return false;
     }
+    const ip = chk.value;
+    if (chk.warn) {
+      const ok = await Swal.fire({ icon: 'warning', title: 'ช่วงนี้กว้างมาก', text: chk.warn + ' ต้องการเพิ่มจริงไหม?', showCancelButton: true, confirmButtonText: 'เพิ่มเลย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#d33' });
+      if (!ok.isConfirmed) return false;
+    }
+    // ถูกกฎแบบช่วงที่มีอยู่ครอบอยู่แล้ว → ถามก่อน (ไม่ผิด แต่รายการจะรก)
+    if (!ip.includes('*')) {
+      const cover = ipData.ips.find((x => x.ip.includes('*') && ipMatches(ip, x.ip)));
+      if (cover) {
+        const ok = await Swal.fire({ icon: 'info', title: 'มีช่วงครอบอยู่แล้ว', html: `<b class="ia-mono">${esc(ip)}</b> เข้าได้อยู่แล้วเพราะตรงกับ <b class="ia-mono">${esc(cover.ip)}</b>${cover.note ? ' (' + esc(cover.note) + ')' : ''}<br>จะเพิ่มแยกอีกรายการไหม?`, showCancelButton: true, confirmButtonText: 'เพิ่มอยู่ดี', cancelButtonText: 'ไม่ต้อง' });
+        if (!ok.isConfirmed) return false;
+      }
+    }
     let dup = false;
     const done = await mutate((d => {
-      if (d.ips.some((x => x.ip === ip))) {
+      if (d.ips.some((x => window.ipNorm(x.ip) === ip || x.ip === ip))) {
         dup = true;
         return false;
       }
@@ -327,19 +340,27 @@
     }
     return done;
   };
-  window.ipAllowAddMyIp = function() {
-    if (!myIp) return Swal.fire('ยังไม่ทราบ IP', 'กำลังตรวจสอบ IP ของคุณ ลองใหม่อีกครั้ง', 'info');
-    return window.ipAllowAdd(myIp, 'เพิ่มจากปุ่ม IP ของฉัน');
+  window.ipAllowAddMyIp = async function() {
+    if (!myIps.length) return Swal.fire('ยังไม่ทราบ IP', 'กำลังตรวจสอบ IP ของคุณ ลองใหม่อีกครั้ง', 'info');
+    // เพิ่มทุก IP ที่ตรวจเจอ (ทั้ง v4 และ v6) ที่ยังไม่อยู่ในรายการ
+    let any = false;
+    for (const ip of myIps) {
+      if (ipData.ips.some((x => ipMatches(ip, x.ip)))) continue;
+      if (await window.ipAllowAdd(ip, 'เพิ่มจากปุ่ม IP ของฉัน')) any = true;
+    }
+    return any;
   };
   window.ipAllowRemove = async function(ip) {
     if (typeof ip === 'number') ip = (ipData.ips[ip] || {}).ip;
     const item = ipData.ips.find((x => x.ip === ip));
     if (!item) return;
-    const lastForMe = ipData.enabled && myIp && ipMatches(myIp, item.ip) && !ipData.ips.some((x => x.ip !== ip && ipMatches(myIp, x.ip)));
+    const rest = ipData.ips.filter((x => x.ip !== ip));
+    const lastForMe = ipData.enabled && myIps.length && ipsAllowed(myIps) && !myIps.some((mip => rest.some((x => ipMatches(mip, x.ip)))));
+    const emptyWhileOn = ipData.enabled && rest.length === 0;
     const ok = await Swal.fire({
-      icon: lastForMe ? 'warning' : 'question',
-      title: lastForMe ? 'นี่คือ IP ที่คุณใช้อยู่!' : `ลบ ${ip}?`,
-      html: lastForMe ? 'ลบแล้วถ้าออกจากระบบ คุณจะเข้ากลับไม่ได้ ยืนยันลบไหม?' : `${esc(item.note || '')}`,
+      icon: lastForMe || emptyWhileOn ? 'warning' : 'question',
+      title: emptyWhileOn ? 'รายการจะว่างทั้งที่เปิดบังคับอยู่!' : lastForMe ? 'นี่คือ IP ที่คุณใช้อยู่!' : `ลบ ${ip}?`,
+      html: emptyWhileOn ? 'ลบแล้วจะไม่มี IP ไหนเข้าระบบได้เลย (รวมแอดมิน) ยืนยันลบไหม?' : lastForMe ? 'ลบแล้วระบบจะให้คุณออกในรอบตรวจถัดไป และเข้ากลับไม่ได้จนกว่าจะใช้ IP ในรายการ ยืนยันลบไหม?' : `${esc(item.note || '')}`,
       showCancelButton: true,
       confirmButtonText: 'ลบ',
       cancelButtonText: 'ยกเลิก',
@@ -356,11 +377,17 @@
   window.ipAllowTest = function() {
     const inp = $('ipTestInput'), out = $('ipTestResult');
     if (!inp || !out) return;
-    const ip = inp.value.trim();
-    if (!ip) {
+    const raw = inp.value.trim();
+    if (!raw) {
       out.innerHTML = '';
       return;
     }
+    const chk = window.ipRuleValidate(raw);
+    if (!chk.ok || chk.value.includes('*')) {
+      out.innerHTML = `<div class="ia-res mute">ต้องพิมพ์ IP เต็ม (ไม่ใช่ช่วง) — ${esc(chk.ok ? 'ช่วง * ใช้ทดสอบไม่ได้' : chk.err)}</div>`;
+      return;
+    }
+    const ip = chk.value;
     const hit = ipData.ips.find((x => ipMatches(ip, x.ip)));
     if (!ipData.enabled) {
       out.innerHTML = `<div class="ia-res mute">ระบบปิดอยู่ ตอนนี้ IP ไหนก็เข้าได้ · ถ้าเปิด: ${hit ? `<b style="color:var(--k-green-tx)">เข้าได้</b> (ตรงกับ <span class="ia-mono">${esc(hit.ip)}</span>)` : '<b style="color:var(--k-red-tx)">ถูกบล็อก</b>'}</div>`;
@@ -374,8 +401,10 @@
     const box = $('ipBlockedList');
     if (!box) return;
     try {
-      const today = new Date;
-      today.setHours(0, 0, 0, 0);
+      // "วันนี้" = ตั้งแต่ 08:00 ของวันทำงาน (00:00–07:59 นับเป็นเมื่อวาน) กติกาเดียวกับหน้าอื่น
+      const today = typeof window.serverNow === 'function' ? window.serverNow() : new Date;
+      if (today.getHours() < 8) today.setDate(today.getDate() - 1);
+      today.setHours(8, 0, 0, 0);
       const [listRes, cntRes] = await Promise.all([ appDB.from('system_logs').select('created_at, performed_by, target_details').eq('action_type', 'ถูกบล็อก IP').order('created_at', {
         ascending: false
       }).limit(20), appDB.from('system_logs').select('id', {
@@ -431,7 +460,17 @@
     render();
     window.ipAllowLoadBlocked();
     decorateGeo();
-    myIp = await fetchMyIp();
+    // realtime: แอดมินอีกคนแก้รายการ/สวิตช์ → หน้านี้อัปเดตเอง ไม่ค้างค่าเก่า
+    try {
+      if (rtSub) { try { appDB.removeChannel(rtSub); } catch (e) {} }
+      rtSub = appDB.channel('ip-allow-live').on('postgres_changes', { event: '*', schema: 'public', table: 'settings', filter: 'key=eq.ip_whitelist' }, (() => {
+        clearTimeout(window._ipAllowRtTimer);
+        window._ipAllowRtTimer = setTimeout((async () => { if (await loadData()) { render(); decorateGeo(); } }), 300);
+      })).subscribe();
+      if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(rtSub);
+    } catch (e) {}
+    myIps = await fetchMyIps();
+    myIp = myIps[0] || null;
     myIpChecked = true;
     render();
   };

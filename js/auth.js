@@ -193,14 +193,15 @@ window._waitForAllowedIp = function(user, remember, ipCfg, matchesFn, firstIp) {
         if (checking) return;
         checking = true;
         try {
-          const ip = await probeCurrentIp().catch((() => null));
+          const ips = await probeCurrentIps();
+          const ip = ips[0] || null;
           window._ipProbe = {
             p: Promise.resolve(ip),
             ts: Date.now()
           };
           const el = document.getElementById('ipWaitCur');
-          if (el && ip) el.textContent = ip;
-          const ok = ip && (ipCfg.ips || []).some((x => matchesFn(ip, x.ip)));
+          if (el && ips.length) el.textContent = ips.join(' / ');
+          const ok = window.ipAnyMatch(ips, ipCfg.ips || []);
           if (ok) {
             clearInterval(timer);
             timer = null;
@@ -234,8 +235,18 @@ window.prewarmIpProbe = function() {
   return window._ipProbe.p;
 };
 
-async function probeCurrentIp() {
-  const probes = [ async () => {
+// ตรวจทุกช่องทางพร้อมกัน แล้วคืน IP ทุกตัวที่เจอ (v4 และ v6) — เทียบ whitelist ให้ผ่านถ้าตัวใดตัวหนึ่งอยู่ในรายการ
+async function probeCurrentIps() {
+  const fns = ipProbeFns();
+  const res = await Promise.all(fns.map((f => f().catch((() => null)))));
+  const out = [];
+  res.forEach((ip => { const n = ip && typeof window.ipNorm === 'function' ? window.ipNorm(ip) : ip; if (n && !out.includes(n)) out.push(n); }));
+  return out;
+}
+window.probeCurrentIps = probeCurrentIps;
+
+function ipProbeFns() {
+  return [ async () => {
     const ctrl = new AbortController;
     const t = setTimeout((() => ctrl.abort()), PROBE_TIMEOUT_MS);
     try {
@@ -273,7 +284,10 @@ async function probeCurrentIp() {
       clearTimeout(t);
     }
   } ];
-  for (const probe of probes) {
+}
+
+async function probeCurrentIp() {
+  for (const probe of ipProbeFns()) {
     try {
       const ip = await probe();
       if (ip) return ip;
@@ -411,6 +425,16 @@ async function checkIpHeartbeat() {
     return;
   }
   window._ipFailCount = 0;
+  // เปิดบังคับ IP อยู่ และ IP หลุดจากรายการระหว่างใช้งาน → เตะออก (เดิมแค่บันทึก log)
+  if (!window._ipGateBusy) {
+    window._ipGateBusy = true;
+    try {
+      const ok = await window.ipWhitelistGate(user, 'heartbeat');
+      if (ok === false) return;
+    } catch (e) {} finally {
+      window._ipGateBusy = false;
+    }
+  }
   const lastIp = window._lastKnownIp || sessionStorage.getItem('last_known_ip');
   const lastFp = window._lastKnownFp || sessionStorage.getItem('last_known_fp');
   const ipChanged = lastIp && lastIp !== ip;
@@ -442,6 +466,46 @@ async function checkIpHeartbeat() {
     sessionStorage.setItem('last_known_fp', fp);
   }
 }
+
+// ===== ด่าน IP หลังล็อกอิน: ใช้ตอนรีเฟรชหน้า (restore) และ heartbeat =====
+// คืน true = ผ่าน/ไม่ได้เปิดบังคับ/เช็คไม่ได้ (ไม่เตะคนที่ยืนยันตัวแล้วเพราะเน็ตสะดุด) · false = ถูกเตะออกและแสดงหน้ารอ VPN แล้ว
+window.ipWhitelistGate = async function(user, where) {
+  if (!appDB || !user || !user.id) return true;
+  let cfg = null;
+  try {
+    const {data: row, error: err} = await appDB.from('settings').select('value').eq('key', 'ip_whitelist').maybeSingle();
+    if (err) throw err;
+    cfg = row && row.value ? JSON.parse(row.value) : null;
+  } catch (e) {
+    return true;
+  }
+  if (!cfg || !cfg.enabled) return true;
+  const ips = await probeCurrentIps();
+  if (!ips.length) return true;
+  if (window.ipAnyMatch(ips, cfg.ips || [])) return true;
+  const shown = ips.join(' / ');
+  try {
+    await appDB.from('system_logs').insert([ {
+      action_type: 'ถูกบล็อก IP',
+      performed_by: user.username,
+      target_details: `${where === 'heartbeat' ? 'IP เปลี่ยนระหว่างใช้งานเป็น' : 'รีเฟรชหน้าจาก IP'} ${shown} ซึ่งไม่อยู่ในรายการที่อนุญาต — ให้ออกจากระบบ`
+    } ]);
+  } catch (e) {}
+  const remember = !!localStorage.getItem('remember_me_name');
+  if (typeof window.stopIpHeartbeat === 'function') window.stopIpHeartbeat();
+  sessionStorage.removeItem('user_platinum_plus');
+  sessionStorage.removeItem('last_known_ip');
+  try { window.cleanupPageSubscriptions && window.cleanupPageSubscriptions(); window.cleanupPageIntervals && window.cleanupPageIntervals(); } catch (e) {}
+  currentUser = null;
+  window.currentUser = null;
+  const ml = document.getElementById('main-layout');
+  if (ml) ml.classList.add('hidden');
+  const ld = document.getElementById('loading');
+  if (ld) ld.classList.add('hidden');
+  try { await showLogin(); } catch (e) {}
+  window._waitForAllowedIp(user, remember, cfg, window.ipRuleMatch, shown);
+  return false;
+};
 
 window.startIpHeartbeat = function() {
   if (window._ipHeartbeatInterval) return;
@@ -543,21 +607,19 @@ async function handleLogin(e) {
       if (ipCfgErr) throw ipCfgErr;
       const ipCfg = ipCfgRow && ipCfgRow.value ? JSON.parse(ipCfgRow.value) : null;
       if (ipCfg && ipCfg.enabled && user) {
+        const matches = window.ipRuleMatch;
         const curIp = await window.prewarmIpProbe();
-        const matches = (ip, pattern) => {
-          if (!ip || !pattern) return false;
-          if (pattern.includes('*')) return ip.startsWith(pattern.replace(/\*+$/, ''));
-          return ip === pattern;
-        };
         let allowed = curIp && (ipCfg.ips || []).some((x => matches(curIp, x.ip)));
         let liveIp = curIp;
         if (!allowed) {
-          liveIp = await probeCurrentIp().catch((() => null)) || curIp;
+          const ips = await probeCurrentIps();
+          liveIp = ips[0] || curIp;
           window._ipProbe = {
             p: Promise.resolve(liveIp),
             ts: Date.now()
           };
-          allowed = liveIp && (ipCfg.ips || []).some((x => matches(liveIp, x.ip)));
+          allowed = window.ipAnyMatch(ips, ipCfg.ips || []);
+          if (ips.length > 1) liveIp = ips.join(' / ');
         }
         if (!allowed) {
           try {

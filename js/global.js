@@ -24,6 +24,75 @@ window.syncServerTime = async function(force) {
   } catch (e) {}
 };
 
+// ===== IP allowlist helpers (ใช้ร่วมกันทั้งหน้า "ตั้งค่า IP" และตอน login/heartbeat — มีที่เดียว ไม่ให้กติกาเพี้ยนกัน) =====
+// ทำ IP ให้เป็นรูปมาตรฐาน: IPv4 ตัด 0 นำหน้า · IPv6 ตัวพิมพ์เล็ก ขยาย :: แล้วตัด 0 นำหน้าในแต่ละกลุ่ม · ::ffff:1.2.3.4 → 1.2.3.4
+window.ipNorm = function(ip) {
+  let v = String(ip == null ? '' : ip).trim().toLowerCase();
+  if (!v) return '';
+  const m4 = /^(?:::ffff:)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(v);
+  if (m4) return m4.slice(1).map((x => String(parseInt(x, 10)))).join('.');
+  if (!v.includes(':')) return v;
+  const parts = v.split('::');
+  if (parts.length > 2) return v;
+  let head = parts[0] ? parts[0].split(':') : [], tail = parts.length === 2 && parts[1] ? parts[1].split(':') : [];
+  if (parts.length === 2) {
+    const fill = 8 - head.length - tail.length;
+    if (fill < 0) return v;
+    head = head.concat(new Array(fill).fill('0'), tail);
+  }
+  if (head.length !== 8) return v;
+  return head.map((g => g.replace(/^0+(?=.)/, '') || '0')).join(':');
+};
+// กติกาเทียบ: เท่ากันเป๊ะ (หลัง normalize) หรือขึ้นต้นด้วย prefix ของกฎแบบ * (ต้องตรงขอบเขต . หรือ : เท่านั้น)
+window.ipRuleMatch = function(ip, pattern) {
+  if (!ip || !pattern) return false;
+  const a = window.ipNorm(ip), pat = String(pattern).trim().toLowerCase();
+  if (pat.includes('*')) {
+    let pre = pat.replace(/\*+$/, '');
+    if (!pre) return false;
+    const sep = pre.slice(-1);
+    if (sep !== '.' && sep !== ':') return a.startsWith(pre);
+    // ปรับ prefix ให้รูปเดียวกับ IP ที่ normalize แล้ว (ตัด 0 นำหน้าแต่ละกลุ่ม)
+    pre = pre.slice(0, -1).split(sep).map((g => sep === '.' ? String(parseInt(g, 10) || 0) : g.replace(/^0+(?=.)/, '') || '0')).join(sep) + sep;
+    return a.startsWith(pre);
+  }
+  return a === window.ipNorm(pat);
+};
+window.ipAnyMatch = (ips, rules) => (ips || []).some((ip => (rules || []).some((x => window.ipRuleMatch(ip, x && x.ip)))));
+// ตรวจรูปแบบกฎที่กรอก → {ok, value(ปรับรูปแล้ว), err, warn}
+window.ipRuleValidate = function(raw) {
+  const v = String(raw == null ? '' : raw).trim().replace(/\s+/g, '').toLowerCase();
+  if (!v) return { ok: false, err: 'ยังไม่ได้กรอก IP' };
+  if (!/^[0-9a-f:.]+\*?$/.test(v)) return { ok: false, err: 'มีอักขระที่ไม่ใช่ IP' };
+  const oct = n => /^\d{1,3}$/.test(n) && +n <= 255;
+  if (/^[0-9.]+$/.test(v)) {
+    const p = v.split('.');
+    if (p.length !== 4 || !p.every(oct)) return { ok: false, err: 'IPv4 ต้องมี 4 ชุดตัวเลข 0–255 เช่น 49.228.10.55' };
+    if (p.some((x => x.length > 1 && x[0] === '0'))) return { ok: false, err: 'ห้ามมี 0 นำหน้า (049 → 49) เพราะระบบตรวจจะไม่มีวันตรงกัน' };
+    return { ok: true, value: window.ipNorm(v) };
+  }
+  if (/^[0-9.]+\*$/.test(v)) {
+    if (!/\.\*$/.test(v)) return { ok: false, err: 'ช่วง IPv4 ต้องลงท้ายด้วย .* เช่น 49.228.* (ห้าม 49.22*)' };
+    const p = v.slice(0, -2).split('.');
+    if (p.length < 1 || p.length > 3 || !p.every(oct)) return { ok: false, err: 'ช่วงต้องเป็น 1–3 ชุดตัวเลข แล้วตาม .*' };
+    if (p.some((x => x.length > 1 && x[0] === '0'))) return { ok: false, err: 'ห้ามมี 0 นำหน้า' };
+    const val = p.map((x => String(+x))).join('.') + '.*';
+    return { ok: true, value: val, warn: p.length === 1 ? `${val} กว้างมาก (≈16 ล้าน IP) แนะนำระบุอย่างน้อย 2 ชุด เช่น ${p[0]}.xx.*` : '' };
+  }
+  const range6 = v.endsWith('*');
+  const body = range6 ? v.slice(0, -1) : v;
+  if (range6 && !body.endsWith(':')) return { ok: false, err: 'ช่วง IPv6 ต้องลงท้ายด้วย :* เช่น 2405:9800:*' };
+  const core = range6 ? body.slice(0, -1) : body;
+  if (!core || (core.match(/::/g) || []).length > 1 || !/^[0-9a-f:]+$/.test(core) || /:::/.test(core)) return { ok: false, err: 'รูปแบบ IPv6 ไม่ถูกต้อง' };
+  const groups = core.split(':').filter(Boolean);
+  if (!groups.length || groups.length > 8 || groups.some((g => g.length > 4))) return { ok: false, err: 'IPv6 แต่ละกลุ่มมีได้ไม่เกิน 4 ตัว และไม่เกิน 8 กลุ่ม' };
+  if (range6) return { ok: true, value: groups.map((g => g.replace(/^0+(?=.)/, ''))).join(':') + ':*', warn: groups.length < 2 ? 'ช่วง IPv6 นี้กว้างมาก' : '' };
+  if (!core.includes('::') && groups.length !== 8) return { ok: false, err: 'IPv6 เต็มต้องมี 8 กลุ่ม หรือใช้ :: ย่อ' };
+  const n = window.ipNorm(core);
+  if (n.split(':').length !== 8) return { ok: false, err: 'รูปแบบ IPv6 ไม่ถูกต้อง' };
+  return { ok: true, value: n };
+};
+
 window.serverNow = function() {
   return new Date(Date.now() + (window._srvOffset || 0));
 };
@@ -857,6 +926,13 @@ document.addEventListener('DOMContentLoaded', (async () => {
           showLogin();
           return;
         }
+      } catch (e) {}
+    }
+    // เปิดบังคับ IP อยู่ → รีเฟรชหน้าก็ต้องผ่านรายการ (เดิมคืน session ให้เลยโดยไม่เช็ค)
+    if (appDB && currentUser && currentUser.id && typeof window.ipWhitelistGate === 'function') {
+      try {
+        const gate = await window.ipWhitelistGate(currentUser, 'restore');
+        if (gate === false) return;
       } catch (e) {}
     }
     setTimeout((() => {

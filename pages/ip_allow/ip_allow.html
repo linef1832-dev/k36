@@ -136,7 +136,7 @@
                     <div class="ia-card-b">
                         <div class="ia-add">
                             <input id="ipAllowNewIp" type="text" class="ia-input ia-mono" placeholder="49.228.10.55 หรือ 49.228.*" aria-label="IP" onkeydown="if(event.key==='Enter')ipAllowAdd()">
-                            <input id="ipAllowNewNote" type="text" class="ia-input" placeholder="หมายเหตุ เช่น ออฟฟิศชั้น 2" aria-label="หมายเหตุ" onkeydown="if(event.key==='Enter')ipAllowAdd()">
+                            <input id="ipAllowNewNote" type="text" class="ia-input" maxlength="80" placeholder="หมายเหตุ เช่น ออฟฟิศชั้น 2" aria-label="หมายเหตุ" onkeydown="if(event.key==='Enter')ipAllowAdd()">
                             <button onclick="ipAllowAdd()" class="ia-btn primary"><span class="material-icons">add</span>เพิ่ม</button>
                         </div>
                         <div class="ia-hint">ใส่ <code>*</code> ท้าย IP เพื่ออนุญาตทั้งช่วง เช่น <code>184.22.*</code> = ทุก IP ที่ขึ้นต้นด้วย 184.22.</div>
