@@ -338,8 +338,8 @@ window.executeSaveSettings = async function() {
         quotaN: parseInt(qN),
         start: _st, end: _en, quota: _qt,
         viewMonth: viewMonth,
-        startDay: parseInt(sDay),
-        endDay: parseInt(eDay)
+        startDay: parseInt(sDay) || '',
+        endDay: parseInt(eDay) || ''
       };
     const updates = [ {
       key: `${dept}_quota`,

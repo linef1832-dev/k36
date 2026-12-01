@@ -449,6 +449,8 @@ window.checkBookingWindow = function(targetShift) {
   };
   if (targetShift) {
     if (s.isOpen) return true;
+    // คนที่กะ = ทุกกะ/อิสระ (ไม่ผูกกะ) → จองได้เมื่อมีรอบของกะใดกะหนึ่งเปิดอยู่ (เดิมถูกปิดตลอดเพราะหาเวลาของ "all" ไม่เจอ)
+    if (targetShift === 'all' || targetShift === 'กะอิสระ') return window.getShifts('leave').some((sd => getStatus(sd.short, window.lvStart(s, sd.id), window.lvEnd(s, sd.id)).isOpen));
     const _tid = window.isShiftId(targetShift) ? targetShift : (window.getShifts().find((sd => targetShift.includes(sd.short))) || {}).id;
     return getStatus(targetShift, window.lvStart(s, _tid), window.lvEnd(s, _tid)).isOpen;
   }
