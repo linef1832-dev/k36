@@ -307,7 +307,7 @@ window.saveFileData = async function(e) {
     return window.saveFileData(e);
   }
   const withTimeout = (promise, ms, label) => Promise.race([ promise, new Promise((_, rej) => setTimeout(() => rej(new Error(`${label} ใช้เวลานานเกินไป (เกิน ${Math.round(ms / 1e3)} วินาที)\n\n• ไฟล์อาจใหญ่เกินไป หรือเน็ตช้า\n• ลองย่อไฟล์ให้เล็กลง แล้วอัปใหม่`)), ms)) ]);
-  const MAX_MB = 480;
+  const MAX_MB = 2000; // เพดานต่อไฟล์ (Supabase Storage รับได้ถึง 5 GB ต่อไฟล์เมื่อตั้งค่าเป็น Pro) · ปรับได้ที่นี่
   const allFiles = fileInput && fileInput.files ? Array.from(fileInput.files) : [];
   const coverFiles = coverInput && coverInput.files ? Array.from(coverInput.files) : [];
   const tooBig = [ ...allFiles, ...coverFiles ].find(f => f.size > MAX_MB * 1024 * 1024);
@@ -332,7 +332,7 @@ window.saveFileData = async function(e) {
         setUp(`ไฟล์ ${index + 1}/${allFiles.length}: ${file.name} (${mb.toFixed(1)} MB)${mb > 30 ? '\nไฟล์ใหญ่ อาจใช้เวลาสักครู่ อย่าปิดหน้านี้นะครับ' : ''}`);
         const fileExt = file.name.split('.').pop();
         const fileName = `app_${Date.now()}_${Math.floor(Math.random() * 1e3)}_${index}.${fileExt}`;
-        const limitMs = Math.min(18e5, Math.max(18e4, mb * 1e4));
+        const limitMs = Math.min(72e5, Math.max(3e5, mb * 2e4)); // รออย่างน้อย 5 นาที · เผื่อ 20 วิ/MB (เน็ต ~0.4 Mbps) · สูงสุด 2 ชม.
         // ไฟล์ในคลังคือของจริงให้คนโหลดไปใช้ → อัปต้นฉบับทั้งก้อน ไม่ย่อรูป (รูปปกเท่านั้นที่ย่อ)
         const { error: uploadError } = await withTimeout(appDB.storage.from('staff_images').upload(`files/${fileName}`, file, { cacheControl: '3600', upsert: false }), limitMs, `อัปโหลด "${file.name}"`);
         if (uploadError) throw new Error(`อัปโหลดไฟล์ ${file.name} ไม่สำเร็จ: ${uploadError.message || ''}`);
@@ -419,14 +419,22 @@ async function _filesTrackDownload(f) {
   renderCategoryTabs();
   renderFilesGrid();
   try {
-    const [ dl, logs ] = await Promise.all([ _filesReadKey('app_files_downloads', {}), _filesReadKey('app_files_logs', []) ]);
-    const d = dl && typeof dl === 'object' ? dl : {};
-    d[f.id] = (Number(d[f.id]) || 0) + 1;
-    const l = [ { file_id: f.id, file_title: f.title, user, ts: Date.now() }, ...(Array.isArray(logs) ? logs : []) ].slice(0, 500);
-    await Promise.all([ appDB.from('settings').upsert([ { key: 'app_files_downloads', value: JSON.stringify(d) } ]), appDB.from('settings').upsert([ { key: 'app_files_logs', value: JSON.stringify(l) } ]) ]);
-    globalFilesDownloads = d;
-    globalFilesLogs = l;
-    _filesSaveSnapshot();
+    // นับแบบ atomic ที่ฝั่งฐานข้อมูล (sql/app_files_track_download.sql) → หลายคนกดพร้อมกันก็นับครบ · ถ้ายังไม่ได้ติดตั้ง RPC ใช้วิธีเดิม
+    let viaRpc = false;
+    try {
+      const r = await appDB.rpc('app_files_track_download', { p_file_id: String(f.id), p_title: String(f.title || ''), p_user: String(user) });
+      if (!r.error && r.data && r.data.ok) viaRpc = true;
+    } catch (e) {}
+    if (!viaRpc) {
+      const [ dl, logs ] = await Promise.all([ _filesReadKey('app_files_downloads', {}), _filesReadKey('app_files_logs', []) ]);
+      const d = dl && typeof dl === 'object' ? dl : {};
+      d[f.id] = (Number(d[f.id]) || 0) + 1;
+      const l = [ { file_id: f.id, file_title: f.title, user, ts: Date.now() }, ...(Array.isArray(logs) ? logs : []) ].slice(0, 1000);
+      await Promise.all([ appDB.from('settings').upsert([ { key: 'app_files_downloads', value: JSON.stringify(d) } ]), appDB.from('settings').upsert([ { key: 'app_files_logs', value: JSON.stringify(l) } ]) ]);
+      globalFilesDownloads = d;
+      globalFilesLogs = l;
+      _filesSaveSnapshot();
+    }
   } catch (e) {
     console.error('log error:', e);
   }
@@ -480,9 +488,9 @@ window.openFilesDownloadLog = function() {
   const top = Object.entries(summary).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const medal = [ '#E8C15A', '#cbd5e1', '#d08a4e' ];
   const topHtml = top.map(([ t, n ], i) => `<div style="display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:var(--k-sunk);border:1px solid var(--k-line);margin-bottom:6px"><span style="width:24px;height:24px;border-radius:99px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;background:${medal[i] || 'var(--k-panel)'};color:${i < 3 ? '#1b1406' : 'var(--k-mute)'}">${i + 1}</span><span style="flex:1;min-width:0;font-weight:800;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_fEsc(t)}</span><b style="color:var(--k-green-tx)">${n} ครั้ง</b></div>`).join('');
-  const logHtml = globalFilesLogs.slice(0, 100).map(l => {
+  const logHtml = globalFilesLogs.map(l => {
     const t = new Date(l.ts).toLocaleString('th-TH', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-    return `<div style="display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--k-line)"><span class="material-icons" style="font-size:16px;color:#10b981">download</span><span style="flex:1;min-width:0;font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_fEsc(l.file_title)}</span><span style="font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:99px;background:rgba(59,130,246,.14);color:#3b82f6">${_fEsc(l.user)}</span><span style="font-size:11px;color:var(--k-mute);white-space:nowrap">${_fEsc(t)}</span></div>`;
+    return `<div class="fa-logrow" data-q="${_fEsc(String(l.file_title || '').toLowerCase() + ' ' + String(l.user || '').toLowerCase())}" style="display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--k-line)"><span class="material-icons" style="font-size:16px;color:#10b981">download</span><span style="flex:1;min-width:0;font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_fEsc(l.file_title)}</span><span style="font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:99px;background:rgba(59,130,246,.14);color:#3b82f6">${_fEsc(l.user)}</span><span style="font-size:11px;color:var(--k-mute);white-space:nowrap">${_fEsc(t)}</span></div>`;
   }).join('');
-  Swal.fire({ html: `<div style="text-align:left"><div style="font-weight:900;font-size:16px;margin-bottom:10px">ไฟล์ยอดนิยม</div>${topHtml}<div style="font-weight:900;font-size:15px;margin:16px 0 6px">ประวัติล่าสุด 100 รายการ</div><div style="max-height:45vh;overflow-y:auto">${logHtml}</div></div>`, showConfirmButton: false, showCloseButton: true, width: '620px' });
+  Swal.fire({ html: `<div style="text-align:left"><div style="font-weight:900;font-size:16px;margin-bottom:10px">ไฟล์ยอดนิยม</div>${topHtml}<div style="display:flex;align-items:center;gap:8px;margin:16px 0 6px"><div style="font-weight:900;font-size:15px">ประวัติ ${globalFilesLogs.length.toLocaleString()} รายการล่าสุด</div><input type="text" placeholder="กรองชื่อไฟล์ / คน" oninput="(function(q){document.querySelectorAll('.fa-logrow').forEach(function(r){r.style.display=!q||r.dataset.q.indexOf(q)>-1?'':'none'})})(this.value.trim().toLowerCase())" style="margin-left:auto;width:180px;padding:6px 10px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx);font-size:12px;outline:none"></div><div style="max-height:45vh;overflow-y:auto">${logHtml}</div></div>`, showConfirmButton: false, showCloseButton: true, width: '620px' });
 };
