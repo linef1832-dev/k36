@@ -18,8 +18,41 @@ const oa_pad = n => String(n).padStart(2, '0');
 
 const oa_iso = d => `${d.getFullYear()}-${oa_pad(d.getMonth() + 1)}-${oa_pad(d.getDate())}`;
 
+const oa_now = () => typeof window.serverNow === 'function' ? window.serverNow() : new Date;
+
+// (1) คีย์พนักงาน: มี user_id ใช้ user_id · ไม่มี (ชื่อจาก BIZ Checker) ใช้ชื่อ — เดิมทุกคนที่ไม่มี user_id ถูกยุบเป็น "null" คนเดียว
+const oa_ukey = r => r.user_id != null && r.user_id !== '' ? String(r.user_id) : 'u:' + String(r.username || '').toLowerCase().trim();
+
+// (3) กะจากตั้งค่าระบบ (ไม่ฮาร์ดโค้ด เช้า/กลาง/ดึก): คืน suffix ของกะ เช่น "เช้า" · '' = หาไม่เจอ
+function oa_shiftNorm(name) {
+  const v = String(name || '').trim();
+  if (!v) return '';
+  const all = typeof window.getShifts === 'function' ? window.getShifts() : [];
+  const suf = d => typeof window.shiftSuffix === 'function' ? window.shiftSuffix(d.id) : String(d.id || '').replace(/^กะ/, '');
+  let d = all.find((x => v === x.id || v === x.label || v === suf(x) || v === x.short));
+  if (!d) d = all.slice().sort(((a, b) => String(b.short || '').length - String(a.short || '').length)).find((x => x.short && v.includes(x.short)));
+  if (d) return suf(d);
+  // กติกาเดิม (เผื่อยังไม่ได้ตั้งกะในระบบ) — "บ่าย" นับเป็นกะกลาง
+  return /เช้า/.test(v) ? 'เช้า' : /กลาง|บ่าย/.test(v) ? 'กลาง' : /ดึก/.test(v) ? 'ดึก' : '';
+}
+function oa_shiftList() {
+  const all = typeof window.getShifts === 'function' ? window.getShifts() : [];
+  const out = all.map((d => typeof window.shiftSuffix === 'function' ? window.shiftSuffix(d.id) : String(d.id || '').replace(/^กะ/, ''))).filter(Boolean);
+  return out.length ? out : [ 'เช้า', 'กลาง', 'ดึก' ];
+}
+
+// (14) ชื่อแผนกจากรายการแผนกกลาง (รหัส → ชื่อ) ถ้าไม่รู้จักใช้ค่าดิบ
+function oa_deptName(raw) {
+  const v = String(raw || '').trim();
+  if (!v) return '-';
+  try { if (typeof window.deptLabel === 'function') { const l = window.deptLabel(v); if (l) return l; } } catch (e) {}
+  return v;
+}
+
+const OA_MAX_DAYS = 92;
+
 function oa_workDate(off = 0) {
-  const t = new Date;
+  const t = oa_now();
   if (t.getHours() < 8) t.setDate(t.getDate() - 1);
   t.setDate(t.getDate() + off);
   return oa_iso(t);
@@ -47,7 +80,8 @@ const oa_time = ts => {
   }
 };
 
-const oa_can = p => typeof canPerm === 'function' ? canPerm(p) : true;
+const oa_can = p => typeof canPerm === 'function' ? !!canPerm(p) : false;
+const oa_alert = (title, text, icon) => window.Swal ? Swal.fire({ icon: icon || 'info', title: title, text: text || '', timer: 2500, showConfirmButton: false }) : alert(title + (text ? '\n' + text : ''));
 
 const oa_isCurrent = () => !window._currentPageName || window._currentPageName === 'oa_chat';
 
@@ -94,6 +128,14 @@ window.oa_setRange = function(r, noLoad) {
   } else {
     if (!f.value || !t.value) return;
     if (f.value > t.value) t.value = f.value;
+    // (5) เพดานช่วงที่เลือกเอง — กว้างเกินจะดึงข้อมูลหลายแสนแถวจนค้าง
+    const span = Math.round((new Date(t.value + 'T00:00:00') - new Date(f.value + 'T00:00:00')) / 864e5) + 1;
+    if (span > OA_MAX_DAYS) {
+      const nf = new Date(t.value + 'T00:00:00');
+      nf.setDate(nf.getDate() - (OA_MAX_DAYS - 1));
+      f.value = oa_iso(nf);
+      if (window.Swal) Swal.fire({ icon: 'info', title: `เลือกได้สูงสุด ${OA_MAX_DAYS} วัน`, text: `ปรับวันเริ่มเป็น ${oa_fmtRange(f.value, f.value)} ให้แล้ว`, timer: 2500, showConfirmButton: false });
+    }
   }
   o.range = r;
   o._rangeDay = oa_workDate(0);
@@ -141,9 +183,8 @@ async function oa_fetchReplies(f, t, since) {
       count: 'exact'
     } : undefined).gte('work_date', f).lte('work_date', t);
     if (since) qy = qy.gte('last_at', since);
-    return qy.order('first_at', {
-      ascending: true
-    });
+    // (2) เรียงให้คงที่ทุกหน้า (คีย์ไม่ซ้ำ = work_date,user_id,oa_id,chat_id) — เรียงแค่ first_at แถวเวลาเท่ากันจะสลับหน้าแล้วหลุด
+    return qy.order('first_at', { ascending: true }).order('chat_id', { ascending: true }).order('oa_id', { ascending: true }).order('user_id', { ascending: true, nullsFirst: true });
   };
   const first = await q(true).range(0, PAGE - 1);
   if (first.error) throw first.error;
@@ -185,24 +226,34 @@ function oa_dedupe(all) {
 }
 
 async function oa_fetchShifts(f, t) {
-  try {
-    const sm = {};
+  const sm = {};
+  const once = async () => {
     let off = 0;
     for (;;) {
-      const {data: data, error: error} = await window.appDB.from('schedules').select('work_date, staff_name, shift_name').gte('work_date', f).lte('work_date', t).range(off, off + 999);
-      if (error) break;
+      const {data: data, error: error} = await window.appDB.from('schedules').select('work_date, staff_name, shift_name').gte('work_date', f).lte('work_date', t).order('work_date', { ascending: true }).order('staff_name', { ascending: true }).order('shift_name', { ascending: true }).range(off, off + 999);
+      if (error) throw error;
       (data || []).forEach((r => {
-        const s = r.shift_name || '';
-        const sh = /เช้า/.test(s) ? 'เช้า' : /กลาง|บ่าย/.test(s) ? 'กลาง' : /ดึก/.test(s) ? 'ดึก' : '';
+        const sh = oa_shiftNorm(r.shift_name);
         if (sh) sm[(r.staff_name || '').toLowerCase().trim() + '|' + r.work_date] = sh;
       }));
       if (!data || data.length < 1e3) break;
       off += 1e3;
     }
-    return sm;
+  };
+  // (4) เดิม error กลางทาง = หยุดเงียบ ได้กะครึ่งเดียว → ลองใหม่ 1 ครั้ง ไม่ได้ก็ติดธงให้รอบ refresh ถัดไปโหลดเต็ม + บอกผู้ใช้
+  try {
+    await once();
+    window._oa._shiftPartial = false;
   } catch (e) {
-    return {};
+    try {
+      Object.keys(sm).forEach((k => delete sm[k]));
+      await once();
+      window._oa._shiftPartial = false;
+    } catch (e2) {
+      window._oa._shiftPartial = true;
+    }
   }
+  return sm;
 }
 
 async function oa_fetchSites(f, t) {
@@ -310,7 +361,7 @@ function oa_fmtRange(f, t) {
   return `${day(f)} ${mon(f)}${yr(f)} – ${day(t)} ${mon(t)}${yr(t)}`;
 }
 
-const oa_nowHM = () => (new Date).toLocaleTimeString('th-TH', {
+const oa_nowHM = () => oa_now().toLocaleTimeString('th-TH', {
   hour: '2-digit',
   minute: '2-digit'
 });
@@ -342,11 +393,25 @@ window.oa_load = async function(opts = {}) {
       sm: o.shiftMap,
       wm: o.siteMap
     };
-    o.rows = rows;
-    o._loadedFrom = f;
-    o._loadedTo = t;
-    o.shiftMap = sm;
-    o.siteMap = wm;
+    // ช่วงใหม่ต่อเนื่อง/ซ้อนกับช่วงที่มีอยู่ → รวมกัน (ใช้ตอนต่อ "วันนี้" ท้ายแคชเมื่อวาน) ไม่ต่อเนื่อง → แทนที่ทั้งหมดแบบเดิม
+    const dayAfter = v => { const d = new Date(v + 'T00:00:00'); d.setDate(d.getDate() + 1); return oa_iso(d); };
+    const contiguous = !!o._loadedFrom && f <= dayAfter(o._loadedTo) && t >= o._loadedFrom && !(f <= o._loadedFrom && t >= o._loadedTo);
+    if (contiguous) {
+      const inNew = k => { const d = k.slice(k.lastIndexOf('|') + 1); return d >= f && d <= t; };
+      o.rows = o.rows.filter((r => r.work_date < f || r.work_date > t)).concat(rows);
+      Object.keys(o.shiftMap).forEach((k => { if (inNew(k)) delete o.shiftMap[k]; }));
+      Object.keys(o.siteMap).forEach((k => { if (inNew(k)) delete o.siteMap[k]; }));
+      Object.assign(o.shiftMap, sm);
+      Object.assign(o.siteMap, wm);
+      o._loadedFrom = o._loadedFrom < f ? o._loadedFrom : f;
+      o._loadedTo = o._loadedTo > t ? o._loadedTo : t;
+    } else {
+      o.rows = rows;
+      o._loadedFrom = f;
+      o._loadedTo = t;
+      o.shiftMap = sm;
+      o.siteMap = wm;
+    }
     oa_bump();
     o._fullAt = Date.now();
     o._cursor = oa_maxLast(rows);
@@ -354,7 +419,7 @@ window.oa_load = async function(opts = {}) {
     o._viewTo = document.getElementById('oaTo').value;
     const lst = document.getElementById('oaList');
     if (lst) lst.style.opacity = '';
-    oa_setUpdated('อัปเดต ' + oa_nowHM());
+    oa_setUpdated('อัปเดต ' + oa_nowHM() + (o._shiftPartial ? ' · โหลดตารางกะไม่ครบ จะลองใหม่' : ''), !!o._shiftPartial);
     let draw = true;
     if (opts.bg && !usersChanged) {
       const a = o._viewFrom, z = o._viewTo, inV = r => r.work_date >= a && r.work_date <= z;
@@ -388,11 +453,17 @@ window.oa_load = async function(opts = {}) {
 };
 
 async function oa_loadFast() {
-  const today = oa_workDate(0);
+  const o = window._oa, today = oa_workDate(0);
   await window.oa_load({
     span: [ today, today ]
   });
-  if (window._oa._loadedTo === today) oa_loadBackground();
+  if (o._loadedTo === today) {
+    if (o._cacheStale) {
+      o._cacheStale = false;
+      await window.oa_refresh('full');
+    }
+    oa_loadBackground();
+  }
 }
 
 function oa_loadBackground() {
@@ -493,8 +564,10 @@ function oa_saveCache(now) {
 }
 
 function oa_applyCache(c) {
-  const o = window._oa, today = oa_workDate(0);
-  if (!c || c.v !== 1 || !c.uid || c.uid !== oa_uid() || c.to !== today || !Array.isArray(c.rows)) return false;
+  const o = window._oa, today = oa_workDate(0), yday = oa_workDate(-1);
+  // (18) แคชของเมื่อวานยังใช้ได้ (วันเก่าไม่เปลี่ยนแล้ว) — โหลดแค่วันนี้ต่อท้าย แล้ว refresh เต็ม 2 วันล่าสุด
+  if (!c || c.v !== 1 || !c.uid || c.uid !== oa_uid() || (c.to !== today && c.to !== yday) || !Array.isArray(c.rows)) return false;
+  o._cacheStale = c.to !== today;
   o.rows = c.rows;
   o._loadedFrom = c.from;
   o._loadedTo = c.to;
@@ -557,7 +630,7 @@ window.oa_refresh = async function(mode) {
   const today = oa_workDate(0);
   if (o._loadedTo < today) return;
   const rf = [ oa_workDate(-1), o._loadedFrom ].sort()[1], rt = today;
-  const full = mode === 'full' || mode === true || !o._cursor || mode !== 'light' && (!o._fullAt || Date.now() - o._fullAt > OA_FULL_EVERY);
+  const full = mode === 'full' || mode === true || !o._cursor || !!o._shiftPartial || mode !== 'light' && (!o._fullAt || Date.now() - o._fullAt > OA_FULL_EVERY);
   const myReq = o._reqId;
   o._refreshing = true;
   try {
@@ -613,7 +686,7 @@ window.oa_refresh = async function(mode) {
       }
       changed = changed || newUsers;
     }
-    oa_setUpdated('อัปเดต ' + oa_nowHM());
+    oa_setUpdated('อัปเดต ' + oa_nowHM() + (o._shiftPartial ? ' · โหลดตารางกะไม่ครบ จะลองใหม่' : ''), !!o._shiftPartial);
     if (changed) {
       oa_bump();
       window.oa_render();
@@ -663,7 +736,7 @@ function oa_der(r) {
   const s = o.siteMap[un.toUpperCase().trim() + '|' + r.work_date];
   r._st = s && s.size ? [ ...s ] : OA_NOSITE;
   const u = o.users[String(r.user_id)];
-  r._dp = u && u.department || '-';
+  r._dp = oa_deptName(u && u.department);
   r._nm = u && (u.username || u.name) || r.username || String(r.user_id);
   r._q = (r._nm + '\u0001' + String(r.chat_name || '')).toLowerCase();
   r._dv = o._dv;
@@ -776,7 +849,9 @@ function oa_renderChips(inView) {
   if (sh) {
     const cnt = count(oa_shiftOf);
     const sNone = nS;
-    sh.innerHTML = allChip('shift', o.shift, total) + [ 'เช้า', 'กลาง', 'ดึก' ].map((k => chip('', o.shift === k, 'oa_setShift', k, 'กะ' + k, cnt[k] || 0))).join('') + noneChip('oa_setShift', o.shift, sNone);
+    const shifts = oa_shiftList();
+    if (o.shift !== 'ALL' && o.shift !== N && !shifts.includes(o.shift)) o.shift = 'ALL';
+    sh.innerHTML = allChip('shift', o.shift, total) + shifts.map((k => chip('', o.shift === k, 'oa_setShift', k, 'กะ' + k, cnt[k] || 0))).join('') + noneChip('oa_setShift', o.shift, sNone);
   }
   const st = document.getElementById('oaSiteChips');
   if (st) {
@@ -830,10 +905,11 @@ const oa_ts = v => {
 function oa_lastLabel(v) {
   const t = oa_ts(v);
   if (!t) return '-';
-  const mins = Math.floor((Date.now() - t) / 6e4), hm = oa_time(v);
+  const nowMs = oa_now().getTime();
+  const mins = Math.floor((nowMs - t) / 6e4), hm = oa_time(v);
   if (mins >= 0 && mins < 1) return hm + ' · เมื่อสักครู่';
   if (mins >= 1 && mins < 60) return hm + ` · ${mins} นาทีที่แล้ว`;
-  const d = new Date(t), now = new Date;
+  const d = new Date(t), now = new Date(nowMs);
   if (d.toDateString() === now.toDateString()) return hm;
   return d.toLocaleDateString('th-TH', {
     day: 'numeric',
@@ -854,7 +930,7 @@ window.oa_render = function() {
   const rows = oa_filtered(inView);
   const by = {};
   rows.forEach((r => {
-    const k = String(r.user_id);
+    const k = oa_ukey(r);
     const x = by[k] || (by[k] = {
       name: oa_nameOf(r),
       dept: oa_deptOf(r),
@@ -864,7 +940,7 @@ window.oa_render = function() {
     });
     x.n++;
     x.rows.push(r);
-    if (!x.last || r.last_at > x.last) x.last = r.last_at;
+    if (!x.last || oa_ts(r.last_at) > oa_ts(x.last)) x.last = r.last_at;
   }));
   const list = Object.entries(by).sort(((a, b) => b[1].n - a[1].n || a[1].name.localeCompare(b[1].name, 'th')));
   const total = rows.length, people = list.length, max = list.length ? list[0][1].n : 1;
@@ -977,7 +1053,7 @@ window.oa_setTab = function(tb) {
   const fp = document.querySelector('#oaApp .oa-fp');
   if (fp) fp.style.display = tb === 'act' || tb === 'read' ? 'none' : '';
   if (tb === 'act') oa_loadAct();
-  if (tb === 'read') oa_loadRead(true);
+  if (tb === 'read') { window._oaRead._stale = false; oa_loadRead(true); }
   if (tb === 'rank' && o._list) oa_renderRank(o._list, o._max || 1);
 };
 
@@ -1004,7 +1080,7 @@ window.oa_drawChats = function(id) {
   const x = (window._oa._byUser || {})[id];
   if (!x) return;
   const PER = 10;
-  const all = x.rows.slice().sort(((a, b) => String(b.last_at || b.first_at).localeCompare(String(a.last_at || a.first_at))));
+  const all = x.rows.slice().sort(((a, b) => oa_ts(b.last_at || b.first_at) - oa_ts(a.last_at || a.first_at)));
   const pages = Math.max(1, Math.ceil(all.length / PER));
   let p = window._oa._chatPage[id] || 0;
   if (p >= pages) p = pages - 1;
@@ -1072,7 +1148,7 @@ function oa_summaryBySite(rows) {
       people: {},
       total: 0
     });
-    const k = String(r.user_id);
+    const k = oa_ukey(r);
     (s.people[k] = s.people[k] || {
       name: oa_nameOf(r),
       n: 0
@@ -1087,7 +1163,7 @@ function oa_summaryBySite(rows) {
 }
 
 function oa_summaryByShift(rows) {
-  const ORDER = [ 'เช้า', 'กลาง', 'ดึก', '' ], g = {};
+  const ORDER = oa_shiftList().concat(['']), g = {};
   rows.forEach((r => {
     const s = oa_shiftOf(r);
     (g[s] = g[s] || []).push(r);
@@ -1096,7 +1172,7 @@ function oa_summaryByShift(rows) {
     label: s ? 'กะ' + s : 'ไม่ระบุกะ (ไม่มีในตารางกะ)',
     short: s ? 'กะ' + s : 'ไม่ระบุกะ',
     total: g[s].length,
-    people: new Set(g[s].map((r => String(r.user_id)))).size,
+    people: new Set(g[s].map(oa_ukey)).size,
     sites: oa_summaryBySite(g[s])
   })));
 }
@@ -1133,7 +1209,9 @@ function oa_loadExcelJS() {
 
 function oa_fileName(ext) {
   const o = window._oa;
-  return (o._viewFrom === o._viewTo ? `สรุปแชท-OA_${o._viewFrom}` : `สรุปแชท-OA_${o._viewFrom}_ถึง_${o._viewTo}`) + '.' + ext;
+  const f = o._viewFrom || (document.getElementById('oaFrom') || {}).value || oa_workDate(0);
+  const t = o._viewTo || (document.getElementById('oaTo') || {}).value || f;
+  return (f === t ? `สรุปแชท-OA_${f}` : `สรุปแชท-OA_${f}_ถึง_${t}`) + '.' + ext;
 }
 
 function oa_download(blob, name) {
@@ -1146,12 +1224,12 @@ function oa_download(blob, name) {
 
 window.oa_exportCSV = async function() {
   if (!oa_can('oa_chat_export')) {
-    alert('ไม่มีสิทธิ์ดาวน์โหลด');
+    oa_alert('ไม่มีสิทธิ์ดาวน์โหลด', '', 'error');
     return;
   }
   const rows = oa_filtered();
   if (!rows.length) {
-    alert('ไม่มีข้อมูลในช่วง/ตัวกรองที่เลือก');
+    oa_alert('ไม่มีข้อมูลในช่วง/ตัวกรองที่เลือก', '', 'warning');
     return;
   }
   const o = window._oa, groups = oa_summaryByShift(rows);
@@ -1168,9 +1246,11 @@ window.oa_exportCSV = async function() {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     }), oa_fileName('xlsx'));
   } catch (e) {
+    console.warn('[OA] xlsx failed → csv', e);
     oa_download(new Blob([ '\ufeff' + oa_buildCsv(groups, rows, dateTxt, note) ], {
       type: 'text/csv;charset=utf-8'
     }), oa_fileName('csv'));
+    oa_alert('สร้างไฟล์ Excel ไม่สำเร็จ', 'ให้ไฟล์ CSV แทน (เปิดด้วย Excel ได้เหมือนกัน)', 'warning');
   } finally {
     if (btn) {
       btn.disabled = false;
@@ -1380,7 +1460,7 @@ async function oa_buildXlsx(ExcelJS, groups, rows, dateTxt, note) {
   total(ws, r, 3, 'รวมทุกกะ', rows.length, 'grand');
   const by = {};
   rows.forEach((x => {
-    const k = String(x.user_id);
+    const k = oa_ukey(x);
     const p = by[k] || (by[k] = {
       name: oa_nameOf(x),
       n: 0,
@@ -1389,7 +1469,7 @@ async function oa_buildXlsx(ExcelJS, groups, rows, dateTxt, note) {
     p.n++;
     p.shifts.add(oa_shiftOf(x) || '-');
   }));
-  const order = [ 'เช้า', 'กลาง', 'ดึก', '-' ];
+  const order = oa_shiftList().concat(['-']);
   const all = Object.values(by).sort(((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'th')));
   const ws2 = wb.addWorksheet('รวมทุกคน', {
     views: [ {
@@ -1530,11 +1610,11 @@ window.oa_loadAct = async function (force) {
     A._reqId = (A._reqId || 0) + 1; const myReq = A._reqId;
     try {
         const PAGE = 1000;
-        // โหลดย้อนไปอีก 30 วันก่อนช่วงที่เลือก เพื่อให้รู้ว่าแชทไหน "ยังติดป้ายค้างอยู่" (ใส่ไว้ก่อนช่วงนี้แต่ยังไม่เอาออก)
-        const d0 = new Date(f + 'T12:00:00'); d0.setDate(d0.getDate() - 30);
+        // โหลดย้อนไปอีก 90 วันก่อนช่วงที่เลือก (6: เดิม 30) เพื่อให้รู้ว่าแชทไหน "ยังติดป้ายค้างอยู่" (ใส่ไว้ก่อนช่วงนี้แต่ยังไม่เอาออก)
+        const d0 = new Date(f + 'T12:00:00'); d0.setDate(d0.getDate() - 90);
         const p2 = n => String(n).padStart(2, '0');
         const f0 = d0.getFullYear() + '-' + p2(d0.getMonth() + 1) + '-' + p2(d0.getDate());
-        const q = (withCount) => window.appDB.from('oa_actions').select('work_date, username, action, oa_name, chat_id, chat_name, acted_at', withCount ? { count: 'exact' } : undefined).gte('work_date', f0).lte('work_date', t).order('acted_at', { ascending: false });
+        const q = (withCount) => window.appDB.from('oa_actions').select('work_date, username, action, oa_name, chat_id, chat_name, acted_at', withCount ? { count: 'exact' } : undefined).gte('work_date', f0).lte('work_date', t).order('acted_at', { ascending: false }).order('chat_id', { ascending: true }).order('username', { ascending: true }).order('action', { ascending: true });
         const first = await q(true).range(0, PAGE - 1);
         if (first.error) throw first.error;
         let all = first.data || [];
@@ -1551,6 +1631,8 @@ window.oa_loadAct = async function (force) {
                 for (;;) { const { data, error } = await q(false).range(off, off + PAGE - 1); if (error) throw error; all = all.concat(data || []); if (!data || data.length < PAGE) break; off += PAGE; }
             }
         }
+        // (7) ตารางจัดหน้าที่ของช่วงที่โหลด (รวม 30 วันก่อนหน้า) — โหลดใหม่เฉพาะเมื่อช่วงเปลี่ยน
+        if (!A.siteMap || A._smFrom !== f0 || A._smTo !== t) { A.siteMap = await oa_fetchSites(f0, t); A._smFrom = f0; A._smTo = t; }
         if (myReq !== A._reqId) return;
         A.rows = all; A._from = f; A._to = t; A.loaded = true; A._at = Date.now();
         oa_renderAct();
@@ -1565,13 +1647,14 @@ window.oa_setActSite = function (s) {
     oa_renderAct();
 };
 window.oa_renderAct = function () {
-    const o = window._oa, q = (document.getElementById('oaActSearch') || {}).value.toLowerCase();
+    const o = window._oa, q = String((document.getElementById('oaActSearch') || {}).value || '').toLowerCase();
     const rows = window._oaAct.rows.slice();
     const F = window._oaAct._from || '', T = window._oaAct._to || '';
-    const actSites = (r) => { const s = o.siteMap[(r.username||'').toUpperCase().trim()+'|'+r.work_date]; return s?[...s]:[]; };
+    // (7) เว็บของเคส: ใช้ตารางจัดหน้าที่ของช่วงที่แท็บนี้โหลดเอง (ย้อน 30 วัน) ก่อน แล้วค่อยของแท็บรายการแชท
+    const actSites = (r) => { const k = (r.username||'').toUpperCase().trim()+'|'+r.work_date; const s = (window._oaAct.siteMap || {})[k] || o.siteMap[k]; return s?[...s]:[]; };
     // 1) ประกอบเป็น "เคส" ก่อน: ใส่ป้าย → (เอาออก) = 1 เคส · กดซ้ำหลายครั้งในแชทเดียวไม่นับเพิ่ม
     const CASES = [], byChat = {};
-    rows.slice().sort((a,b)=>String(a.acted_at).localeCompare(String(b.acted_at))).forEach(x => {
+    rows.slice().sort((a,b)=>oa_ts(a.acted_at)-oa_ts(b.acted_at)).forEach(x => {
         const k = x.chat_id, open = byChat[k];
         if (x.action==='add' || x.action==='todo') {
             if (open && !open.remAt) return;                                    // ยังติดป้ายอยู่แล้ว กดใส่ซ้ำ → ไม่นับเคสใหม่
@@ -1583,7 +1666,7 @@ window.oa_renderAct = function () {
         }
     });
     // 2) ยังค้าง = แสดงเสมอ (ใส่ไว้วันไหนก็ตาม) · เอาออกแล้ว = เฉพาะที่เอาออกในช่วงวันที่ที่เลือก
-    let groups = CASES.filter(c => !c.remAt || (c.remDate >= F && c.remDate <= T)).map(c=>({ ...c, sortAt:c.remAt||c.addAt })).sort((a,b)=>String(b.sortAt).localeCompare(String(a.sortAt)));
+    let groups = CASES.filter(c => !c.remAt || (c.remDate >= F && c.remDate <= T)).map(c=>({ ...c, sortAt:c.remAt||c.addAt })).sort((a,b)=>oa_ts(b.sortAt)-oa_ts(a.sortAt));
     // 3) ชิปเว็บ นับเป็นเคส
     const siteCnt = {};
     groups.forEach(c => c.sites.forEach(s => { siteCnt[s] = (siteCnt[s] || 0) + 1; }));
@@ -1609,7 +1692,7 @@ window.oa_renderAct = function () {
         const nm = c.name || ('ลูกค้า '+String(c.chat_id).slice(-6)); const pending=!c.remAt;
         const addL = c.addAt ? `<div class="pc-ev"><span class="pc-badge add">📌 ใส่</span><b>${esc(c.addBy)}</b><span class="pc-t">${tm(c.addAt)}</span></div>` : '';
         const remL = c.remAt ? `<div class="pc-ev"><span class="pc-badge rem">↩️ เอาออก</span><b>${esc(c.remBy)}</b><span class="pc-t">${tm(c.remAt)}</span></div>` : `<div class="pc-ev pc-wait"><span class="pc-badge wait">⏳</span>ยังไม่มีใครเอาออก</div>`;
-        return `<div class="pc ${pending?'pc-pending':'pc-done'}"><div class="pc-head"><div class="pc-name"><button class="pc-copy" onclick="oa_copyName(event,'${esc(nm).replace(/'/g,"\\'")}')" title="คัดลอกชื่อ"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>${esc(nm)}${c.oa?`<span class="pc-oa">${esc(c.oa)}</span>`:''}</div></div><div class="pc-body">${addL}${remL}</div></div>`;
+        return `<div class="pc ${pending?'pc-pending':'pc-done'}"><div class="pc-head"><div class="pc-name"><button class="pc-copy" onclick="oa_copyName(event,'${oa_jsq(nm)}')" title="คัดลอกชื่อ"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>${esc(nm)}${c.oa?`<span class="pc-oa">${esc(c.oa)}</span>`:''}</div></div><div class="pc-body">${addL}${remL}</div></div>`;
     };
     const PER = window.OA_ACT_PER || 20;
     const akey = [o.actSite, q, window._oaAct._from, window._oaAct._to].join('|');
@@ -1627,8 +1710,12 @@ window.oa_renderAct = function () {
 window.OA_READ_MIN = window.OA_READ_MIN || 10;
 window._oaRead = window._oaRead || { rows: [], loaded: false };
 
+// (15) อยู่แท็บอื่น: โหลดเบาๆ ทุก 2 นาทีพอ (ไว้ให้ตัวเลขบนแท็บอัปเดต) · อยู่แท็บนี้: ทุก 30 วิเหมือนเดิม
 window.oa_readTick = function () {
     if (!oa_isCurrent() || document.hidden) return;
+    const R = window._oaRead;
+    if (window._oa.tab !== 'read' && R.loaded && Date.now() - (R._at || 0) < 2 * 60000 && !R._stale) return;
+    R._stale = false;
     oa_loadRead();
 };
 
@@ -1677,7 +1764,7 @@ window.oa_loadRead = async function (force) {
         const fetchAll = async (mk) => {
             const out = [];
             for (let i = 0; i < MAXP; i++) {
-                const { data, error } = await mk().order('opened_at', { ascending: false }).range(i * PAGE, (i + 1) * PAGE - 1);
+                const { data, error } = await mk().order('opened_at', { ascending: false }).order('id', { ascending: false }).range(i * PAGE, (i + 1) * PAGE - 1);
                 if (error) throw error;
                 out.push(...(data || []));
                 if (!data || data.length < PAGE) return { rows: out, cut: false };
@@ -1714,8 +1801,14 @@ function oa_siteOfOa(oaName) {
     if (map[nm]) return map[nm];
     const norm = v => String(v || '').toUpperCase().replace(/[^A-Z0-9ก-๙]/g, '');
     const n = norm(nm);
-    const teams = (typeof TEAM_LIST !== 'undefined' && Array.isArray(TEAM_LIST) ? TEAM_LIST : []).slice().sort((a, b) => norm(b).length - norm(a).length);
-    for (const t of teams) { const tn = norm(t); if (tn && (n.startsWith(tn) || n.includes(tn))) return t; }
+    const teams = (typeof TEAM_LIST !== 'undefined' && Array.isArray(TEAM_LIST) ? TEAM_LIST : []).slice();
+    // (13) ชื่อย่อจากตั้งค่าระบบ (เช่น jun = Jun88) ใช้ก่อน แล้วค่อยชื่อเว็บเต็ม — เทียบคำยาวก่อนกันคำสั้นไปโผล่ในชื่ออื่น
+    let aliasMap = {};
+    try { aliasMap = typeof window.teamAliasMap === 'function' ? window.teamAliasMap() : {}; } catch (e) {}
+    const cands = [];
+    teams.forEach(t => { (aliasMap[t] || []).forEach(a => cands.push([norm(a), t])); cands.push([norm(t), t]); });
+    cands.sort((a, b) => b[0].length - a[0].length);
+    for (const [tn, t] of cands) { if (tn && tn.length >= 2 && (n.startsWith(tn) || n.includes(tn))) return t; }
     return window.OA_SITE_UNKNOWN;
 }
 
@@ -1744,6 +1837,7 @@ function oa_subscribeRead() {
                 } catch (e) { console.warn('[OA อ่านไม่ตอบ] realtime handler error', e); }
                 // โหลดเต็มตามหลัง "อย่างมากทุก 3 วิ" (throttle) — ห้ามใช้แบบรอให้เงียบ (debounce) เพราะตารางนี้มีสัญญาณเข้าทุก 1–2 วิ จากพนักงานทุกคน
                 // แบบเดิมรอเงียบ 0.4 วิ → ไม่เคยเงียบ → ไม่เคยโหลด → ไปรอรอบ 30 วิ (นี่คือสาเหตุที่การ์ดย้ายช้า)
+                if (window._oa.tab !== 'read') { window._oaRead._stale = true; return; }   // (15) ไม่ได้เปิดแท็บนี้ → แค่จำว่าข้อมูลเก่า ไม่โหลดเต็มทุก 3 วิ
                 if (!t) t = setTimeout(async () => { t = null; if (!oa_isCurrent()) return; const a = Date.now(); await oa_loadRead(true); console.log('[OA อ่านไม่ตอบ] 🔄 ' + T() + ' โหลดเต็มหลัง realtime เสร็จ ใช้เวลา ' + (Date.now() - a) + ' ms · แถว ' + window._oaRead.rows.length); }, 3000);
             })
             .subscribe();
@@ -1780,7 +1874,7 @@ window.oa_renderRead = function () {
     const L = document.getElementById('oaReadList'); if (!L) return;
     const q = ((document.getElementById('oaReadSearch') || {}).value || '').toLowerCase().trim();
     const S = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
-    const now = Date.now(), MIN = (window.OA_READ_MIN || 5) * 60000;
+    const now = Date.now(), MIN = (window.OA_READ_MIN || 10) * 60000;
     const esc = oa_esc;
     if (R._err && !R.rows.length) {
         L.innerHTML = `<div class="text-center text-red-400 py-10 text-sm">โหลดไม่ได้ — ตรวจว่าสร้างตาราง oa_views ใน Supabase แล้ว<br><span class="text-xs text-slate-400">${esc(R._err)}</span></div>`;
@@ -1887,7 +1981,7 @@ window.oa_renderRead = function () {
         // ลิงก์เปิดแชทใน LINE ด้วยรหัสแชท — ลูกค้าเปลี่ยนชื่อ/บล็อก ก็ยังเปิดถูกแชท
         const url = 'https://chat.line.biz/' + encodeURIComponent(g.oa_id) + '/chat/' + encodeURIComponent(g.chat_id);
         const openBtn = gone ? '' : `<a class="pc-open" href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="เปิดแชทนี้ใน LINE OA"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>เปิดแชท</a>`;
-        return `<div class="pc ${cls}"><div class="pc-head"><div class="pc-name"><button class="pc-copy" onclick="oa_copyName(event,'${esc(nm).replace(/'/g, "\\'")}')" title="คัดลอกชื่อ"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>${esc(nm)}${g.oa ? `<span class="pc-oa">${esc(g.oa)}</span>` : ''}${openBtn}</div><div class="pc-age ${st}">${ageTxt}</div></div><div class="pc-body">${readers}${tail}</div></div>`;
+        return `<div class="pc ${cls}"><div class="pc-head"><div class="pc-name"><button class="pc-copy" onclick="oa_copyName(event,'${oa_jsq(nm)}')" title="คัดลอกชื่อ"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>${esc(nm)}${g.oa ? `<span class="pc-oa">${esc(g.oa)}</span>` : ''}${openBtn}</div><div class="pc-age ${st}">${ageTxt}</div></div><div class="pc-body">${readers}${tail}</div></div>`;
     };
     const PER = window.OA_READ_PER || 30;
     const rkey = [o.readSite, q, R._range, view].join('|');
