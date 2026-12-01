@@ -899,7 +899,11 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
                 window._unknownTcgBrands.add(rawWeb);
               }
             }
-            if (rawStatus.includes('PENDING') || rawStatus.includes('PROCESSING') || rawStatus.includes('รอดำเนินการ') || rawStatus.includes('รออนุมัติ') || rawStatus.includes('กำลังดำเนินการ')) continue; // ยังไม่จบรายการ ไม่นับ
+            {
+              const stT = rawStatus.trim();
+              // ยังไม่จบรายการ ไม่นับ: pending/processing/new · ไทย: ขึ้นต้นด้วย "รอ" (รอดำเนินการ, รออนุมัติ, รอการชำระเงิน…) · "ใหม่" · "กำลังดำเนินการ"
+              if (stT.includes('PENDING') || stT.includes('PROCESSING') || stT === 'NEW' || stT.startsWith('รอ') || stT === 'ใหม่' || stT.includes('กำลังดำเนินการ')) continue;
+            }
             if (rawStatus.includes('REJECT') || rawStatus.includes('DECLINE') || rawStatus.includes('CANCEL') || rawStatus.includes('FAIL') || rawStatus.includes('REFUND') || rawStatus.includes('ปฏิเสธ') || rawStatus.includes('ยกเลิก')) {
               txStatus = 'Reject';
               amount = 0;
