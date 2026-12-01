@@ -113,22 +113,9 @@ let settingsSubscription = null;
 
 window.setLeaveType = function(type) {
   window.activeLeaveType = type;
-  document.querySelectorAll('.leave-type-btn').forEach((btn => {
-    btn.classList.remove('ring-2', 'ring-offset-1', 'scale-105', 'opacity-100', 'ring-red-500', 'ring-yellow-400', 'ring-pink-500', 'ring-green-500', 'ring-blue-500', 'ring-amber-800', 'ring-yellow-700');
-    btn.classList.add('opacity-50');
-  }));
+  document.querySelectorAll('.leave-type-btn').forEach((btn => btn.classList.remove('lv-act')));
   const activeBtn = document.getElementById('ltBtn_' + type);
-  if (activeBtn) {
-    activeBtn.classList.remove('opacity-50');
-    activeBtn.classList.add('ring-2', 'ring-offset-1', 'scale-105', 'opacity-100');
-    if (type === 'X') activeBtn.classList.add('ring-red-500');
-    if (type === 'XX') activeBtn.classList.add('ring-yellow-400');
-    if (type === 'X4') activeBtn.classList.add('ring-pink-500');
-    if (type === 'KL') activeBtn.classList.add('ring-green-500');
-    if (type === 'TX') activeBtn.classList.add('ring-blue-500');
-    if (type === 'PN') activeBtn.classList.add('ring-amber-800');
-    if (type === 'KP') activeBtn.classList.add('ring-yellow-700');
-  }
+  if (activeBtn) activeBtn.classList.add('lv-act');
 };
 
 window.leaveDeptKey = d => window.deptPermKey(d);
@@ -177,9 +164,8 @@ function _leaveEnsureDeptSettings(d) {
 window.renderLeaveDeptTabs = function() {
   const box = document.getElementById('leaveDeptTabs');
   if (!box) return;
-  const icon = d => d === 'SPECIAL' ? 'star' : window.deptIsTrainer(d) ? 'school' : window.deptMode(d) === 'od' ? 'groups' : 'business';
   const esc = window.escapeHtml || (x => x);
-  box.innerHTML = window.leaveAllDepts().filter((d => window.leaveCanView(d))).map((d => `<button type="button" data-dept="${esc(d)}" onclick="switchDept(this.dataset.dept)" id="btn${esc(d)}" class="dept-segment-btn${d === currentViewDept ? ' active' : ''}"><span class="material-icons text-sm">${icon(d)}</span> ${esc(window.leaveDeptLabel(d))}</button>`)).join('');
+  box.innerHTML = window.leaveAllDepts().filter((d => window.leaveCanView(d))).map((d => `<button type="button" data-dept="${esc(d)}" onclick="switchDept(this.dataset.dept)" id="btn${esc(d)}" class="dept-segment-btn${d === currentViewDept ? ' active' : ''}">${esc(window.leaveDeptLabel(d))}</button>`)).join('');
 };
 
 window.switchDept = function(dept) {
@@ -213,7 +199,7 @@ window.switchDept = function(dept) {
   if (typeof updateMonthPicker === 'function') updateMonthPicker();
   const tbody = document.getElementById('tableBody');
   if (tbody) {
-    tbody.innerHTML = `<tr><td colspan="33" class="text-center py-20 text-gray-400"><span class="material-icons animate-spin text-5xl ${colorClass.replace('bg-', 'text-')} mb-2">sync</span><br><span class="font-bold">กำลังโหลดตารางเดือนนี้...</span></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="33" class="text-center py-20" style="font-weight:300">กำลังโหลดตารางเดือนนี้...</td></tr>`;
   }
   setTimeout((() => {
     renderLeaveTable();
@@ -413,16 +399,16 @@ window.checkBookingWindow = function(targetShift) {
   const getStatus = (name, startStr, endStr) => {
     let msg = "", isOpen = true;
     if (s.isOpen) {
-      msg = `✅ ${name} เปิดจอง (ตลอด)`;
+      msg = `${name} เปิดจองตลอด`;
       isOpen = true;
     } else {
       const start = startStr ? new Date(startStr) : null;
       const end = endStr ? new Date(endStr) : null;
       if (!start || !end) {
-        msg = `⚠️ ${name} ปิด (ไม่ตั้งเวลา)`;
+        msg = `${name} ปิด (ไม่ตั้งเวลา)`;
         isOpen = false;
       } else if (now < start) {
-        msg = `⏳ ${name} เปิด: ${start.toLocaleString('th-TH', {
+        msg = `${name} เปิด ${start.toLocaleString('th-TH', {
           day: 'numeric',
           month: 'short',
           hour: '2-digit',
@@ -430,10 +416,10 @@ window.checkBookingWindow = function(targetShift) {
         })}`;
         isOpen = false;
       } else if (now > end) {
-        msg = `⛔ ${name} ปิดจองแล้ว`;
+        msg = `${name} ปิดจองแล้ว`;
         isOpen = false;
       } else {
-        msg = `✅ ${name} ถึง: ${end.toLocaleString('th-TH', {
+        msg = `${name} เปิดถึง ${end.toLocaleString('th-TH', {
           day: 'numeric',
           month: 'short',
           hour: '2-digit',
@@ -462,7 +448,7 @@ window.checkBookingWindow = function(targetShift) {
       if (st.isOpen) return `<span class="text-[10px] text-green-400 font-bold bg-green-900/30 border border-green-800/50 px-1.5 py-0.5 rounded shadow-sm whitespace-nowrap">${st.msg}</span>`;
       return `<span class="text-[10px] text-red-400 font-bold bg-red-900/30 border border-red-800/50 px-1.5 py-0.5 rounded shadow-sm whitespace-nowrap">${st.msg}</span>`;
     };
-    const newStatusHtml = `<span class="flex flex-wrap items-center gap-1.5">${_sts.map(makeBadge).join('')}</span>`;
+    const newStatusHtml = `<span class="flex flex-col gap-0.5">${_sts.map(makeBadge).join('')}</span>`;
     if (statusText.innerHTML !== newStatusHtml) statusText.innerHTML = newStatusHtml;
   }
   if (rtDot) rtDot.classList.add('realtime-active');
@@ -823,7 +809,7 @@ window.setupLeaveHoverDelegation = function() {
     rafId = requestAnimationFrame((() => {
       const styleTag = document.getElementById('crosshair-dynamic-style');
       if (styleTag) {
-        styleTag.innerHTML = `\n                    #leaveTableMain tbody td[data-col="${colIndex}"] {\n                        box-shadow: inset 0 0 0 999px rgba(232,193,90,0.28);\n                    }\n                    #leaveTableMain th[data-col="${colIndex}"] {\n                        box-shadow: inset 0 -3px 0 0 #E8C15A, inset 0 0 0 999px rgba(232,193,90,0.35);\n                    }\n                    #leaveTableMain tbody tr.hover-row-active td {\n                        box-shadow: inset 0 0 0 999px rgba(232,193,90,0.28);\n                    }\n                    #leaveTableMain tbody td.hover-cell-active {\n                        box-shadow: inset 0 0 0 2px #E8C15A, inset 0 0 0 999px rgba(232,193,90,0.4) !important;\n                    }\n                `;
+        styleTag.innerHTML = `#leaveTableMain tbody td[data-col="${colIndex}"]{box-shadow:inset 0 0 0 999px rgba(26,26,26,.08) !important}#leaveTableMain th[data-col="${colIndex}"]{box-shadow:inset 0 -3px 0 0 #e63946 !important}#leaveTableMain tbody tr.hover-row-active td{box-shadow:inset 0 0 0 999px rgba(26,26,26,.08) !important}#leaveTableMain tbody td.hover-cell-active{box-shadow:inset 0 0 0 2px #1a1a1a !important}`;
       }
     }));
   }));
