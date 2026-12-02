@@ -273,52 +273,34 @@ const PERM_GROUPS = [ {
     isSub: true
   } ]
 }, {
-  id: 'page_duty',
-  name: 'จัดหน้าที่ / เวร',
-  icon: 'assignment_ind',
-  theme: 'indigo',
-  items: [ {
-    id: 'duty',
-    name: 'เข้าหน้าจัดหน้าที่ / เวร',
-    isSub: false
-  }, {
-    id: 'duty_manage_am',
-    name: '⚙️ จัดการของ AM',
-    isSub: true
-  }, {
-    id: 'duty_manage_od',
-    name: '⚙️ จัดการของ OD',
-    isSub: true
-  }, {
-    id: 'duty_manage_amql',
-    name: '⚙️ จัดการของผู้สอน AM',
-    isSub: true
-  }, {
-    id: 'duty_manage_odql',
-    name: '⚙️ จัดการของผู้สอน OD',
-    isSub: true
-  }, {
-    id: 'duty_manage',
-    name: 'สุ่มเวร & ตั้งค่าหัวข้อ (รวม)',
-    isSub: true
-  }, {
-    id: 'duty_stay_pin',
-    name: '📌 ล็อกให้อยู่เว็บเดิมข้ามวัน',
-    isSub: true
-  }, {
-    id: 'duty_secondary',
-    name: '🔁 เปลี่ยนงานรองรายคน (กดคำว่า "รอง" ในตาราง)',
-    isSub: true
-  } ]
-}, {
   id: 'page_roster',
-  name: 'จัดหน้าที่ (ใหม่)',
+  name: 'จัดหน้าที่ / เวร',
   icon: 'view_agenda',
   theme: 'indigo',
   items: [ {
     id: 'roster',
-    name: 'เข้าหน้าจัดหน้าที่ (ใหม่)',
+    name: 'เข้าหน้าจัดหน้าที่ / เวร',
     isSub: false
+  }, {
+    id: 'duty_manage_am',
+    name: '⚙️ จัดการแท็บ AM',
+    isSub: true
+  }, {
+    id: 'duty_manage_od',
+    name: '⚙️ จัดการแท็บ OD',
+    isSub: true
+  }, {
+    id: 'duty_manage_amql',
+    name: '⚙️ จัดการแท็บผู้สอน AM',
+    isSub: true
+  }, {
+    id: 'duty_manage_odql',
+    name: '⚙️ จัดการแท็บผู้สอน OD',
+    isSub: true
+  }, {
+    id: 'duty_manage',
+    name: '⚙️ จัดการทุกแท็บ (รวม)',
+    isSub: true
   }, {
     id: 'roster_manage',
     name: 'จัดการทุกแท็บ: สุ่ม / แก้ตาราง / ตั้งจำนวน / สิทธิ์เว็บ / ตั้งค่าแท็บ (หรือใช้ "จัดการของ AM/OD/…" ของหน้าเดิมเฉพาะแท็บนั้น)',
