@@ -1614,13 +1614,36 @@ window._renderMyTodayNow = async function() {
   };
   const lvVal = `<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:4px">${_lvMonthBlock(thisYM, 'เดือนนี้', '#f472b6')}${_lvMonthBlock(nextYM, 'เดือนหน้า', '#60a5fa')}</div>`;
   const lvSub = `<a href="javascript:void(0)" onclick="showPage('leave')" style="color:light-dark(#054ea8,#60a5fa);font-weight:700;text-decoration:underline">ดู/จองเพิ่ม</a>` + (lvTotal ? ` · รวม ${lvTotal} วัน (2 เดือน)` : ' · ยังไม่ได้จองวันหยุด');
+  // การ์ดสลับกะ (แบบ "สองวันเทียบกัน"): ซ้าย = วันสุดท้ายกะเดิม · ขวา = วันแรกกะใหม่ · ป้ายส้มบอกว่าวันนี้อยู่ตรงไหน
   const swapChip = t => {
     const d = _mtTaskDateTH(t.scheduled_for);
-    const isD = d === dateVal;
     const to = t.pl.target_shift || '-', from = t.pl.from_shift || t.pl.original_shift || '';
     const stay = to === 'คงเดิม';
-    const b = _mtShiftBadge(stay ? from : to);
-    return `<span style="display:inline-flex;align-items:center;gap:6px;margin:3px 8px 3px 0;padding:4px 10px;border-radius:9px;font-size:12.5px;background:color-mix(in srgb,var(--k-panel2) 70.0%,transparent);border:1px solid ${isD ? '#fb923c' : 'rgba(251,146,60,.35)'};${isD ? 'box-shadow:0 0 0 2px rgba(251,146,60,.35);' : ''}">\n            <span style="color:var(--k-tx);font-weight:700">${_mtFmt(d)}</span>\n            ${stay ? `<span style="color:var(--k-tx3);font-size:11px">คงเดิม (${_mtEsc(from)})</span>` : `<span style="color:var(--k-tx3);font-size:11px">${_mtEsc(from || '?')}</span><span style="color:light-dark(#aa4e03,#fb923c);font-weight:900">→</span><span style="background:${b[1]};color:#0f172a;font-weight:900;font-size:11px;padding:1px 7px;border-radius:5px">${_mtEsc(to)}</span>`}\n            ${t.pl.display_desc ? `<span style="color:var(--k-mute);font-size:10.5px">${_mtEsc(t.pl.display_desc)}</span>` : ''}${isD ? '<b style="font-size:10px;color:#fff;background:#fb923c;padding:1px 6px;border-radius:5px">วันนี้</b>' : ''}\n        </span>`;
+    const prevIso = (() => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); if (!m) return ''; const x = new Date(+m[1], +m[2] - 1, +m[3] - 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; })();
+    const fmtDM = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); if (!m) return iso || '-'; const x = new Date(+m[1], +m[2] - 1, +m[3]); return `${_MT_TH_DAYS[x.getDay()]} ${x.getDate()} ${_MT_TH_MON[x.getMonth()]}`; };
+    const isD = d === dateVal, isPrev = prevIso === dateVal;
+    const bF = _mtShiftBadge(from), bT = _mtShiftBadge(to);
+    const shortOf = id => { const x = window.getShiftById(id); return x ? x.short : String(id || '-').replace('กะ', ''); };
+    const tag = isPrev ? `วันนี้คือวันสุดท้ายของกะ${_mtEsc(shortOf(from))}` : isD ? `วันนี้คือวันแรกของกะ${_mtEsc(shortOf(to))}` : '';
+    if (stay) {
+      return `<div style="margin:4px 0 8px;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,var(--k-panel2) 70%,transparent);border:1px solid ${isD ? '#fb923c' : 'rgba(148,163,184,.25)'};display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px">
+            <span style="font-weight:800;color:var(--k-tx)">${_mtEsc(fmtDM(d))}</span><span style="color:var(--k-tx3)">คงเดิม (${_mtEsc(from)})</span>${isD ? '<b style="font-size:10px;color:#fff;background:#fb923c;padding:1px 6px;border-radius:5px">วันนี้</b>' : ''}
+        </div>`;
+    }
+    const box = (label, labelColor, dateTxt, shiftName, b, note, left, today) => `<div style="padding:12px 14px;border-radius:${left ? '12px 0 0 12px' : '0 12px 12px 0'};background:${b[1]}14;border:1px solid ${today ? '#fb923c' : b[1] + '66'};${left ? 'border-right:none;' : ''}${today ? 'box-shadow:inset 0 0 0 1px #fb923c;' : ''}display:flex;flex-direction:column;gap:4px;min-width:0">
+            <span style="font-size:10.5px;font-weight:800;color:${labelColor};letter-spacing:.03em">${label}</span>
+            <span style="font-size:19px;font-weight:900;color:var(--k-tx);line-height:1.1">${_mtEsc(dateTxt)}</span>
+            <span style="display:inline-flex;align-items:center;gap:5px;width:fit-content;font-size:11.5px;font-weight:800;color:#0f172a;background:${b[1]};padding:2px 9px;border-radius:6px">${_mtEsc(shiftName)}</span>
+            <span style="font-size:11px;color:var(--k-tx3);margin-top:1px">${note}</span>
+        </div>`;
+    return `<div style="margin:4px 0 10px">
+            ${tag ? `<div style="display:flex;justify-content:flex-end;margin-bottom:6px"><span style="font-size:10.5px;font-weight:800;color:#0f172a;background:#fb923c;padding:3px 10px;border-radius:999px">${tag}</span></div>` : ''}
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));position:relative">
+                ${box('วันสุดท้าย · กะเดิม', bF[1], fmtDM(prevIso), from || '?', bF, `ทำ${_mtEsc(shortOf(from))}ตามปกติเป็นวันสุดท้าย`, true, isPrev)}
+                ${box('วันแรก · กะใหม่', bT[1], fmtDM(d), to, bT, `เริ่มเข้ากะ${_mtEsc(shortOf(to))}ตั้งแต่วันนี้เป็นต้นไป`, false, isD)}
+                <span style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:28px;height:28px;border-radius:50%;background:var(--k-card);border:2px solid #fb923c;display:flex;align-items:center;justify-content:center"><span class="material-icons" style="font-size:16px;color:#fb923c">arrow_forward</span></span>
+            </div>
+        </div>`;
   };
   const swVal = mySwaps.length ? mySwaps.map(swapChip).join('') : 'ไม่มีการสลับกะ';
   const swSub = mySwaps.length ? `มี ${mySwaps.length} รายการใน 60 วันข้างหน้า · <a href="javascript:void(0)" onclick="showPage('swap')" style="color:light-dark(#054ea8,#60a5fa);font-weight:700;text-decoration:underline">ดูหน้าสลับกะ</a>` : `ถ้ามีสลับกะจะขึ้นที่นี่ · <a href="javascript:void(0)" onclick="showPage('swap')" style="color:light-dark(#054ea8,#60a5fa);font-weight:700;text-decoration:underline">หน้าสลับกะ</a>`;
