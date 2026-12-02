@@ -292,6 +292,7 @@
     }
     S.users = [];
     await loadUsers();
+    if (!$('rosterPage')) return;             // สลับหน้าไปแล้วระหว่างโหลด
     renderTabs();
     SHIFTS.refresh();
     if ($('rosterShiftSeg')) $('rosterShiftSeg').innerHTML = SHIFTS.map((sid => `<button type="button" data-sh="${esc(sid)}" onclick="rosterSetShift('${esc(sid)}')">${esc(window.shiftShort(sid))}</button>`)).join('');
@@ -360,12 +361,13 @@
       if (!S.users.length) await loadUsers();
       await Promise.all([ loadPool(), loadSettings() ]);
       await Promise.all([ loadRotation(), typeof window.rsImpLoad === 'function' ? window.rsImpLoad() : null ]);
-      if (rq !== S.reqId) return;
+      if (rq !== S.reqId || !$('rosterPage')) return;
       if (S.draft && S.draft._key !== rosterKey()) S.draft = null;
       render();
     } catch (e) {
       console.error('[roster] reload', e);
-      $('rosterTableWrap').innerHTML = `<div class="rs-empty" style="color:var(--k-red-tx)">โหลดข้อมูลไม่สำเร็จ: ${esc(e.message || e)}</div>`;
+      const tw = $('rosterTableWrap');
+      if (tw) tw.innerHTML = `<div class="rs-empty" style="color:var(--k-red-tx)">โหลดข้อมูลไม่สำเร็จ: ${esc(e.message || e)}</div>`;
     } finally { S.loading = false; }
   };
   window.rosterShiftDate = function(n) { $('rosterDate').value = addDays(S.date, n); window.rosterReload(); };
@@ -461,6 +463,8 @@
   const agoText = ago => ago === 1 ? 'เมื่อวาน' : `${ago} วันก่อน`;
 
   function render() {
+    // ออกจากหน้านี้ไประหว่างรอโหลด (showPage เปลี่ยน DOM แล้ว) → ไม่มีที่ให้วาด
+    if (!$('rosterPage') || !$('rosterStats') || !$('rosterTableWrap')) return;
     const roster = current();
     const admin = window.rosterIsAdmin();
     const T = teams();
