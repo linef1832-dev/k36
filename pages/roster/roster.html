@@ -31,7 +31,7 @@
 #rosterPage .rs-me .my .big{font-size:15px;font-weight:900;color:var(--k-tx-strong)}
 
 /* ---------- ฟิลเตอร์ ---------- */
-#rosterPage .rs-filters{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;padding:12px 16px 10px}
+#rosterPage .rs-filters{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;padding:12px 16px 10px;min-height:71px;box-sizing:border-box}
 #rosterPage .rs-f{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:var(--k-mute)}
 #rosterPage .rs-ctl{height:30px;border:1px solid var(--k-line2);border-radius:7px;background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:12.5px;padding:0 10px;outline:none;display:flex;align-items:center;gap:6px}
 #rosterPage .rs-ctl:focus-within{border-color:rgba(var(--a),.7)}
@@ -63,9 +63,10 @@
 #rosterPage .rs-btn[disabled]{opacity:.45;cursor:not-allowed}
 
 /* ---------- บรรทัดนับ ---------- */
-#rosterPage .rs-count{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 16px;margin-top:4px;border-top:1px solid var(--k-line);background:var(--k-sunk);font-size:11.5px;font-weight:700;color:var(--k-mute)}
+#rosterPage .rs-count{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;overflow:hidden;height:34px;box-sizing:border-box;padding:0 16px;margin-top:4px;white-space:nowrap;border-top:1px solid var(--k-line);background:var(--k-sunk);font-size:11.5px;font-weight:700;color:var(--k-mute)}
 #rosterPage .rs-count b{color:var(--k-tx-strong)}
-#rosterPage .rs-count .r{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+#rosterPage .rs-count .r{margin-left:auto;display:flex;gap:6px;flex-wrap:nowrap;align-items:center}
+#rosterPage .rs-count .bd{line-height:18px;padding-top:0;padding-bottom:0}
 
 #rosterPage .bk{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:800;color:#fbbf24;white-space:nowrap}
 #rosterPage .bk .material-icons{font-size:12px}
@@ -423,6 +424,14 @@ html:not(.dark) .rsx-at td.nm{background:#fff}html:not(.dark) .rsx-at th.nm{back
 .rsx-cards .unit{font-size:12px;font-weight:800;color:var(--k-tx3)}
 .rsx input[type=checkbox]{width:15px;height:15px;cursor:pointer}
 
+@media (min-width:1024px){
+  #rosterPage .rs-filters{flex-wrap:nowrap}
+  #rosterPage .rs-f{flex-shrink:0}
+  #rosterPage .rs-f:has(#rosterQ){flex:1 1 120px;min-width:110px}
+  #rosterPage .rs-f:has(#rosterQ) .rs-ctl{width:100%;box-sizing:border-box}
+  #rosterPage #rosterQ{width:100%;min-width:0}
+  #rosterPage .rs-actions{flex-shrink:0}
+}
 @media (max-width:640px){
   .rsx{grid-template-columns:1fr;height:auto;max-height:80vh}
   .rsx-pane{height:auto;max-height:70vh}
