@@ -612,7 +612,7 @@
     const tip = rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${S.gap} วัน)` : (ago === Infinity ? `ไม่เคยทำ ${team}` : `ทำ ${team} ล่าสุด ${agoText(ago)}`);
     const click = admin && !opts.noClick ? ` onclick="rosterMove('${esc(String(u.id))}','${team || ''}')"` : '';
     const style = opts.dim ? ' style="opacity:.35"' : '';
-    const held = u.group_cover ? `<em class="xn cov" title="ดูแทนจากเว็บอื่นในห้องเดียวกัน">ร่วมห้อง</em>` : (opts.held && opts.held > 1 ? `<em class="xn">×${opts.held}</em>` : '');
+    const held = !u.group_cover && opts.held && opts.held > 1 ? `<em class="xn">×${opts.held}</em>` : '';
     const bk = opts.noBreak ? '' : breakChips(u.username, 'in');
     return `<span class="${cls}" data-tip="${esc(tip)}"${click}${style}>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}${held}${bk}</span>`;
   }
@@ -680,7 +680,7 @@
       }
       if (team && useGroupCover()) {
         const cov = T.filter((tt => tt !== team && (roster[tt] || []).some((x => !isPh(x) && x.group_cover && String(x.id) === uid))));
-        if (cov.length) job += ` <span class="bd bd-sec" title="ดูแทนในห้องเดียวกัน">ร่วมห้อง: ${cov.map(esc).join(', ')}</span>`;
+        cov.forEach((tt => { job += ` <span class="bd bd-web${admin ? ' click' : ''}"${admin ? ` onclick="rosterMove('${esc(uid)}','${tt}')"` : ''}>${esc(tt)}</span>`; }));
       }
       const sub = isAway ? `${esc(STATUS_LB[code] || code || '')}${code ? ' (' + esc(code) + ')' : ''} · วันนี้` : (assignedBy[uid] ? `ลงโดย ${esc(assignedBy[uid])}` : '—');
       const nameClick = admin ? (isAway ? ` onclick="rosterReturn('${esc(uid)}')" style="cursor:pointer" title="เปลี่ยนสถานะเป็น มาทำงาน"` : ` onclick="rosterMove('${esc(uid)}','${team || ''}')" style="cursor:pointer"`) : '';
@@ -868,7 +868,7 @@
           <div class="ic"><span class="material-icons">meeting_room</span></div>
           <div class="bd">
             <div class="ttl">เว็บที่ขาด ให้คนในกลุ่มเดียวกัน (ห้องดิสเดียวกัน) ดูแทน</div>
-            <div class="desc">แจกคนละ 1 เว็บก่อน เว็บไหนยังไม่มีคน → ใส่คนที่อยู่เว็บอื่นในห้องเดียวกันให้ (ป้าย "ร่วมห้อง") · ขั้นต่ำนับต่อห้อง · กลุ่มเว็บตาม ตั้งค่าระบบ → เพดานพักต่อเว็บ → กลุ่มเว็บร่วม</div>
+            <div class="desc">แจกคนละ 1 เว็บก่อน เว็บไหนยังไม่มีคน → ใส่คนที่อยู่เว็บอื่นในห้องเดียวกันให้ · ขั้นต่ำนับต่อห้อง · กลุ่มเว็บตาม ตั้งค่าระบบ → เพดานพักต่อเว็บ → กลุ่มเว็บร่วม</div>
             <div class="ex" id="rsxGroupEx">${t.groupCover ? 'เปิดอยู่' : (t.secondary || t.multi ? 'ปิดอยู่ เพราะเปิด "หน้าที่รอง" หรือ "1 คนหลายเว็บ" — เปิดได้ทีละอย่าง' : 'เปิดแล้ว "หน้าที่รอง" และ "1 คนหลายเว็บ" จะถูกปิดอัตโนมัติ')}</div>
           </div>
           <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxGroupCover" ${t.groupCover ? 'checked' : ''}><i></i></label></div>
@@ -1464,7 +1464,6 @@
     const parts = [];
     parts.push(`<b>ยังไม่ได้บันทึก</b>`);
     parts.push(`ใหม่ ${stat.fresh} · วนครบ ${stat.rotated}` + (stat.repeated ? ` · <span style="color:var(--k-amber-tx)">ซ้ำ ${stat.repeated}</span>` : ''));
-    if (stat.cover) parts.push(`<span style="color:#7dd3fc">ร่วมห้อง ${stat.cover} ช่อง (คนในกลุ่มเดียวกันดูแทน)</span>`);
     if (stat.noAccess) parts.push(`<span style="color:var(--k-red-tx)">ขาด ${stat.noAccess} ช่อง (ไม่มีคนมีสิทธิ์)</span>`);
     if (spare) parts.push(`<span style="color:var(--k-amber-tx)">${spare} คนยังไม่ได้ลงเว็บ (ทุกเว็บที่เขาทำได้เต็ม "สูงสุด" แล้ว)</span>`);
     if (noAccess.length) parts.push(`<span title="${esc(noAccess.map((u => u.username)).join(', '))}">${noAccess.length} คนไม่มีสิทธิ์เว็บใดเลย</span>`);
