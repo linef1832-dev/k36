@@ -1925,6 +1925,43 @@
     }
     if (!to || to === fromTeam) return;
     if (to && !canDo(uid, to)) return;
+    // มีเว็บอยู่แล้ว → ถามว่าจะ "ย้าย" หรือ "เพิ่ม" (1 คนหลายเว็บ) หรือ "ตั้งเป็นรอง" (หน้าที่รอง)
+    if (fromTeam) {
+      const opts = [ { v: 'move', ic: 'swap_horiz', t: `ย้ายไป ${esc(to)}`, d: `ออกจาก ${esc(fromTeam)}` } ];
+      if (useMulti()) opts.push({ v: 'add', ic: 'add_circle', t: `เพิ่ม ${esc(to)} ให้ด้วย`, d: `ยังอยู่ ${esc(fromTeam)} เหมือนเดิม (ดูหลายเว็บ)` });
+      if (useSecondary()) opts.push({ v: 'sec', ic: 'support_agent', t: `ตั้ง ${esc(to)} เป็นหน้าที่รอง`, d: `หลักยังเป็น ${esc(fromTeam)}` });
+      if (opts.length > 1) {
+        const r2 = await Swal.fire({
+          title: `<div style="font-size:15px;font-weight:900">${esc(u.username)} → ${esc(to)}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">จะให้ทำแบบไหน</div>`,
+          html: opts.map((o => `<button type="button" data-v="${o.v}" class="rs-pick rs-card" style="width:100%;margin-top:8px"><div class="top"><span class="material-icons" style="font-size:16px;color:var(--k-gold-tx)">${o.ic}</span><b>${o.t}</b></div><div class="sub" style="color:var(--k-mute)">${o.d}</div></button>`)).join(''),
+          background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'ยกเลิก', cancelButtonColor: '#475569',
+          customClass: { popup: 'rounded-3xl border border-slate-700' },
+          didOpen: (el) => { el.querySelectorAll('.rs-pick').forEach((b => b.addEventListener('click', (() => Swal.close({ isConfirmed: true, value: b.dataset.v }))))); }
+        });
+        if (!r2 || !r2.isConfirmed || !r2.value) return;
+        if (r2.value === 'add') {
+          const d = workingCopy();
+          if ((d[to] || []).some((x => !isPh(x) && String(x.id) === String(uid)))) return Swal.fire('มีชื่อนี้ใน ' + to + ' อยู่แล้ว', '', 'info');
+          const phIdx = (d[to] || []).findIndex(isPh);
+          const entry = { id: u.id, username: u.username, secondary_team: null, assigned_by: me() && me().username || '', _new: true };
+          if (phIdx >= 0) d[to][phIdx] = entry; else (d[to] = d[to] || []).push(entry);
+          (d._moves = d._moves || []).push(`${u.username}: เพิ่ม ${to} (ยังอยู่ ${fromTeam})`);
+          d._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';
+          render();
+          return;
+        }
+        if (r2.value === 'sec') {
+          const d = workingCopy();
+          const e = userEntry(d, uid);
+          if (!e) return;
+          e.secondary_team = to;
+          (d._moves = d._moves || []).push(`${u.username}: รอง → ${to}`);
+          d._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';
+          render();
+          return;
+        }
+      }
+    }
     const d = workingCopy();
     const prevEntry = userEntry(d, uid);
     if (useMulti()) {
