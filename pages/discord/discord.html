@@ -209,6 +209,23 @@
         #dsApp .ds-key-btn .material-icons{font-size:16px}
         #dsApp .ds-key-btn.save{background:#f59e0b;border-color:#f59e0b;color:#1b1406}
         #dsApp .ds-key-st{font-size:12px;font-weight:800}
+        /* สถานะบอท */
+        .dsbs{position:relative;display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;border:1px solid var(--k-line);background:var(--k-panel);cursor:pointer;min-width:240px;max-width:420px;user-select:none}
+        .dsbs:hover{border-color:var(--k-line3)}
+        .dsbs .dot{width:10px;height:10px;border-radius:50%;background:#64748b;flex-shrink:0;box-shadow:0 0 0 3px rgba(100,116,139,.18)}
+        .dsbs.on .dot{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.2)}
+        .dsbs.off .dot{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.2)}
+        .dsbs.warn .dot{background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.2)}
+        .dsbs>div{flex:1;min-width:0}
+        .dsbs b{display:block;font-size:12.5px;font-weight:900;color:var(--k-tx-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .dsbs small{display:block;font-size:10.5px;font-weight:700;color:var(--k-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .dsbs #dsBotStChev{font-size:18px;color:var(--k-mute);transition:transform .15s}
+        .dsbs.open #dsBotStChev{transform:rotate(180deg)}
+        .dsbs .ev{position:absolute;right:0;top:calc(100% + 6px);z-index:50;width:min(460px,90vw);max-height:320px;overflow:auto;padding:8px;border-radius:12px;border:1px solid var(--k-line2);background:var(--k-panel);box-shadow:0 12px 32px -8px rgba(0,0,0,.5);cursor:default;text-align:left}
+        .dsbs .ev .row{display:flex;gap:8px;padding:6px 8px;border-radius:8px;font-size:12px;line-height:1.5;color:var(--k-tx2);white-space:pre-wrap;word-break:break-word}
+        .dsbs .ev .row:hover{background:var(--k-sunk)}
+        .dsbs .ev .row time{flex-shrink:0;font-size:11px;font-weight:800;color:var(--k-mute);font-family:ui-monospace,monospace;padding-top:1px}
+        .dsbs .ev .none{padding:10px;font-size:12px;color:var(--k-mute);text-align:center}
 </style>
     <aside class="dsn-side">
         <div class="dsn-brand">
@@ -224,6 +241,11 @@
             <div>
                 <h1 class="dsn-title" id="dsPageTitle">ย้ายห้อง</h1>
                 <div class="dsn-desc" id="dsTabDesc">ย้ายพนักงานระหว่างห้องเสียง</div>
+            </div>
+            <!-- สถานะบอท botlink (settings.botlink_status — บอทเขียนเองทุก 60 วิ) -->
+            <div id="dsBotStatus" class="dsbs" onclick="ds_toggleBotStatus()" title="สถานะบอทเช็คอิน/นับแชท (คลิกดูเหตุการณ์ล่าสุด)">
+                <span class="dot"></span><div><b id="dsBotStTitle">กำลังตรวจสถานะบอท…</b><small id="dsBotStSub"></small></div><span class="material-icons" id="dsBotStChev">expand_more</span>
+                <div id="dsBotStEvents" class="ev hidden"></div>
             </div>
         </div>
         
