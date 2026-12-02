@@ -945,11 +945,14 @@
         const collectAccess = () => { el.querySelectorAll('#rsxAccess input[data-u]').forEach((cb => { const uid = cb.dataset.u, t = cb.dataset.t; D.access[uid] = (D.access[uid] || []).filter((x => x !== t)); if (cb.checked) D.access[uid].push(t); })); };
         const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { if (mc) tt.multi = !!mc.checked; if (sc) tt.secondary = !!sc.checked && !tt.multi; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; const R = normSpecialRules(tt.specialRules); el.querySelectorAll('input[data-sprule]').forEach((cb => { R[cb.dataset.sprule] = !!cb.checked; })); const gf = el.querySelector('#rsxSpGapFollow'), gv = el.querySelector('#rsxSpGapV'); if (gf) R.gap = gf.checked ? null : Math.max(0, Math.min(30, parseInt(gv && gv.textContent) || 0)); tt.specialRules = R; } if (sm) D.myToday = !!sm.checked; };
         const fixCfg = () => { if (!tabOf(D.cfg)) { const v = validTabs(); D.cfg = v.length ? v[0].dept : ''; } };
-        const repaintAccess = () => { el.querySelector('#rsxAccess').innerHTML = accessHtml(); };
+        // วาดใหม่โดยคงตำแหน่งเลื่อน (กด +/− แถวล่างแล้วไม่เด้งกลับขึ้นบน)
+        const keepScroll = (boxId, fn) => { const sc = el.querySelector(boxId + ' .rsx-scroll'); const top = sc ? sc.scrollTop : 0; fn(); const sc2 = el.querySelector(boxId + ' .rsx-scroll'); if (sc2) sc2.scrollTop = top; };
+        const repaintQuota = () => keepScroll('#rsxQuota', (() => { el.querySelector('#rsxQuota').innerHTML = quotaHtml(); }));
+        const repaintAccess = () => keepScroll('#rsxAccess', (() => { el.querySelector('#rsxAccess').innerHTML = accessHtml(); }));
         const repaintCfg = () => {
           fixCfg();
           el.querySelectorAll('.rsx-cfg').forEach((c => { if (c.querySelector('button[data-cfg]') || c.querySelector('.lb') && c.querySelector('.lb').textContent === 'ตั้งค่าของแท็บ') c.innerHTML = `<span class="lb">ตั้งค่าของแท็บ</span>${deptPills()}`; }));
-          el.querySelector('#rsxQuota').innerHTML = quotaHtml();
+          repaintQuota();
           repaintAccess();
           el.querySelector('#rsxRules').innerHTML = rulesHtml();
           el.querySelector('#rsxSpecialBox').innerHTML = specialHtml();
@@ -973,12 +976,12 @@
           }
           if (ev.target.closest('#rsxAddTab')) { collectTabs(); D.tabs.push({ label: '', dept: '', hide: [], secondary: false }); el.querySelector('#rsxTabs').innerHTML = tabsHtml(); const last = el.querySelector('#rsxTabs tr:last-child [data-f=label]'); if (last) last.focus(); return; }
           const pill = ev.target.closest('button[data-sh]');
-          if (pill) { D.shift = pill.dataset.sh; el.querySelectorAll('button[data-sh]').forEach((b => b.classList.toggle('on', b === pill))); el.querySelector('#rsxQuota').innerHTML = quotaHtml(); return; }
+          if (pill) { D.shift = pill.dataset.sh; el.querySelectorAll('button[data-sh]').forEach((b => b.classList.toggle('on', b === pill))); repaintQuota(); return; }
           const qb = ev.target.closest('button[data-q]');
-          if (qb && !qb.disabled) { const w = qb.closest('tr').dataset.w; const q = D.quota[D.cfg][D.shift][w]; const f = qb.dataset.q; q[f] = Math.max(0, Math.min(30, q[f] + (+qb.dataset.d))); if (f === 'min' && q.target < q.min) q.target = q.min; if (f === 'target' && q.min > q.target) q.min = q.target; el.querySelector('#rsxQuota').innerHTML = quotaHtml(); return; }
+          if (qb && !qb.disabled) { const w = qb.closest('tr').dataset.w; const q = D.quota[D.cfg][D.shift][w]; const f = qb.dataset.q; q[f] = Math.max(0, Math.min(30, q[f] + (+qb.dataset.d))); if (f === 'min' && q.target < q.min) q.target = q.min; if (f === 'target' && q.min > q.target) q.min = q.target; repaintQuota(); return; }
           const ab = ev.target.closest('button[data-all]');
           if (ab) { const mnE = el.querySelector('#rsxAllMin'), mxE = el.querySelector('#rsxAllMax'); let mn = +mnE.textContent, mx = +mxE.textContent; if (ab.dataset.all === 'min') { mn = Math.max(0, Math.min(30, mn + (+ab.dataset.d))); if (mx < mn) mx = mn; } else { mx = Math.max(0, Math.min(30, mx + (+ab.dataset.d))); if (mn > mx) mn = mx; } mnE.textContent = mn; mxE.textContent = mx; return; }
-          if (ev.target.closest('#rsxApplyAll')) { const mn = +el.querySelector('#rsxAllMin').textContent, mx = +el.querySelector('#rsxAllMax').textContent; const q = D.quota[D.cfg][D.shift]; webs.forEach((w => { q[w] = { min: mn, target: mx }; })); el.querySelector('#rsxQuota').innerHTML = quotaHtml(); return; }
+          if (ev.target.closest('#rsxApplyAll')) { const mn = +el.querySelector('#rsxAllMin').textContent, mx = +el.querySelector('#rsxAllMax').textContent; const q = D.quota[D.cfg][D.shift]; webs.forEach((w => { q[w] = { min: mn, target: mx }; })); repaintQuota(); return; }
           const ash = ev.target.closest('button[data-ash]');
           if (ash) { collectAccess(); D.accShift = ash.dataset.ash; el.querySelectorAll('button[data-ash]').forEach((b => b.classList.toggle('on', b === ash))); repaintAccess(); return; }
           const colt = ev.target.closest('button[data-col]');
@@ -992,7 +995,7 @@
         }));
         el.addEventListener('change', (ev => {
           if (ev.target.matches('select[data-f=dept]')) { collectTabs(); D.tabs.forEach((t => ensureQuota(t.dept))); repaintCfg(); return; }
-          if (ev.target.matches('input[data-show]')) { collectAccess(); const w = ev.target.closest('tr').dataset.w; const t = tabOf(D.cfg); if (!t) return; if (ev.target.checked) t.hide = t.hide.filter((x => x !== w)); else if (!t.hide.includes(w)) t.hide.push(w); el.querySelector('#rsxQuota').innerHTML = quotaHtml(); repaintAccess(); return; }
+          if (ev.target.matches('input[data-show]')) { collectAccess(); const w = ev.target.closest('tr').dataset.w; const t = tabOf(D.cfg); if (!t) return; if (ev.target.checked) t.hide = t.hide.filter((x => x !== w)); else if (!t.hide.includes(w)) t.hide.push(w); repaintQuota(); repaintAccess(); return; }
           if (ev.target.matches('#rsxAccess input[data-u]')) { collectAccess(); const tr = ev.target.closest('tr'); const uid = tr.dataset.uid; const T = webs.filter((w => !hideOf(D.cfg).includes(w))); const acc = D.access[uid] || []; tr.querySelector('.cnt').textContent = `${T.filter((t => acc.includes(t))).length}/${T.length}`; tr.querySelector('.dot').classList.toggle('on', JSON.stringify((D.access0[uid] || []).slice().sort()) !== JSON.stringify(acc.slice().sort())); return; }
           if (ev.target.matches('#rsxUseSec')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) tt.multi = false; collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxMulti')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) tt.secondary = false; collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
