@@ -124,6 +124,18 @@
     return [ ...new Set([ ...list, ...extra ].map((d => String(d).toUpperCase()))) ];
   }
   function rosterKey() { return `duty_roster_${S.dept}_${S.date}_${S.shift}`; }
+  // ชื่อเดียวกันในเว็บเดียวกันต้องมีช่องเดียว (ข้อมูลจากหน้าเก่า/โหมดตั้งรวมอาจซ้ำมา) — เก็บช่องแรก
+  function dedupeRoster(r) {
+    if (!r || typeof r !== 'object') return r;
+    let fixed = 0;
+    Object.keys(r).forEach((t => {
+      if (!Array.isArray(r[t])) return;
+      const seen = new Set;
+      r[t] = r[t].filter((u => { if (isPh(u)) return true; const k = String(u.id); if (seen.has(k)) { fixed++; return false; } seen.add(k); return true; }));
+    }));
+    if (fixed) console.warn('[roster] ตัดชื่อซ้ำในเว็บเดียวกัน', fixed);
+    return r;
+  }
   function quotaKey() { return `roster_quota_${S.dept}_${S.shift}`; }
   function me() { return window.currentUser || null; }
   function isMe(u) {
@@ -204,7 +216,7 @@
     const row = k => (data || []).find((r => r.key === k));
     const parse = (r, fb) => { try { return r && r.value ? JSON.parse(r.value) : fb; } catch (e) { return fb; } };
     S.access = parse(row('duty_access_matrix'), {});
-    S.saved = parse(row(rosterKey()), null);
+    S.saved = dedupeRoster(parse(row(rosterKey()), null));
     const gapRaw = parse(row('duty_rotation_gap'), null);
     S.gap = 3;
     if (typeof gapRaw === 'number') S.gap = gapRaw;
@@ -1482,6 +1494,7 @@
     if (!S.draft || !window.rosterIsAdmin()) return;
     const key = rosterKey();
     const clean = {};
+    dedupeRoster(S.draft);
     teams().forEach((t => {
       clean[t] = (S.draft[t] || []).map((u => isPh(u) ? { username: PH, id: null, secondary_team: null } : { id: u.id, username: u.username, secondary_team: u.secondary_team || null, assigned_by: u.assigned_by || (me() && me().username) || '' }));
     }));
