@@ -23,7 +23,7 @@
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
     
     <script>
-window._APP_VERSION = "AP184";
+window._APP_VERSION = "AP185";
 </script>
     <script>
 (function(v) {
@@ -103,6 +103,8 @@ function toggleSubMenu(menuId, iconId) {
             #main-layout > .flex{ flex-direction:row !important; gap:16px !important; }
             #sidebarNav:not(.sidebar-mini){ width:260px !important; }
             #main-layout{ padding:12px !important; }
+            /* ระยะติดขอบบนของเมนู = padding ของหน้า (12px) — เดิม 16px ทำให้เมนูกระโดด 4px ตอนเริ่ม/หยุดเลื่อนหน้า */
+            #sidebarNav{ top:12px !important; height:calc(100vh - 24px) !important; }
         }
 
         /* จองที่แถบเลื่อนแนวตั้งไว้เสมอ — เนื้อหาสั้น/ยาวสลับกัน (เช่น เปลี่ยนมุมมอง) หน้าจะไม่ขยับซ้าย-ขวา */
