@@ -1021,6 +1021,7 @@ async function showLogin() {
     console.error('Error loading login:', err);
   } finally {
     if (loading) loading.classList.add('hidden');
+    if (!window._rosterWarmed) setTimeout((() => window._warmRoster()), 0);
     if (!window._warmedUp) setTimeout((() => window._warmupAllPages()), 4e3);
   }
 }
@@ -1779,6 +1780,7 @@ async function showPage(pageName) {
     document.getElementById('app-content').innerHTML = `<div class="p-10 text-center text-red-500 font-bold">เกิดข้อผิดพลาดในการโหลดหน้า ${pageName}<br><br><span class="text-xs text-gray-500">${err.message}</span></div>`;
   } finally {
     if (loading) loading.classList.add('hidden');
+    if (!window._rosterWarmed) setTimeout((() => window._warmRoster()), 0);
     if (!window._warmedUp) setTimeout((() => window._warmupAllPages()), 4e3);
   }
 }
@@ -2146,10 +2148,22 @@ document.addEventListener('mouseover', (e => {
 
 window._warmedUp = false;
 
+// หน้าจัดหน้าที่ใหม่: โหลดสคริปต์ + ดึงข้อมูลรอไว้เลย → เปิดครั้งแรกขึ้นทันที (เริ่มทันทีที่หน้าแรกขึ้น ไม่รอ warm-up 4 วิ)
+window._warmRoster = async function() {
+  if (window._rosterWarmed) return;
+  window._rosterWarmed = true;
+  try {
+    if (window._currentPageName === 'roster' || !window.currentUser) return;
+    await window._prefetchPage('roster');
+    await window.loadPageScripts('roster');
+    if (typeof window.rosterWarm === 'function') await window.rosterWarm();
+  } catch (e) { console.warn('[warm] roster', e); }
+};
 window._warmupAllPages = async function() {
   if (window._warmedUp) return;
   window._warmedUp = true;
   const names = [ ...new Set([ ...typeof PAGE_SCRIPTS !== 'undefined' ? Object.keys(PAGE_SCRIPTS) : [], 'dashboard', 'announcement' ]) ];
+  await window._warmRoster();
   for (const n of names) {
     if (window._currentPageName === n) continue;
     await window._prefetchPage(n);

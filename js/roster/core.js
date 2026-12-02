@@ -227,6 +227,42 @@
     applyRotation(raw.rows);
     if (typeof window.rsImpApply === 'function') window.rsImpApply(raw.rows);
   }
+  // ---- ดึงข้อมูลแท็บ/วัน/กะข้างเคียงไว้ล่วงหน้า → สลับแล้วขึ้นทันที
+  function withCtx(ctx, fn) { const k = [ S.dept, S.shift, S.date ]; S.dept = ctx.dept; S.shift = ctx.shift; S.date = ctx.date; try { return fn(); } finally { S.dept = k[0]; S.shift = k[1]; S.date = k[2]; } }
+  function keyOf(ctx) { return withCtx(ctx, rosterKey); }
+  function prefetchOne(ctx) {
+    S.cache = S.cache || {}; S._pf = S._pf || {};
+    const k = keyOf(ctx);
+    if (S.cache[k] || S._pf[k]) return S._pf[k] || null;
+    const p = withCtx(ctx, fetchAll).then((raw => { S.cache[k] = { raw: raw, sig: JSON.stringify(raw) }; })).catch((() => {})).finally((() => { delete S._pf[k]; }));
+    S._pf[k] = p;
+    return p;
+  }
+  window.rosterPrefetch = function() {
+    if (!S.dept || !S.shift || !S.date) return;
+    const ctxs = [];
+    (S.tabs || DEFAULT_TABS).forEach((t => ctxs.push({ dept: t.dept, shift: S.shift, date: S.date })));
+    [ -1, 1 ].forEach((n => ctxs.push({ dept: S.dept, shift: S.shift, date: addDays(S.date, n) })));
+    SHIFTS.forEach((sh => { if (sh !== S.shift) ctxs.push({ dept: S.dept, shift: sh, date: S.date }); }));
+    ctxs.forEach(prefetchOne);
+  };
+  // อุ่นเครื่องจากหน้าอื่น (global warm-up): โหลดแท็บ + เดาแผนก/กะของผู้ใช้ แล้วดึงข้อมูลรอไว้ ก่อนเปิดหน้านี้ครั้งแรก
+  window.rosterWarm = async function() {
+    try {
+      const can = (typeof window.canPerm === 'function' && window.canPerm('roster')) || (typeof window.hasUserPerm === 'function' && window.hasUserPerm('roster'));
+      if (!can || S._tabInit) return;
+      SHIFTS.refresh();
+      if (!S.tabs) await loadTabs();
+      const m = me();
+      const md = m && m.department ? window.normDept(m.department) : '';
+      const i = S.tabs.findIndex((t => t.dept === md));
+      S.dept = (i >= 0 ? S.tabs[i] : S.tabs[0]).dept;
+      if (!S.date) S.date = todayStr();
+      if (!SHIFTS.includes(S.shift)) S.shift = SHIFTS.includes(m && m.allowed_shift) ? m.allowed_shift : SHIFTS[0];
+      if (!S.allUsers || !S.allUsers.length) await loadUsers();
+      window.rosterPrefetch();
+    } catch (e) { console.warn('[roster] warm', e); }
+  };
   function applyPool({ lv, tk, sc }) {
     lv = { data: lv }; tk = { data: tk }; sc = { data: sc };
     S.breaks = {};
@@ -358,7 +394,7 @@
         const m = me();
         const md = m && m.department ? window.normDept(m.department) : '';
         const sh = SHIFTS.includes(m && m.allowed_shift) ? m.allowed_shift : SHIFTS[0];
-        if (md && sh) {
+        if (md && sh && !(S.cache && S.cache[withCtx({ dept: md, shift: sh, date: S.date }, rosterKey)])) {
           const keep = [ S.dept, S.shift ];
           S.dept = md; S.shift = sh;
           S._pre = { key: rosterKey(), p: fetchAll().catch((() => null)) };
@@ -453,10 +489,12 @@
       }
       let raw = null;
       if (S._pre) { const pre = S._pre; S._pre = null; if (pre.key === ck) raw = await pre.p; }
+      if (!raw && !hit && S._pf && S._pf[ck]) { await S._pf[ck]; raw = S.cache[ck] && S.cache[ck].raw; }   // กำลังดึงล่วงหน้าอยู่พอดี → รออันนั้น
       if (!raw) raw = await fetchAll();
       if (rq !== S.reqId || !$('rosterPage')) return;
       const sig = JSON.stringify(raw);
       S.cache[ck] = { raw: raw, sig: sig };
+      setTimeout(window.rosterPrefetch, 80);
       if (hit && hit.sig === sig && !S.draft) { if (typeof window.rsImpAfterLoad === 'function') await window.rsImpAfterLoad(); return; }
       applyAll(raw);
       if (typeof window.rsImpAfterLoad === 'function') await window.rsImpAfterLoad();
@@ -486,6 +524,7 @@
     if (!appDB || !appDB.channel) return;
     let t = null;
     S.sub = appDB.channel('duty-updates').on('broadcast', { event: 'force_reload' }, (() => {
+      const cur = rosterKey(); Object.keys(S.cache || {}).forEach((k => { if (k !== cur) delete S.cache[k]; }));
       clearTimeout(t);
       t = setTimeout((() => { if ($('rosterPage') && !S.loading) window.rosterReload(); }), 600);
     })).subscribe();
