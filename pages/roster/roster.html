@@ -141,61 +141,63 @@ html:not(.dark) .rh-nm.me{color:#6b5210;background:rgba(232,193,90,.22)}
 
 /* ---------- หน้าที่ประจำ / พิเศษ ---------- */
 #rosterPage .rsp{padding:0;overflow:hidden}
-#rosterPage .rsp-head{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--k-line);background:var(--k-sunk)}
+#rosterPage .rsp-head{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--k-line);background:var(--k-sunk)}
 #rosterPage .rsp-head .sp{flex:1}
-#rosterPage .rsp-ic{width:36px;height:36px;border-radius:10px;background:rgba(var(--a),.14);border:1px solid rgba(var(--a),.4);display:flex;align-items:center;justify-content:center;color:var(--k-gold-tx);flex-shrink:0}
-#rosterPage .rsp-ic .material-icons{font-size:20px}
-#rosterPage .rsp-head .ttl{font-size:14.5px;font-weight:900;color:var(--k-tx-strong)}
-#rosterPage .rsp-head .sub{font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px}
+#rosterPage .rsp-ic{width:28px;height:28px;border-radius:8px;background:rgba(var(--a),.14);border:1px solid rgba(var(--a),.4);display:flex;align-items:center;justify-content:center;color:var(--k-gold-tx);flex-shrink:0}
+#rosterPage .rsp-ic .material-icons{font-size:16px}
+#rosterPage .rsp-head .ttl{font-size:13px;font-weight:900;color:var(--k-tx-strong)}
+#rosterPage .rsp-head .sub{font-size:11px;font-weight:700;color:var(--k-mute);margin-top:1px}
 #rosterPage .rsp-head .sub b.ok{color:var(--k-green-tx)}
 #rosterPage .rsp-head .sub b.miss{color:var(--k-amber-tx)}
-#rosterPage .rsp-head .rs-btn .material-icons{font-size:15px}
-#rosterPage .rsp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;padding:14px 18px 18px}
-#rosterPage .rsp-empty{padding:26px 16px;text-align:center;font-size:12.5px;font-weight:700;color:var(--k-mute)}
-#rosterPage .rsp-card{position:relative;display:flex;flex-direction:column;gap:10px;padding:14px 16px 14px 18px;border-radius:14px;border:1px solid var(--k-line);background:var(--k-panel2);overflow:hidden;transition:border-color .15s}
+#rosterPage .rsp-head .rs-btn{height:28px;padding:0 12px;font-size:12px}
+#rosterPage .rsp-head .rs-btn .material-icons{font-size:14px}
+#rosterPage .rsp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;padding:10px 14px 12px;align-items:stretch}
+#rosterPage .rsp-empty{padding:18px 14px;text-align:center;font-size:12px;font-weight:700;color:var(--k-mute)}
+#rosterPage .rsp-card{position:relative;display:flex;flex-direction:column;gap:6px;padding:9px 10px 9px 13px;border-radius:10px;border:1px solid var(--k-line);background:var(--k-panel2);overflow:hidden;transition:border-color .15s}
 #rosterPage .rsp-card:hover{border-color:var(--k-line3)}
-#rosterPage .rsp-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--k-line3)}
+#rosterPage .rsp-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--k-line3)}
 #rosterPage .rsp-card.ok::before{background:#10b981}
 #rosterPage .rsp-card.warn::before{background:#f59e0b}
 #rosterPage .rsp-card.bad::before{background:#ef4444}
-#rosterPage .rsp-t{display:flex;align-items:flex-start;gap:10px}
+#rosterPage .rsp-t{display:flex;align-items:flex-start;gap:6px;min-height:36px}
 #rosterPage .rsp-t .nm{flex:1;min-width:0}
-#rosterPage .rsp-t .nm b{display:block;font-size:14.5px;font-weight:900;color:var(--k-tx-strong);line-height:1.35;word-break:break-word}
-#rosterPage .rsp-t .nm small{display:block;font-size:11px;font-weight:700;color:var(--k-mute);margin-top:3px}
-#rosterPage .rsp-st{flex-shrink:0;font-size:10.5px;font-weight:900;padding:3px 9px;border-radius:999px;border:1px solid;white-space:nowrap}
+#rosterPage .rsp-t .nm b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;font-weight:900;color:var(--k-tx-strong);line-height:1.3;word-break:break-word}
+#rosterPage .rsp-t .nm small{display:block;font-size:10px;font-weight:700;color:var(--k-mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rosterPage .rsp-st{flex-shrink:0;font-size:9.5px;font-weight:900;padding:2px 7px;border-radius:999px;border:1px solid;white-space:nowrap;margin-top:1px}
 #rosterPage .rsp-card.ok .rsp-st{color:var(--k-green-tx);border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.10)}
 #rosterPage .rsp-card.warn .rsp-st{color:var(--k-amber-tx);border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.10)}
 #rosterPage .rsp-card.bad .rsp-st{color:var(--k-red-tx);border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.10)}
-#rosterPage .rsp-t .act{display:flex;gap:4px;flex-shrink:0;opacity:.5;transition:opacity .15s}
+#rosterPage .rsp-t .act{display:flex;gap:2px;flex-shrink:0;opacity:.45;transition:opacity .15s}
 #rosterPage .rsp-card:hover .rsp-t .act{opacity:1}
-#rosterPage .rsp .ic{width:26px;height:26px;border:1px solid var(--k-line2);border-radius:7px;background:transparent;color:var(--k-tx3);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:background .12s,color .12s}
-#rosterPage .rsp .ic .material-icons{font-size:15px}
+#rosterPage .rsp .ic{width:22px;height:22px;border:1px solid var(--k-line2);border-radius:6px;background:transparent;color:var(--k-tx3);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:background .12s,color .12s}
+#rosterPage .rsp .ic .material-icons{font-size:13px}
 #rosterPage .rsp .ic:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
 #rosterPage .rsp .ic.x:hover{color:var(--k-red-tx);border-color:rgba(239,68,68,.45)}
-#rosterPage .rsp-sec{display:flex;align-items:flex-start;gap:10px;padding-top:10px;border-top:1px dashed var(--k-line)}
-#rosterPage .rsp-sec .hd{display:flex;flex-direction:column;gap:2px;width:64px;flex-shrink:0;padding-top:4px}
-#rosterPage .rsp-sec .lb{font-size:11px;font-weight:900;letter-spacing:.02em}
+#rosterPage .rsp-sec{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#rosterPage .rsp-sec+.rsp-sec{padding-top:6px;border-top:1px dashed var(--k-line)}
+#rosterPage .rsp-sec .hd{display:flex;align-items:baseline;gap:4px;flex-shrink:0;width:52px}
+#rosterPage .rsp-sec .lb{font-size:10px;font-weight:900;letter-spacing:.02em}
 #rosterPage .rsp-sec .lb.main{color:var(--k-green-tx)}
 #rosterPage .rsp-sec .lb.support{color:#7dd3fc}
 html:not(.dark) #rosterPage .rsp-sec .lb.support{color:#0369a1}
-#rosterPage .rsp-sec .lb small{display:block;font-size:9.5px;font-weight:700;color:var(--k-mute);letter-spacing:0}
-#rosterPage .rsp-sec .n{font-size:11px;font-weight:800;color:var(--k-mute)}
+#rosterPage .rsp-sec .lb small{display:none}
+#rosterPage .rsp-sec .n{font-size:9.5px;font-weight:800;color:var(--k-mute)}
 #rosterPage .rsp-sec .n.miss{color:var(--k-red-tx)}
 #rosterPage .rsp-sec .n.over{color:var(--k-amber-tx)}
-#rosterPage .rsp-sec .chips{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px}
-#rosterPage .rsp-chip{gap:5px;padding:5px 6px 5px 9px;border-radius:9px;font-size:12.5px;max-width:100%}
+#rosterPage .rsp-sec .chips{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:4px}
+#rosterPage .rsp-chip{gap:4px;padding:2px 4px 2px 7px;border-radius:7px;font-size:11.5px;max-width:100%}
 #rosterPage .rsp-chip.main{color:var(--k-green-tx);border-color:rgba(16,185,129,.35);background:rgba(16,185,129,.09)}
 #rosterPage .rsp-chip.support{color:#7dd3fc;border-color:rgba(56,189,248,.35);background:rgba(56,189,248,.08)}
 html:not(.dark) #rosterPage .rsp-chip.support{color:#0369a1}
 #rosterPage .rsp-chip.lk{color:var(--k-gold-tx);border-color:rgba(var(--a),.55);background:rgba(var(--a),.12)}
-#rosterPage .rsp-chip .material-icons{font-size:15px}
+#rosterPage .rsp-chip>.material-icons{display:none}
 #rosterPage .rsp-chip b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:900}
-#rosterPage .rsp-chip i{font-style:normal;font-size:9.5px;font-weight:900;padding:1px 5px;border-radius:4px;background:rgba(var(--a),.22);color:var(--k-gold-tx)}
-#rosterPage .rsp-chip .ic{width:22px;height:22px;border-radius:6px;opacity:.55;margin-left:1px}
-#rosterPage .rsp-chip .ic .material-icons{font-size:13px}
+#rosterPage .rsp-chip i{font-style:normal;font-size:9px;font-weight:900;padding:0 4px;border-radius:4px;background:rgba(var(--a),.22);color:var(--k-gold-tx)}
+#rosterPage .rsp-chip .ic{width:18px;height:18px;border-radius:5px;border-color:transparent;opacity:.5}
+#rosterPage .rsp-chip .ic .material-icons{font-size:12px}
 #rosterPage .rsp-chip:hover .ic{opacity:1}
-#rosterPage .rsp-add{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:30px;padding:0 12px;border-radius:9px;border:1px dashed var(--k-line3);background:transparent;color:var(--k-tx3);font-weight:800;font-size:12px;cursor:pointer;font-family:inherit}
-#rosterPage .rsp-add .material-icons{font-size:15px}
+#rosterPage .rsp-add{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:24px;padding:0 9px;border-radius:7px;border:1px dashed var(--k-line3);background:transparent;color:var(--k-tx3);font-weight:800;font-size:11px;cursor:pointer;font-family:inherit}
+#rosterPage .rsp-add .material-icons{font-size:13px}
 #rosterPage .rsp-add.main{border-color:rgba(16,185,129,.5);color:var(--k-green-tx)}
 #rosterPage .rsp-add.support{border-color:rgba(56,189,248,.5);color:#7dd3fc}
 html:not(.dark) #rosterPage .rsp-add.support{color:#0369a1}
@@ -233,7 +235,7 @@ html:not(.dark) .rsp-cnt label .sup{color:#0369a1}
 .rsp-picklist input{width:16px;height:16px;flex-shrink:0}
 .rsp-picklist b{flex:1;font-size:13px;font-weight:800;color:var(--k-tx-strong)}
 .rsp-picklist .has{font-size:10px;font-weight:800;padding:2px 7px;border-radius:6px;background:rgba(245,158,11,.14);color:var(--k-amber-tx);white-space:nowrap}
-@media (max-width:640px){#rosterPage .rsp-grid{grid-template-columns:1fr;padding:10px}#rosterPage .rsp-head{flex-wrap:wrap}#rosterPage .rsp-sec{flex-direction:column;gap:6px}#rosterPage .rsp-sec .hd{flex-direction:row;width:auto;gap:8px;align-items:center}}
+@media (max-width:640px){#rosterPage .rsp-grid{grid-template-columns:1fr;padding:8px}#rosterPage .rsp-head{flex-wrap:wrap}}
 
 /* ---------- ป้าย ---------- */
 #rosterPage .bd{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;padding:2px 8px;border-radius:5px;border:1px solid;white-space:nowrap;line-height:1.5}
