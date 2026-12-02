@@ -9,9 +9,25 @@
   //    settings.roster_quota_AM_{shift}         = { team: {min, target} }
   // =====================================================================
   // แผนกของแท็บที่เปิดอยู่ (ตั้งได้จาก settings.roster_tabs)
+  // กฎการสุ่มหน้าที่พิเศษ (ต่อแท็บ) — null gap = ใช้ค่าเว้นซ้ำเว็บของแผนก
+  window.SPECIAL_RULE_DEFS = [
+    [ 'oneMain', 'คนเดียวเป็น "หลัก" ได้แค่งานเดียว', 'ปิด: คนเดียวเป็นหลักได้หลายงาน (ใช้ตอนคนน้อยกว่างาน)' ],
+    [ 'balance', 'กระจายงานให้เท่ากัน', 'คนที่มีงานน้อยสุดได้ก่อน · ปิด: สุ่มล้วน' ],
+    [ 'avoidRepeat', 'เลี่ยงให้ทำงานเดิมซ้ำ', 'ดูย้อนหลังตามจำนวนวันเว้นซ้ำ ใครเพิ่งทำงานนี้จะถูกเลือกทีหลัง (ลอง 60 รอบ)' ],
+    [ 'cover', 'ไม่มีหลัก → ใส่ซัพพอร์ตดูแลแทน', 'งานที่หาหลักไม่ได้เลย จะใส่ซัพพอร์ตอย่างน้อย 1 คน' ],
+    [ 'keep', 'ไม่ลบคนที่ใส่ไว้แล้ว แค่เติมที่ขาด', 'ปิด: กด "สุ่มลงงาน" = ล้างแล้วสุ่มใหม่ทั้งชุด (คน 🔒 ยังอยู่)' ]
+  ];
+  function normSpecialRules(r) {
+    const o = r && typeof r === 'object' ? r : {};
+    const out = {};
+    window.SPECIAL_RULE_DEFS.forEach((([k]) => { out[k] = o[k] !== false; }));
+    const g = o.gap === null || o.gap === undefined || o.gap === '' ? null : parseInt(o.gap);
+    out.gap = g === null || isNaN(g) ? null : Math.max(0, Math.min(14, g));
+    return out;
+  }
   const DEFAULT_TABS = (window.getDepts ? window.getDepts('ops') : []).map((d => ({ label: d.label, dept: d.id, hide: [], secondary: d.mode === 'am' })));
   if (!DEFAULT_TABS.length) DEFAULT_TABS.push({ label: 'AM', dept: 'AM', hide: [], secondary: true });
-  DEFAULT_TABS.forEach((t => { t.special = true; t.specialAuto = true; }));
+  DEFAULT_TABS.forEach((t => { t.special = true; t.specialAuto = true; t.specialRules = normSpecialRules(null); }));
   const SHIFTS = window.getShiftIds ? window.getShiftIds('roster') : [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
   Object.defineProperty(SHIFTS, 'refresh', { value: () => { SHIFTS.length = 0; (window.getShiftIds ? window.getShiftIds('roster') : []).forEach((x => SHIFTS.push(x))); } });
   // ขนาดป๊อปอัพของหน้านี้ให้เท่ากันหมด: กล่องเล็ก 460 / กล่องใหญ่ 960 (สูงคงที่ผ่าน .rs-big)
@@ -91,7 +107,8 @@
       secondary: t && t.secondary === undefined ? window.deptMode(String(t && t.dept || '')) === 'am' : !!(t && t.secondary),
       multi: !!(t && t.multi),
       special: !(t && t.special === false),          // กล่องหน้าที่ประจำ/พิเศษ (ค่าเริ่มต้นเปิด)
-      specialAuto: !(t && t.specialAuto === false)   // สุ่มหน้าที่พิเศษใหม่ทั้งชุดเมื่อบันทึกจัดหน้าที่หลัก
+      specialAuto: !(t && t.specialAuto === false),  // สุ่มหน้าที่พิเศษใหม่ทั้งชุดเมื่อบันทึกจัดหน้าที่หลัก
+      specialRules: normSpecialRules(t && t.specialRules)
     }))).filter((t => t.dept));
     out.forEach((t => { if (t.multi) t.secondary = false; }));
     out.forEach((t => { if (!t.label) t.label = t.dept; }));
@@ -666,7 +683,7 @@
     const depts = systemDepts();
     const normDept = u => window.normDept(u && u.department);
     const D = {
-      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary, multi: !!t.multi, special: t.special !== false, specialAuto: t.specialAuto !== false }))),
+      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary, multi: !!t.multi, special: t.special !== false, specialAuto: t.specialAuto !== false, specialRules: normSpecialRules(t.specialRules) }))),
       myToday: true,               // แสดงหน้าที่พิเศษใน "วันนี้ของฉัน" (settings.roster_special_mytoday)
       cfg: S.dept,                 // แท็บ (แผนก) ที่กำลังตั้งค่าในกล่อง
       shift: SH.includes(S.shift) ? S.shift : SH[0],
@@ -817,6 +834,7 @@
     const specialHtml = () => {
       const t = tabOf(D.cfg) || {};
       const on = t.special !== false, auto = t.specialAuto !== false;
+      const R = normSpecialRules(t.specialRules);
       return `<div class="rsx-cards">
         <div class="card">
           <div class="ic"><span class="material-icons">star</span></div>
@@ -836,6 +854,24 @@
           </div>
           <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxSpecialAuto" ${auto ? 'checked' : ''}><i></i></label></div>
         </div>
+        <div class="card${on ? '' : ' off'}">
+          <div class="ic"><span class="material-icons">event_repeat</span></div>
+          <div class="bd">
+            <div class="ttl">เว้นซ้ำงานพิเศษ</div>
+            <div class="desc">ทำงานพิเศษไหนแล้ว ต้องเว้นกี่วันถึงสุ่มกลับไปงานนั้นได้อีก</div>
+            <div class="ex">${R.gap === null ? `ตามค่า "เว้นซ้ำเว็บ" ของแท็บนี้ = ${Math.max(1, Math.min(7, gapOf(D.cfg) || 1))} วัน (จำกัด 1–7)` : (R.gap > 0 ? `เว้น ${R.gap} วัน` : 'ไม่เว้น')}</div>
+          </div>
+          <div class="ctl" style="flex-direction:column;align-items:flex-end;gap:6px">
+            <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;color:var(--k-tx3);cursor:pointer"><input type="checkbox" id="rsxSpGapFollow" ${R.gap === null ? 'checked' : ''}> ตามเว้นซ้ำเว็บ</label>
+            <span style="display:flex;align-items:center;gap:6px${R.gap === null ? ';opacity:.4;pointer-events:none' : ''}"><span class="q"><button type="button" data-spgap="-1">−</button><b id="rsxSpGapV">${R.gap === null ? Math.max(1, Math.min(7, gapOf(D.cfg) || 1)) : R.gap}</b><button type="button" data-spgap="1">+</button></span><span class="unit">วัน</span></span>
+          </div>
+        </div>
+        ${window.SPECIAL_RULE_DEFS.map((([k, ttl, desc]) => `
+        <div class="card${on ? '' : ' off'}">
+          <div class="ic"><span class="material-icons">rule</span></div>
+          <div class="bd"><div class="ttl">${ttl}</div><div class="desc">${desc}</div></div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" data-sprule="${k}" ${R[k] ? 'checked' : ''}><i></i></label></div>
+        </div>`)).join('')}
         <div class="card">
           <div class="ic"><span class="material-icons">today</span></div>
           <div class="bd">
@@ -897,7 +933,7 @@
         hc.style.padding = '0'; hc.style.margin = '8px 0 0';
         const collectTabs = () => { el.querySelectorAll('#rsxTabs tr').forEach((row => { const i = +row.dataset.i; D.tabs[i].label = row.querySelector('[data-f=label]').value.trim(); D.tabs[i].dept = String(row.querySelector('[data-f=dept]').value || '').toUpperCase(); })); };
         const collectAccess = () => { el.querySelectorAll('#rsxAccess input[data-u]').forEach((cb => { const uid = cb.dataset.u, t = cb.dataset.t; D.access[uid] = (D.access[uid] || []).filter((x => x !== t)); if (cb.checked) D.access[uid].push(t); })); };
-        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { if (mc) tt.multi = !!mc.checked; if (sc) tt.secondary = !!sc.checked && !tt.multi; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; } if (sm) D.myToday = !!sm.checked; };
+        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { if (mc) tt.multi = !!mc.checked; if (sc) tt.secondary = !!sc.checked && !tt.multi; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; const R = normSpecialRules(tt.specialRules); el.querySelectorAll('input[data-sprule]').forEach((cb => { R[cb.dataset.sprule] = !!cb.checked; })); const gf = el.querySelector('#rsxSpGapFollow'), gv = el.querySelector('#rsxSpGapV'); if (gf) R.gap = gf.checked ? null : Math.max(0, Math.min(14, parseInt(gv && gv.textContent) || 0)); tt.specialRules = R; } if (sm) D.myToday = !!sm.checked; };
         const fixCfg = () => { if (!tabOf(D.cfg)) { const v = validTabs(); D.cfg = v.length ? v[0].dept : ''; } };
         const repaintAccess = () => { el.querySelector('#rsxAccess').innerHTML = accessHtml(); };
         const repaintCfg = () => {
@@ -939,6 +975,8 @@
           if (colt) { const t = colt.dataset.col; const cbs = [ ...el.querySelectorAll(`#rsxAccess input[data-t="${CSS.escape(t)}"]`) ]; const allOn = cbs.length && cbs.every((c => c.checked)); cbs.forEach((c => { c.checked = !allOn; })); collectAccess(); repaintAccess(); return; }
           const rowb = ev.target.closest('button[data-row]');
           if (rowb) { const tr = rowb.closest('tr'); tr.querySelectorAll('input[data-u]').forEach((c => { c.checked = rowb.dataset.row === 'all'; })); collectAccess(); repaintAccess(); return; }
+          const sg = ev.target.closest('button[data-spgap]');
+          if (sg) { const tt = tabOf(D.cfg); if (!tt) return; const R = normSpecialRules(tt.specialRules); const cur = R.gap === null ? Math.max(1, Math.min(7, gapOf(D.cfg) || 1)) : R.gap; R.gap = Math.max(0, Math.min(14, cur + (+sg.dataset.spgap))); tt.specialRules = R; collectGap(); el.querySelector('#rsxSpecialBox').innerHTML = specialHtml(); return; }
           const gb = ev.target.closest('button[data-gap]');
           if (gb) { const h = el.querySelector('#rsxGap'); const v = Math.max(0, Math.min(30, (parseInt(h.value) || 0) + (+gb.dataset.d))); h.value = v; D.gapCfg[D.cfg] = v; el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
         }));
@@ -948,7 +986,7 @@
           if (ev.target.matches('#rsxAccess input[data-u]')) { collectAccess(); const tr = ev.target.closest('tr'); const uid = tr.dataset.uid; const T = webs.filter((w => !hideOf(D.cfg).includes(w))); const acc = D.access[uid] || []; tr.querySelector('.cnt').textContent = `${T.filter((t => acc.includes(t))).length}/${T.length}`; tr.querySelector('.dot').classList.toggle('on', JSON.stringify((D.access0[uid] || []).slice().sort()) !== JSON.stringify(acc.slice().sort())); return; }
           if (ev.target.matches('#rsxUseSec')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) tt.multi = false; collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxMulti')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) tt.secondary = false; collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
-          if (ev.target.matches('#rsxSpecial, #rsxSpecialAuto, #rsxSpecialMy')) { collectGap(); el.querySelector('#rsxSpecialBox').innerHTML = specialHtml(); return; }
+          if (ev.target.matches('#rsxSpecial, #rsxSpecialAuto, #rsxSpecialMy, input[data-sprule], #rsxSpGapFollow')) { collectGap(); el.querySelector('#rsxSpecialBox').innerHTML = specialHtml(); return; }
         }));
         el.addEventListener('input', (ev => {
           if (ev.target.matches('#rsxAccQ')) { collectAccess(); D.accQ = ev.target.value.trim(); repaintAccess(); }
@@ -996,7 +1034,7 @@
     if (!window.rosterIsAdmin()) return;
     const depts = systemDepts();
     const webs = allTeams();
-    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: t.secondary, multi: t.multi, special: t.special, specialAuto: t.specialAuto })));
+    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: t.secondary, multi: t.multi, special: t.special, specialAuto: t.specialAuto, specialRules: t.specialRules })));
     const rowHtml = (t, i) => `
       <div class="rs-tabrow" data-i="${i}" style="border:1px solid var(--k-line2);border-radius:12px;padding:10px 12px;background:var(--k-panel2);display:flex;flex-direction:column;gap:8px">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
