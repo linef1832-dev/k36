@@ -131,7 +131,7 @@
     Object.keys(r).forEach((t => {
       if (!Array.isArray(r[t])) return;
       const seen = new Set;
-      r[t] = r[t].filter((u => { if (isPh(u)) return true; const k = String(u.id); if (seen.has(k)) { fixed++; return false; } seen.add(k); return true; }));
+      r[t] = r[t].filter((u => { if (isPh(u)) return true; const k = String(u.id), n = String(u.username || '').trim().toLowerCase(); if (seen.has('i' + k) || (n && seen.has('n' + n))) { fixed++; return false; } seen.add('i' + k); if (n) seen.add('n' + n); return true; }));
     }));
     if (fixed) console.warn('[roster] ตัดชื่อซ้ำในเว็บเดียวกัน', fixed);
     return r;
