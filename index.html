@@ -23,7 +23,7 @@
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
     
     <script>
-window._APP_VERSION = "AP183";
+window._APP_VERSION = "AP184";
 </script>
     <script>
 (function(v) {
@@ -104,6 +104,9 @@ function toggleSubMenu(menuId, iconId) {
             #sidebarNav:not(.sidebar-mini){ width:260px !important; }
             #main-layout{ padding:12px !important; }
         }
+
+        /* จองที่แถบเลื่อนแนวตั้งไว้เสมอ — เนื้อหาสั้น/ยาวสลับกัน (เช่น เปลี่ยนมุมมอง) หน้าจะไม่ขยับซ้าย-ขวา */
+        html{ scrollbar-gutter:stable; }
 
         @media (min-width:480px){
 
