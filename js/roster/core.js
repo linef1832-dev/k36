@@ -641,8 +641,8 @@
   function renderWeb({ roster, admin, T, spare, away, match }) {
     const wrap = $('rosterTableWrap');
     const q = S.q.trim();
-    let html = '<table class="rs-table rs-webv"><colgroup><col style="width:12%"><col><col style="width:9%"></colgroup><thead><tr><th>เว็บ</th><th>พนักงาน</th><th>จำนวน</th></tr></thead><tbody>';
-    const RM = roomMapNow(roster);
+    const RM = roomMapNow(roster), RC = useRooms();
+    let html = `<table class="rs-table rs-webv"><colgroup><col style="width:12%">${RC ? '<col style="width:10%">' : ''}<col><col style="width:9%"></colgroup><thead><tr><th>เว็บ</th>${RC ? '<th>ห้อง Discord</th>' : ''}<th>พนักงาน</th><th>จำนวน</th></tr></thead><tbody>`;
     T.forEach((t => {
       const qo = S.quota[t];
       const list = (roster && roster[t]) || [];
@@ -663,8 +663,8 @@
       }
       const pct = qo.target ? Math.min(100, Math.round(real.length / qo.target * 100)) : 0;
       const warn = real.length < qo.min;
-      const roomTag = RM[t] ? `<span class="room" title="ห้อง Discord"><span class="material-icons">headset_mic</span>${esc(RM[t])}</span>` : '';
-      html += `<tr class="${mine ? 'me' : ''}"><td class="web">${t}${roomTag}<small>${real.length} คน${useSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td><td><div class="names">${cells}</div>${secLine}</td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
+      const roomCell = RC ? `<td>${RM[t] ? `<span class="room"><span class="material-icons">headset_mic</span>${esc(RM[t])}</span>` : '<span class="dim">—</span>'}</td>` : '';
+      html += `<tr class="${mine ? 'me' : ''}"><td class="web">${t}<small>${real.length} คน${useSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td>${roomCell}<td><div class="names">${cells}</div>${secLine}</td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
     }));
     html += '</tbody></table>';
     wrap.innerHTML = html;
@@ -701,7 +701,7 @@
       } else if (!isAway && admin && roster) {
         job = `<span class="add" onclick="rosterMove('${esc(uid)}','')">+ เลือกเว็บ</span>`;
       }
-      if (team && useRooms()) { const rm = roomMapNow(roster)[team]; if (rm) job += ` <span class="room" title="ห้อง Discord"><span class="material-icons">headset_mic</span>${esc(rm)}</span>`; }
+      const roomCell = useRooms() ? `<td>${(() => { const rm = team ? roomMapNow(roster)[team] : ''; return rm ? `<span class="room"><span class="material-icons">headset_mic</span>${esc(rm)}</span>` : '<span class="dim">—</span>'; })()}</td>` : '';
       if (team && useGroupCover()) {
         const cov = T.filter((tt => tt !== team && (roster[tt] || []).some((x => !isPh(x) && x.group_cover && String(x.id) === uid))));
         cov.forEach((tt => { job += ` <span class="bd bd-web${admin ? ' click' : ''}"${admin ? ` onclick="rosterMove('${esc(uid)}','${tt}')"` : ''}>${esc(tt)}</span>`; }));
@@ -713,13 +713,16 @@
         <td><span class="bd bd-sh">${esc(shNow.replace('กะ', '') || '-')}</span>${swapped ? ' <span class="dim" style="font-size:11px">สลับมา</span>' : ''}</td>
         <td>${stBadge}</td>
         <td>${job}${typeof window.rsImpTagsOf === 'function' ? window.rsImpTagsOf(u.username) : ''}</td>
+        ${roomCell}
         ${useSecondary() ? `<td>${(() => { if (!team) return '<span class="dim">—</span>'; const e = userEntry(roster, uid); const st = e && e.secondary_team; if (st) return `<span class="bd bd-sec${admin ? ' click' : ''}"${admin ? ` onclick="rosterSetSecondary('${esc(uid)}')"` : ''}>${esc(st)}</span>`; return admin ? `<span class="add" onclick="rosterSetSecondary('${esc(uid)}')">+ เลือก</span>` : '<span class="dim">—</span>'; })()}</td>` : ''}
         <td>${isAway ? '<span class="dim">—</span>' : (breakChips(u.username) || '<span class="dim">ยังไม่ลง</span>')}</td>
         <td class="lastc">${last ? `<span class="lw">${esc(last.team)}</span><span class="lt${last.ago <= S.gap ? ' hot' : ''}">${esc(agoText(last.ago))}</span>` : '<span class="dim">—</span>'}</td>
       </tr>`);
     }));
-    const cg = useSecondary() ? '<col style="width:20%"><col style="width:7%"><col style="width:11%"><col style="width:28%"><col style="width:11%"><col style="width:12%"><col style="width:11%">' : '<col style="width:22%"><col style="width:8%"><col style="width:12%"><col style="width:32%"><col style="width:13%"><col style="width:13%">';
-    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup>${cg}</colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>หน้าที่หลัก</th>${useSecondary() ? '<th>หน้าที่รอง</th>' : ''}<th>เวลาพัก</th><th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="${useSecondary() ? 7 : 6}" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
+    const RC = useRooms(), rcCol = RC ? '<col style="width:10%">' : '';
+    const cg = useSecondary() ? `<col style="width:20%"><col style="width:7%"><col style="width:11%"><col style="width:${RC ? 18 : 28}%">${rcCol}<col style="width:11%"><col style="width:12%"><col style="width:11%">` : `<col style="width:22%"><col style="width:8%"><col style="width:12%"><col style="width:${RC ? 22 : 32}%">${rcCol}<col style="width:13%"><col style="width:13%">`;
+    const nCol = 6 + (useSecondary() ? 1 : 0) + (RC ? 1 : 0);
+    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup>${cg}</colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>หน้าที่หลัก</th>${RC ? '<th>ห้อง Discord</th>' : ''}${useSecondary() ? '<th>หน้าที่รอง</th>' : ''}<th>เวลาพัก</th><th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="${nCol}" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
     $('rosterAway').innerHTML = '';
   }
 
