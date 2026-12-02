@@ -350,8 +350,23 @@
     app.classList.remove('hidden'); app.style.display = 'flex';
     if (!S.date) S.date = todayStr();
     if ($('rosterDate')) $('rosterDate').value = S.date;
-    if (!S.users.length || !S.allUsers) await loadUsers();
-    await loadTabs();
+    // เปิดครั้งแรก: เดาแผนก/กะจากผู้ใช้ แล้วยิงโหลดข้อมูลตารางล่วงหน้า "พร้อมกับ" roster_tabs — ถ้าเดาถูก (ปกติถูก) เหลือรอ DB รอบเดียว
+    S._pre = null;
+    if (!S._tabInit) {
+      try {
+        SHIFTS.refresh();
+        const m = me();
+        const md = m && m.department ? window.normDept(m.department) : '';
+        const sh = SHIFTS.includes(m && m.allowed_shift) ? m.allowed_shift : SHIFTS[0];
+        if (md && sh) {
+          const keep = [ S.dept, S.shift ];
+          S.dept = md; S.shift = sh;
+          S._pre = { key: rosterKey(), p: fetchAll().catch((() => null)) };
+          S.dept = keep[0]; S.shift = keep[1];
+        }
+      } catch (e) { S._pre = null; }
+    }
+    await Promise.all([ (!S.users.length || !S.allUsers) ? loadUsers() : null, loadTabs() ]);   // ยิงพร้อมกัน ลด 1 รอบ
     if (!S._tabInit) {
       const m = me();
       const md = m && m.department ? window.normDept(m.department) : '';
@@ -436,7 +451,9 @@
       if (hit && !S.draft) {
         try { applyAll(hit.raw); render(); } catch (e) {}
       }
-      const raw = await fetchAll();
+      let raw = null;
+      if (S._pre) { const pre = S._pre; S._pre = null; if (pre.key === ck) raw = await pre.p; }
+      if (!raw) raw = await fetchAll();
       if (rq !== S.reqId || !$('rosterPage')) return;
       const sig = JSON.stringify(raw);
       S.cache[ck] = { raw: raw, sig: sig };
