@@ -1630,19 +1630,18 @@ window._renderMyTodayNow = async function() {
             <span style="font-weight:800;color:var(--k-tx)">${_mtEsc(fmtDM(d))}</span><span style="color:var(--k-tx3)">คงเดิม (${_mtEsc(from)})</span>${isD ? '<b style="font-size:10px;color:#fff;background:#fb923c;padding:1px 6px;border-radius:5px">วันนี้</b>' : ''}
         </div>`;
     }
-    const box = (label, labelColor, dateTxt, shiftName, b, note, left, today) => `<div style="padding:12px 14px;border-radius:${left ? '12px 0 0 12px' : '0 12px 12px 0'};background:${b[1]}14;border:1px solid ${today ? '#fb923c' : b[1] + '66'};${left ? 'border-right:none;' : ''}${today ? 'box-shadow:inset 0 0 0 1px #fb923c;' : ''}display:flex;flex-direction:column;gap:4px;min-width:0">
-            <span style="font-size:10.5px;font-weight:800;color:${labelColor};letter-spacing:.03em">${label}</span>
-            <span style="font-size:19px;font-weight:900;color:var(--k-tx);line-height:1.1">${_mtEsc(dateTxt)}</span>
-            <span style="display:inline-flex;align-items:center;gap:5px;width:fit-content;font-size:11.5px;font-weight:800;color:#0f172a;background:${b[1]};padding:2px 9px;border-radius:6px">${_mtEsc(shiftName)}</span>
-            <span style="font-size:11px;color:var(--k-tx3);margin-top:1px">${note}</span>
+    // กล่องเล็กพอดีเนื้อหา (ไม่ยืดเต็มความกว้าง) · ตัวหนังสือเล็กลง
+    const box = (label, labelColor, dateTxt, shiftName, b, left, today) => `<div style="padding:7px 11px;border-radius:${left ? '10px 0 0 10px' : '0 10px 10px 0'};background:${b[1]}14;border:1px solid ${today ? '#fb923c' : b[1] + '66'};${left ? 'border-right:none;' : ''}${today ? 'box-shadow:inset 0 0 0 1px #fb923c;' : ''}display:flex;flex-direction:column;gap:2px;min-width:150px">
+            <span style="font-size:9.5px;font-weight:800;color:${labelColor};letter-spacing:.03em;white-space:nowrap">${label}</span>
+            <span style="display:flex;align-items:center;gap:7px;white-space:nowrap"><span style="font-size:14px;font-weight:900;color:var(--k-tx);line-height:1.1">${_mtEsc(dateTxt)}</span><span style="font-size:10.5px;font-weight:800;color:#0f172a;background:${b[1]};padding:1px 7px;border-radius:5px">${_mtEsc(shiftName)}</span></span>
         </div>`;
-    return `<div style="margin:4px 0 10px">
-            ${tag ? `<div style="display:flex;justify-content:flex-end;margin-bottom:6px"><span style="font-size:10.5px;font-weight:800;color:#0f172a;background:#fb923c;padding:3px 10px;border-radius:999px">${tag}</span></div>` : ''}
-            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));position:relative">
-                ${box('วันสุดท้าย · กะเดิม', bF[1], fmtDM(prevIso), from || '?', bF, `ทำ${_mtEsc(shortOf(from))}ตามปกติเป็นวันสุดท้าย`, true, isPrev)}
-                ${box('วันแรก · กะใหม่', bT[1], fmtDM(d), to, bT, `เริ่มเข้ากะ${_mtEsc(shortOf(to))}ตั้งแต่วันนี้เป็นต้นไป`, false, isD)}
-                <span style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:28px;height:28px;border-radius:50%;background:var(--k-card);border:2px solid #fb923c;display:flex;align-items:center;justify-content:center"><span class="material-icons" style="font-size:16px;color:#fb923c">arrow_forward</span></span>
+    return `<div style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;margin:3px 0 8px">
+            <div style="display:inline-grid;grid-template-columns:auto auto;position:relative;width:fit-content">
+                ${box('วันสุดท้าย · กะเดิม', bF[1], fmtDM(prevIso), from || '?', bF, true, isPrev)}
+                ${box('วันแรก · กะใหม่', bT[1], fmtDM(d), to, bT, false, isD)}
+                <span style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;background:var(--k-card);border:2px solid #fb923c;display:flex;align-items:center;justify-content:center"><span class="material-icons" style="font-size:13px;color:#fb923c">arrow_forward</span></span>
             </div>
+            ${tag ? `<span style="font-size:10.5px;font-weight:800;color:#0f172a;background:#fb923c;padding:3px 10px;border-radius:999px;white-space:nowrap">${tag}</span>` : ''}
         </div>`;
   };
   const swVal = mySwaps.length ? mySwaps.map(swapChip).join('') : 'ไม่มีการสลับกะ';
