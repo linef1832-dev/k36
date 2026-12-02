@@ -672,6 +672,7 @@
   }
 
   function renderPerson({ roster, admin, T, teamOf, away, match }) {
+    const SPC = (() => { const t = currentTab(); return !!(t && t.special !== false); })();
     const wrap = $('rosterTableWrap');
     const rows = [];
     const assignedBy = {};
@@ -712,17 +713,21 @@
         <td><div class="p"${nameClick}><span class="rs-av${isMe(u) ? ' me' : ''}">${esc(initials(u.username))}</span><div><b>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}</b><small>${sub}</small></div></div></td>
         <td><span class="bd bd-sh">${esc(shNow.replace('กะ', '') || '-')}</span>${swapped ? ' <span class="dim" style="font-size:11px">สลับมา</span>' : ''}</td>
         <td>${stBadge}</td>
-        <td>${job}${typeof window.rsImpTagsOf === 'function' ? window.rsImpTagsOf(u.username) : ''}</td>
+        <td>${job}</td>
+        ${SPC ? `<td>${(typeof window.rsImpTagsOf === 'function' && window.rsImpTagsOf(u.username)) || '<span class="dim">—</span>'}</td>` : ''}
         ${roomCell}
         ${useSecondary() ? `<td>${(() => { if (!team) return '<span class="dim">—</span>'; const e = userEntry(roster, uid); const st = e && e.secondary_team; if (st) return `<span class="bd bd-sec${admin ? ' click' : ''}"${admin ? ` onclick="rosterSetSecondary('${esc(uid)}')"` : ''}>${esc(st)}</span>`; return admin ? `<span class="add" onclick="rosterSetSecondary('${esc(uid)}')">+ เลือก</span>` : '<span class="dim">—</span>'; })()}</td>` : ''}
         <td>${isAway ? '<span class="dim">—</span>' : (breakChips(u.username) || '<span class="dim">ยังไม่ลง</span>')}</td>
         <td class="lastc">${last ? `<span class="lw">${esc(last.team)}</span><span class="lt${last.ago <= S.gap ? ' hot' : ''}">${esc(agoText(last.ago))}</span>` : '<span class="dim">—</span>'}</td>
       </tr>`);
     }));
-    const RC = useRooms(), rcCol = RC ? '<col style="width:10%">' : '';
-    const cg = useSecondary() ? `<col style="width:20%"><col style="width:7%"><col style="width:11%"><col style="width:${RC ? 18 : 28}%">${rcCol}<col style="width:11%"><col style="width:12%"><col style="width:11%">` : `<col style="width:22%"><col style="width:8%"><col style="width:12%"><col style="width:${RC ? 22 : 32}%">${rcCol}<col style="width:13%"><col style="width:13%">`;
-    const nCol = 6 + (useSecondary() ? 1 : 0) + (RC ? 1 : 0);
-    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup>${cg}</colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>หน้าที่หลัก</th>${RC ? '<th>ห้อง Discord</th>' : ''}${useSecondary() ? '<th>หน้าที่รอง</th>' : ''}<th>เวลาพัก</th><th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="${nCol}" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
+    const RC = useRooms(), rcCol = RC ? '<col style="width:9%">' : '';
+    const spCol = SPC ? '<col style="width:14%">' : '';
+    const nameW = (useSecondary() ? 20 : 22) - (SPC ? 3 : 0) - (RC ? 2 : 0);
+    const mainW = (useSecondary() ? 28 : 32) - (RC ? 7 : 0) - (SPC ? 11 : 0);
+    const cg = useSecondary() ? `<col style="width:${nameW}%"><col style="width:7%"><col style="width:11%"><col style="width:${mainW}%">${spCol}${rcCol}<col style="width:11%"><col style="width:12%"><col style="width:11%">` : `<col style="width:${nameW}%"><col style="width:8%"><col style="width:12%"><col style="width:${mainW}%">${spCol}${rcCol}<col style="width:13%"><col style="width:13%">`;
+    const nCol = 6 + (useSecondary() ? 1 : 0) + (RC ? 1 : 0) + (SPC ? 1 : 0);
+    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup>${cg}</colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>หน้าที่หลัก</th>${SPC ? '<th>หน้าที่พิเศษ</th>' : ''}${RC ? '<th>ห้อง Discord</th>' : ''}${useSecondary() ? '<th>หน้าที่รอง</th>' : ''}<th>เวลาพัก</th><th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="${nCol}" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
     $('rosterAway').innerHTML = '';
   }
 
