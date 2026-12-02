@@ -1299,6 +1299,7 @@ window.loadScript = function(name) {
   if (window._loadedScripts[name]) return window._loadedScripts[name];
   window._loadedScripts[name] = new Promise(((resolve, reject) => {
     const el = document.createElement('script');
+    el.async = false;   // ดาวน์โหลดพร้อมกันได้ แต่รันตามลำดับที่ใส่ (ไฟล์หลังพึ่งไฟล์ก่อนได้)
     el.src = `./js/${name}.js?v=${window._APP_VERSION || Date.now()}`;
     el.onload = () => resolve(name);
     el.onerror = () => {
@@ -1312,7 +1313,7 @@ window.loadScript = function(name) {
 
 window.loadPageScripts = async function(pageName) {
   const list = PAGE_SCRIPTS[pageName] || [];
-  for (const n of list) await window.loadScript(n);
+  await Promise.all(list.map((n => window.loadScript(n))));   // ยิงโหลดทุกไฟล์พร้อมกัน (async=false คุมลำดับรันให้)
 };
 
 window.lazyStub = function(fnName, scriptName) {
