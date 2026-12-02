@@ -496,6 +496,9 @@ html:not(.dark) .rsx-at td.nm{background:#fff}html:not(.dark) .rsx-at th.nm{back
       <button class="rs-btn success sm" onclick="rosterSaveDraft()">บันทึก</button>
     </div>
 
+    <!-- หน้าที่ประจำ / พิเศษ (js/roster/special.js) — อยู่เหนือตารางเวร -->
+    <div id="rosterSpecial" class="rs-panel rsp hidden"></div>
+
     <div class="rs-panel" style="overflow:hidden">
       <div id="rosterTableWrap" class="rs-tablewrap"><div class="rs-empty">กำลังโหลด…</div></div>
       <div id="rosterAway"></div>
@@ -508,9 +511,6 @@ html:not(.dark) .rsx-at td.nm{background:#fff}html:not(.dark) .rsx-at th.nm{back
         <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><span class="bd st-X" style="font-size:10px;padding:1px 6px">หยุด</span><span class="bd st-KL" style="font-size:10px;padding:1px 6px">ลา</span><span class="bd st-X4" style="font-size:10px;padding:1px 6px">ครึ่งวัน</span><span class="bd st-TX" style="font-size:10px;padding:1px 6px">สลับวันหยุด</span><span class="bd st-XX" style="font-size:10px;padding:1px 6px">สลับกะ</span><span class="bd st-PN" style="font-size:10px;padding:1px 6px">พักร้อน</span><span class="bd st-KP" style="font-size:10px;padding:1px 6px">ขาด</span></span>
       </div>
     </div>
-
-    <!-- หน้าที่ประจำ / พิเศษ (js/roster/special.js) -->
-    <div id="rosterSpecial" class="rs-panel rsp hidden"></div>
 
   </div>
 </div>
