@@ -17,6 +17,9 @@
   const admin = () => typeof window.rosterIsAdmin === 'function' && window.rosterIsAdmin();
   const tab = () => { const s = S(); return (s.tabs || [])[s.tabIdx] || {}; };
   const enabled = () => tab().special !== false;
+  // กฎการสุ่ม (ตั้งต่อแท็บที่ ตั้งค่า → หน้าที่พิเศษ) — ไม่มีค่า = เปิดทุกข้อ, gap null = ตามเว้นซ้ำเว็บ
+  const rules = () => { const r = tab().specialRules || {}; const o = {}; [ 'oneMain', 'balance', 'avoidRepeat', 'cover', 'keep' ].forEach((k => { o[k] = r[k] !== false; })); const g = r.gap === null || r.gap === undefined ? null : parseInt(r.gap); o.gap = g === null || isNaN(g) ? null : Math.max(0, Math.min(14, g)); return o; };
+  const gapDays = () => { const r = rules(); return r.gap === null ? Math.max(1, Math.min(7, parseInt(S().gap) || 1)) : r.gap; };
   const todayStr = () => { try { const d = window.k36WorkDate && window.k36WorkDate(); if (d) return d; } catch (e) {} const t = new Date; return new Date(t - t.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const addDays = (ds, n) => { const d = new Date(ds + 'T00:00:00'); d.setDate(d.getDate() + n); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 
@@ -163,11 +166,13 @@
         if (need === 0 && !list.length) return '';
         const over = list.length > need;
         const cover = role === 'support' && !team.main.length && list.length;
-        return `<div class="rsp-sec"><div class="hd"><span class="lb ${role}">${label}${cover ? ' <small>· ดูแลแทนหลัก</small>' : ''}</span><span class="n ${missN ? 'miss' : over ? 'over' : ''}">${list.length}/${need}</span></div><div class="chips">${list.map((n => chip(n, role))).join('')}${missN > 0 ? (canEdit ? `<button type="button" class="rsp-add ${role}" onclick="rsImpAssign('${escJ(task)}','${role}')"><span class="material-icons">person_add</span>เลือกคน · ขาด ${missN}</button>` : `<span class="bd bd-no miss">ขาด ${missN}</span>`) : ''}</div></div>`;
+        return `<div class="rsp-sec"><div class="hd"><span class="lb ${role}">${label}${cover ? '<small>ดูแลแทนหลัก</small>' : ''}</span><span class="n ${missN ? 'miss' : over ? 'over' : ''}">${list.length}/${need} คน</span></div><div class="chips">${list.map((n => chip(n, role))).join('')}${missN > 0 ? (canEdit ? `<button type="button" class="rsp-add ${role}" onclick="rsImpAssign('${escJ(task)}','${role}')"><span class="material-icons">person_add</span>เลือกคน (ขาด ${missN})</button>` : `<span class="bd bd-no miss">ขาด ${missN}</span>`) : ''}</div></div>`;
       };
+      const stPill = state === 'ok' ? 'ครบ' : state === 'warn' ? `ขาด ${mMain + mSup}` : 'ยังไม่มีหลัก';
       return `<div class="rsp-card ${state}">
         <div class="rsp-t">
           <div class="nm"><b>${esc(task)}</b>${legacy ? '<small>งานนี้ถูกลบจากรายการแล้ว</small>' : `<small>ต้องการ หลัก ${cfg.main}${cfg.support ? ` · ซัพ ${cfg.support}` : ''}${(lk.main.length + lk.support.length) ? ` · 🔒 ประจำ ${lk.main.length + lk.support.length}` : ''}</small>`}</div>
+          <span class="rsp-st">${stPill}</span>
           ${canEdit ? `<div class="act"><button type="button" class="ic" title="แก้ชื่อ / จำนวนคน" onclick="rsImpEdit('${escJ(task)}')"><span class="material-icons">edit</span></button><button type="button" class="ic x" title="ลบงานนี้" onclick="rsImpDelete('${escJ(task)}')"><span class="material-icons">delete</span></button></div>` : ''}
         </div>
         ${sec('main', 'หลัก', team.main, cfg.main, mMain)}
@@ -176,12 +181,15 @@
     })).join('');
     const sum = tasks.length ? `${tasks.length} งาน · <b class="ok">ครบ ${full}</b>${miss ? ` · <b class="miss">ยังขาด ${miss}</b>` : ''}` : 'ยังไม่มีงาน';
     const auto = tab().specialAuto !== false;
+    const R = rules();
+    const offRules = [ [ 'oneMain', 'หลักหลายงานได้' ], [ 'balance', 'ไม่กระจายงาน' ], [ 'avoidRepeat', 'ไม่เลี่ยงซ้ำ' ], [ 'cover', 'ไม่มีซัพแทนหลัก' ], [ 'keep', 'สุ่ม = ล้างแล้วสุ่มใหม่' ] ].filter((([k]) => !R[k])).map((([, l]) => l));
+    const ruleTxt = (R.avoidRepeat ? `เว้นซ้ำ ${gapDays()} วัน` : '') + (offRules.length ? (R.avoidRepeat ? ' · ' : '') + offRules.join(' · ') : '');
     box.innerHTML = `
       <div class="rsp-head">
         <span class="rsp-ic"><span class="material-icons">star</span></span>
-        <div><div class="ttl">หน้าที่ประจำ / พิเศษ</div><div class="sub">${sum}${auto && isAdmin ? ' · สุ่มใหม่อัตโนมัติเมื่อบันทึกจัดหน้าที่หลัก' : ''}</div></div>
+        <div><div class="ttl">หน้าที่ประจำ / พิเศษ</div><div class="sub">${sum}${ruleTxt ? ' · ' + ruleTxt : ''}${auto && isAdmin ? ' · สุ่มใหม่อัตโนมัติเมื่อบันทึกจัดหน้าที่หลัก' : ''}</div></div>
         <span class="sp"></span>
-        ${isAdmin ? `<button type="button" class="rs-btn sm" onclick="rsImpRandom()" title="เติมคนให้ครบทุกงาน (ไม่ลบคนที่ใส่ไว้แล้ว)"><span class="material-icons">casino</span>สุ่มลงงาน</button><button type="button" class="rs-btn sm primary" onclick="rsImpAdd()"><span class="material-icons">add</span>เพิ่มงาน</button>` : ''}
+        ${isAdmin ? `<button type="button" class="rs-btn sm" onclick="rsImpRandom()" title="${R.keep ? 'เติมคนให้ครบทุกงาน (ไม่ลบคนที่ใส่ไว้แล้ว)' : 'ล้างแล้วสุ่มใหม่ทั้งชุด (คน 🔒 ยังอยู่)'}"><span class="material-icons">casino</span>สุ่มลงงาน</button><button type="button" class="rs-btn sm primary" onclick="rsImpAdd()"><span class="material-icons">add</span>เพิ่มงาน</button>` : ''}
       </div>
       ${tasks.length ? `<div class="rsp-grid">${cards}</div>` : `<div class="rsp-empty">ยังไม่มีงานประจำของแผนกนี้ในกะนี้${isAdmin ? ' — กด "เพิ่มงาน" แล้วค่อย "สุ่มลงงาน" หรือเลือกคนเอง' : ''}</div>`}`;
   };
@@ -413,11 +421,13 @@
       return null;
     }
     const k = keys();
+    const R = rules();
     const avail = available();
     if (!avail.length) { if (!silent) Swal().fire('ไม่มีพนักงาน', 'ไม่มีคนมาทำงานในกะนี้', 'info'); return null; }
-    const gap = Math.max(1, Math.min(7, parseInt(S().gap) || 1));
-    const hist = await history(gap);
-    if (opts.fresh) I.assign = {};
+    const gap = gapDays();
+    const hist = R.avoidRepeat && gap > 0 ? await history(gap) : {};
+    const fresh = opts.fresh !== undefined ? !!opts.fresh : !R.keep;
+    if (fresh) I.assign = {};
     applyLocks();
     const tasks = I.list.slice();
     const recent = (n, t) => { const a = hist[n] && hist[n][t]; return a ? gap + 1 - a : 0; };
@@ -437,7 +447,7 @@
             if (teams[t][role].length >= target(t)) continue;
             const cands = avail.filter((x => !inTask(t, x) && ok(x)));
             if (!cands.length) continue;
-            cands.sort(((a, b) => (load.get(a) || 0) - (load.get(b) || 0) || recent(a, t) - recent(b, t) || rank.get(a) - rank.get(b)));
+            cands.sort(((a, b) => (R.balance ? (load.get(a) || 0) - (load.get(b) || 0) : 0) || recent(a, t) - recent(b, t) || rank.get(a) - rank.get(b)));
             const n = cands[0]; teams[t][role].push(n); bump(n); if (role === 'main') mainOf.add(n);
             const rc = recent(n, t); if (rc) { repeats.push(`${n} → ${t}`); penalty += rc; }
             added++; progress = true;
@@ -446,18 +456,18 @@
         return added;
       };
       const order = tasks.slice().sort((() => Math.random() - .5));
-      const mainAdded = fill('main', order, (t => cfgOf(t).main), (n => !mainOf.has(n)));
+      const mainAdded = fill('main', order, (t => cfgOf(t).main), (n => !R.oneMain || !mainOf.has(n)));
       const noMain = order.filter((t => !teams[t].main.length)), withMain = order.filter((t => teams[t].main.length));
-      const coverAdded = fill('support', noMain, (t => Math.max(1, cfgOf(t).support)), (() => true));
+      const coverAdded = R.cover ? fill('support', noMain, (t => Math.max(1, cfgOf(t).support)), (() => true)) : fill('support', noMain, (t => cfgOf(t).support), (() => true));
       const supAdded = fill('support', withMain, (t => cfgOf(t).support), (() => true));
       let shortMain = 0, shortSup = 0;
-      tasks.forEach((t => { const c = cfgOf(t); shortMain += Math.max(0, c.main - teams[t].main.length); shortSup += Math.max(0, (teams[t].main.length ? c.support : Math.max(1, c.support)) - teams[t].support.length); }));
+      tasks.forEach((t => { const c = cfgOf(t); shortMain += Math.max(0, c.main - teams[t].main.length); shortSup += Math.max(0, (teams[t].main.length || !R.cover ? c.support : Math.max(1, c.support)) - teams[t].support.length); }));
       const maxLoad = Math.max(0, ...load.values());
       return { teams, mainAdded, coverAdded, supAdded, shortMain, shortSup, noMain: tasks.filter((t => !teams[t].main.length)), repeats, score: [ shortMain, shortSup, maxLoad, penalty ] };
     };
     const better = (a, b) => { for (let i = 0; i < a.score.length; i++) if (a.score[i] !== b.score[i]) return a.score[i] < b.score[i]; return false; };
     let best = runOnce();
-    for (let i = 0; i < 60 && best.score[3] > 0; i++) { const r = runOnce(); if (better(r, best)) best = r; }
+    for (let i = 0; i < 60 && R.avoidRepeat && best.score[3] > 0; i++) { const r = runOnce(); if (better(r, best)) best = r; }
     const { teams, mainAdded, coverAdded, supAdded, shortMain, shortSup, noMain, repeats } = best;
     const total = mainAdded + coverAdded + supAdded;
     if (!silent && total === 0) {
@@ -468,13 +478,13 @@
     try {
       await upsert([ { key: k.assign, value: JSON.stringify(I.assign) } ]);
       const lines = tasks.map((t => { const tm = normTeam(I.assign[t]); return tm ? `${t}: ${tm.main.join(', ') || '-'}${tm.support.length ? ' (ซัพ ' + tm.support.join(', ') + ')' : ''}` : `${t}: -`; }));
-      await log(`${opts.fresh ? 'สุ่มใหม่ทั้งชุด' : 'สุ่มลงงาน'}${silent ? ' (พร้อมจัดหน้าที่หลัก)' : ''}: เพิ่มหลัก ${mainAdded} · ซัพ ${supAdded + coverAdded}${repeats.length ? ' · ซ้ำงานเดิม: ' + repeats.join(', ') : ''} → ${lines.join(' | ')}`);
+      await log(`${fresh ? 'สุ่มใหม่ทั้งชุด' : 'สุ่มลงงาน'}${silent ? ' (พร้อมจัดหน้าที่หลัก)' : ''}: เพิ่มหลัก ${mainAdded} · ซัพ ${supAdded + coverAdded}${repeats.length ? ' · ซ้ำงานเดิม: ' + repeats.join(', ') : ''} → ${lines.join(' | ')}`);
     } catch (e) { if (!silent) Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); return null; }
     window.rsImpRender();
     const res = { mainAdded, supAdded, coverAdded, shortMain, shortSup, noMain: noMain.length, repeats, gap, total };
     if (silent) return res;
     const sum = `เพิ่มหลัก ${mainAdded} · ซัพ ${supAdded + coverAdded} คน` + (repeats.length ? `<div class="rsp-note" style="margin-top:8px;text-align:left">คนไม่พอ ต้องให้ทำงานเดิมซ้ำ (ทำใน ${gap} วันล่าสุด):<br><b>${repeats.map(esc).join('<br>')}</b></div>` : '');
-    if (shortMain > 0) Swal().fire({ icon: 'warning', title: 'สุ่มแล้ว — คนไม่พอเป็นหลัก', html: `${sum}<br>มี <b>${noMain.length}</b> งานไม่มีหลัก → ใส่ซัพพอร์ตดูแลแทนให้แล้ว${shortSup ? `<br>ยังขาดซัพพอร์ต <b>${shortSup}</b> ตำแหน่ง` : ''}` });
+    if (shortMain > 0) Swal().fire({ icon: 'warning', title: 'สุ่มแล้ว — คนไม่พอเป็นหลัก', html: `${sum}<br>มี <b>${noMain.length}</b> งานไม่มีหลัก${R.cover ? ' → ใส่ซัพพอร์ตดูแลแทนให้แล้ว' : ''}${shortSup ? `<br>ยังขาดซัพพอร์ต <b>${shortSup}</b> ตำแหน่ง` : ''}` });
     else if (shortSup > 0) Swal().fire({ icon: 'warning', title: 'สุ่มแล้ว แต่คนไม่พอ', html: `${sum}<br>ยังขาดซัพพอร์ต <b>${shortSup}</b> ตำแหน่ง` });
     else if (repeats.length) Swal().fire({ icon: 'info', title: 'สุ่มสำเร็จ', html: sum });
     else toast(`สุ่มสำเร็จ: ${sum}`);
