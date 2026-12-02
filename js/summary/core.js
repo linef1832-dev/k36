@@ -1145,10 +1145,13 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
       if (window._unknownTcgBrands && window._unknownTcgBrands.size > 0) {
         console.warn('[TCG] พบแบรนด์ที่ระบบยังไม่รู้จัก (รายการเหล่านี้ถูกจัดเป็น default web):', Array.from(window._unknownTcgBrands));
       }
-      let resultHtml = `ดึงข้อมูลมาได้ <b>${totalExtracted}</b> รายการ (เฉพาะ OD)<br><span class="text-sm text-green-600 font-bold">(ยอดถูกบวกทบกันเรียบร้อยแล้ว)</span>`;
+      // แจ้งสั้นๆ: จำนวนรายการ + สรุปไฟล์เป็นบรรทัดเดียว (รายละเอียดว่าไฟล์ไหนเป็นเว็บอะไร ดูได้ใน console)
+      let resultHtml = `ดึงข้อมูลมาได้ <b>${totalExtracted}</b> รายการ`;
       if (window._smFileSys && window._smFileSys.length) {
-        const SYS_C = { K36: '#60a5fa', WG: '#34d399', TCG: '#f472b6' };
-        resultHtml += `<div style="margin-top:10px;text-align:left;font-size:12px;line-height:1.7">` + window._smFileSys.map((f => `<div><span style="display:inline-block;min-width:38px;padding:0 7px;border-radius:6px;font-weight:900;color:#fff;background:${SYS_C[f.sys] || '#64748b'}">${escapeHtml(f.sys)}</span> ${escapeHtml(f.name)}${f.web ? ` <b style="color:#fbbf24">→ ${escapeHtml(f.web)}</b>` : ''} <span style="opacity:.65">— ระบบดูจาก${escapeHtml(f.how)}</span></div>`)).join('') + `</div>`;
+        const bySys = {};
+        window._smFileSys.forEach((f => { (bySys[f.sys] = bySys[f.sys] || new Set).add(f.web || '?'); }));
+        resultHtml += `<div style="margin-top:6px;font-size:12px;opacity:.8">${Object.entries(bySys).map((([sys, webs]) => `${escapeHtml(sys)} ${webs.size} ไฟล์ (${[ ...webs ].map(escapeHtml).join(', ')})`)).join(' · ')}</div>`;
+        console.log('[สรุปยอด] ไฟล์ที่อ่าน:', window._smFileSys.map((f => `${f.sys} ${f.name} → ${f.web || '?'} (${f.how})`)));
       }
       if (window._smMapIssues && window._smMapIssues.size) {
         const KIND = {
@@ -1182,11 +1185,19 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
       if (skippedFiles.length > 0) resultHtml += `<br><br><span class="text-xs text-orange-500"><b>ข้ามไฟล์ซ้ำ:</b><br>${skippedFiles.join('<br>')}</span>`;
       if (errorFiles.length > 0) resultHtml += `<br><br><span class="text-xs text-red-500"><b>ไฟล์ที่มีปัญหา:</b><br>${errorFiles.join('<br>')}</span>`;
       const _hasIssue = !![ ...(window._smMapIssues || new Map).values() ].find((x => x.kind !== 'fileweb'));
-      if (totalExtracted > 0) Swal.fire({
-        icon: _hasIssue ? 'warning' : 'success',
-        title: 'ประมวลผลเสร็จสิ้น!',
+      // ไม่มีอะไรต้องตรวจ → แจ้งเป็น toast มุมจอ ไม่ต้องกด OK · มีรายการต้องเดา/ไฟล์พัง → ค่อยเปิดกล่องให้ตรวจ
+      if (totalExtracted > 0 && !_hasIssue && !errorFiles.length) Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: 'success',
+        title: `ดึงข้อมูลมาได้ ${totalExtracted.toLocaleString()} รายการ`,
+        showConfirmButton: false,
+        timer: 2500
+      }); else if (totalExtracted > 0) Swal.fire({
+        icon: 'warning',
+        title: 'ตรวจก่อนบันทึก',
         html: resultHtml,
-        width: _hasIssue ? 680 : undefined,
+        width: 680,
         showConfirmButton: true,
         confirmButtonColor: '#10b981'
       }); else Swal.fire({
