@@ -1,0 +1,483 @@
+(function() {
+  // =====================================================================
+  //  หน้าที่ประจำ / พิเศษ — ในหน้าจัดหน้าที่ใหม่
+  //  ใช้ข้อมูลชุดเดียวกับหน้าเดิม (ไม่ต้องย้ายข้อมูล):
+  //    settings.duty_important_tasks_list_{dept}_{shift}       = [ชื่องาน]
+  //    settings.duty_important_task_cfg_{dept}_{shift}         = { งาน: {main, support} }
+  //    settings.duty_important_assign_{dept}_{date}_{shift}    = { งาน: {main:[ชื่อ], support:[ชื่อ]} }
+  //    settings.duty_important_permanent_lock_{dept}_{shift}   = { งาน: {main:[ชื่อ], support:[ชื่อ]} }  (🔒 ประจำ)
+  //  ทุกการเปลี่ยนแปลงลง system_logs (action_type = 'หน้าที่พิเศษ')
+  // =====================================================================
+  const S = () => window.RS || {};
+  const $ = id => document.getElementById(id);
+  const esc = v => window.escapeHtml ? window.escapeHtml(v) : String(v == null ? '' : v);
+  const escJ = v => String(v == null ? '' : v).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+  const Swal = () => window.Swal && window.Swal.mixin ? window.Swal.mixin({ width: Math.min(460, (window.innerWidth || 1280) - 24), customClass: { popup: 'rs-pop' } }) : window.Swal;
+  const me = () => window.currentUser || null;
+  const admin = () => typeof window.rosterIsAdmin === 'function' && window.rosterIsAdmin();
+  const tab = () => { const s = S(); return (s.tabs || [])[s.tabIdx] || {}; };
+  const enabled = () => tab().special !== false;
+  const todayStr = () => { try { const d = window.k36WorkDate && window.k36WorkDate(); if (d) return d; } catch (e) {} const t = new Date; return new Date(t - t.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const addDays = (ds, n) => { const d = new Date(ds + 'T00:00:00'); d.setDate(d.getDate() + n); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+
+  // ---- ข้อมูลของ แผนก/กะ/วัน ที่เปิดอยู่
+  const I = window.RSI = window.RSI || { key: '', list: [], cfg: {}, assign: {}, lock: {}, loaded: false };
+  const keys = () => { const s = S(); return {
+    dept: s.dept, shift: s.shift, date: s.date,
+    list: `duty_important_tasks_list_${s.dept}_${s.shift}`,
+    cfg: `duty_important_task_cfg_${s.dept}_${s.shift}`,
+    assign: `duty_important_assign_${s.dept}_${s.date}_${s.shift}`,
+    lock: `duty_important_permanent_lock_${s.dept}_${s.shift}`
+  }; };
+
+  // ---- normalize (เหมือนหน้าเดิม)
+  const arr = x => (Array.isArray(x) ? x : x ? [ x ] : []).map((v => String(v).trim())).filter(Boolean);
+  function normTeam(v) {
+    if (!v) return null;
+    let t;
+    if (typeof v === 'string' || Array.isArray(v)) t = { main: arr(v), support: [] };
+    else if (typeof v === 'object') t = { main: arr(v.main), support: arr(v.support) };
+    else return null;
+    t.main = [ ...new Set(t.main) ];
+    t.support = [ ...new Set(t.support) ].filter((n => !t.main.includes(n)));
+    return t.main.length || t.support.length ? t : null;
+  }
+  function normMap(m) { const out = {}; if (m && typeof m === 'object' && !Array.isArray(m)) for (const k in m) { const t = normTeam(m[k]); if (t) out[k] = t; } return out; }
+  const teamOf = task => { const t = normTeam(I.assign[task]); return t ? { main: t.main.slice(), support: t.support.slice() } : { main: [], support: [] }; };
+  const cfgOf = task => { const c = I.cfg[task] || {}; const m = parseInt(c.main, 10), s = parseInt(c.support, 10); return { main: isNaN(m) || m < 1 ? 1 : Math.min(m, 20), support: isNaN(s) || s < 0 ? 0 : Math.min(s, 20) }; };
+  const sameTeam = (a, b) => { const na = normTeam(a), nb = normTeam(b); if (!na || !nb) return !na && !nb; const k = t => JSON.stringify([ [ ...t.main ].sort(), [ ...t.support ].sort() ]); return k(na) === k(nb); };
+  const busyMap = except => { const out = new Map; for (const task in I.assign) { if (task === except) continue; const t = normTeam(I.assign[task]); if (!t) continue; [ ...t.main, ...t.support ].forEach((n => { if (!out.has(n)) out.set(n, task); })); } return out; };
+  // คนที่มาทำงานวัน/กะนี้ (ไม่ลา) — จากหน้าจัดหน้าที่
+  const available = () => (S().active || []).map((u => u.username)).filter(Boolean);
+  const awayNames = () => { const s = S(); const out = new Set; (s.users || []).forEach((u => { if (s.leaves && s.leaves.has(String(u.id))) out.add(u.username); })); return out; };
+
+  // ---- บันทึก / log
+  async function upsert(rows) {
+    if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
+    const { error } = await appDB.from('settings').upsert(rows);
+    if (error) throw error;
+    if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 300);
+  }
+  async function log(detail) {
+    const k = keys();
+    try { await appDB.from('system_logs').insert([ { action_type: 'หน้าที่พิเศษ', performed_by: me() && me().username || '', target_details: `${detail} (แผนก ${k.dept}, กะ ${k.shift}, วันที่ ${k.date})` } ]); } catch (e) {}
+  }
+  const toast = (title, icon) => Swal().fire({ toast: true, position: 'top-end', icon: icon || 'success', title: title, showConfirmButton: false, timer: 1600 });
+  const denied = () => { if (admin()) return false; Swal().fire('ไม่มีสิทธิ์', 'เฉพาะผู้จัดเวรของแท็บนี้เท่านั้น', 'warning'); return true; };
+
+  // ---- 🔒 ประจำ: ใส่คนที่ล็อกไว้ให้อัตโนมัติ (วันนี้/อนาคต, ข้ามคนที่ลา)
+  function applyLocks() {
+    I.assign = normMap(I.assign); I.lock = normMap(I.lock);
+    let changed = false;
+    const away = awayNames();
+    for (const task in I.lock) {
+      if (!I.list.includes(task)) continue;
+      const team = teamOf(task);
+      [ 'main', 'support' ].forEach((role => {
+        const other = role === 'main' ? 'support' : 'main';
+        I.lock[task][role].forEach((n => {
+          if (away.has(n) || team[role].includes(n)) return;
+          team[other] = team[other].filter((x => x !== n));
+          team[role].push(n); changed = true;
+        }));
+      }));
+      if (changed) { const t = normTeam(team); if (t) I.assign[task] = t; else delete I.assign[task]; }
+    }
+    return changed;
+  }
+  function pruneLocks(task) {
+    const lk = normTeam(I.lock[task]);
+    if (!lk) { if (I.lock[task]) { delete I.lock[task]; return true; } return false; }
+    const team = teamOf(task);
+    const next = normTeam({ main: lk.main.filter((n => team.main.includes(n))), support: lk.support.filter((n => team.support.includes(n))) });
+    if (sameTeam(next, lk)) return false;
+    if (next) I.lock[task] = next; else delete I.lock[task];
+    return true;
+  }
+
+  // ---- โหลด
+  window.rsImpLoad = async function() {
+    const k = keys();
+    I.key = k.assign; I.loaded = false;
+    I.list = []; I.cfg = {}; I.assign = {}; I.lock = {};
+    if (!k.dept || !k.shift || !k.date) return;
+    try {
+      const { data, error } = await appDB.from('settings').select('key, value').in('key', [ k.list, k.cfg, k.assign, k.lock ]);
+      if (error) throw error;
+      const parse = key => { const r = (data || []).find((x => x.key === key)); try { return r && r.value ? JSON.parse(r.value) : null; } catch (e) { return null; } };
+      const list = parse(k.list); I.list = Array.isArray(list) ? list.map((x => String(x))).filter(Boolean) : [];
+      const cfg = parse(k.cfg); I.cfg = cfg && typeof cfg === 'object' && !Array.isArray(cfg) ? cfg : {};
+      I.assign = normMap(parse(k.assign)); I.lock = normMap(parse(k.lock));
+      I.loaded = true;
+      if (k.date >= todayStr() && applyLocks()) {
+        try { await appDB.from('settings').upsert([ { key: k.assign, value: JSON.stringify(I.assign) } ]); } catch (e) {}
+      }
+    } catch (e) { console.warn('[roster] special load', e); }
+  };
+
+  // ---- ป้ายเล็กของคนหนึ่ง (ใช้ในการ์ดของฉัน / มุมมองรายชื่อ)
+  function tagsOf(username) {
+    const want = String(username || '').trim().toLowerCase();
+    if (!want || !enabled()) return [];
+    const out = [];
+    const order = [ ...new Set([ ...I.list, ...Object.keys(I.assign) ]) ];
+    order.forEach((task => {
+      const t = normTeam(I.assign[task]); if (!t) return;
+      const lk = I.lock[task] || { main: [], support: [] };
+      t.main.forEach((n => { if (n.toLowerCase() === want) out.push({ task, role: 'main', locked: lk.main.includes(n) }); }));
+      t.support.forEach((n => { if (n.toLowerCase() === want) out.push({ task, role: 'support', locked: lk.support.includes(n) }); }));
+    }));
+    return out;
+  }
+  window.rsImpTagsOf = function(username) {
+    return tagsOf(username).map((x => `<span class="bd rsp-tag ${x.role}" title="${x.role === 'main' ? 'หลัก' : 'ซัพพอร์ต'}: ${esc(x.task)}${x.locked ? ' (ประจำ)' : ''}"><span class="material-icons">${x.role === 'main' ? 'star' : 'support_agent'}</span>${esc(x.task)}${x.locked ? '<i>🔒</i>' : ''}</span>`)).join('');
+  };
+  window.rsImpMyHtml = function(username) {
+    const list = tagsOf(username);
+    if (!list.length) return '';
+    return `<div class="rsp-mine"><span class="lb"><span class="material-icons">star</span>หน้าที่พิเศษ</span>${list.map((x => `<span class="bd rsp-tag big ${x.role}"><em>${x.role === 'main' ? 'หลัก' : 'ซัพ'}</em>${esc(x.task)}${x.locked ? '<i title="หน้าที่ประจำ">🔒</i>' : ''}</span>`)).join('')}</div>`;
+  };
+
+  // ---- วาดกล่อง
+  window.rsImpRender = function() {
+    const box = $('rosterSpecial');
+    if (!box) return;
+    const isAdmin = admin();
+    const tasks = [ ...new Set([ ...I.list, ...Object.keys(I.assign) ]) ];
+    if (!enabled() || (!isAdmin && !tasks.length)) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    box.classList.remove('hidden');
+    let full = 0, miss = 0;
+    const cards = tasks.map((task => {
+      const team = teamOf(task), cfg = cfgOf(task);
+      const legacy = !I.list.includes(task);
+      const lk = I.lock[task] || { main: [], support: [] };
+      const mMain = Math.max(0, cfg.main - team.main.length), mSup = Math.max(0, cfg.support - team.support.length);
+      const state = team.main.length === 0 ? 'bad' : (mMain || mSup) ? 'warn' : 'ok';
+      if (state === 'ok') full++; else miss++;
+      const canEdit = isAdmin && !legacy;
+      const chip = (n, role) => {
+        const locked = (lk[role] || []).includes(n);
+        return `<span class="bd rsp-chip ${role}${locked ? ' lk' : ''}"><span class="material-icons">${role === 'main' ? 'person' : 'support_agent'}</span><b>${esc(n)}</b>${locked ? '<i>ประจำ</i>' : ''}${canEdit ? `<button type="button" class="ic" title="${locked ? 'ปลดล็อก (เลิกเป็นหน้าที่ประจำ)' : 'ล็อกเป็นหน้าที่ประจำ — ใส่ให้ทุกวัน'}" onclick="rsImpLock('${escJ(task)}','${role}','${escJ(n)}')"><span class="material-icons">${locked ? 'lock' : 'lock_open'}</span></button><button type="button" class="ic x" title="ปลดออกจากงานนี้" onclick="rsImpRemove('${escJ(task)}','${role}','${escJ(n)}')"><span class="material-icons">close</span></button>` : ''}</span>`;
+      };
+      const sec = (role, label, list, need, missN) => {
+        if (need === 0 && !list.length) return '';
+        const over = list.length > need;
+        const cover = role === 'support' && !team.main.length && list.length;
+        return `<div class="rsp-sec"><div class="hd"><span class="lb ${role}">${label}${cover ? ' <small>· ดูแลแทนหลัก</small>' : ''}</span><span class="n ${missN ? 'miss' : over ? 'over' : ''}">${list.length}/${need}</span></div><div class="chips">${list.map((n => chip(n, role))).join('')}${missN > 0 ? (canEdit ? `<button type="button" class="rsp-add ${role}" onclick="rsImpAssign('${escJ(task)}','${role}')"><span class="material-icons">person_add</span>เลือกคน · ขาด ${missN}</button>` : `<span class="bd bd-no miss">ขาด ${missN}</span>`) : ''}</div></div>`;
+      };
+      return `<div class="rsp-card ${state}">
+        <div class="rsp-t">
+          <div class="nm"><b>${esc(task)}</b>${legacy ? '<small>งานนี้ถูกลบจากรายการแล้ว</small>' : `<small>ต้องการ หลัก ${cfg.main}${cfg.support ? ` · ซัพ ${cfg.support}` : ''}${(lk.main.length + lk.support.length) ? ` · 🔒 ประจำ ${lk.main.length + lk.support.length}` : ''}</small>`}</div>
+          ${canEdit ? `<div class="act"><button type="button" class="ic" title="แก้ชื่อ / จำนวนคน" onclick="rsImpEdit('${escJ(task)}')"><span class="material-icons">edit</span></button><button type="button" class="ic x" title="ลบงานนี้" onclick="rsImpDelete('${escJ(task)}')"><span class="material-icons">delete</span></button></div>` : ''}
+        </div>
+        ${sec('main', 'หลัก', team.main, cfg.main, mMain)}
+        ${sec('support', 'ซัพพอร์ต', team.support, cfg.support, mSup)}
+      </div>`;
+    })).join('');
+    const sum = tasks.length ? `${tasks.length} งาน · <b class="ok">ครบ ${full}</b>${miss ? ` · <b class="miss">ยังขาด ${miss}</b>` : ''}` : 'ยังไม่มีงาน';
+    const auto = tab().specialAuto !== false;
+    box.innerHTML = `
+      <div class="rsp-head">
+        <span class="rsp-ic"><span class="material-icons">star</span></span>
+        <div><div class="ttl">หน้าที่ประจำ / พิเศษ</div><div class="sub">${sum}${auto && isAdmin ? ' · สุ่มใหม่อัตโนมัติเมื่อบันทึกจัดหน้าที่หลัก' : ''}</div></div>
+        <span class="sp"></span>
+        ${isAdmin ? `<button type="button" class="rs-btn sm" onclick="rsImpRandom()" title="เติมคนให้ครบทุกงาน (ไม่ลบคนที่ใส่ไว้แล้ว)"><span class="material-icons">casino</span>สุ่มลงงาน</button><button type="button" class="rs-btn sm primary" onclick="rsImpAdd()"><span class="material-icons">add</span>เพิ่มงาน</button>` : ''}
+      </div>
+      ${tasks.length ? `<div class="rsp-grid">${cards}</div>` : `<div class="rsp-empty">ยังไม่มีงานประจำของแผนกนี้ในกะนี้${isAdmin ? ' — กด "เพิ่มงาน" แล้วค่อย "สุ่มลงงาน" หรือเลือกคนเอง' : ''}</div>`}`;
+  };
+
+  // ---- ป๊อปอัพช่วย
+  const countFields = (m, s) => `<div class="rsp-cnt"><label><span class="main">หลัก (คน)</span><input id="rsiMain" type="number" min="1" max="20" value="${m}"></label><label><span class="sup">ซัพพอร์ต (คน)</span><input id="rsiSup" type="number" min="0" max="20" value="${s}"></label></div><div class="rsp-note">ซัพพอร์ตใส่ 0 ได้ ถ้างานนี้ไม่ต้องมีคนช่วย</div>`;
+  const readCounts = () => {
+    const m = parseInt($('rsiMain').value, 10), s = parseInt($('rsiSup').value, 10);
+    if (isNaN(m) || m < 1 || m > 20) { window.Swal.showValidationMessage('จำนวนหลักต้องเป็น 1–20 คน'); return null; }
+    if (isNaN(s) || s < 0 || s > 20) { window.Swal.showValidationMessage('จำนวนซัพพอร์ตต้องเป็น 0–20 คน'); return null; }
+    return { main: m, support: s };
+  };
+  const title = (t, sub) => `<div style="font-size:15px;font-weight:900">${t}</div>${sub ? `<div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">${sub}</div>` : ''}`;
+  const shiftPick = cur => {
+    const all = window.getShifts ? window.getShifts('roster') : [];
+    const opts = all.map((d => [ d.id, d.label ]));
+    if (all.length > 1) opts.push([ 'both', 'ทุกกะ' ]);
+    const def = all.some((d => d.id === cur)) ? cur : all.length ? all[0].id : '';
+    return `<div class="rsp-note" style="margin-top:12px">ใช้กับกะ</div><div class="rsp-shifts">${opts.map((([v, l]) => `<label><input type="radio" name="rsiShift" value="${esc(v)}" ${v === def ? 'checked' : ''}><span>${esc(l)}</span></label>`)).join('')}</div>`;
+  };
+
+  // ---- เพิ่มงาน
+  window.rsImpAdd = async function() {
+    if (denied()) return;
+    const k = keys();
+    const r = await Swal().fire({
+      title: title('เพิ่มหน้าที่ประจำ / พิเศษ', `${esc(k.dept)} · ${esc(k.shift)}`),
+      html: `<input id="rsiName" class="rsp-in" placeholder="ชื่องาน เช่น โพสเทเลแกรม, เช็คชื่อพนักงาน" maxlength="60">${shiftPick(k.shift)}${countFields(1, 0)}`,
+      showCancelButton: true, confirmButtonText: 'เพิ่มงาน', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f', cancelButtonColor: '#475569',
+      didOpen: () => { const el = $('rsiName'); if (el) el.focus(); },
+      preConfirm: () => {
+        const name = ($('rsiName').value || '').trim();
+        if (!name) { window.Swal.showValidationMessage('กรุณาใส่ชื่องาน'); return false; }
+        const pick = (document.querySelector('input[name=rsiShift]:checked') || {}).value;
+        if (!pick) { window.Swal.showValidationMessage('กรุณาเลือกกะ'); return false; }
+        const counts = readCounts(); if (!counts) return false;
+        return { name, counts, shifts: pick === 'both' ? (window.getShiftIds ? window.getShiftIds('roster') : [ k.shift ]) : [ pick ] };
+      }
+    });
+    if (!r.isConfirmed || !r.value) return;
+    const f = r.value;
+    const listKeys = f.shifts.map((sh => `duty_important_tasks_list_${k.dept}_${sh}`)), cfgKeys = f.shifts.map((sh => `duty_important_task_cfg_${k.dept}_${sh}`));
+    try {
+      const { data, error } = await appDB.from('settings').select('key, value').in('key', [ ...listKeys, ...cfgKeys ]);
+      if (error) throw error;
+      const valOf = key => { const x = (data || []).find((y => y.key === key)); try { return x && x.value ? JSON.parse(x.value) : null; } catch (e) { return null; } };
+      const ups = [], added = [], skipped = [];
+      f.shifts.forEach(((sh, i) => {
+        let list = valOf(listKeys[i]), cfg = valOf(cfgKeys[i]);
+        if (!Array.isArray(list)) list = [];
+        if (!cfg || typeof cfg !== 'object') cfg = {};
+        if (list.includes(f.name)) { skipped.push(sh); return; }
+        list.push(f.name); cfg[f.name] = f.counts;
+        ups.push({ key: listKeys[i], value: JSON.stringify(list) }, { key: cfgKeys[i], value: JSON.stringify(cfg) });
+        added.push(sh);
+        if (sh === k.shift) { I.list = list; I.cfg = cfg; }
+      }));
+      if (!added.length) return Swal().fire('มีอยู่แล้ว', `งาน "${esc(f.name)}" มีอยู่ใน ${skipped.join(' และ ')} แล้ว`, 'info');
+      await upsert(ups);
+      await log(`เพิ่มงาน "${f.name}" (หลัก ${f.counts.main} · ซัพ ${f.counts.support}) ใน ${added.join(', ')}`);
+      window.rsImpRender();
+      toast(`เพิ่ม "${f.name}" แล้ว${skipped.length ? ` (${skipped.join(', ')} มีอยู่แล้ว)` : ''}`);
+    } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
+  };
+
+  // ---- แก้ชื่อ / จำนวนคน
+  window.rsImpEdit = async function(task) {
+    if (denied()) return;
+    if (!I.list.includes(task)) return Swal().fire('แก้ไขไม่ได้', 'งานนี้ถูกลบออกจากรายการแล้ว', 'info');
+    const cur = cfgOf(task), k = keys();
+    const r = await Swal().fire({
+      title: title('แก้ไขงาน', `${esc(k.dept)} · ${esc(k.shift)}`),
+      html: `<input id="rsiName" class="rsp-in" value="${esc(task)}" maxlength="60">${countFields(cur.main, cur.support)}`,
+      showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f', cancelButtonColor: '#475569',
+      didOpen: () => { const el = $('rsiName'); if (el) { el.focus(); el.select(); } },
+      preConfirm: () => {
+        const name = ($('rsiName').value || '').trim();
+        if (!name) { window.Swal.showValidationMessage('กรุณาใส่ชื่องาน'); return false; }
+        if (name !== task && I.list.includes(name)) { window.Swal.showValidationMessage('มีงานชื่อนี้อยู่แล้วในกะนี้'); return false; }
+        const counts = readCounts(); if (!counts) return false;
+        return { name, counts };
+      }
+    });
+    if (!r.isConfirmed || !r.value) return;
+    const f = r.value, renamed = f.name !== task, sameCnt = f.counts.main === cur.main && f.counts.support === cur.support;
+    if (!renamed && sameCnt) return;
+    try {
+      const rows = [];
+      let name = task, movedDays = 0;
+      if (renamed) {
+        I.list = I.list.map((t => t === task ? f.name : t));
+        if (I.cfg[task]) { I.cfg[f.name] = I.cfg[task]; delete I.cfg[task]; }
+        const ren = obj => { if (!obj || !Object.prototype.hasOwnProperty.call(obj, task)) return false; const out = {}; Object.keys(obj).forEach((x => { out[x === task ? f.name : x] = obj[x]; })); Object.keys(obj).forEach((x => delete obj[x])); Object.assign(obj, out); return true; };
+        ren(I.assign); ren(I.lock);
+        rows.push({ key: k.list, value: JSON.stringify(I.list) });
+        // เปลี่ยนชื่อในประวัติของกะนี้ทุกวันด้วย
+        const pre = `duty_important_assign_${k.dept}_`, suf = `_${k.shift}`;
+        const { data: others } = await appDB.from('settings').select('key, value').like('key', `${pre}%${suf}`);
+        (others || []).forEach((x => { if (!x || x.key === k.assign || !x.key.startsWith(pre) || !x.key.endsWith(suf)) return; let obj; try { obj = JSON.parse(x.value); } catch (e) { return; } if (obj && typeof obj === 'object' && !Array.isArray(obj) && ren(obj)) { rows.push({ key: x.key, value: JSON.stringify(obj) }); movedDays++; } }));
+        name = f.name;
+      }
+      I.cfg[name] = f.counts;
+      const team = teamOf(name), lk = normTeam(I.lock[name]) || { main: [], support: [] };
+      const keep = (role, need) => { const list = team[role]; if (list.length <= need) return list.slice(); const locked = list.filter((n => lk[role].includes(n))).slice(0, need); const rest = list.filter((n => !lk[role].includes(n))).slice(0, Math.max(0, need - locked.length)); const s = new Set([ ...locked, ...rest ]); return list.filter((n => s.has(n))); };
+      const km = keep('main', f.counts.main), ks = keep('support', f.counts.support);
+      const cut = [ ...team.main.filter((n => !km.includes(n))), ...team.support.filter((n => !ks.includes(n))) ];
+      if (cut.length) { const t = normTeam({ main: km, support: ks }); if (t) I.assign[name] = t; else delete I.assign[name]; pruneLocks(name); }
+      const put = (key, val) => { const i = rows.findIndex((x => x.key === key)); if (i >= 0) rows[i].value = val; else rows.push({ key, value: val }); };
+      put(k.cfg, JSON.stringify(I.cfg));
+      if (cut.length || renamed) { put(k.assign, JSON.stringify(I.assign)); put(k.lock, JSON.stringify(I.lock)); }
+      await upsert(rows);
+      const parts = [];
+      if (renamed) parts.push(`เปลี่ยนชื่อ "${task}" → "${name}"${movedDays ? ` (แก้ประวัติ ${movedDays} วัน)` : ''}`);
+      if (!sameCnt) parts.push(`จำนวน หลัก ${f.counts.main} · ซัพ ${f.counts.support}`);
+      if (cut.length) parts.push(`ปลด ${cut.join(', ')}`);
+      await log(`แก้ไขงาน: ${parts.join(' · ')}`);
+      window.rsImpRender();
+      toast('แก้ไขแล้ว' + (cut.length ? ` (ปลดออก: ${cut.join(', ')})` : ''));
+    } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); window.rsImpLoad().then(window.rsImpRender); }
+  };
+
+  // ---- ลบงาน
+  window.rsImpDelete = async function(task) {
+    if (denied()) return;
+    const k = keys();
+    const r = await Swal().fire({ icon: 'warning', title: 'ลบงานนี้?', html: `"<b>${esc(task)}</b>" จะถูกลบออกจาก ${esc(k.dept)} · ${esc(k.shift)} (ถาวร)`, showCancelButton: true, confirmButtonText: 'ลบเลย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#ef4444', cancelButtonColor: '#475569' });
+    if (!r.isConfirmed) return;
+    const had = teamOf(task);
+    I.list = I.list.filter((t => t !== task)); delete I.assign[task]; delete I.lock[task]; delete I.cfg[task];
+    try {
+      await upsert([ { key: k.list, value: JSON.stringify(I.list) }, { key: k.assign, value: JSON.stringify(I.assign) }, { key: k.lock, value: JSON.stringify(I.lock) }, { key: k.cfg, value: JSON.stringify(I.cfg) } ]);
+      await log(`ลบงาน "${task}"${had.main.length || had.support.length ? ` (ปลด ${[ ...had.main, ...had.support ].join(', ')})` : ''}`);
+      window.rsImpRender();
+      toast(`ลบ "${task}" แล้ว`);
+    } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
+  };
+
+  // ---- บันทึกทีมของงาน (มอบหมาย/ปลด)
+  async function saveTeam(task, team, detail) {
+    const k = keys();
+    const t = normTeam(team);
+    if (t) I.assign[task] = t; else delete I.assign[task];
+    const rows = [ { key: k.assign, value: JSON.stringify(I.assign) } ];
+    if (pruneLocks(task)) rows.push({ key: k.lock, value: JSON.stringify(I.lock) });
+    await upsert(rows);
+    if (detail) await log(detail);
+    window.rsImpRender();
+  }
+
+  // ---- เลือกคน
+  window.rsImpAssign = async function(task, role) {
+    if (denied()) return;
+    role = role === 'support' ? 'support' : 'main';
+    const roleLb = role === 'main' ? 'หลัก' : 'ซัพพอร์ต';
+    const cfg = cfgOf(task), team = teamOf(task);
+    const free = cfg[role] - team[role].length;
+    if (free <= 0) return Swal().fire('ครบแล้ว', `${roleLb}ของงานนี้ครบ ${cfg[role]} คนแล้ว — อยากเพิ่มกด ✏️ แก้จำนวนคนก่อน`, 'info');
+    const inTask = new Set([ ...team.main, ...team.support ]);
+    const busy = busyMap(task);
+    const staff = available().filter((n => !inTask.has(n))).sort(((a, b) => (busy.has(a) - busy.has(b)) || a.localeCompare(b, 'th')));
+    if (!staff.length) return Swal().fire('ไม่มีรายชื่อ', 'ไม่มีพนักงานที่มาทำงานในกะนี้เหลือให้เลือก', 'info');
+    const r = await Swal().fire({
+      title: title(`เลือก${roleLb}ให้งาน`, esc(task)),
+      html: `<div class="rsp-note" style="margin-bottom:8px">เลือกได้สูงสุด <b>${free}</b> คน · แสดงเฉพาะคนที่มาทำงานกะนี้</div><div class="rsp-picklist">${staff.map(((n, i) => `<label><input type="checkbox" class="rsi-pick" value="${i}"><b>${esc(n)}</b>${busy.has(n) ? `<span class="has">มีงาน: ${esc(busy.get(n))}</span>` : ''}</label>`)).join('')}</div>`,
+      showCancelButton: true, confirmButtonText: 'มอบหมาย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a', cancelButtonColor: '#475569',
+      didOpen: () => {
+        const boxes = [ ...document.querySelectorAll('.rsi-pick') ];
+        const sync = () => { const n = boxes.filter((b => b.checked)).length; boxes.forEach((b => { if (!b.checked) b.disabled = n >= free; b.parentElement.classList.toggle('dis', b.disabled); })); };
+        boxes.forEach((b => b.addEventListener('change', sync)));
+      },
+      preConfirm: () => { const sel = [ ...document.querySelectorAll('.rsi-pick:checked') ].map((b => staff[+b.value])); if (!sel.length) { window.Swal.showValidationMessage('เลือกอย่างน้อย 1 คน'); return false; } return sel.slice(0, free); }
+    });
+    if (!r.isConfirmed || !r.value || !r.value.length) return;
+    team[role].push(...r.value);
+    try { await saveTeam(task, team, `มอบหมาย "${task}" [${roleLb}] ให้ ${r.value.join(', ')}`); toast(`มอบหมายให้ ${r.value.join(', ')} แล้ว`); }
+    catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
+  };
+
+  window.rsImpRemove = async function(task, role, name) {
+    if (denied()) return;
+    const team = teamOf(task);
+    team[role] = team[role].filter((n => n !== name));
+    try { await saveTeam(task, team, `ปลด ${name} ออกจาก "${task}" [${role === 'main' ? 'หลัก' : 'ซัพพอร์ต'}]`); }
+    catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
+  };
+
+  // ---- 🔒 ล็อก / ปลดล็อก
+  window.rsImpLock = async function(task, role, name) {
+    if (denied()) return;
+    role = role === 'support' ? 'support' : 'main';
+    const k = keys();
+    I.lock = normMap(I.lock);
+    const lk = I.lock[task] ? { main: I.lock[task].main.slice(), support: I.lock[task].support.slice() } : { main: [], support: [] };
+    const roleLb = role === 'main' ? 'หลัก' : 'ซัพพอร์ต';
+    let msg;
+    if (lk[role].includes(name)) { lk[role] = lk[role].filter((n => n !== name)); msg = `ปลดล็อก ${name} แล้ว`; }
+    else { if (!teamOf(task)[role].includes(name)) return; lk[role].push(name); msg = `ล็อก ${name} เป็น${roleLb}ประจำแล้ว`; }
+    const next = normTeam(lk);
+    if (next) I.lock[task] = next; else delete I.lock[task];
+    try {
+      await upsert([ { key: k.lock, value: JSON.stringify(I.lock) } ]);
+      await log(`${msg} — งาน "${task}" [${roleLb}]`);
+      window.rsImpRender();
+      toast(msg);
+    } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
+  };
+
+  // ---- ประวัติ N วันย้อนหลัง (ไว้เลี่ยงงานซ้ำ)
+  async function history(days) {
+    const k = keys(), out = {}, ks = [], ago = {};
+    for (let i = 1; i <= days; i++) { const key = `duty_important_assign_${k.dept}_${addDays(k.date, -i)}_${k.shift}`; ks.push(key); ago[key] = i; }
+    try {
+      const { data } = await appDB.from('settings').select('key, value').in('key', ks);
+      (data || []).forEach((r => { let obj; try { obj = JSON.parse(r.value); } catch (e) { return; } const map = normMap(obj || {}); Object.keys(map).forEach((t => { [ ...map[t].main, ...map[t].support ].forEach((n => { out[n] = out[n] || {}; if (!out[n][t] || ago[r.key] < out[n][t]) out[n][t] = ago[r.key]; })); })); }));
+    } catch (e) {}
+    return out;
+  }
+
+  // ---- สุ่มลงงาน (กฎเดิม): หลักได้งานเดียว · คนงานน้อยก่อน · เลี่ยงซ้ำใน N วัน (ลอง 60 รอบ) · ไม่มีหลัก → ซัพดูแลแทน · ไม่ลบคนที่ใส่แล้ว
+  // opts.fresh = ล้างของเดิมก่อน (ยกเว้น 🔒) · opts.silent = ไม่ถาม/ไม่เด้ง (ใช้ตอนบันทึกจัดหน้าที่หลัก)
+  window.rsImpRandom = async function(opts) {
+    opts = opts || {};
+    const silent = !!opts.silent;
+    if (!silent && denied()) return null;
+    if (!I.list.length) {
+      if (silent) return null;
+      const a = await Swal().fire({ icon: 'info', title: 'ยังไม่มีงานให้สุ่ม', text: 'เพิ่มงานของแผนก/กะนี้ก่อน', showCancelButton: true, confirmButtonText: '+ เพิ่มงาน', cancelButtonText: 'ปิด', confirmButtonColor: '#b8901f', cancelButtonColor: '#475569' });
+      if (a.isConfirmed) await window.rsImpAdd();
+      return null;
+    }
+    const k = keys();
+    const avail = available();
+    if (!avail.length) { if (!silent) Swal().fire('ไม่มีพนักงาน', 'ไม่มีคนมาทำงานในกะนี้', 'info'); return null; }
+    const gap = Math.max(1, Math.min(7, parseInt(S().gap) || 1));
+    const hist = await history(gap);
+    if (opts.fresh) I.assign = {};
+    applyLocks();
+    const tasks = I.list.slice();
+    const recent = (n, t) => { const a = hist[n] && hist[n][t]; return a ? gap + 1 - a : 0; };
+    const runOnce = () => {
+      const teams = {}; tasks.forEach((t => { const tm = teamOf(t); teams[t] = { main: tm.main.slice(), support: tm.support.slice() }; }));
+      const load = new Map, mainOf = new Set;
+      const bump = n => load.set(n, (load.get(n) || 0) + 1);
+      for (const t in I.assign) { const tm = teams[t] || normTeam(I.assign[t]); if (!tm) continue; tm.main.forEach((n => { mainOf.add(n); bump(n); })); tm.support.forEach(bump); }
+      const rank = new Map(avail.slice().sort((() => Math.random() - .5)).map(((n, i) => [ n, i ])));
+      const inTask = (t, n) => teams[t].main.includes(n) || teams[t].support.includes(n);
+      const repeats = []; let penalty = 0;
+      const fill = (role, order, target, ok) => {
+        let added = 0, progress = true;
+        while (progress) {
+          progress = false;
+          for (const t of order) {
+            if (teams[t][role].length >= target(t)) continue;
+            const cands = avail.filter((x => !inTask(t, x) && ok(x)));
+            if (!cands.length) continue;
+            cands.sort(((a, b) => (load.get(a) || 0) - (load.get(b) || 0) || recent(a, t) - recent(b, t) || rank.get(a) - rank.get(b)));
+            const n = cands[0]; teams[t][role].push(n); bump(n); if (role === 'main') mainOf.add(n);
+            const rc = recent(n, t); if (rc) { repeats.push(`${n} → ${t}`); penalty += rc; }
+            added++; progress = true;
+          }
+        }
+        return added;
+      };
+      const order = tasks.slice().sort((() => Math.random() - .5));
+      const mainAdded = fill('main', order, (t => cfgOf(t).main), (n => !mainOf.has(n)));
+      const noMain = order.filter((t => !teams[t].main.length)), withMain = order.filter((t => teams[t].main.length));
+      const coverAdded = fill('support', noMain, (t => Math.max(1, cfgOf(t).support)), (() => true));
+      const supAdded = fill('support', withMain, (t => cfgOf(t).support), (() => true));
+      let shortMain = 0, shortSup = 0;
+      tasks.forEach((t => { const c = cfgOf(t); shortMain += Math.max(0, c.main - teams[t].main.length); shortSup += Math.max(0, (teams[t].main.length ? c.support : Math.max(1, c.support)) - teams[t].support.length); }));
+      const maxLoad = Math.max(0, ...load.values());
+      return { teams, mainAdded, coverAdded, supAdded, shortMain, shortSup, noMain: tasks.filter((t => !teams[t].main.length)), repeats, score: [ shortMain, shortSup, maxLoad, penalty ] };
+    };
+    const better = (a, b) => { for (let i = 0; i < a.score.length; i++) if (a.score[i] !== b.score[i]) return a.score[i] < b.score[i]; return false; };
+    let best = runOnce();
+    for (let i = 0; i < 60 && best.score[3] > 0; i++) { const r = runOnce(); if (better(r, best)) best = r; }
+    const { teams, mainAdded, coverAdded, supAdded, shortMain, shortSup, noMain, repeats } = best;
+    const total = mainAdded + coverAdded + supAdded;
+    if (!silent && total === 0) {
+      if (shortMain + shortSup > 0) return Swal().fire('คนไม่พอ', `ยังขาด หลัก ${shortMain} · ซัพ ${shortSup} ตำแหน่ง แต่ไม่มีคนเหลือให้สุ่มแล้ว`, 'info');
+      return Swal().fire('ครบแล้ว', 'ทุกงานมีคนครบตามจำนวนที่ตั้งไว้', 'info');
+    }
+    tasks.forEach((t => { const n = normTeam(teams[t]); if (n) I.assign[t] = n; else delete I.assign[t]; }));
+    try {
+      await upsert([ { key: k.assign, value: JSON.stringify(I.assign) } ]);
+      const lines = tasks.map((t => { const tm = normTeam(I.assign[t]); return tm ? `${t}: ${tm.main.join(', ') || '-'}${tm.support.length ? ' (ซัพ ' + tm.support.join(', ') + ')' : ''}` : `${t}: -`; }));
+      await log(`${opts.fresh ? 'สุ่มใหม่ทั้งชุด' : 'สุ่มลงงาน'}${silent ? ' (พร้อมจัดหน้าที่หลัก)' : ''}: เพิ่มหลัก ${mainAdded} · ซัพ ${supAdded + coverAdded}${repeats.length ? ' · ซ้ำงานเดิม: ' + repeats.join(', ') : ''} → ${lines.join(' | ')}`);
+    } catch (e) { if (!silent) Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); return null; }
+    window.rsImpRender();
+    const res = { mainAdded, supAdded, coverAdded, shortMain, shortSup, noMain: noMain.length, repeats, gap, total };
+    if (silent) return res;
+    const sum = `เพิ่มหลัก ${mainAdded} · ซัพ ${supAdded + coverAdded} คน` + (repeats.length ? `<div class="rsp-note" style="margin-top:8px;text-align:left">คนไม่พอ ต้องให้ทำงานเดิมซ้ำ (ทำใน ${gap} วันล่าสุด):<br><b>${repeats.map(esc).join('<br>')}</b></div>` : '');
+    if (shortMain > 0) Swal().fire({ icon: 'warning', title: 'สุ่มแล้ว — คนไม่พอเป็นหลัก', html: `${sum}<br>มี <b>${noMain.length}</b> งานไม่มีหลัก → ใส่ซัพพอร์ตดูแลแทนให้แล้ว${shortSup ? `<br>ยังขาดซัพพอร์ต <b>${shortSup}</b> ตำแหน่ง` : ''}` });
+    else if (shortSup > 0) Swal().fire({ icon: 'warning', title: 'สุ่มแล้ว แต่คนไม่พอ', html: `${sum}<br>ยังขาดซัพพอร์ต <b>${shortSup}</b> ตำแหน่ง` });
+    else if (repeats.length) Swal().fire({ icon: 'info', title: 'สุ่มสำเร็จ', html: sum });
+    else toast(`สุ่มสำเร็จ: ${sum}`);
+    return res;
+  };
+})();

@@ -1275,7 +1275,7 @@ const PAGE_SCRIPTS = {
   leave: [ 'leave/core', 'leave/table', 'leave/controls', 'swap/core', 'swap/view', 'swap/admin', 'swap/extras' ],
   swap: [ 'leave/core', 'leave/table', 'leave/controls', 'swap/core', 'swap/view', 'swap/admin', 'swap/extras' ],
   duty: [ 'duty/core', 'duty/dragdrop', 'duty/roles', 'duty/tools', 'duty/support', 'duty/rotation' ],
-  roster: [ 'roster/core' ],
+  roster: [ 'roster/core', 'roster/special' ],
   discord: [ 'discord/core', 'discord/history', 'discord/breaktrack', 'discord/tts', 'discord/chatcount' ],
   summary: [ 'summary/core', 'summary/export' ],
   telegram: [ 'telegram/Telegram' ],
