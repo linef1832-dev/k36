@@ -276,6 +276,7 @@ window.openBreaktrackDetail = function(staffName) {
   const user = (window.GLOBAL_USER_LIST || []).find((u => u.username && u.username.toLowerCase() === staffName.toLowerCase()));
   const shift = user?.allowed_shift || '-';
   document.getElementById('breaktrackModalTitle').textContent = `${staffName} (${shift}) — รายละเอียดการพัก`;
+  const canEditBt = typeof canPerm === 'function' && (canPerm('admin') || canPerm('ds_checkin'));
   const rows = sessions.map((s => {
     const dur = breakDurationMin(s.break_start, s.break_end);
     const limit = getBreakLimit(s.break_reason, s);
@@ -289,10 +290,48 @@ window.openBreaktrackDetail = function(staffName) {
       hour: '2-digit',
       minute: '2-digit'
     }) : null;
-    return `\n            <div class="bg-slate-900 border ${isOver ? 'border-red-500/50' : noReturn ? 'border-amber-500/50' : 'border-slate-700'} rounded-2xl p-4">\n                <div class="flex justify-between items-start mb-2">\n                    <span class="font-black text-white">${window.escapeHtml(displayReason(s.break_reason, s))}</span>\n                    <div class="flex gap-2">\n                        ${isOver ? `<span class="bg-red-500/20 text-red-400 text-xs font-bold px-2 py-1 rounded-full">เกินเวลา</span>` : ''}\n                        ${noReturn ? `<span class="bg-amber-500/20 text-amber-400 text-xs font-bold px-2 py-1 rounded-full">ไม่กดกลับ</span>` : ''}\n                        ${!isOver && !noReturn ? `<span class="bg-emerald-500/20 text-emerald-400 text-xs font-bold px-2 py-1 rounded-full">ปกติ</span>` : ''}\n                    </div>\n                </div>\n                <div class="flex gap-4 text-sm text-gray-400">\n                    <span>🕐 ออก: <b class="text-white">${startTime}</b></span>\n                    <span>🕐 กลับ: <b class="${noReturn ? 'text-amber-400' : 'text-white'}">${endTime || '⚠️ ยังไม่กลับ'}</b></span>\n                    <span>⏱️ ใช้เวลา: <b class="${isOver ? 'text-red-400' : 'text-white'}">${dur !== null ? formatMin(dur) : '-'}${limit ? ` / ${limit} นาที` : ''}</b></span>\n                </div>\n            </div>`;
+    return `\n            <div class="bg-slate-900 border ${isOver ? 'border-red-500/50' : noReturn ? 'border-amber-500/50' : 'border-slate-700'} rounded-2xl p-4">\n                <div class="flex justify-between items-start mb-2">\n                    <span class="font-black text-white">${window.escapeHtml(displayReason(s.break_reason, s))}</span>\n                    <div class="flex gap-2">\n                        ${isOver ? `<span class="bg-red-500/20 text-red-400 text-xs font-bold px-2 py-1 rounded-full">เกินเวลา</span>` : ''}\n                        ${noReturn ? `<span class="bg-amber-500/20 text-amber-400 text-xs font-bold px-2 py-1 rounded-full">ไม่กดกลับ</span>` : ''}\n                        ${!isOver && !noReturn ? `<span class="bg-emerald-500/20 text-emerald-400 text-xs font-bold px-2 py-1 rounded-full">ปกติ</span>` : ''}\n                        ${canEditBt ? `<button type="button" onclick="window.editBreakSession(${Number(s.id)})" class="bg-slate-700 hover:bg-slate-600 text-gray-200 text-xs font-bold px-2 py-1 rounded-full transition flex items-center gap-1" title="แก้เวลาออก/กลับ (กรณีบอทบันทึกผิด)"><span class="material-icons" style="font-size:13px">edit</span>แก้ไข</button>` : ''}\n                    </div>\n                </div>\n                <div class="flex gap-4 text-sm text-gray-400">\n                    <span>🕐 ออก: <b class="text-white">${startTime}</b></span>\n                    <span>🕐 กลับ: <b class="${noReturn ? 'text-amber-400' : 'text-white'}">${endTime || '⚠️ ยังไม่กลับ'}</b></span>\n                    <span>⏱️ ใช้เวลา: <b class="${isOver ? 'text-red-400' : 'text-white'}">${dur !== null ? formatMin(dur) : '-'}${limit ? ` / ${limit} นาที` : ''}</b></span>\n                </div>\n            </div>`;
   })).join('');
   document.getElementById('breaktrackModalBody').innerHTML = rows || '<p class="text-gray-500 text-center">ไม่มีข้อมูล</p>';
   document.getElementById('breaktrackModal').classList.remove('hidden');
+};
+
+// แก้เวลาออก/กลับของการพัก (กรณีบอทบันทึกผิด เช่น เก็บตกข้อความผิดรอบ) — เฉพาะแอดมิน/ผู้ดูแลเช็คอิน ลงประวัติระบบ
+window.editBreakSession = async function(id) {
+  const s = _breaktrackData.find((x => Number(x.id) === Number(id)));
+  if (!s) return;
+  if (!(typeof canPerm === 'function' && (canPerm('admin') || canPerm('ds_checkin')))) return Swal.fire('ไม่มีสิทธิ์', 'เฉพาะแอดมิน / ผู้ดูแลเช็คอิน', 'warning');
+  const toLocal = iso => { if (!iso) return ''; const d = new Date(iso); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+  const inp = 'width:100%;box-sizing:border-box;height:38px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;font-size:13px;outline:none;font-family:inherit';
+  const lab = 'display:block;text-align:left;font-size:11.5px;font-weight:800;color:var(--k-mute);margin:10px 0 4px';
+  const r = await Swal.fire({
+    title: `<div style="font-size:15px;font-weight:900">แก้เวลาพัก — ${window.escapeHtml(s.staff_name)}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">${window.escapeHtml(displayReason(s.break_reason, s))}</div>`,
+    html: `<label style="${lab}">เวลาออก</label><input id="bteStart" type="datetime-local" value="${toLocal(s.break_start)}" style="${inp}">
+      <label style="${lab}">เวลากลับ <span style="font-weight:600">(เว้นว่าง = ยังไม่กลับ)</span></label><input id="bteEnd" type="datetime-local" value="${toLocal(s.break_end)}" style="${inp}">
+      <div style="font-size:11px;color:var(--k-mute);text-align:left;margin-top:10px">ใช้แก้กรณีบอทบันทึกผิด · การแก้จะถูกบันทึกในประวัติระบบ</div>`,
+    showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f', cancelButtonColor: '#475569',
+    customClass: { popup: 'rounded-3xl border border-slate-700' }, background: '#0b1120',
+    preConfirm: () => {
+      const st = document.getElementById('bteStart').value, en = document.getElementById('bteEnd').value;
+      if (!st) { Swal.showValidationMessage('ต้องมีเวลาออก'); return false; }
+      if (en && new Date(en) < new Date(st)) { Swal.showValidationMessage('เวลากลับต้องไม่ก่อนเวลาออก'); return false; }
+      return { start: new Date(st).toISOString(), end: en ? new Date(en).toISOString() : null };
+    }
+  });
+  if (!r.isConfirmed || !r.value) return;
+  const before = { start: s.break_start, end: s.break_end };
+  try {
+    const { error } = await appDB.from('break_logs').update({ break_start: r.value.start, break_end: r.value.end }).eq('id', s.id);
+    if (error) throw error;
+    // ตารางสำรอง break_sessions (ถ้ามีแถวเวลาเริ่มเดียวกัน) แก้ตามด้วย ไม่สำเร็จก็ไม่เป็นไร
+    try { await appDB.from('break_sessions').update({ break_start: r.value.start, break_end: r.value.end }).eq('staff_name', s.staff_name).eq('break_start', before.start); } catch (e) {}
+    const f = iso => iso ? new Date(iso).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : 'ยังไม่กลับ';
+    try { await appDB.from('system_logs').insert([ { action_type: 'แก้เวลาพัก', performed_by: window.currentUser && window.currentUser.username || '', target_details: `${s.staff_name} ${displayReason(s.break_reason, s)} (${s.break_date}): ออก ${f(before.start)} → ${f(r.value.start)} · กลับ ${f(before.end)} → ${f(r.value.end)}` } ]); } catch (e) {}
+    s.break_start = r.value.start; s.break_end = r.value.end;
+    window.renderBreaktrackTable();
+    window.openBreaktrackDetail(s.staff_name);
+    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'แก้เวลาแล้ว', showConfirmButton: false, timer: 1500 });
+  } catch (e) { Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
 };
 
 window._tgGroupsCache = [];
