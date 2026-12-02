@@ -244,6 +244,19 @@ async function probeCurrentIps() {
   return out;
 }
 window.probeCurrentIps = probeCurrentIps;
+// ผ่านทันทีเมื่อ IP ตัวแรกที่ตอบกลับมาตรงรายการ (ใช้ผลที่อุ่นไว้ด้วย) — คืน false เมื่อทุกช่องทางตอบแล้วไม่มีตัวไหนตรง
+function probeAnyMatch(list) {
+  const srcs = ipProbeFns().map((f => f()));
+  if (window._ipProbe && window._ipProbe.p) srcs.unshift(window._ipProbe.p);
+  if (!srcs.length) return Promise.resolve(false);
+  return new Promise((res => {
+    let left = srcs.length;
+    srcs.forEach((p => Promise.resolve(p).then((ip => {
+      const n = ip && typeof window.ipNorm === 'function' ? window.ipNorm(ip) : ip;
+      if (n && window.ipAnyMatch([ n ], list)) res(true);
+    })).catch((() => {})).finally((() => { if (--left === 0) res(false); }))));
+  }));
+}
 
 function ipProbeFns() {
   return [ async () => {
@@ -469,17 +482,19 @@ async function checkIpHeartbeat() {
 
 // ===== ด่าน IP หลังล็อกอิน: ใช้ตอนรีเฟรชหน้า (restore) และ heartbeat =====
 // คืน true = ผ่าน/ไม่ได้เปิดบังคับ/เช็คไม่ได้ (ไม่เตะคนที่ยืนยันตัวแล้วเพราะเน็ตสะดุด) · false = ถูกเตะออกและแสดงหน้ารอ VPN แล้ว
-window.ipWhitelistGate = async function(user, where) {
+window.ipWhitelistGate = async function(user, where, cfgPromise) {
   if (!appDB || !user || !user.id) return true;
   let cfg = null;
   try {
-    const {data: row, error: err} = await appDB.from('settings').select('value').eq('key', 'ip_whitelist').maybeSingle();
+    const {data: row, error: err} = await (cfgPromise || appDB.from('settings').select('value').eq('key', 'ip_whitelist').maybeSingle());
     if (err) throw err;
     cfg = row && row.value ? JSON.parse(row.value) : null;
   } catch (e) {
     return true;
   }
   if (!cfg || !cfg.enabled) return true;
+  // เร็วก่อน: ช่องทางไหนตอบมาแล้ว IP ตรงรายการ → ผ่านทันที ไม่ต้องรอช่องทางที่ช้า (เดิมรอครบทุกช่องทาง สูงสุด 5 วิ)
+  if (await probeAnyMatch(cfg.ips || [])) return true;
   const ips = await probeCurrentIps();
   if (!ips.length) return true;
   if (window.ipAnyMatch(ips, cfg.ips || [])) return true;
