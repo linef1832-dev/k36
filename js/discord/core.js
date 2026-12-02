@@ -616,7 +616,61 @@ window.confirmDeleteDuplicate = async function(staffId, staffName) {
   }
 };
 
+// ---------------------------------------------------------------- สถานะบอท botlink (settings.botlink_status)
+window.ds_loadBotStatus = async function() {
+  const box = document.getElementById('dsBotStatus');
+  if (!box) return;
+  try {
+    const { data } = await appDB.from('settings').select('value').eq('key', 'botlink_status').maybeSingle();
+    window._dsBotStatus = data && data.value ? JSON.parse(data.value) : null;
+  } catch (e) { window._dsBotStatus = null; }
+  window.ds_renderBotStatus();
+};
+window.ds_renderBotStatus = function() {
+  const box = document.getElementById('dsBotStatus');
+  if (!box) return;
+  const st = window._dsBotStatus;
+  const esc = window.escapeHtml || (v => String(v == null ? '' : v));
+  const t = document.getElementById('dsBotStTitle'), sub = document.getElementById('dsBotStSub'), ev = document.getElementById('dsBotStEvents');
+  const fmt = iso => { try { return new Date(iso).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+  const fmtD = iso => { try { const d = new Date(iso); return d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) + ' ' + fmt(iso); } catch (e) { return ''; } };
+  box.classList.remove('on', 'off', 'warn');
+  if (!st) { t.textContent = 'ยังไม่มีข้อมูลสถานะบอท'; sub.textContent = 'บอทเวอร์ชันใหม่จะรายงานเองเมื่อเริ่มทำงาน'; ev.innerHTML = '<div class="none">ยังไม่มีเหตุการณ์</div>'; return; }
+  const age = (Date.now() - new Date(st.updated).getTime()) / 1e3;
+  const online = st.online !== false && age < 180;
+  box.classList.add(online ? 'on' : age < 600 ? 'warn' : 'off');
+  t.textContent = (online ? 'บอทออนไลน์' : age < 600 ? 'บอทไม่ตอบสนอง' : 'บอทออฟไลน์') + (st.build ? ' · build ' + st.build : '');
+  sub.textContent = `เริ่ม ${fmtD(st.started)} · อัปเดตล่าสุด ${fmt(st.updated)}${online ? '' : ` (${Math.round(age / 60)} นาทีที่แล้ว)`}`;
+  const rows = (st.events || []).slice().reverse();
+  ev.innerHTML = rows.length ? rows.map((e => `<div class="row"><time>${esc(fmt(e.t))}</time><span>${esc(String(e.msg || '').replace(/\*\*/g, '').replace(/`/g, ''))}</span></div>`)).join('') : '<div class="none">ยังไม่มีเหตุการณ์</div>';
+};
+window.ds_toggleBotStatus = function() {
+  const box = document.getElementById('dsBotStatus');
+  if (!box) return;
+  box.classList.toggle('open');
+  document.getElementById('dsBotStEvents').classList.toggle('hidden', !box.classList.contains('open'));
+};
+window.ds_subscribeBotStatus = function() {
+  if (!appDB || !appDB.channel || window._dsBotStatusSub) return;
+  window._dsBotStatusSub = appDB.channel('ds-bot-status-' + Date.now().toString(36)).on('postgres_changes', { event: '*', schema: 'public', table: 'settings', filter: 'key=eq.botlink_status' }, (payload => {
+    try { window._dsBotStatus = payload.new && payload.new.value ? JSON.parse(payload.new.value) : window._dsBotStatus; } catch (e) {}
+    window.ds_renderBotStatus();
+  })).subscribe();
+  if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(window._dsBotStatusSub);
+  const iv = setInterval((() => { if (!document.getElementById('dsBotStatus')) { clearInterval(iv); window._dsBotStatusSub = null; return; } window.ds_renderBotStatus(); }), 30e3);
+  if (typeof window.registerPageInterval === 'function') window.registerPageInterval(iv);
+};
+const _origCleanupDs = window.cleanupPageSubscriptions;
+if (_origCleanupDs && !_origCleanupDs._dsBotWrapped) {
+  const w = function() { window._dsBotStatusSub = null; return _origCleanupDs.apply(this, arguments); };
+  w._dsBotWrapped = true;
+  window.cleanupPageSubscriptions = w;
+}
+document.addEventListener('click', (ev => { const b = document.getElementById('dsBotStatus'); if (b && b.classList.contains('open') && !b.contains(ev.target)) { b.classList.remove('open'); document.getElementById('dsBotStEvents').classList.add('hidden'); } }));
+
 window.applyDiscordPermissions = function() {
+  window.ds_loadBotStatus();
+  window.ds_subscribeBotStatus();
   const tabs = [ {
     btnId: 'tabDsMove',
     viewId: 'move',
