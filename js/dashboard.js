@@ -504,6 +504,11 @@ let _refreshSlotsTimer = null;
 
 let _refreshSlotsPending = null;
 
+// วาดกล่อง "จากตารางเวร หลัก … / รอง …" (ใช้ทั้งตอนโหลดจริง และตอนวาดจาก snapshot ทันทีที่ F5)
+window._paintMyJobs = function(info, myJobs) {
+  info.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;border-radius:10px;background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.35)';
+  info.innerHTML = `<span style="font-size:10px;font-weight:800;color:var(--k-mute);margin-right:2px">จากตารางเวร</span><span style="font-size:12px;font-weight:900;padding:3px 10px;border-radius:7px;background:rgba(232,193,90,.14);border:1px solid rgba(232,193,90,.45);color:var(--k-gold-tx)">หลัก ${window.escapeHtml((myJobs.primaries || [ myJobs.primary ]).join(' · '))}</span>${myJobs.secondary ? `<span style="font-size:12px;font-weight:900;padding:3px 10px;border-radius:7px;background:rgba(56,189,248,.10);border:1px solid rgba(56,189,248,.4);color:light-dark(#0369a1,#7dd3fc)">รอง ${window.escapeHtml(myJobs.secondary)}</span>` : '<span style="font-size:11px;color:var(--k-mute)">ไม่มีงานรอง</span>'}`;
+};
 window.refreshTimeSlots = function() {
   if (!_refreshSlotsPending) {
     let _res;
@@ -549,6 +554,17 @@ async function _doRefreshTimeSlots() {
     let coverageMap = null;
     let pairMap = null;
     let myJobs = null;
+    if (!_rosterCache[rosterKey]) {
+      // F5: วาดจากที่จำไว้ครั้งก่อนทันที (ไม่ให้เห็น dropdown แวบ) แล้วค่อยยืนยันกับ DB
+      try {
+        teamSelect.style.display = 'none';
+        const snap = JSON.parse(localStorage.getItem('k36_myjobs_' + rosterKey) || 'null');
+        let info = document.getElementById('dailyTeamInfo');
+        if (!info) { info = document.createElement('div'); info.id = 'dailyTeamInfo'; teamSelect.parentElement.appendChild(info); }
+        if (snap && snap.myJobs && snap.myJobs.primary) window._paintMyJobs(info, snap.myJobs);
+        else { info.style.cssText = 'display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:10px;background:var(--k-sunk);border:1px dashed var(--k-line3)'; info.innerHTML = '<span style="font-size:11.5px;font-weight:700;color:var(--k-mute)">กำลังโหลดตารางเวร…</span>'; }
+      } catch (e) {}
+    }
     if (_rosterCache[rosterKey] && now - _rosterCache[rosterKey].ts < _SLOT_TTL) {
       assignedTeams = _rosterCache[rosterKey].data;
       coverageMap = _rosterCache[rosterKey].covMap || null;
@@ -556,14 +572,11 @@ async function _doRefreshTimeSlots() {
       myJobs = _rosterCache[rosterKey].myJobs || null;
     } else {
       try {
-        const {data: rosterData} = await appDB.from('settings').select('value').eq('key', rosterKey).maybeSingle();
+        // ยิงพร้อมกัน: ตารางเวร + ตั้งค่าเหลือเฝ้า + กลุ่มเว็บ (เดิมรอทีละอัน)
+        const [ { data: rosterData } ] = await Promise.all([ appDB.from('settings').select('value').eq('key', rosterKey).maybeSingle(), window.loadBreakMinRemainCfg().catch((() => {})), window.loadBreakWebGroups().catch((() => {})) ]);
         if (myReq !== window._slotReqId) return;
         if (rosterData && rosterData.value) {
           const roster = JSON.parse(rosterData.value);
-          await window.loadBreakMinRemainCfg();
-          if (myReq !== window._slotReqId) return;
-          await window.loadBreakWebGroups();
-          if (myReq !== window._slotReqId) return;
           coverageMap = window.buildCoverageMap(roster, myDep, shiftName);
           pairMap = typeof window.buildPairMap === 'function' ? window.buildPairMap(roster) : null;
           for (const team in roster) {
@@ -594,6 +607,7 @@ async function _doRefreshTimeSlots() {
           myJobs: myJobs,
           ts: now
         };
+        try { localStorage.setItem('k36_myjobs_' + rosterKey, JSON.stringify({ myJobs: myJobs, hasRoster: !!coverageMap })); } catch (e) {}
       } catch (e) {
         console.error(e);
       }
@@ -626,8 +640,7 @@ async function _doRefreshTimeSlots() {
         teamSelect.value = myJobs.primary;
         teamSelect.style.display = 'none';
         if (!info) { info = document.createElement('div'); info.id = 'dailyTeamInfo'; box.appendChild(info); }
-        info.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;border-radius:10px;background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.35)';
-        info.innerHTML = `<span style="font-size:10px;font-weight:800;color:var(--k-mute);margin-right:2px">จากตารางเวร</span><span style="font-size:12px;font-weight:900;padding:3px 10px;border-radius:7px;background:rgba(232,193,90,.14);border:1px solid rgba(232,193,90,.45);color:var(--k-gold-tx)">หลัก ${window.escapeHtml((myJobs.primaries || [ myJobs.primary ]).join(' · '))}</span>${myJobs.secondary ? `<span style="font-size:12px;font-weight:900;padding:3px 10px;border-radius:7px;background:rgba(56,189,248,.10);border:1px solid rgba(56,189,248,.4);color:light-dark(#0369a1,#7dd3fc)">รอง ${window.escapeHtml(myJobs.secondary)}</span>` : '<span style="font-size:11px;color:var(--k-mute)">ไม่มีงานรอง</span>'}`;
+        window._paintMyJobs(info, myJobs);
       } else {
         // ไม่มีชื่อในเวรกะนี้ → ซ่อน dropdown เหมือนกัน ใช้เว็บประจำเป็นค่าเก็บข้อมูล
         teamSelect.style.display = 'none';
