@@ -89,6 +89,27 @@
     return Array.isArray(window.TEAM_LIST) ? window.TEAM_LIST.slice() : (typeof TEAM_LIST !== 'undefined' ? TEAM_LIST.slice() : []);
   }
   function useMulti() { const t = currentTab(); return !!(t && t.multi); }
+  function useGroupCover() { const t = currentTab(); return !!(t && t.groupCover); }
+  // กลุ่มเว็บร่วม (ห้องดิสเดียวกัน) ของแผนก(ครอบครัว)/กะนี้ จาก settings.break_web_groups — เฉพาะเว็บที่แสดงในแท็บ
+  function groupsNow() {
+    if (!useGroupCover() || typeof window.getWebGroupsOf !== 'function') return [];
+    const fam = typeof window.deptFamily === 'function' ? window.deptFamily(S.dept) : S.dept;
+    let gs = window.getWebGroupsOf(fam, S.shift) || [];
+    if (!gs.length && fam !== S.dept) gs = window.getWebGroupsOf(S.dept, S.shift) || [];
+    const T = teams();
+    return gs.map((g => Array.isArray(g) ? g.filter((w => T.includes(w))) : [])).filter((g => g.length > 1));
+  }
+  function groupOf(t) { return groupsNow().find((g => g.includes(t))) || null; }
+  // ขั้นต่ำรวม: โหมดกลุ่ม = ต่อกลุ่ม (คนเดียวดูทั้งห้อง) + เว็บเดี่ยวตามปกติ
+  function minTotalNow() {
+    const T = teams();
+    if (!useGroupCover()) return T.reduce(((a, t) => a + S.quota[t].min), 0);
+    const gs = groupsNow(), inG = new Set(gs.flat());
+    let m = 0;
+    gs.forEach((g => { m += Math.max(...g.map((w => S.quota[w].min))); }));
+    T.forEach((t => { if (!inG.has(t)) m += S.quota[t].min; }));
+    return m;
+  }
   function useSecondary() { const t = currentTab(); return !!(t && t.secondary) && !useMulti(); }
   function teamsOfUser(roster, uid) { return teams().filter((t => ((roster && roster[t]) || []).some((x => !isPh(x) && String(x.id) === String(uid))))); }
   function currentTab() { return (S.tabs || DEFAULT_TABS)[S.tabIdx] || (S.tabs || DEFAULT_TABS)[0]; }
@@ -100,11 +121,12 @@
       hide: Array.isArray(t && t.hide) ? t.hide.filter(Boolean) : [],
       secondary: t && t.secondary === undefined ? window.deptMode(String(t && t.dept || '')) === 'am' : !!(t && t.secondary),
       multi: !!(t && t.multi),
+      groupCover: !!(t && t.groupCover),   // เว็บที่ขาด ให้คนในกลุ่มเว็บร่วม (ห้องดิสเดียวกัน) ดูแทน
       special: !(t && t.special === false),          // กล่องหน้าที่ประจำ/พิเศษ (ค่าเริ่มต้นเปิด)
       specialAuto: !(t && t.specialAuto === false),  // สุ่มหน้าที่พิเศษใหม่ทั้งชุดเมื่อบันทึกจัดหน้าที่หลัก
       specialRules: normSpecialRules(t && t.specialRules)
     }))).filter((t => t.dept));
-    out.forEach((t => { if (t.multi) t.secondary = false; }));
+    out.forEach((t => { if (t.multi) t.secondary = false; if (t.groupCover) { t.multi = false; t.secondary = false; } }));
     out.forEach((t => { if (!t.label) t.label = t.dept; }));
     return out.length ? out : DEFAULT_TABS.map((t => Object.assign({}, t)));
   }
@@ -223,6 +245,7 @@
     else if (gapRaw && typeof gapRaw === 'object' && gapRaw[S.dept] !== undefined) S.gap = parseInt(gapRaw[S.dept]);
     if (isNaN(S.gap) || S.gap < 0) S.gap = 3;
     S.quota = normalizeQuota(parse(row(quotaKey()), null));
+    if (useGroupCover() && typeof window.loadBreakWebGroups === 'function') { try { await window.loadBreakWebGroups(true); } catch (e) {} }
   }
 
   function normalizeQuota(q) {
@@ -475,12 +498,12 @@
     const admin = window.rosterIsAdmin();
     const T = teams();
     const teamOf = {}, held = {};
-    T.forEach((t => ((roster && roster[t]) || []).forEach((u => { if (!isPh(u)) { teamOf[String(u.id)] = t; held[String(u.id)] = (held[String(u.id)] || 0) + 1; } }))));
+    T.forEach((t => ((roster && roster[t]) || []).forEach((u => { if (!isPh(u)) { if (!u.group_cover || !teamOf[String(u.id)]) teamOf[String(u.id)] = t; held[String(u.id)] = (held[String(u.id)] || 0) + 1; } }))));
     S._held = held;
     const spare = S.active.filter((u => !teamOf[String(u.id)]));
     const placed = Object.keys(teamOf).length;
     const needTotal = T.reduce(((a, t) => a + S.quota[t].target), 0);
-    const minTotal = T.reduce(((a, t) => a + S.quota[t].min), 0);
+    const minTotal = minTotalNow();
     const q = S.q.trim().toLowerCase();
     const match = u => !q || String(u.username || '').toLowerCase().includes(q);
     const away = S.users.filter((u => { if (!S.leaves.has(String(u.id))) return false; const sh = S.shiftToday[String(u.id)] || u.allowed_shift; return sh === S.shift || sh === 'all'; }));
@@ -505,7 +528,7 @@
       al.className = 'rs-alert';
       al.innerHTML = over > 0
         ? `<span class="material-icons">error_outline</span><div><b>คนเกิน ${over} คน</b> — วันนี้มา ${S.active.length} คน แต่สูงสุดรวมทุกเว็บ = ${needTotal}<br><span style="font-weight:600">ไปที่ ตั้งค่า → จำนวนคนต่อเว็บ แล้วเพิ่ม "สูงสุด" ให้รวมได้อย่างน้อย ${S.active.length}</span></div>`
-        : `<span class="material-icons">error_outline</span><div><b>คนขาด ${under} คน</b> — วันนี้มา ${S.active.length} คน แต่ขั้นต่ำรวมทุกเว็บ = ${minTotal}<br><span style="font-weight:600">ไปที่ ตั้งค่า → จำนวนคนต่อเว็บ แล้วลด "ขั้นต่ำ" ให้รวมไม่เกิน ${S.active.length}</span></div>`;
+        : `<span class="material-icons">error_outline</span><div><b>คนขาด ${under} คน</b> — วันนี้มา ${S.active.length} คน แต่ขั้นต่ำรวม${useGroupCover() ? 'ต่อห้อง/เว็บ' : 'ทุกเว็บ'} = ${minTotal}<br><span style="font-weight:600">ไปที่ ตั้งค่า → จำนวนคนต่อเว็บ แล้วลด "ขั้นต่ำ" ให้รวมไม่เกิน ${S.active.length}${useGroupCover() ? '' : ' · หรือเปิด "เว็บที่ขาด ให้คนในกลุ่มเดียวกันดูแทน" ใน ตัวเลือกการสุ่ม'}</span></div>`;
       al.classList.remove('hidden');
       if (genBtn) { genBtn.disabled = true; genBtn.title = 'ปรับจำนวนคนต่อเว็บก่อน'; }
     } else if (roster && spare.length && admin) {
@@ -589,7 +612,7 @@
     const tip = rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${S.gap} วัน)` : (ago === Infinity ? `ไม่เคยทำ ${team}` : `ทำ ${team} ล่าสุด ${agoText(ago)}`);
     const click = admin && !opts.noClick ? ` onclick="rosterMove('${esc(String(u.id))}','${team || ''}')"` : '';
     const style = opts.dim ? ' style="opacity:.35"' : '';
-    const held = opts.held && opts.held > 1 ? `<em class="xn">×${opts.held}</em>` : '';
+    const held = u.group_cover ? `<em class="xn cov" title="ดูแทนจากเว็บอื่นในห้องเดียวกัน">ร่วมห้อง</em>` : (opts.held && opts.held > 1 ? `<em class="xn">×${opts.held}</em>` : '');
     const bk = opts.noBreak ? '' : breakChips(u.username, 'in');
     return `<span class="${cls}" data-tip="${esc(tip)}"${click}${style}>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}${held}${bk}</span>`;
   }
@@ -655,6 +678,10 @@
       } else if (!isAway && admin && roster) {
         job = `<span class="add" onclick="rosterMove('${esc(uid)}','')">+ เลือกเว็บ</span>`;
       }
+      if (team && useGroupCover()) {
+        const cov = T.filter((tt => tt !== team && (roster[tt] || []).some((x => !isPh(x) && x.group_cover && String(x.id) === uid))));
+        if (cov.length) job += ` <span class="bd bd-sec" title="ดูแทนในห้องเดียวกัน">ร่วมห้อง: ${cov.map(esc).join(', ')}</span>`;
+      }
       const sub = isAway ? `${esc(STATUS_LB[code] || code || '')}${code ? ' (' + esc(code) + ')' : ''} · วันนี้` : (assignedBy[uid] ? `ลงโดย ${esc(assignedBy[uid])}` : '—');
       const nameClick = admin ? (isAway ? ` onclick="rosterReturn('${esc(uid)}')" style="cursor:pointer" title="เปลี่ยนสถานะเป็น มาทำงาน"` : ` onclick="rosterMove('${esc(uid)}','${team || ''}')" style="cursor:pointer"`) : '';
       rows.push(`<tr class="${isMe(u) ? 'me' : ''}${isAway ? ' away' : ''}">
@@ -693,7 +720,7 @@
     const depts = systemDepts();
     const normDept = u => window.normDept(u && u.department);
     const D = {
-      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary, multi: !!t.multi, special: t.special !== false, specialAuto: t.specialAuto !== false, specialRules: normSpecialRules(t.specialRules) }))),
+      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary, multi: !!t.multi, groupCover: !!t.groupCover, special: t.special !== false, specialAuto: t.specialAuto !== false, specialRules: normSpecialRules(t.specialRules) }))),
       myToday: true,               // แสดงหน้าที่พิเศษใน "วันนี้ของฉัน" (settings.roster_special_mytoday)
       cfg: S.dept,                 // แท็บ (แผนก) ที่กำลังตั้งค่าในกล่อง
       shift: SH.includes(S.shift) ? S.shift : SH[0],
@@ -819,7 +846,7 @@
           </div>
           <div class="ctl"><span class="q"><button type="button" data-gap="-1">−</button><b id="rsxGapV">${g}</b><button type="button" data-gap="1">+</button></span><span class="unit">วัน</span><input type="hidden" id="rsxGap" value="${g}"></div>
         </div>
-        <div class="card${t.multi ? ' off' : ''}" id="rsxSecCard">
+        <div class="card${t.multi || t.groupCover ? ' off' : ''}" id="rsxSecCard">
           <div class="ic"><span class="material-icons">group_add</span></div>
           <div class="bd">
             <div class="ttl">ใช้หน้าที่รอง (ไปช่วยเว็บอื่น)</div>
@@ -828,7 +855,7 @@
           </div>
           <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxUseSec" ${t.secondary && !t.multi ? 'checked' : ''}><i></i></label></div>
         </div>
-        <div class="card${t.secondary && !t.multi ? ' off' : ''}" id="rsxMultiCard">
+        <div class="card${(t.secondary && !t.multi) || t.groupCover ? ' off' : ''}" id="rsxMultiCard">
           <div class="ic"><span class="material-icons">groups</span></div>
           <div class="bd">
             <div class="ttl">1 คนรับได้หลายเว็บ</div>
@@ -836,6 +863,15 @@
             <div class="ex" id="rsxMultiEx">${t.multi ? 'เปิดอยู่: ปุ่ม "จัดหน้าที่รอง" ถูกซ่อน · ย้ายชื่อ = ย้ายเฉพาะช่องที่กด · "+ เพิ่ม" เลือกคนที่มีเว็บแล้วได้' : (t.secondary ? 'ปิดอยู่ เพราะเปิด "ใช้หน้าที่รอง" — เปิดได้ทีละอย่าง' : 'เปิดแล้ว "ใช้หน้าที่รอง" จะถูกปิดอัตโนมัติ')}</div>
           </div>
           <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxMulti" ${t.multi ? 'checked' : ''}><i></i></label></div>
+        </div>
+        <div class="card${t.secondary || t.multi ? ' off' : ''}" id="rsxGroupCard">
+          <div class="ic"><span class="material-icons">meeting_room</span></div>
+          <div class="bd">
+            <div class="ttl">เว็บที่ขาด ให้คนในกลุ่มเดียวกัน (ห้องดิสเดียวกัน) ดูแทน</div>
+            <div class="desc">แจกคนละ 1 เว็บก่อน เว็บไหนยังไม่มีคน → ใส่คนที่อยู่เว็บอื่นในห้องเดียวกันให้ (ป้าย "ร่วมห้อง") · ขั้นต่ำนับต่อห้อง · กลุ่มเว็บตาม ตั้งค่าระบบ → เพดานพักต่อเว็บ → กลุ่มเว็บร่วม</div>
+            <div class="ex" id="rsxGroupEx">${t.groupCover ? 'เปิดอยู่' : (t.secondary || t.multi ? 'ปิดอยู่ เพราะเปิด "หน้าที่รอง" หรือ "1 คนหลายเว็บ" — เปิดได้ทีละอย่าง' : 'เปิดแล้ว "หน้าที่รอง" และ "1 คนหลายเว็บ" จะถูกปิดอัตโนมัติ')}</div>
+          </div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxGroupCover" ${t.groupCover ? 'checked' : ''}><i></i></label></div>
         </div>
       </div>`;
     };
@@ -955,7 +991,7 @@
         hc.style.padding = '0'; hc.style.margin = '8px 0 0';
         const collectTabs = () => { el.querySelectorAll('#rsxTabs tr').forEach((row => { const i = +row.dataset.i; D.tabs[i].label = row.querySelector('[data-f=label]').value.trim(); D.tabs[i].dept = String(row.querySelector('[data-f=dept]').value || '').toUpperCase(); })); };
         const collectAccess = () => { el.querySelectorAll('#rsxAccess input[data-u]').forEach((cb => { const uid = cb.dataset.u, t = cb.dataset.t; D.access[uid] = (D.access[uid] || []).filter((x => x !== t)); if (cb.checked) D.access[uid].push(t); })); };
-        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { if (mc) tt.multi = !!mc.checked; if (sc) tt.secondary = !!sc.checked && !tt.multi; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; const R = normSpecialRules(tt.specialRules); el.querySelectorAll('input[data-sprule]').forEach((cb => { R[cb.dataset.sprule] = !!cb.checked; })); const gf = el.querySelector('#rsxSpGapFollow'), gv = el.querySelector('#rsxSpGapV'); if (gf) R.gap = gf.checked ? null : Math.max(0, Math.min(30, parseInt(gv && gv.textContent) || 0)); tt.specialRules = R; } if (sm) D.myToday = !!sm.checked; };
+        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { const gc = el.querySelector('#rsxGroupCover'); if (gc) tt.groupCover = !!gc.checked; if (mc) tt.multi = !!mc.checked && !tt.groupCover; if (sc) tt.secondary = !!sc.checked && !tt.multi && !tt.groupCover; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; const R = normSpecialRules(tt.specialRules); el.querySelectorAll('input[data-sprule]').forEach((cb => { R[cb.dataset.sprule] = !!cb.checked; })); const gf = el.querySelector('#rsxSpGapFollow'), gv = el.querySelector('#rsxSpGapV'); if (gf) R.gap = gf.checked ? null : Math.max(0, Math.min(30, parseInt(gv && gv.textContent) || 0)); tt.specialRules = R; } if (sm) D.myToday = !!sm.checked; };
         const fixCfg = () => { if (!tabOf(D.cfg)) { const v = validTabs(); D.cfg = v.length ? v[0].dept : ''; } };
         // วาดใหม่โดยคงตำแหน่งเลื่อน (กด +/− แถวล่างแล้วไม่เด้งกลับขึ้นบน)
         const keepScroll = (boxId, fn) => { const sc = el.querySelector(boxId + ' .rsx-scroll'); const top = sc ? sc.scrollTop : 0; fn(); const sc2 = el.querySelector(boxId + ' .rsx-scroll'); if (sc2) sc2.scrollTop = top; };
@@ -1009,8 +1045,9 @@
           if (ev.target.matches('select[data-f=dept]')) { collectTabs(); D.tabs.forEach((t => ensureQuota(t.dept))); repaintCfg(); return; }
           if (ev.target.matches('input[data-show]')) { collectAccess(); const w = ev.target.closest('tr').dataset.w; const t = tabOf(D.cfg); if (!t) return; if (ev.target.checked) t.hide = t.hide.filter((x => x !== w)); else if (!t.hide.includes(w)) t.hide.push(w); repaintQuota(); repaintAccess(); return; }
           if (ev.target.matches('#rsxAccess input[data-u]')) { collectAccess(); const tr = ev.target.closest('tr'); const uid = tr.dataset.uid; const T = webs.filter((w => !hideOf(D.cfg).includes(w))); const acc = D.access[uid] || []; tr.querySelector('.cnt').textContent = `${T.filter((t => acc.includes(t))).length}/${T.length}`; tr.querySelector('.dot').classList.toggle('on', JSON.stringify((D.access0[uid] || []).slice().sort()) !== JSON.stringify(acc.slice().sort())); return; }
-          if (ev.target.matches('#rsxUseSec')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) tt.multi = false; collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
-          if (ev.target.matches('#rsxMulti')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) tt.secondary = false; collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
+          if (ev.target.matches('#rsxUseSec')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.multi = false; tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
+          if (ev.target.matches('#rsxMulti')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.secondary = false; tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
+          if (ev.target.matches('#rsxGroupCover')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.secondary = false; tt.multi = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxSpecial, #rsxSpecialAuto, #rsxSpecialMy, input[data-sprule], #rsxSpGapFollow')) { collectGap(); el.querySelector('#rsxSpecialBox').innerHTML = specialHtml(); return; }
         }));
         el.addEventListener('input', (ev => {
@@ -1059,7 +1096,7 @@
     if (!window.rosterIsAdmin()) return;
     const depts = systemDepts();
     const webs = allTeams();
-    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: t.secondary, multi: t.multi, special: t.special, specialAuto: t.specialAuto, specialRules: t.specialRules })));
+    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: t.secondary, multi: t.multi, special: t.special, specialAuto: t.specialAuto, specialRules: t.specialRules, groupCover: t.groupCover })));
     const rowHtml = (t, i) => `
       <div class="rs-tabrow" data-i="${i}" style="border:1px solid var(--k-line2);border-radius:12px;padding:10px 12px;background:var(--k-panel2);display:flex;flex-direction:column;gap:8px">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -1195,11 +1232,16 @@
     const want = {};
     let left = poolSize;
     T.forEach((t => { want[t] = 0; }));
+    // โหมดกลุ่ม: ให้ "ตัวแทน" ของแต่ละห้อง (เว็บแรกของกลุ่ม) ได้คนก่อน เว็บอื่นในห้องเดียวกันค่อยเติม/ให้คนร่วมห้องดูแทน
+    const gsC = groupsNow();
+    const reps = new Set(gsC.map((g => g[0])));
+    const inGC = new Set(gsC.flat());
+    const T1 = useGroupCover() ? [ ...T.filter((t => reps.has(t) || !inGC.has(t))), ...T.filter((t => inGC.has(t) && !reps.has(t))) ] : T;
     // รอบ 1: ขั้นต่ำ ไล่ทีละ 1 วนรอบ เพื่อให้ทุกเว็บได้บ้างแม้คนน้อย
     let progress = true;
     while (left > 0 && progress) {
       progress = false;
-      for (const t of T) {
+      for (const t of T1) {
         if (left <= 0) break;
         if (want[t] < S.quota[t].min) { want[t]++; left--; progress = true; }
       }
@@ -1351,6 +1393,31 @@
     }
     swapPass();
     // โหมด 1 คนหลายเว็บ: ช่องที่ยังขาด → วนให้คนเดิม (ถือเว็บน้อยสุดก่อน, ต้องมีสิทธิ์, ไม่ซ้ำในเว็บเดียวกัน)
+    // โหมดกลุ่ม: เว็บที่ยังขาด → ให้คนที่อยู่เว็บอื่นในห้องเดียวกันดูแทน (ป้าย "ร่วมห้อง") เลือกคนที่ดูเว็บน้อยสุดก่อน
+    if (useGroupCover()) {
+      const heldOf = id => T.reduce(((a, t) => a + (result[t] || []).filter((x => !isPh(x) && String(x.id) === String(id))).length), 0);
+      for (const t of T) {
+        const g = groupOf(t);
+        if (!g) continue;
+        let guard = 0;
+        while (guard++ < 10) {
+          const real = result[t].filter((x => !isPh(x)));
+          if (real.length >= S.quota[t].min) break;
+          const inT = new Set(real.map((x => String(x.id))));
+          const cands = [];
+          g.forEach((w => { if (w === t) return; (result[w] || []).forEach((x => { if (!isPh(x) && !inT.has(String(x.id)) && !cands.some((c => String(c.id) === String(x.id)))) cands.push(x); })); }));
+          if (!cands.length) break;
+          cands.sort(((a, b) => heldOf(a.id) - heldOf(b.id) || (daysAgo(b.id, t) === Infinity ? 1 : daysAgo(b.id, t)) - (daysAgo(a.id, t) === Infinity ? 1e9 : daysAgo(a.id, t))));
+          const c = cands[0];
+          const slot = result[t].findIndex(isPh);
+          const entry = { id: c.id, username: c.username, secondary_team: null, assigned_by: me() && me().username || '', group_cover: true, _new: true };
+          if (slot >= 0) result[t][slot] = entry; else result[t].push(entry);
+          stat.noAccess = Math.max(0, stat.noAccess - 1);
+          stat.cover = (stat.cover || 0) + 1;
+        }
+        if (result[t].filter((x => !isPh(x))).length >= S.quota[t].min) result[t] = result[t].filter((x => !isPh(x)));
+      }
+    }
     if (useMulti()) {
       const held = {};
       const countHeld = () => { Object.keys(held).forEach((k => delete held[k])); teams().forEach((t => (result[t] || []).forEach((x => { if (!isPh(x)) held[String(x.id)] = (held[String(x.id)] || 0) + 1; })))); };
@@ -1380,7 +1447,7 @@
     if (!S.active.length) return Swal.fire('ไม่มีคน', `ไม่มีพนักงาน ${S.dept} มาทำงานในกะนี้ (เช็คกะ/วันลา)`, 'error');
     {
       const T0 = teams();
-      const minTotal = T0.reduce(((a, t) => a + S.quota[t].min), 0), needTotal = T0.reduce(((a, t) => a + S.quota[t].target), 0);
+      const minTotal = minTotalNow(), needTotal = T0.reduce(((a, t) => a + S.quota[t].target), 0);
       if (S.active.length > needTotal) return Swal.fire('คนเกิน', `มา ${S.active.length} คน แต่สูงสุดรวม = ${needTotal} — เพิ่มตัวเลข "สูงสุด" ก่อนแล้วค่อยสุ่ม`, 'error');
       if (!useMulti() && S.active.length < minTotal) return Swal.fire('คนขาด', `มา ${S.active.length} คน แต่ขั้นต่ำรวม = ${minTotal} — ลดตัวเลข "ขั้นต่ำ" ก่อนแล้วค่อยสุ่ม`, 'error');
     }
@@ -1397,6 +1464,7 @@
     const parts = [];
     parts.push(`<b>ยังไม่ได้บันทึก</b>`);
     parts.push(`ใหม่ ${stat.fresh} · วนครบ ${stat.rotated}` + (stat.repeated ? ` · <span style="color:var(--k-amber-tx)">ซ้ำ ${stat.repeated}</span>` : ''));
+    if (stat.cover) parts.push(`<span style="color:#7dd3fc">ร่วมห้อง ${stat.cover} ช่อง (คนในกลุ่มเดียวกันดูแทน)</span>`);
     if (stat.noAccess) parts.push(`<span style="color:var(--k-red-tx)">ขาด ${stat.noAccess} ช่อง (ไม่มีคนมีสิทธิ์)</span>`);
     if (spare) parts.push(`<span style="color:var(--k-amber-tx)">${spare} คนยังไม่ได้ลงเว็บ (ทุกเว็บที่เขาทำได้เต็ม "สูงสุด" แล้ว)</span>`);
     if (noAccess.length) parts.push(`<span title="${esc(noAccess.map((u => u.username)).join(', '))}">${noAccess.length} คนไม่มีสิทธิ์เว็บใดเลย</span>`);
@@ -1496,7 +1564,7 @@
     const clean = {};
     dedupeRoster(S.draft);
     teams().forEach((t => {
-      clean[t] = (S.draft[t] || []).map((u => isPh(u) ? { username: PH, id: null, secondary_team: null } : { id: u.id, username: u.username, secondary_team: u.secondary_team || null, assigned_by: u.assigned_by || (me() && me().username) || '' }));
+      clean[t] = (S.draft[t] || []).map((u => isPh(u) ? { username: PH, id: null, secondary_team: null } : Object.assign({ id: u.id, username: u.username, secondary_team: u.secondary_team || null, assigned_by: u.assigned_by || (me() && me().username) || '' }, u.group_cover ? { group_cover: true } : {})));
     }));
     // เช็คว่าตารางใหม่ทำให้ "คู่หลัก–รองพักพร้อมกัน" ไหม (ดึงเวลาพักสดก่อนเช็กทุกครั้ง)
     try {
@@ -1850,12 +1918,13 @@
     const assigned = new Set;
     teams().forEach((t => (roster[t] || []).forEach((u => { if (!isPh(u)) assigned.add(String(u.id)); }))));
     const inThis = new Set((roster[team] || []).filter((x => !isPh(x))).map((x => String(x.id))));
-    const spare = useMulti() ? S.active.filter((u => !inThis.has(String(u.id)))) : S.active.filter((u => !assigned.has(String(u.id))));
-    if (!spare.length) return Swal.fire(useMulti() ? 'ทุกคนอยู่ในเว็บนี้แล้ว' : 'ไม่มีคนที่ยังไม่ได้ลงเว็บ', '', 'info');
+    const gmates = new Set; if (useGroupCover()) { const g = groupOf(team); if (g) g.forEach((w => { if (w !== team) (roster[w] || []).forEach((x => { if (!isPh(x)) gmates.add(String(x.id)); })); })); }
+    const spare = useMulti() ? S.active.filter((u => !inThis.has(String(u.id)))) : S.active.filter((u => !inThis.has(String(u.id)) && (!assigned.has(String(u.id)) || gmates.has(String(u.id)))));
+    if (!spare.length) return Swal.fire(useMulti() ? 'ทุกคนอยู่ในเว็บนี้แล้ว' : 'ไม่มีคนที่ยังไม่ได้ลงเว็บ', useGroupCover() ? 'เลือกได้เฉพาะคนที่ยังว่าง หรือคนที่อยู่เว็บอื่นในห้องเดียวกัน' : '', 'info');
     const opts = spare.map((u => {
       const ok = canDo(u.id, team);
       const ago = daysAgo(u.id, team);
-      const note = !ok ? 'ไม่มีสิทธิ์' : (ago !== Infinity && ago <= S.gap ? `เพิ่งทำ ${ago} วันก่อน` : (ago === Infinity ? 'ไม่เคยทำ' : `ล่าสุด ${ago} วันก่อน`));
+      const note = (gmates.has(String(u.id)) ? 'ร่วมห้อง · ' : '') + (!ok ? 'ไม่มีสิทธิ์' : (ago !== Infinity && ago <= S.gap ? `เพิ่งทำ ${ago} วันก่อน` : (ago === Infinity ? 'ไม่เคยทำ' : `ล่าสุด ${ago} วันก่อน`)));
       return `<button type="button" data-u="${esc(String(u.id))}" class="rs-pick" ${ok ? '' : 'disabled'} style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-panel2);color:var(--k-tx-strong);font-weight:800;font-size:13px;cursor:pointer;${ok ? '' : 'opacity:.4;cursor:not-allowed'}"><span style="flex:1">${esc(u.username)}</span><span style="font-size:11px;font-weight:600;color:var(--k-mute)">${note}</span></button>`;
     })).join('');
     const r = await Swal.fire({
@@ -1872,6 +1941,7 @@
     const d = workingCopy();
     const phIdx = (d[team] || []).findIndex(isPh);
     const entry = { id: u.id, username: u.username, secondary_team: null, assigned_by: me() && me().username || '', _new: true };
+    if (gmates.has(String(u.id))) entry.group_cover = true;
     if (phIdx >= 0) d[team][phIdx] = entry; else d[team].push(entry);
     d._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';
     render();
