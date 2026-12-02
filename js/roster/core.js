@@ -201,15 +201,34 @@
     S.users = (list || []).filter((u => u && normDept(u) === S.dept));
   }
 
-  async function loadPool() {
+  // ---- โหลดทุกอย่างของ แผนก/วัน/กะ ใน 1 รอบ (4 query ยิงพร้อมกัน) แล้วค่อย apply
+  function settingsKeysNow() {
+    const keys = [ rosterKey(), quotaKey(), 'duty_access_matrix', 'duty_rotation_gap', roomKey(), 'break_web_groups' ];
+    for (let i = 1; i <= 30; i++) keys.push(`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`);
+    if (typeof window.rsImpKeys === 'function') keys.push(...window.rsImpKeys());
+    return keys;
+  }
+  async function fetchAll() {
     const dayStart = `${S.date}T00:00:00+07:00`, dayEnd = `${S.date}T23:59:59+07:00`;
-    const [lv, tk, sc] = await Promise.all([
+    const [lv, tk, sc, st] = await Promise.all([
       appDB.from('leave_requests').select('user_id, reason, user_name, leave_date').eq('leave_date', S.date),
       appDB.from('scheduled_tasks').select('payload, scheduled_for, status').eq('task_type', 'individual_shift_update').gte('scheduled_for', dayStart).lte('scheduled_for', dayEnd),
-      appDB.from('schedules').select('staff_name, time_slot').eq('work_date', S.date).eq('shift_name', S.shift)
+      appDB.from('schedules').select('staff_name, time_slot').eq('work_date', S.date).eq('shift_name', S.shift),
+      appDB.from('settings').select('key, value').in('key', settingsKeysNow())
     ]);
     if (lv.error) throw lv.error;
     if (tk.error) throw tk.error;
+    if (st.error) throw st.error;
+    return { lv: lv.data || [], tk: tk.data || [], sc: sc.data || [], rows: st.data || [] };
+  }
+  function applyAll(raw) {
+    applyPool(raw);
+    applySettings(raw.rows);
+    applyRotation(raw.rows);
+    if (typeof window.rsImpApply === 'function') window.rsImpApply(raw.rows);
+  }
+  function applyPool({ lv, tk, sc }) {
+    lv = { data: lv }; tk = { data: tk }; sc = { data: sc };
     S.breaks = {};
     (sc.data || []).forEach((b => { if (!b.staff_name) return; (S.breaks[b.staff_name] = S.breaks[b.staff_name] || []).push(b.time_slot); }));
     S.shiftToday = {};
@@ -252,9 +271,7 @@
     }));
   }
 
-  async function loadSettings() {
-    const { data, error } = await appDB.from('settings').select('key, value').in('key', [ rosterKey(), quotaKey(), 'duty_access_matrix', 'duty_rotation_gap', roomKey() ]);
-    if (error) throw error;
+  function applySettings(data) {
     const row = k => (data || []).find((r => r.key === k));
     const parse = (r, fb) => { try { return r && r.value ? JSON.parse(r.value) : fb; } catch (e) { return fb; } };
     S.access = parse(row('duty_access_matrix'), {});
@@ -266,7 +283,8 @@
     else if (gapRaw && typeof gapRaw === 'object' && gapRaw[S.dept] !== undefined) S.gap = parseInt(gapRaw[S.dept]);
     if (isNaN(S.gap) || S.gap < 0) S.gap = 3;
     S.quota = normalizeQuota(parse(row(quotaKey()), null));
-    if (useGroupCover() && typeof window.loadBreakWebGroups === 'function') { try { await window.loadBreakWebGroups(true); } catch (e) {} }
+    const bwg = row('break_web_groups');
+    if (bwg) { try { window._breakWebGroups = JSON.parse(bwg.value || '{}') || {}; } catch (e) {} }
   }
 
   function normalizeQuota(q) {
@@ -282,18 +300,14 @@
     return out;
   }
 
-  async function loadRotation() {
+  function applyRotation(data) {
     const lookback = Math.min(30, Math.max(10, teams().length + 4, S.gap + 2));
-    const keys = [], ago = {};
-    for (let i = 1; i <= lookback; i++) {
-      const k = `duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`;
-      keys.push(k); ago[k] = i;
-    }
+    const ago = {};
+    for (let i = 1; i <= lookback; i++) ago[`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`] = i;
     const lastSeen = {}, counts = {};
     let found = 0;
     try {
-      const { data } = await appDB.from('settings').select('key, value').in('key', keys);
-      (data || []).forEach((r => {
+      (data || []).filter((r => ago[r.key])).forEach((r => {
         let ro; try { ro = JSON.parse(r.value); } catch (e) { return; }
         found++;
         Object.entries(ro || {}).forEach((([team, list]) => (list || []).forEach((u => {
@@ -310,6 +324,12 @@
       }));
     } catch (e) { console.warn('[roster] rotation', e); }
     S.rotation = { lastSeen: lastSeen, counts: counts, found: found, lookback: lookback };
+  }
+  async function loadRotation() {
+    const hit = S.cache && S.cache[rosterKey()];
+    if (hit) return applyRotation(hit.raw.rows);
+    const { data } = await appDB.from('settings').select('key, value').in('key', settingsKeysNow());
+    applyRotation(data || []);
   }
   const daysAgo = (uid, team) => {
     const m = S.rotation && S.rotation.lastSeen[String(uid)];
@@ -409,10 +429,21 @@
     S.loading = true;
     try {
       if (!S.users.length) await loadUsers();
-      await Promise.all([ loadPool(), loadSettings() ]);
-      await Promise.all([ loadRotation(), typeof window.rsImpLoad === 'function' ? window.rsImpLoad() : null ]);
+      // เคยโหลด แผนก/วัน/กะ นี้แล้ว → วาดจากของเดิมทันที แล้วค่อยดึงใหม่เงียบ ๆ (ถ้าเปลี่ยนค่อยวาดซ้ำ)
+      S.cache = S.cache || {};
+      const ck = rosterKey();
+      const hit = S.cache[ck];
+      if (hit && !S.draft) {
+        try { applyAll(hit.raw); render(); } catch (e) {}
+      }
+      const raw = await fetchAll();
       if (rq !== S.reqId || !$('rosterPage')) return;
-      if (S.draft && S.draft._key !== rosterKey()) S.draft = null;
+      const sig = JSON.stringify(raw);
+      S.cache[ck] = { raw: raw, sig: sig };
+      if (hit && hit.sig === sig && !S.draft) { if (typeof window.rsImpAfterLoad === 'function') await window.rsImpAfterLoad(); return; }
+      applyAll(raw);
+      if (typeof window.rsImpAfterLoad === 'function') await window.rsImpAfterLoad();
+      if (S.draft && S.draft._key !== ck) S.draft = null;
       render();
     } catch (e) {
       console.error('[roster] reload', e);
@@ -1129,7 +1160,7 @@
       S.draft = null; S.users = [];
       await loadUsers();
       renderTabs(); applyAdminUI();
-      await window.rosterReload();
+      S.cache = {}; await window.rosterReload();
       Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', timer: 1000, showConfirmButton: false });
     } catch (e) {
       Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error');
@@ -1220,7 +1251,7 @@
     S.draft = null; S.users = [];
     await loadUsers();
     renderTabs(); applyAdminUI();
-    await window.rosterReload();
+    S.cache = {}; await window.rosterReload();
     Swal.fire({ icon: 'success', title: 'บันทึกแท็บแล้ว', timer: 1000, showConfirmButton: false });
   };
 
@@ -1694,7 +1725,7 @@
         } catch (e) { console.warn('[roster] special auto', e); }
       }
       Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', text: impMsg, timer: impMsg ? 2200 : 1100, showConfirmButton: false });
-      await window.rosterReload();
+      S.cache = {}; await window.rosterReload();
     } catch (e) {
       Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error');
     }
@@ -1714,7 +1745,7 @@
       if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
       if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 200);
       S.saved = null; S.draft = null;
-      await window.rosterReload();
+      S.cache = {}; await window.rosterReload();
     } catch (e) { Swal.fire('ล้างไม่สำเร็จ', e.message || String(e), 'error'); }
   };
 
@@ -1739,7 +1770,7 @@
       if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 200);
       S.draft = null;
       Swal.fire({ icon: 'success', title: 'กู้คืนแล้ว', timer: 1100, showConfirmButton: false });
-      await window.rosterReload();
+      S.cache = {}; await window.rosterReload();
     } catch (e) { Swal.fire('กู้คืนไม่สำเร็จ', e.message || String(e), 'error'); }
   };
 
