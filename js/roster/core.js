@@ -1685,13 +1685,14 @@
     const e0 = userEntry(ro, uid);
     if (!e0) return;
     const primary = teamOfUser(ro, uid);
+    const mains = teamsOfUser(ro, uid);
     const T = teams();
-    const list = T.filter((t => t !== primary)).map((t => {
+    const list = T.filter((t => !mains.includes(t))).map((t => {
       const members = (ro[t] || []).filter((x => !isPh(x)));
       return teamCard(t, { ok: canDo(uid, t), ago: daysAgo(uid, t), sec: e0.secondary_team === t, count: members.length, max: 0, names: members.map((x => x.username)) });
     })).join('');
     const r = await Swal.fire({
-      title: `<div style="font-size:15px;font-weight:900">หน้าที่รองของ ${esc(u.username)}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">หลัก ${esc(primary || '-')}${e0.secondary_team ? ' · รองตอนนี้ ' + esc(e0.secondary_team) : ''}</div>`,
+      title: `<div style="font-size:15px;font-weight:900">หน้าที่รองของ ${esc(u.username)}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">หลัก ${esc(mains.length ? mains.join(' · ') : (primary || '-'))}${e0.secondary_team ? ' · รองตอนนี้ ' + esc(e0.secondary_team) : ''}</div>`,
       html: `<div class="${PICK_CSS}">${list}</div><button type="button" data-t="" class="rs-pick rs-wide soft">ลบหน้าที่รอง</button>`,
       background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'ปิด', cancelButtonColor: '#475569',
       customClass: { popup: 'rounded-3xl border border-slate-700' },
@@ -1883,14 +1884,18 @@
     const T = teams();
     const uid = String(u.id);
     const ro = current() || {};
+    const mine = teamsOfUser(ro, uid);                 // ทุกเว็บที่คนนี้อยู่ตอนนี้ (โหมด 1 คนหลายเว็บ / ร่วมห้อง มีได้หลายเว็บ)
+    const secNow = (userEntry(ro, uid) || {}).secondary_team || null;
     const list = T.map((t => {
       const members = (ro[t] || []).filter((x => !isPh(x) && String(x.id) !== uid));
-      return teamCard(t, { ok: canDo(uid, t), ago: daysAgo(uid, t), cur: t === fromTeam, count: members.length + (t === fromTeam ? 1 : 0), max: S.quota[t].target, names: members.map((x => x.username)) });
+      const here = mine.includes(t);
+      return teamCard(t, { ok: canDo(uid, t), ago: daysAgo(uid, t), cur: here, sec: !here && secNow === t, count: members.length + (here ? 1 : 0), max: S.quota[t].target, names: members.map((x => x.username)) });
     })).join('');
+    const whereNow = mine.length ? 'ตอนนี้อยู่ ' + mine.map(esc).join(' · ') + (secNow ? ' · รอง ' + esc(secNow) : '') : null;
     const unassignBtn = opts.allowUnassign && fromTeam ? `<button type="button" data-t="__unassign__" class="rs-pick rs-wide"><span class="material-icons" style="font-size:16px">person_remove</span>เอาออกจาก ${esc(fromTeam)} เฉย ๆ (ยังมาทำงาน แต่ไม่ลงเว็บ)</button>` : '';
     const absentBtn = (opts.allowAbsent ? `<button type="button" data-t="__absent__" class="rs-pick rs-wide danger"><span class="material-icons" style="font-size:16px">event_busy</span>เปลี่ยนสถานะเป็น ไม่มาวันนี้ (หยุด/ลา)</button>` : '');
     const r = await Swal.fire({
-      title: `<div style="font-size:15px;font-weight:900">${esc(opts.title || ('ย้าย ' + u.username + ' ไปเว็บ'))}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">${opts.note ? opts.note : (fromTeam ? 'ตอนนี้อยู่ ' + esc(fromTeam) : 'ยังไม่ได้ลงเว็บ')}</div>`,
+      title: `<div style="font-size:15px;font-weight:900">${esc(opts.title || ('ย้าย ' + u.username + ' ไปเว็บ'))}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">${opts.note ? opts.note : (whereNow ? whereNow : (fromTeam ? 'ตอนนี้อยู่ ' + esc(fromTeam) : 'ยังไม่ได้ลงเว็บ'))}</div>`,
       html: `<div class="${PICK_CSS}">${list}</div>${unassignBtn}${absentBtn}`,
       background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: opts.cancelText || 'ปิด', cancelButtonColor: '#475569',
       allowOutsideClick: !opts.required, allowEscapeKey: !opts.required,
