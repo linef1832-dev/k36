@@ -195,7 +195,6 @@ window.teamsChanged = function() {
   call('populateTeamSelects');
   if (pg === 'dashboard') { call('renderTeamList'); call('renderQuotaSettings'); call('refreshTimeSlots'); call('_myTodayRefresh'); call('renderUserTableDirectly'); }
   else if (pg === 'roster') call('initRoster');
-  else if (pg === 'duty') call('refreshDutyData');
   else if (pg === 'summary') call('renderSummaryDashboard');
   else if (pg === 'sheet') call('initCalculator');
   else if (pg === 'gallery') call('fetchGalleryImages');
@@ -363,7 +362,6 @@ window.deptsChanged = function() {
   call('populateAdminDeptSelects'); call('syncLeaveDeptPermItems');
   if (pg === 'dashboard') { call('renderDeptList'); call('renderQuotaSettings'); call('renderManualTimeSlots'); call('renderUserTableDirectly'); call('renderPermsTable'); call('refreshTimeSlots'); }
   else if (pg === 'roster') call('initRoster');
-  else if (pg === 'duty') { call('renderDutyDeptButtons'); call('refreshDutyData'); }
   else if (pg === 'leave') call('initLeaveTable');
   else if (pg === 'swap') { call('swapRenderDeptButtons'); call('fetchPublicSwapSchedule'); }
   else if (pg === 'breaktable') call('btRender');
@@ -472,7 +470,6 @@ window.shiftsChanged = function(opts) {
   else if (pg === 'break_audit') call('initBreakAudit');
   else if (pg === 'leave') { call('renderLeaveShiftInputs'); call('loadLeaveSettings'); }
   else if (pg === 'swap') { call('swapRenderPairButtons'); call('swapSyncPairUI'); }
-  else if (pg === 'duty') call('refreshDutyData');
   else if (pg === 'summary') call('renderSummaryDashboard');
   else if (pg === 'withdrawal_report') call('_renderShiftSeg');
   else if (pg === 'bell') call('bell_renderShiftButtons');
@@ -973,7 +970,8 @@ document.addEventListener('DOMContentLoaded', (async () => {
 }));
 
 window.openPageFromHash = function() {
-  const raw = (location.hash || '').replace('#', '').trim();
+  const raw0 = (location.hash || '').replace('#', '').trim();
+  const raw = raw0 === 'duty' ? 'roster' : raw0;   // หน้าจัดหน้าที่เก่าถูกถอดแล้ว → ไปหน้าใหม่
   const name = /^[a-z0-9_]+$/i.test(raw) ? raw : '';
   if (!name || name === 'dashboard') return showPage('dashboard');
   const btn = document.querySelector(`button[onclick*="showPage('${name}')"]`);
@@ -1283,7 +1281,6 @@ const PAGE_SCRIPTS = {
   staff_record: [ 'staff_record/core' ],
   leave: [ 'leave/core', 'leave/table', 'leave/controls', 'swap/core', 'swap/view', 'swap/admin', 'swap/extras' ],
   swap: [ 'leave/core', 'leave/table', 'leave/controls', 'swap/core', 'swap/view', 'swap/admin', 'swap/extras' ],
-  duty: [ 'duty/core', 'duty/dragdrop', 'duty/roles', 'duty/tools', 'duty/support', 'duty/rotation' ],
   roster: [ 'roster/core', 'roster/special' ],
   discord: [ 'discord/core', 'discord/history', 'discord/breaktrack', 'discord/tts', 'discord/chatcount' ],
   summary: [ 'summary/core', 'summary/export' ],
@@ -1722,8 +1719,6 @@ async function showPage(pageName) {
           if (typeof initGalleryApp === 'function') initGalleryApp();
         } else if (pageName === 'logo_editor') {
           if (typeof initLogoEditorApp === 'function') initLogoEditorApp();
-        } else if (pageName === 'duty') {
-          if (typeof initDutyApp === 'function') await initDutyApp();
         } else if (pageName === 'roster') {
           if (typeof initRoster === 'function') await initRoster();
         } else if (pageName === 'discord') {
