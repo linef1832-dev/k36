@@ -163,11 +163,13 @@
         if (need === 0 && !list.length) return '';
         const over = list.length > need;
         const cover = role === 'support' && !team.main.length && list.length;
-        return `<div class="rsp-sec"><div class="hd"><span class="lb ${role}">${label}${cover ? ' <small>· ดูแลแทนหลัก</small>' : ''}</span><span class="n ${missN ? 'miss' : over ? 'over' : ''}">${list.length}/${need}</span></div><div class="chips">${list.map((n => chip(n, role))).join('')}${missN > 0 ? (canEdit ? `<button type="button" class="rsp-add ${role}" onclick="rsImpAssign('${escJ(task)}','${role}')"><span class="material-icons">person_add</span>เลือกคน · ขาด ${missN}</button>` : `<span class="bd bd-no miss">ขาด ${missN}</span>`) : ''}</div></div>`;
+        return `<div class="rsp-sec"><div class="hd"><span class="lb ${role}">${label}${cover ? '<small>ดูแลแทนหลัก</small>' : ''}</span><span class="n ${missN ? 'miss' : over ? 'over' : ''}">${list.length}/${need} คน</span></div><div class="chips">${list.map((n => chip(n, role))).join('')}${missN > 0 ? (canEdit ? `<button type="button" class="rsp-add ${role}" onclick="rsImpAssign('${escJ(task)}','${role}')"><span class="material-icons">person_add</span>เลือกคน (ขาด ${missN})</button>` : `<span class="bd bd-no miss">ขาด ${missN}</span>`) : ''}</div></div>`;
       };
+      const stPill = state === 'ok' ? 'ครบ' : state === 'warn' ? `ขาด ${mMain + mSup}` : 'ยังไม่มีหลัก';
       return `<div class="rsp-card ${state}">
         <div class="rsp-t">
           <div class="nm"><b>${esc(task)}</b>${legacy ? '<small>งานนี้ถูกลบจากรายการแล้ว</small>' : `<small>ต้องการ หลัก ${cfg.main}${cfg.support ? ` · ซัพ ${cfg.support}` : ''}${(lk.main.length + lk.support.length) ? ` · 🔒 ประจำ ${lk.main.length + lk.support.length}` : ''}</small>`}</div>
+          <span class="rsp-st">${stPill}</span>
           ${canEdit ? `<div class="act"><button type="button" class="ic" title="แก้ชื่อ / จำนวนคน" onclick="rsImpEdit('${escJ(task)}')"><span class="material-icons">edit</span></button><button type="button" class="ic x" title="ลบงานนี้" onclick="rsImpDelete('${escJ(task)}')"><span class="material-icons">delete</span></button></div>` : ''}
         </div>
         ${sec('main', 'หลัก', team.main, cfg.main, mMain)}
