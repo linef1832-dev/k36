@@ -1964,12 +1964,24 @@
     } catch (e) {
       return Swal.fire('เปลี่ยนสถานะไม่สำเร็จ', e.message || String(e), 'error');
     }
-    // เอาออกจากตาราง (draft) + ตัดออกจากคนที่มา
-    const d = workingCopy();
-    teams().forEach((t => {
-      const idx = (d[t] || []).findIndex((x => String(x.id) === String(uid)));
-      if (idx >= 0) d[t][idx] = { username: PH, id: null, secondary_team: null };
-    }));
+    // เอาออกจากตารางเวร: ถ้ามีร่างค้างอยู่ → แก้ในร่าง · ถ้าไม่มี → แก้ตารางที่บันทึกไว้แล้วเซฟทันที (ไม่ต้องกดบันทึกอีก)
+    const strip = o => { let hit = []; teams().forEach((t => { const idx = (o[t] || []).findIndex((x => String(x.id) === String(uid))); if (idx >= 0) { hit.push(t); o[t][idx] = { username: PH, id: null, secondary_team: null }; } })); return hit; };
+    let d = null, savedNow = false;
+    if (S.draft) { d = S.draft; strip(d); }
+    else if (S.saved && teams().some((t => (S.saved[t] || []).some((x => String(x.id) === String(uid)))))) {
+      const clean = {};
+      teams().forEach((t => { clean[t] = (S.saved[t] || []).map((x => Object.assign({}, x))); }));
+      const hit = strip(clean);
+      try {
+        const { error } = await appDB.from('settings').upsert([ { key: rosterKey(), value: JSON.stringify(clean) } ]);
+        if (error) throw error;
+        S.saved = clean; savedNow = true;
+        try { await appDB.from('system_logs').insert([ { action_type: 'ย้ายหน้าที่', performed_by: me() && me().username || '', target_details: `${S.dept} ${S.shift} ${S.date} — ${u.username}: ${hit.join('/')} → เอาออก (${STATUS_LB[code] || code})` } ]); } catch (e) {}
+        if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
+        if (window._k36RsmCache) window._k36RsmCache = null;
+        if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 200);
+      } catch (e) { console.warn('[roster] absent autosave', e); d = workingCopy(); strip(d); }
+    }
     S.leaves.add(String(uid));
     S.active = S.active.filter((x => String(x.id) !== String(uid)));
     S.leaveByUser = S.leaveByUser || {};
@@ -1977,8 +1989,8 @@
     const GROUP = { X: 'off', X4: 'leave', KL: 'leave', PN: 'leave', TX: 'swapday', XX: 'shift', KP: 'absent' };
     S.leaveStat = S.leaveStat || { off: 0, leave: 0, swapday: 0, shift: 0, absent: 0, other: 0 };
     S.leaveStat[GROUP[code] || 'other']++;
-    d._summary = `<b>${esc(u.username)} → ${esc(STATUS_LB[code] || code)}</b> เอาออกจากเวรแล้ว — ย้ายคนจากเว็บอื่นมาแทน หรือสุ่มใหม่ แล้วกด "บันทึก"`;
-    Swal.fire({ icon: 'success', title: 'เปลี่ยนสถานะแล้ว', text: `${u.username} → ${STATUS_LB[code] || code}`, timer: 1300, showConfirmButton: false });
+    if (d) d._summary = `<b>${esc(u.username)} → ${esc(STATUS_LB[code] || code)}</b> เอาออกจากเวรในร่างแล้ว — ย้ายคนจากเว็บอื่นมาแทน หรือสุ่มใหม่ แล้วกด "บันทึก"`;
+    Swal.fire({ icon: 'success', title: 'เปลี่ยนสถานะแล้ว', text: `${u.username} → ${STATUS_LB[code] || code}${savedNow ? ' · เอาออกจากตารางเวรแล้ว' : ''}`, timer: 1500, showConfirmButton: false });
     render();
   };
 
