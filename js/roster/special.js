@@ -100,22 +100,33 @@
   }
 
   // ---- โหลด
-  window.rsImpLoad = async function() {
+  // คีย์ที่หน้าหลักดึงให้ใน query เดียว (core.js fetchAll) → rsImpApply(rows)
+  window.rsImpKeys = function() { const k = keys(); return k.dept && k.shift && k.date ? [ k.list, k.cfg, k.assign, k.lock ] : []; };
+  window.rsImpApply = function(data) {
     const k = keys();
     I.key = k.assign; I.loaded = false;
     I.list = []; I.cfg = {}; I.assign = {}; I.lock = {};
     if (!k.dept || !k.shift || !k.date) return;
+    const parse = key => { const r = (data || []).find((x => x.key === key)); try { return r && r.value ? JSON.parse(r.value) : null; } catch (e) { return null; } };
+    const list = parse(k.list); I.list = Array.isArray(list) ? list.map((x => String(x))).filter(Boolean) : [];
+    const cfg = parse(k.cfg); I.cfg = cfg && typeof cfg === 'object' && !Array.isArray(cfg) ? cfg : {};
+    I.assign = normMap(parse(k.assign)); I.lock = normMap(parse(k.lock));
+    I.loaded = true;
+  };
+  // หลังโหลดเสร็จ: ถ้ามีคนล็อกประจำที่ยังไม่อยู่ในวันนี้ → เติมแล้วบันทึก (เฉพาะวันนี้/อนาคต)
+  window.rsImpAfterLoad = async function() {
+    const k = keys();
+    if (!I.loaded || k.date < todayStr() || !applyLocks()) return;
+    try { await appDB.from('settings').upsert([ { key: k.assign, value: JSON.stringify(I.assign) } ]); } catch (e) {}
+  };
+  window.rsImpLoad = async function() {
+    const k = keys();
+    if (!k.dept || !k.shift || !k.date) { window.rsImpApply([]); return; }
     try {
-      const { data, error } = await appDB.from('settings').select('key, value').in('key', [ k.list, k.cfg, k.assign, k.lock ]);
+      const { data, error } = await appDB.from('settings').select('key, value').in('key', window.rsImpKeys());
       if (error) throw error;
-      const parse = key => { const r = (data || []).find((x => x.key === key)); try { return r && r.value ? JSON.parse(r.value) : null; } catch (e) { return null; } };
-      const list = parse(k.list); I.list = Array.isArray(list) ? list.map((x => String(x))).filter(Boolean) : [];
-      const cfg = parse(k.cfg); I.cfg = cfg && typeof cfg === 'object' && !Array.isArray(cfg) ? cfg : {};
-      I.assign = normMap(parse(k.assign)); I.lock = normMap(parse(k.lock));
-      I.loaded = true;
-      if (k.date >= todayStr() && applyLocks()) {
-        try { await appDB.from('settings').upsert([ { key: k.assign, value: JSON.stringify(I.assign) } ]); } catch (e) {}
-      }
+      window.rsImpApply(data || []);
+      await window.rsImpAfterLoad();
     } catch (e) { console.warn('[roster] special load', e); }
   };
 
