@@ -11,6 +11,7 @@
   // แผนกของแท็บที่เปิดอยู่ (ตั้งได้จาก settings.roster_tabs)
   const DEFAULT_TABS = (window.getDepts ? window.getDepts('ops') : []).map((d => ({ label: d.label, dept: d.id, hide: [], secondary: d.mode === 'am' })));
   if (!DEFAULT_TABS.length) DEFAULT_TABS.push({ label: 'AM', dept: 'AM', hide: [], secondary: true });
+  DEFAULT_TABS.forEach((t => { t.special = true; t.specialAuto = true; }));
   const SHIFTS = window.getShiftIds ? window.getShiftIds('roster') : [ 'กะเช้า', 'กะกลาง', 'กะดึก' ];
   Object.defineProperty(SHIFTS, 'refresh', { value: () => { SHIFTS.length = 0; (window.getShiftIds ? window.getShiftIds('roster') : []).forEach((x => SHIFTS.push(x))); } });
   // ขนาดป๊อปอัพของหน้านี้ให้เท่ากันหมด: กล่องเล็ก 460 / กล่องใหญ่ 960 (สูงคงที่ผ่าน .rs-big)
@@ -88,7 +89,9 @@
       dept: String(t && t.dept || '').trim().toUpperCase(),
       hide: Array.isArray(t && t.hide) ? t.hide.filter(Boolean) : [],
       secondary: t && t.secondary === undefined ? window.deptMode(String(t && t.dept || '')) === 'am' : !!(t && t.secondary),
-      multi: !!(t && t.multi)
+      multi: !!(t && t.multi),
+      special: !(t && t.special === false),          // กล่องหน้าที่ประจำ/พิเศษ (ค่าเริ่มต้นเปิด)
+      specialAuto: !(t && t.specialAuto === false)   // สุ่มหน้าที่พิเศษใหม่ทั้งชุดเมื่อบันทึกจัดหน้าที่หลัก
     }))).filter((t => t.dept));
     out.forEach((t => { if (t.multi) t.secondary = false; }));
     out.forEach((t => { if (!t.label) t.label = t.dept; }));
@@ -339,7 +342,7 @@
     try {
       if (!S.users.length) await loadUsers();
       await Promise.all([ loadPool(), loadSettings() ]);
-      await loadRotation();
+      await Promise.all([ loadRotation(), typeof window.rsImpLoad === 'function' ? window.rsImpLoad() : null ]);
       if (rq !== S.reqId) return;
       if (S.draft && S.draft._key !== rosterKey()) S.draft = null;
       render();
@@ -508,8 +511,10 @@
         else right = `<span class="bd bd-off" style="font-size:12px">ไม่ได้อยู่กะนี้</span><div style="font-size:11.5px;color:var(--k-mute);margin-top:4px">กะของคุณ: ${esc(mySh || '-')}</div>`;
       }
       mb.classList.remove('hidden');
-      mb.innerHTML = `<span class="rs-av me">${esc(initials(m.username))}</span><div><div class="nm">${esc(m.username)}</div><div class="sub">งานของฉัน · ${esc(fmtDate(S.date))} · ${esc(S.shift)}</div></div><div class="my"><div>${right}</div></div>`;
+      const mineImp = typeof window.rsImpMyHtml === 'function' ? window.rsImpMyHtml(m.username) : '';
+      mb.innerHTML = `<span class="rs-av me">${esc(initials(m.username))}</span><div><div class="nm">${esc(m.username)}</div><div class="sub">งานของฉัน · ${esc(fmtDate(S.date))} · ${esc(S.shift)}</div>${mineImp}</div><div class="my"><div>${right}</div></div>`;
     } else mb.classList.add('hidden');
+    if (typeof window.rsImpRender === 'function') window.rsImpRender();
 
     // ---- draft bar
     const db = $('rosterDraftBar');
@@ -629,7 +634,7 @@
         <td><div class="p"${nameClick}><span class="rs-av${isMe(u) ? ' me' : ''}">${esc(initials(u.username))}</span><div><b>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}</b><small>${sub}</small></div></div></td>
         <td><span class="bd bd-sh">${esc(shNow.replace('กะ', '') || '-')}</span>${swapped ? ' <span class="dim" style="font-size:11px">สลับมา</span>' : ''}</td>
         <td>${stBadge}</td>
-        <td>${job}</td>
+        <td>${job}${typeof window.rsImpTagsOf === 'function' ? window.rsImpTagsOf(u.username) : ''}</td>
         ${useSecondary() ? `<td>${(() => { if (!team) return '<span class="dim">—</span>'; const e = userEntry(roster, uid); const st = e && e.secondary_team; if (st) return `<span class="bd bd-sec${admin ? ' click' : ''}"${admin ? ` onclick="rosterSetSecondary('${esc(uid)}')"` : ''}>${esc(st)}</span>`; return admin ? `<span class="add" onclick="rosterSetSecondary('${esc(uid)}')">+ เลือก</span>` : '<span class="dim">—</span>'; })()}</td>` : ''}
         <td>${isAway ? '<span class="dim">—</span>' : (breakChips(u.username) || '<span class="dim">ยังไม่ลง</span>')}</td>
         <td class="lastc">${last ? `<span class="lw">${esc(last.team)}</span><span class="lt${last.ago <= S.gap ? ' hot' : ''}">${esc(agoText(last.ago))}</span>` : '<span class="dim">—</span>'}</td>
@@ -661,7 +666,8 @@
     const depts = systemDepts();
     const normDept = u => window.normDept(u && u.department);
     const D = {
-      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary, multi: !!t.multi }))),
+      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary, multi: !!t.multi, special: t.special !== false, specialAuto: t.specialAuto !== false }))),
+      myToday: true,               // แสดงหน้าที่พิเศษใน "วันนี้ของฉัน" (settings.roster_special_mytoday)
       cfg: S.dept,                 // แท็บ (แผนก) ที่กำลังตั้งค่าในกล่อง
       shift: SH.includes(S.shift) ? S.shift : SH[0],
       quota: {},                   // dept -> shift -> web -> {min,target}
@@ -675,11 +681,12 @@
     const allDeptKeys = [];
     D.tabs.forEach((t => SH.forEach((sh => allDeptKeys.push(`roster_quota_${t.dept}_${sh}`)))));
     let rows = [];
-    try { const r = await appDB.from('settings').select('key, value').in('key', [ ...allDeptKeys, 'duty_access_matrix', 'duty_rotation_gap' ]); rows = r.data || []; } catch (e) {}
+    try { const r = await appDB.from('settings').select('key, value').in('key', [ ...allDeptKeys, 'duty_access_matrix', 'duty_rotation_gap', 'roster_special_mytoday' ]); rows = r.data || []; } catch (e) {}
     const rowOf = k => rows.find((r => r.key === k));
     const parse = (r, fb) => { try { return r && r.value ? JSON.parse(r.value) : fb; } catch (e) { return fb; } };
     D.access = Object.assign({}, parse(rowOf('duty_access_matrix'), S.access || {}));
     Object.keys(D.access).forEach((k => { D.access0[k] = (D.access[k] || []).slice(); }));
+    { const mt = rowOf('roster_special_mytoday'); D.myToday = !(mt && String(mt.value) === '0'); }
     const gapRaw = parse(rowOf('duty_rotation_gap'), null);
     if (gapRaw && typeof gapRaw === 'object') D.gapCfg = Object.assign({}, gapRaw);
     else if (!isNaN(parseInt(gapRaw))) { const L = parseInt(gapRaw); D.gapCfg = { AM: L, OD: L, AMQL: L, ODQL: L }; }
@@ -806,6 +813,41 @@
       </div>`;
     };
 
+    // ---------- หน้าที่ประจำ / พิเศษ ----------
+    const specialHtml = () => {
+      const t = tabOf(D.cfg) || {};
+      const on = t.special !== false, auto = t.specialAuto !== false;
+      return `<div class="rsx-cards">
+        <div class="card">
+          <div class="ic"><span class="material-icons">star</span></div>
+          <div class="bd">
+            <div class="ttl">กล่อง "หน้าที่ประจำ / พิเศษ" ของแท็บนี้</div>
+            <div class="desc">งานนอกเหนือจากการดูเว็บ เช่น โพสเทเลแกรม เช็คชื่อ — ตั้งจำนวนหลัก/ซัพพอร์ตต่องาน สุ่มหรือเลือกคนเอง 🔒 ล็อกเป็นหน้าที่ประจำ</div>
+            <div class="ex">${on ? 'เปิดอยู่: แสดงกล่องใต้ตารางหน้าที่ของแท็บนี้' : 'ปิดอยู่: ซ่อนกล่อง (ข้อมูลเดิมยังอยู่ ไม่ถูกลบ)'}</div>
+          </div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxSpecial" ${on ? 'checked' : ''}><i></i></label></div>
+        </div>
+        <div class="card${on ? '' : ' off'}" id="rsxSpecialAutoCard">
+          <div class="ic"><span class="material-icons">casino</span></div>
+          <div class="bd">
+            <div class="ttl">สุ่มหน้าที่พิเศษใหม่ทั้งชุดเมื่อกด "บันทึก" จัดหน้าที่หลัก</div>
+            <div class="desc">ทุกครั้งที่บันทึกตารางหน้าที่หลักของวัน/กะ ระบบจะล้างแล้วสุ่มหน้าที่พิเศษให้ใหม่พร้อมกัน (คนที่ 🔒 ประจำยังอยู่เหมือนเดิม)</div>
+            <div class="ex">${auto ? 'เปิดอยู่: บันทึกจัดหน้าที่หลัก = สุ่มหน้าที่พิเศษให้ด้วย' : 'ปิดอยู่: ต้องกด "สุ่มลงงาน" ในกล่องเอง'}</div>
+          </div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxSpecialAuto" ${auto ? 'checked' : ''}><i></i></label></div>
+        </div>
+        <div class="card">
+          <div class="ic"><span class="material-icons">today</span></div>
+          <div class="bd">
+            <div class="ttl">แสดงใน "วันนี้ของฉัน" (หน้าแรก) — ทุกแผนก</div>
+            <div class="desc">พนักงานเห็นหน้าที่พิเศษของตัวเองในการ์ดวันนี้ของฉัน พร้อมบทบาท หลัก/ซัพ และ 🔒 ประจำ</div>
+            <div class="ex">${D.myToday ? 'เปิดอยู่' : 'ปิดอยู่: การ์ดวันนี้ของฉันไม่แสดงหน้าที่พิเศษ'}</div>
+          </div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxSpecialMy" ${D.myToday ? 'checked' : ''}><i></i></label></div>
+        </div>
+      </div>`;
+    };
+
     const html = `
       <div class="rsx">
         <div class="rsx-nav">
@@ -813,6 +855,7 @@
           <button type="button" data-p="quota"><span class="material-icons">format_list_numbered</span>จำนวนคนต่อเว็บ</button>
           <button type="button" data-p="access"><span class="material-icons">rule</span>สิทธิ์เว็บ</button>
           <button type="button" data-p="rules"><span class="material-icons">tune</span>ตัวเลือกการสุ่ม</button>
+          <button type="button" data-p="special"><span class="material-icons">star</span>หน้าที่พิเศษ</button>
         </div>
         <div class="rsx-main">
           <div class="rsx-pane on" data-p="tabs">
@@ -836,6 +879,10 @@
             ${cfgBar()}
             <div id="rsxRules" class="rsx-body">${rulesHtml()}</div>
           </div>
+          <div class="rsx-pane" data-p="special">
+            ${cfgBar()}
+            <div id="rsxSpecialBox" class="rsx-body">${specialHtml()}</div>
+          </div>
         </div>
       </div>`;
 
@@ -850,7 +897,7 @@
         hc.style.padding = '0'; hc.style.margin = '8px 0 0';
         const collectTabs = () => { el.querySelectorAll('#rsxTabs tr').forEach((row => { const i = +row.dataset.i; D.tabs[i].label = row.querySelector('[data-f=label]').value.trim(); D.tabs[i].dept = String(row.querySelector('[data-f=dept]').value || '').toUpperCase(); })); };
         const collectAccess = () => { el.querySelectorAll('#rsxAccess input[data-u]').forEach((cb => { const uid = cb.dataset.u, t = cb.dataset.t; D.access[uid] = (D.access[uid] || []).filter((x => x !== t)); if (cb.checked) D.access[uid].push(t); })); };
-        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { if (mc) tt.multi = !!mc.checked; if (sc) tt.secondary = !!sc.checked && !tt.multi; } };
+        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { if (mc) tt.multi = !!mc.checked; if (sc) tt.secondary = !!sc.checked && !tt.multi; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; } if (sm) D.myToday = !!sm.checked; };
         const fixCfg = () => { if (!tabOf(D.cfg)) { const v = validTabs(); D.cfg = v.length ? v[0].dept : ''; } };
         const repaintAccess = () => { el.querySelector('#rsxAccess').innerHTML = accessHtml(); };
         const repaintCfg = () => {
@@ -859,6 +906,7 @@
           el.querySelector('#rsxQuota').innerHTML = quotaHtml();
           repaintAccess();
           el.querySelector('#rsxRules').innerHTML = rulesHtml();
+          el.querySelector('#rsxSpecialBox').innerHTML = specialHtml();
         };
         el._collect = () => { collectTabs(); collectAccess(); collectGap(); };
         el.addEventListener('click', (ev => {
@@ -900,6 +948,7 @@
           if (ev.target.matches('#rsxAccess input[data-u]')) { collectAccess(); const tr = ev.target.closest('tr'); const uid = tr.dataset.uid; const T = webs.filter((w => !hideOf(D.cfg).includes(w))); const acc = D.access[uid] || []; tr.querySelector('.cnt').textContent = `${T.filter((t => acc.includes(t))).length}/${T.length}`; tr.querySelector('.dot').classList.toggle('on', JSON.stringify((D.access0[uid] || []).slice().sort()) !== JSON.stringify(acc.slice().sort())); return; }
           if (ev.target.matches('#rsxUseSec')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) tt.multi = false; collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxMulti')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) tt.secondary = false; collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
+          if (ev.target.matches('#rsxSpecial, #rsxSpecialAuto, #rsxSpecialMy')) { collectGap(); el.querySelector('#rsxSpecialBox').innerHTML = specialHtml(); return; }
         }));
         el.addEventListener('input', (ev => {
           if (ev.target.matches('#rsxAccQ')) { collectAccess(); D.accQ = ev.target.value.trim(); repaintAccess(); }
@@ -919,13 +968,13 @@
     if (!r.isConfirmed || !r.value) return;
     Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     try {
-      const ups = [ { key: 'roster_tabs', value: JSON.stringify(r.value.tabs) }, { key: 'duty_access_matrix', value: JSON.stringify(D.access) }, { key: 'duty_rotation_gap', value: JSON.stringify(D.gapCfg) } ];
+      const ups = [ { key: 'roster_tabs', value: JSON.stringify(r.value.tabs) }, { key: 'duty_access_matrix', value: JSON.stringify(D.access) }, { key: 'duty_rotation_gap', value: JSON.stringify(D.gapCfg) }, { key: 'roster_special_mytoday', value: D.myToday ? '1' : '0' } ];
       r.value.tabs.forEach((t => { ensureQuota(t.dept); SH.forEach((sh => ups.push({ key: `roster_quota_${t.dept}_${sh}`, value: JSON.stringify(D.quota[t.dept][sh]) }))); }));
       const { error } = await appDB.from('settings').upsert(ups);
       if (error) throw error;
       if (typeof SETTINGS !== 'undefined') SETTINGS.duty_rotation_gap = JSON.stringify(D.gapCfg);
       if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
-      try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าจัดหน้าที่', performed_by: me() && me().username || '', target_details: `แท็บ: ${r.value.tabs.map((t => `${t.label} (${t.dept})`)).join(', ')} · อัปเดตจำนวน/สิทธิ์เว็บ/เว้นซ้ำ` } ]); } catch (e) {}
+      try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าจัดหน้าที่', performed_by: me() && me().username || '', target_details: `แท็บ: ${r.value.tabs.map((t => `${t.label} (${t.dept}${t.special === false ? ' ปิดหน้าที่พิเศษ' : ''}${t.specialAuto === false ? ' ไม่สุ่มพิเศษอัตโนมัติ' : ''})`)).join(', ')} · อัปเดตจำนวน/สิทธิ์เว็บ/เว้นซ้ำ · วันนี้ของฉันแสดงหน้าที่พิเศษ: ${D.myToday ? 'เปิด' : 'ปิด'}` } ]); } catch (e) {}
       const curDept = S.dept;
       S.tabs = r.value.tabs;
       const idx = S.tabs.findIndex((t => t.dept === curDept));
@@ -947,7 +996,7 @@
     if (!window.rosterIsAdmin()) return;
     const depts = systemDepts();
     const webs = allTeams();
-    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice() })));
+    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: t.secondary, multi: t.multi, special: t.special, specialAuto: t.specialAuto })));
     const rowHtml = (t, i) => `
       <div class="rs-tabrow" data-i="${i}" style="border:1px solid var(--k-line2);border-radius:12px;padding:10px 12px;background:var(--k-panel2);display:flex;flex-direction:column;gap:8px">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -1445,7 +1494,15 @@
       if (window._k36RsmCache) window._k36RsmCache = null;
       if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 200);
       S.saved = clean; S.draft = null;
-      Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', timer: 1100, showConfirmButton: false });
+      let impMsg = '';
+      const tb = currentTab();
+      if (tb && tb.special !== false && tb.specialAuto !== false && typeof window.rsImpRandom === 'function') {
+        try {
+          const r = await window.rsImpRandom({ fresh: true, silent: true });
+          if (r) impMsg = `หน้าที่พิเศษ: หลัก ${r.mainAdded} · ซัพ ${r.supAdded + r.coverAdded}${r.shortMain + r.shortSup ? ` · ยังขาด ${r.shortMain + r.shortSup}` : ''}`;
+        } catch (e) { console.warn('[roster] special auto', e); }
+      }
+      Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', text: impMsg, timer: impMsg ? 2200 : 1100, showConfirmButton: false });
       await window.rosterReload();
     } catch (e) {
       Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error');
