@@ -1779,10 +1779,11 @@
       const members = (ro[t] || []).filter((x => !isPh(x) && String(x.id) !== uid));
       return teamCard(t, { ok: canDo(uid, t), ago: daysAgo(uid, t), cur: t === fromTeam, count: members.length + (t === fromTeam ? 1 : 0), max: S.quota[t].target, names: members.map((x => x.username)) });
     })).join('');
-    const absentBtn = opts.allowAbsent ? `<button type="button" data-t="__absent__" class="rs-pick rs-wide danger"><span class="material-icons" style="font-size:16px">event_busy</span>เปลี่ยนสถานะเป็น ไม่มาวันนี้ (หยุด/ลา)</button>` : '';
+    const unassignBtn = opts.allowUnassign && fromTeam ? `<button type="button" data-t="__unassign__" class="rs-pick rs-wide"><span class="material-icons" style="font-size:16px">person_remove</span>เอาออกจาก ${esc(fromTeam)} เฉย ๆ (ยังมาทำงาน แต่ไม่ลงเว็บ)</button>` : '';
+    const absentBtn = (opts.allowAbsent ? `<button type="button" data-t="__absent__" class="rs-pick rs-wide danger"><span class="material-icons" style="font-size:16px">event_busy</span>เปลี่ยนสถานะเป็น ไม่มาวันนี้ (หยุด/ลา)</button>` : '');
     const r = await Swal.fire({
       title: `<div style="font-size:15px;font-weight:900">${esc(opts.title || ('ย้าย ' + u.username + ' ไปเว็บ'))}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">${opts.note ? opts.note : (fromTeam ? 'ตอนนี้อยู่ ' + esc(fromTeam) : 'ยังไม่ได้ลงเว็บ')}</div>`,
-      html: `<div class="${PICK_CSS}">${list}</div>${absentBtn}`,
+      html: `<div class="${PICK_CSS}">${list}</div>${unassignBtn}${absentBtn}`,
       background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: opts.cancelText || 'ปิด', cancelButtonColor: '#475569',
       allowOutsideClick: !opts.required, allowEscapeKey: !opts.required,
       customClass: { popup: 'rounded-3xl border border-slate-700' },
@@ -1797,8 +1798,18 @@
     const u = findUser(uid);
     if (!u) return;
     const T = teams();
-    const to = await pickTeamPopup(u, fromTeam, { allowAbsent: true });
+    const to = await pickTeamPopup(u, fromTeam, { allowAbsent: true, allowUnassign: true });
     if (to === '__absent__') return window.rosterMarkAbsent(uid);
+    if (to === '__unassign__' && fromTeam) {
+      // เอาออกจากเว็บเฉย ๆ: ยังอยู่ในรายชื่อ "ยังไม่ได้ลง" กดเลือกเว็บใหม่ทีหลังได้
+      const d = workingCopy();
+      if (useMulti()) d[fromTeam] = (d[fromTeam] || []).filter((x => String(x.id) !== String(uid)));
+      else T.forEach((t => { d[t] = (d[t] || []).filter((x => String(x.id) !== String(uid))); }));
+      (d._moves = d._moves || []).push(`${u.username}: ${fromTeam} → เอาออก`);
+      d._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';
+      render();
+      return;
+    }
     if (!to || to === fromTeam) return;
     if (to && !canDo(uid, to)) return;
     const d = workingCopy();
