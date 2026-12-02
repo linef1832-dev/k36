@@ -526,7 +526,12 @@
     S.sub = appDB.channel('duty-updates').on('broadcast', { event: 'force_reload' }, (() => {
       const cur = rosterKey(); Object.keys(S.cache || {}).forEach((k => { if (k !== cur) delete S.cache[k]; }));
       clearTimeout(t);
-      t = setTimeout((() => { if ($('rosterPage') && !S.loading) window.rosterReload(); }), 600);
+      t = setTimeout((async () => {
+        if (!$('rosterPage') || S.loading) return;
+        // แท็บ/ตั้งค่าแท็บอาจถูกแก้จากเครื่องอื่น → โหลดแท็บใหม่ด้วย (คงแท็บที่เปิดอยู่)
+        try { const curDept = S.dept; await loadTabs(); const i = S.tabs.findIndex((x => x.dept === curDept)); S.tabIdx = i >= 0 ? i : 0; S.dept = S.tabs[S.tabIdx].dept; if (S.dept !== curDept) { S.users = []; await loadUsers(); } renderTabs(); applyAdminUI(); } catch (e) {}
+        if ($('rosterPage') && !S.loading) window.rosterReload();
+      }), 600);
     })).subscribe();
     if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(S.sub);
     S.sub._rsCleanup = true;
@@ -539,6 +544,14 @@
       bt = setTimeout(window.rosterRefreshBreaks, 350);
     })).subscribe();
     if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(S.subBreaks);
+    // ลา/หยุด (leave_requests) หรือสลับกะ (scheduled_tasks) เปลี่ยนจากหน้าอื่น → รายชื่อคนที่มาเปลี่ยน → โหลดใหม่
+    let lt = null;
+    const onPool = () => { clearTimeout(lt); lt = setTimeout((() => { if (!$('rosterPage') || S.loading) return; S.cache = {}; window.rosterReload(); }), 500); };
+    S.subPool = appDB.channel('roster-pool-' + Date.now().toString(36))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'leave_requests' }, (payload => { const row = payload.new && payload.new.leave_date ? payload.new : payload.old || {}; if (!row.leave_date || row.leave_date === S.date) onPool(); }))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'scheduled_tasks' }, (payload => { const row = payload.new || payload.old || {}; if (!row.task_type || row.task_type === 'individual_shift_update') onPool(); }))
+      .subscribe();
+    if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(S.subPool);
     const iv = setInterval((() => {
       if (!$('rosterPage')) { clearInterval(iv); S.sub = null; return; }
       if (!document.hidden && !S.draft && !S.loading) window.rosterReload();
@@ -1205,6 +1218,7 @@
       const { error } = await appDB.from('settings').upsert(ups);
       if (error) throw error;
       if (typeof SETTINGS !== 'undefined') SETTINGS.duty_rotation_gap = JSON.stringify(D.gapCfg);
+      if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 200);   // เครื่องอื่นเห็นตั้งค่าใหม่ทันที
       if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
       try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าจัดหน้าที่', performed_by: me() && me().username || '', target_details: `แท็บ: ${r.value.tabs.map((t => `${t.label} (${t.dept}${t.special === false ? ' ปิดหน้าที่พิเศษ' : ''}${t.specialAuto === false ? ' ไม่สุ่มพิเศษอัตโนมัติ' : ''}${t.rooms ? ' ห้องดิส: ' + t.roomNames.join('/') : ''})`)).join(', ')} · อัปเดตจำนวน/สิทธิ์เว็บ/เว้นซ้ำ · วันนี้ของฉันแสดงหน้าที่พิเศษ: ${D.myToday ? 'เปิด' : 'ปิด'}` } ]); } catch (e) {}
       const curDept = S.dept;
@@ -1298,6 +1312,7 @@
     if (!r.isConfirmed || !r.value) return;
     const { error } = await appDB.from('settings').upsert([ { key: 'roster_tabs', value: JSON.stringify(r.value) } ]);
     if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
+    if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 200);
     try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าแท็บจัดหน้าที่', performed_by: me() && me().username || '', target_details: r.value.map((t => `${t.label} (${t.dept}${t.hide.length ? ' ซ่อน ' + t.hide.join('/') : ''})`)).join(', ') } ]); } catch (e) {}
     const curDept = S.dept;
     S.tabs = r.value;
@@ -1328,6 +1343,7 @@
       const { error } = await appDB.from('settings').upsert([ { key: 'duty_rotation_gap', value: val } ]);
       if (error) throw error;
       if (typeof SETTINGS !== 'undefined') SETTINGS.duty_rotation_gap = val;
+      if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 200);
       if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
       S.gap = n;
       try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าเว้นซ้ำเว็บ (' + S.dept + ')', performed_by: me() && me().username || '', target_details: `เว้น ${n} วัน (จากหน้าจัดหน้าที่ใหม่)` } ]); } catch (e) {}
