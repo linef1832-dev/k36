@@ -921,10 +921,10 @@ window.subscribeDashboardChanges = function() {
       if (typeof window.refreshTimeSlots === 'function') window.refreshTimeSlots();
     } else if (key.startsWith('duty_important_') || key === 'roster_special_mytoday') {
       if (key === 'roster_special_mytoday' || window.k36DutyDepts(window.currentUser).some((dp => key.includes(`_${dp}_`)))) window._myTodayRefresh();
-    } else if (key.startsWith('duty_roster_') || key.startsWith('duty_od_rooms_')) {
+    } else if (key.startsWith('duty_roster_') || key.startsWith('duty_od_rooms_') || key.startsWith('duty_rooms_')) {
       if (typeof _rosterCache !== 'undefined') delete _rosterCache[key];
       const myDep = window.normDept(window.currentUser && window.currentUser.department);
-      const relevant = window.k36DutyDepts(window.currentUser).some((dp => key.startsWith(`duty_roster_${dp}_`))) || window.deptMode(myDep) === 'od' && key.startsWith('duty_od_rooms_');
+      const relevant = window.k36DutyDepts(window.currentUser).some((dp => key.startsWith(`duty_roster_${dp}_`) || key.startsWith(`duty_rooms_${dp}_`))) || window.deptMode(myDep) === 'od' && key.startsWith('duty_od_rooms_');
       if (!relevant) return;
       window._myTodayRefresh();
       if (typeof window.refreshTimeSlots === 'function') window.refreshTimeSlots();
@@ -1404,7 +1404,8 @@ window._renderMyTodayNow = async function() {
   const shiftsToLoad = window.getShiftIds();
   const dutyDepts = window.k36DutyDepts(me);
   const rosterKeys = dutyDepts.flatMap((dp => [ ...shiftsToLoad.map((s => `duty_roster_${dp}_${dateVal}_${s}`)), ...shiftsToLoad.map((s => `duty_roster_${dp}_${ydate}_${s}`)) ]));
-  const roomKeys = window.deptMode(myDep) === 'od' ? window.getShiftIds().map((s => `duty_od_rooms_${dateVal}_${s}`)) : [];
+  // ห้อง Discord: คีย์ใหม่ต่อแผนก (หน้าจัดหน้าที่ใหม่) + คีย์เก่าของ OD (หน้าเก่า)
+  const roomKeys = dutyDepts.flatMap((dp => shiftsToLoad.map((s => `duty_rooms_${dp}_${dateVal}_${s}`)))).concat(window.deptMode(myDep) === 'od' ? window.getShiftIds().map((s => `duty_od_rooms_${dateVal}_${s}`)) : []);
   // หน้าที่ประจำ/พิเศษ (ชุดเดียวกับหน้าจัดหน้าที่): มอบหมายของวันนี้ + รายชื่อที่ล็อกประจำ
   const impKeys = dutyDepts.flatMap((dp => shiftsToLoad.flatMap((s => [ `duty_important_assign_${dp}_${dateVal}_${s}`, `duty_important_permanent_lock_${dp}_${s}` ])))).concat([ 'roster_special_mytoday' ]);
   let rosterRows = [], myBreaks = [], myLeaves = [], mySwaps = [];
@@ -1451,9 +1452,10 @@ window._renderMyTodayNow = async function() {
   }
   const jobs = [], jobsY = [];
   const roomMaps = {};
-  rosterRows.filter((r => r.key.startsWith('duty_od_rooms_'))).forEach((r => {
+  rosterRows.filter((r => r.key.startsWith('duty_od_rooms_') || r.key.startsWith('duty_rooms_'))).forEach((r => {
     try {
-      roomMaps[r.key.split('_').pop()] = JSON.parse(r.value || '{}');
+      const sh = r.key.split('_').pop();
+      roomMaps[sh] = Object.assign(roomMaps[sh] || {}, JSON.parse(r.value || '{}'));
     } catch (e) {}
   }));
   rosterRows.filter((r => r.key.startsWith('duty_roster_'))).forEach((row => {
@@ -1518,10 +1520,11 @@ window._renderMyTodayNow = async function() {
   const shiftVal = effShift ? `${_mtEsc(effShift)} <span style="font-size:11px;font-weight:700;color:${sbE[1]};background:${sbE[1]}22;padding:2px 7px;border-radius:6px;margin-left:4px">${shE.open}–${shE.close}</span>${swapToday ? ` <span style="font-size:11px;font-weight:800;color:light-dark(#aa4e03,#fb923c);background:rgba(251,146,60,.15);border:1px solid rgba(251,146,60,.45);padding:2px 8px;border-radius:999px;margin-left:4px">🔄 สลับกะ</span>` : ''}` : 'ไม่มีกะ';
   const shiftSub = (stE ? `<span style="color:${stE.color};font-weight:700">● ${stE.label}</span>` : '') + (swapToday ? ` <span style="color:var(--k-tx3)">· วันนี้สลับจาก <b style="color:var(--k-tx2)">${_mtEsc(swapToday.pl.from_shift || swapToday.pl.original_shift || myShift || '-')}</b> → <b style="color:var(--k-amber-tx)">${_mtEsc(swapToday.pl.target_shift)}</b>${swapToday.pl.display_desc ? ` (${_mtEsc(swapToday.pl.display_desc)})` : ''}</span>` : '');
   const mainJob = jobs.find((j => j.role === 'หลัก'));
-  const roomBadge = window.deptMode(myDep) === 'od' && jobs.length ? mainJob && mainJob.room ? `<span style="display:inline-flex;align-items:center;gap:5px;margin:2px 6px 2px 0;padding:3px 12px;border-radius:999px;font-size:13px;background:#22c55e;color:#052e16;font-weight:900"><span class="material-icons" style="font-size:14px">headset</span>เข้า ${_mtEsc(mainJob.room)}</span>` : `<span style="display:inline-flex;align-items:center;gap:5px;margin:2px 6px 2px 0;padding:3px 10px;border-radius:999px;font-size:11.5px;color:var(--k-tx3);background:rgba(148,163,184,.12)"><span class="material-icons" style="font-size:13px">headset_off</span>ยังไม่จัดห้อง</span>` : '';
+  const roomOn = jobs.length && (window.deptMode(myDep) === 'od' || jobs.some((j => j.room)));
+  const roomBadge = roomOn ? mainJob && mainJob.room ? `<span style="display:inline-flex;align-items:center;gap:5px;margin:2px 6px 2px 0;padding:3px 12px;border-radius:999px;font-size:13px;background:#22c55e;color:#052e16;font-weight:900"><span class="material-icons" style="font-size:14px">headset</span>เข้า ${_mtEsc(mainJob.room)}</span>` : `<span style="display:inline-flex;align-items:center;gap:5px;margin:2px 6px 2px 0;padding:3px 10px;border-radius:999px;font-size:11.5px;color:var(--k-tx3);background:rgba(148,163,184,.12)"><span class="material-icons" style="font-size:13px">headset_off</span>ยังไม่จัดห้อง</span>` : '';
   const _jobChip = (j, dim) => `<span style="display:inline-block;margin:2px 6px 2px 0;padding:${dim ? '1px 8px' : '3px 10px'};border-radius:8px;font-size:${dim ? '11.5px' : '13px'};${dim ? 'opacity:.7;' : ''}background:${j.role === 'หลัก' ? 'rgba(96,165,250,.18)' : 'rgba(251,191,36,.15)'};color:${j.role === 'หลัก' ? '#93c5fd' : 'var(--k-amber-tx)'};border:1px solid ${j.role === 'หลัก' ? 'rgba(96,165,250,.4)' : 'rgba(251,191,36,.4)'}">${_mtEsc(j.team)} <span style="font-size:10px;opacity:.8">(${j.role})</span></span>`;
   const jobsVal = jobs.length ? jobs.map((j => _jobChip(j, false))).join('') : 'ยังไม่มีงานที่ได้รับมอบหมาย';
-  const roomLine = window.deptMode(myDep) === 'od' && jobs.length ? `<div style="margin-top:8px"><span style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:rgba(34,197,94,.10);border:1px dashed rgba(34,197,94,.45)"><span class="material-icons" style="font-size:15px;color:light-dark(#1a9447,#22c55e)">headset_mic</span><span style="font-size:11.5px;color:var(--k-tx3)">Discord</span>${mainJob && mainJob.room ? `<b style="color:var(--k-green-tx);font-size:13.5px">${_mtEsc(mainJob.room)}</b>` : `<span style="color:var(--k-tx3);font-size:12px">ยังไม่จัดห้อง</span>`}</span></div>` : '';
+  const roomLine = roomOn ? `<div style="margin-top:8px"><span style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:rgba(34,197,94,.10);border:1px dashed rgba(34,197,94,.45)"><span class="material-icons" style="font-size:15px;color:light-dark(#1a9447,#22c55e)">headset_mic</span><span style="font-size:11.5px;color:var(--k-tx3)">Discord</span>${mainJob && mainJob.room ? `<b style="color:var(--k-green-tx);font-size:13.5px">${_mtEsc(mainJob.room)}</b>` : `<span style="color:var(--k-tx3);font-size:12px">ยังไม่จัดห้อง</span>`}</span></div>` : '';
   const yLine = `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:8px"><span style="font-size:11px;color:var(--k-mute);margin-right:4px"><span class="material-icons" style="font-size:12px;vertical-align:-2px">history</span> เมื่อวาน (${_mtFmt(ydate).replace(/^\S+\s/, '')}):</span>${jobsY.length ? jobsY.map((j => _jobChip(j, true))).join('') : '<span style="font-size:11px;color:var(--k-mute)">ไม่มีข้อมูล</span>'}</div>`;
   const jobsSub = (jobs.length ? '' : 'หัวหน้ายังไม่ได้จัดเวรวันนี้ หรือคุณไม่อยู่ในตาราง') + roomLine + yLine;
   const _impChip = x => `<span style="display:inline-flex;align-items:center;gap:6px;margin:3px 8px 3px 0;padding:6px 12px 6px 10px;border-radius:10px;font-size:13.5px;font-weight:800;background:${x.role === 'หลัก' ? 'rgba(16,185,129,.14)' : 'rgba(56,189,248,.12)'};color:${x.role === 'หลัก' ? 'var(--k-green-tx)' : 'light-dark(#0369a1,#7dd3fc)'};border:1px solid ${x.role === 'หลัก' ? 'rgba(16,185,129,.45)' : 'rgba(56,189,248,.45)'}"><span class="material-icons" style="font-size:16px">${x.role === 'หลัก' ? 'star' : 'support_agent'}</span>${_mtEsc(x.task)}<span style="font-size:10px;font-weight:900;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.14)">${x.role}</span>${x.locked ? '<span title="หน้าที่ประจำ (ล็อกไว้ทุกวัน)" style="font-size:12px">🔒</span>' : ''}${x.shift && x.shift !== effShift ? `<span style="font-size:10px;color:var(--k-mute)">${_mtEsc(window.shiftShort ? window.shiftShort(x.shift) : x.shift)}</span>` : ''}</span>`;
