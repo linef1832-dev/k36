@@ -738,7 +738,7 @@ window.fetchMultipleHistoricalSummary = async function() {
         const key = window.cleanKeyStr(r.employee_name, r.website);
         let empKey = (r.employee_name || '').toLowerCase().trim();
         const realUser = typeof getRealDbUser === 'function' ? getRealDbUser(r.employee_name) : null;
-        const actualShift = window.summaryShiftOf(r, empKey, realUser, schMap);
+        const actualShift = window.summaryShiftOf(r, empKey, realUser, schMap, (odTypes.__shift || {})[r.date]);
         if (!groupedData[key]) {
           groupedData[key] = {
             date: combinedDateLabel,

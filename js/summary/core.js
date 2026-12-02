@@ -142,7 +142,39 @@ function getTpl(templateId, data = {}) {
   return html;
 }
 
-window.summaryShiftOf = function(r, empKey, realUser, schMap) {
+// ===== กะตามเวลาที่ทำรายการจริง (แนวเดียวกับระบบ FT) =====
+// ช่วง 'm' = 08:00–19:59 → กะกลางวัน · 'n' = 20:00–07:59 → กะดึก (ช่วงเดียวกับที่ใช้แยกยอด summary_parts)
+// ใช้กะจากตั้งค่าระบบ: กะดึก = กะที่ติ๊ก "ข้ามคืน" · กะกลางวัน = กะแรกที่ไม่ข้ามคืน
+window.smShiftByPart = function(part) {
+  if (part !== 'm' && part !== 'n') return null;
+  const all = window.getShifts ? window.getShifts() : [];
+  const night = all.find((d => d.night)), day = all.find((d => !d.night));
+  const d = part === 'n' ? night : day;
+  return d ? d.id : null;
+};
+// รวมกะของ คน|เว็บ จาก snapshot (นับตามช่วงเวลาที่ทำรายการ ส่วนใหญ่อยู่ช่วงไหนนับกะนั้น) — บันทึกไว้ตอนอัป จึงไม่เปลี่ยนตามเมื่อสลับกะภายหลัง
+window.smShiftFromParts = function(parts) {
+  const tally = {};
+  Object.entries(parts || {}).forEach((([pt, box]) => {
+    if (pt !== 'm' && pt !== 'n') return;
+    Object.entries(box || {}).forEach((([k, o]) => {
+      const t = tally[k] = tally[k] || { m: 0, n: 0 };
+      t[pt] += Number(o && o.count) || 0;
+    }));
+  }));
+  const out = {};
+  Object.entries(tally).forEach((([k, t]) => {
+    if (!t.m && !t.n) return;
+    const sh = window.smShiftByPart(t.n > t.m ? 'n' : 'm');
+    if (sh) out[k] = sh;
+  }));
+  return out;
+};
+
+window.summaryShiftOf = function(r, empKey, realUser, schMap, partShift) {
+  // 1) กะตามเวลาที่ทำรายการ (จาก snapshot ตอนอัป) — ชนะทุกอย่าง สลับกะทีหลังยอดเก่าไม่ย้าย
+  const byTime = partShift && partShift[`${empKey}|${String(r.website || '').trim().toLowerCase()}`];
+  if (byTime) return window.normalizeShiftName(byTime);
   const booked = schMap && schMap[`${r.date}_${empKey}`];
   let sh = booked;
   if (!sh && realUser && realUser.allowed_shift) {
@@ -977,6 +1009,11 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
                 if (extractedShiftFromTime !== 'UNKNOWN') finalShift = extractedShiftFromTime; else finalShift = 'กะอิสระ';
               }
             }
+            // กะตามเวลาที่ทำรายการจริง ชนะกะประจำ (08:00–19:59 = กลางวัน · 20:00–07:59 = ดึก) — ไม่มีเวลาในแถวค่อยใช้กะประจำ
+            {
+              const _byTime = window.smShiftByPart(hour === null ? 'x' : hour >= 8 && hour < 20 ? 'm' : 'n');
+              if (_byTime) finalShift = _byTime;
+            }
             const finalRowDate = rowDate || detectedDate || document.getElementById('summaryDateFilter').value;
             extractedRows.push({
               empName: empName,
@@ -1613,10 +1650,14 @@ window.fetchLeaderboardData = async function() {
       return;
     }
     let aggMap = {};
+    // กะตามเวลาที่ทำรายการ (จาก snapshot ของแต่ละวัน) ก่อน — ไม่ใช้กะประจำปัจจุบัน
+    const _lbOd = await window.smLoadOdTypes([ ...new Set(data.map((r => r.date))) ]);
+    const _lbShift = _lbOd.__shift || {};
     data.forEach((r => {
       const name = r.employee_name;
       if (!name || name.toLowerCase().includes('system') || name.toLowerCase().includes('auto')) return;
-      let shift = typeof getShiftFromName === 'function' ? getShiftFromName(name) : 'UNKNOWN';
+      let shift = (_lbShift[r.date] || {})[`${String(name).toLowerCase().trim()}|${String(r.website || '').trim().toLowerCase()}`] || 'UNKNOWN';
+      if (shift === 'UNKNOWN' && typeof getShiftFromName === 'function') shift = getShiftFromName(name);
       if (shift === 'UNKNOWN') {
         shift = window.smGuessShift(name);
       }
@@ -1912,18 +1953,23 @@ window.saveSummaryToSupabase = async function() {
 };
 
 // อ่านประเภท OD/ODOL ของแต่ละ คน|เว็บ จาก snapshot ที่บันทึกไว้ (summary_parts_v1_<วัน>) เพราะตารางหลักไม่มีคอลัมน์นี้
+// คืน od_type ต่อ คน|เว็บ และแนบ __shift = กะตามเวลาที่ทำรายการ (คีย์ "<วัน>|คน|เว็บ" และ "คน|เว็บ" ของวันล่าสุด)
 window.smLoadOdTypes = async function(dates) {
   const out = {};
+  const shiftByDate = {};
   try {
     const keys = (dates || []).filter(Boolean).map((d => `summary_parts_v1_${d}`));
-    if (!keys.length) return out;
+    if (!keys.length) { Object.defineProperty(out, '__shift', { value: shiftByDate, enumerable: false }); return out; }
     const {data: data} = await appDB.from('settings').select('key, value').in('key', keys);
     (data || []).forEach((r => {
       let parts = {};
       try { parts = JSON.parse(r.value) || {}; } catch (e) {}
       Object.values(parts).forEach((box => Object.entries(box || {}).forEach((([k, o]) => { if (o && o.od_type) out[k] = o.od_type; }))));
+      const d = r.key.replace('summary_parts_v1_', '');
+      shiftByDate[d] = window.smShiftFromParts(parts);
     }));
   } catch (e) {}
+  Object.defineProperty(out, '__shift', { value: shiftByDate, enumerable: false });
   return out;
 };
 
@@ -1988,7 +2034,7 @@ window.fetchHistoricalSummary = async function(silent = false) {
         const rejCount = r.reject_count !== undefined && r.reject_count !== null ? parseInt(r.reject_count) : 0;
         let empKey = (r.employee_name || '').toLowerCase().trim();
         const realUser = typeof getRealDbUser === 'function' ? getRealDbUser(r.employee_name) : null;
-        const actualShift = window.summaryShiftOf(r, empKey, realUser, schMap);
+        const actualShift = window.summaryShiftOf(r, empKey, realUser, schMap, (odTypes.__shift || {})[r.date]);
         if (window._debugSummaryShift) {
           console.log('[Shift Debug]', r.employee_name, {
             foundInUserList: !!realUser,
