@@ -1589,26 +1589,41 @@ window.oa_loadAct = async function (force) {
         const L = document.getElementById('oaActList'); if (L) L.innerHTML = '<div class="text-center text-slate-400 py-10 text-sm"><span class="material-icons animate-spin" style="vertical-align:middle">sync</span> กำลังโหลด...</div>';
     }
     A._reqId = (A._reqId || 0) + 1; const myReq = A._reqId;
+    const T0 = Date.now();
+    const log = (m) => console.log('[OA ดำเนินการ] ' + m + ' · ' + (Date.now() - T0) + ' ms');
     try {
         const PAGE = 1000;
-        // โหลดย้อนไปอีก 30 วันก่อนช่วงที่เลือก เพื่อให้รู้ว่าแชทไหน "ยังติดป้ายค้างอยู่" (ใส่ไว้ก่อนช่วงนี้แต่ยังไม่เอาออก)
-        const d0 = new Date(f + 'T12:00:00'); d0.setDate(d0.getDate() - 30);
         const p2 = n => String(n).padStart(2, '0');
+        const d0 = new Date(f + 'T12:00:00'); d0.setDate(d0.getDate() - 30);
         const f0 = d0.getFullYear() + '-' + p2(d0.getMonth() + 1) + '-' + p2(d0.getDate());
-        // ไม่นับ count (ช้าบนตารางใหญ่) — ดึงทีละหน้าจนหมด เรียงคงที่
-        const q = () => window.appDB.from('oa_actions').select('work_date, username, action, oa_name, chat_id, chat_name, acted_at').gte('work_date', f0).lte('work_date', t).order('acted_at', { ascending: false }).order('chat_id', { ascending: true }).order('username', { ascending: true }).order('action', { ascending: true });
-        let all = [];
-        for (let off = 0; off < 50 * PAGE; off += PAGE) {
-            const { data, error } = await q().range(off, off + PAGE - 1);
-            if (error) throw error;
-            all = all.concat(data || []);
-            if (!data || data.length < PAGE) break;
-        }
+        const COLS = 'work_date, username, action, oa_name, chat_id, chat_name, acted_at';
+        // ดึงทีละหน้าจนหมด (ไม่นับ count) เรียง acted_at + chat_id ให้คงที่
+        const fetchSpan = async (a, b) => {
+            let all = [];
+            for (let off = 0; off < 50 * PAGE; off += PAGE) {
+                const { data, error } = await window.appDB.from('oa_actions').select(COLS).gte('work_date', a).lte('work_date', b).order('acted_at', { ascending: false }).order('chat_id', { ascending: true }).range(off, off + PAGE - 1);
+                if (error) throw error;
+                all = all.concat(data || []);
+                if (!data || data.length < PAGE) break;
+            }
+            return all;
+        };
+        // 1) ช่วงที่เลือกก่อน → แสดงทันที
+        const inRange = await fetchSpan(f, t);
         if (myReq !== A._reqId) return;
-        A.rows = all; A._from = f; A._to = t; A.loaded = true; A._at = Date.now();
-        // แสดงรายการทันที แล้วค่อยเติม "เว็บ" ตามหลัง — โหลดตารางจัดหน้าที่เฉพาะวันที่มีการกดจริง (ไม่ใช่ทั้ง 30+ วัน)
+        log('ช่วงที่เลือก ' + inRange.length + ' แถว');
+        A.rows = inRange; A._from = f; A._to = t; A.loaded = true; A._at = Date.now(); A._backfilled = false;
         oa_renderAct();
-        const days = [...new Set(all.map(r => r.work_date).filter(Boolean))].sort();
+        // 2) ย้อน 30 วันก่อนหน้า (หาเคส "ยังติดป้ายค้างอยู่") ตามหลัง แล้ววาดใหม่
+        const dayBefore = new Date(f + 'T12:00:00'); dayBefore.setDate(dayBefore.getDate() - 1);
+        const fb = dayBefore.getFullYear() + '-' + p2(dayBefore.getMonth() + 1) + '-' + p2(dayBefore.getDate());
+        const older = await fetchSpan(f0, fb);
+        if (myReq !== A._reqId) return;
+        log('ย้อนหลัง 30 วัน ' + older.length + ' แถว');
+        A.rows = inRange.concat(older); A._backfilled = true;
+        oa_renderAct();
+        // 3) "เว็บ" ของเคส: ตารางจัดหน้าที่เฉพาะวันที่มีการกด — เติมตามหลัง
+        const days = [...new Set(A.rows.map(r => r.work_date).filter(Boolean))].sort();
         const need = days.filter(d => !(A._smDays || {})[d]);
         if (need.length) {
             A.siteMap = A.siteMap || {}; A._smDays = A._smDays || {};
@@ -1618,11 +1633,13 @@ window.oa_loadAct = async function (force) {
                 if (myReq !== A._reqId) return;
                 Object.assign(A.siteMap, wm); ch.forEach(d => { A._smDays[d] = true; });
             }
+            log('ตารางจัดหน้าที่ ' + need.length + ' วัน');
             oa_renderAct();
         }
     } catch (e) {
         if (myReq !== A._reqId) return;
-        if (!sameRange) { const L = document.getElementById('oaActList'); if (L) L.innerHTML = '<div class="text-center text-red-400 py-10 text-sm">โหลดไม่ได้ — ลองกดรีเฟรชอีกครั้ง</div>'; }
+        console.warn('[OA ดำเนินการ] โหลดไม่ได้', e);
+        if (!sameRange) { const L = document.getElementById('oaActList'); if (L) L.innerHTML = '<div class="text-center text-red-400 py-10 text-sm">โหลดไม่ได้ — ลองกดรีเฟรชอีกครั้ง<br><span class="text-xs text-slate-400">' + oa_esc(e && e.message || e) + '</span></div>'; }
     }
 };
 window.oa_setActSite = function (s) {
@@ -1666,6 +1683,7 @@ window.oa_renderAct = function () {
         (o.actSite==='ALL' || c.sites.includes(o.actSite)) &&
         (!q || String(c.addBy||'').toLowerCase().includes(q) || String(c.remBy||'').toLowerCase().includes(q) || String(c.name||'').toLowerCase().includes(q)));
     const nPend = groups.filter(c=>!c.remAt).length, nDone = groups.filter(c=>c.remAt).length;
+    const bf = document.getElementById('oaActBackfill'); if (bf) bf.style.display = window._oaAct._backfilled === false ? '' : 'none';
     const S=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
     S('oaActAdd', nPend); S('oaActRem', nDone);
     const L = document.getElementById('oaActList'); if (!L) return;
