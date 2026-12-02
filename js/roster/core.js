@@ -1577,14 +1577,15 @@
     if (!window.rosterIsAdmin()) return;
     const u = findUser(uid);
     if (!u) return;
-    const d = workingCopy();
-    const e = userEntry(d, uid);
-    if (!e) return;
-    const primary = teamOfUser(d, uid);
+    // อ่านจากตารางปัจจุบันก่อน — สร้าง draft เฉพาะตอนเลือกจริง (เปิดดูแล้วปิดต้องไม่ค้างเป็น "ยังไม่ได้บันทึก")
+    const ro = current() || {};
+    const e0 = userEntry(ro, uid);
+    if (!e0) return;
+    const primary = teamOfUser(ro, uid);
     const T = teams();
     const list = T.filter((t => t !== primary)).map((t => {
-      const members = (d[t] || []).filter((x => !isPh(x)));
-      return teamCard(t, { ok: canDo(uid, t), ago: daysAgo(uid, t), sec: e.secondary_team === t, count: members.length, max: 0, names: members.map((x => x.username)) });
+      const members = (ro[t] || []).filter((x => !isPh(x)));
+      return teamCard(t, { ok: canDo(uid, t), ago: daysAgo(uid, t), sec: e0.secondary_team === t, count: members.length, max: 0, names: members.map((x => x.username)) });
     })).join('');
     const r = await Swal.fire({
       title: `<div style="font-size:15px;font-weight:900">หน้าที่รองของ ${esc(u.username)}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">หลัก ${esc(primary || '-')}${e.secondary_team ? ' · รองตอนนี้ ' + esc(e.secondary_team) : ''}</div>`,
@@ -1596,6 +1597,10 @@
     if (!r || !r.isConfirmed) return;
     const to = r.value || null;
     if (to && !canDo(uid, to)) return;
+    if ((e0.secondary_team || null) === to) return;
+    const d = workingCopy();
+    const e = userEntry(d, uid);
+    if (!e) return;
     e.secondary_team = to;
     (d._moves = d._moves || []).push(`${u.username}: รอง → ${to || '-'}`);
     d._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';
