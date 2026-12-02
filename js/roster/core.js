@@ -9,21 +9,15 @@
   //    settings.roster_quota_AM_{shift}         = { team: {min, target} }
   // =====================================================================
   // แผนกของแท็บที่เปิดอยู่ (ตั้งได้จาก settings.roster_tabs)
-  // กฎการสุ่มหน้าที่พิเศษ (ต่อแท็บ) — null gap = ใช้ค่าเว้นซ้ำเว็บของแผนก
-  window.SPECIAL_RULE_DEFS = [
-    [ 'oneMain', 'คนเดียวเป็น "หลัก" ได้แค่งานเดียว', 'ปิด: คนเดียวเป็นหลักได้หลายงาน (ใช้ตอนคนน้อยกว่างาน)' ],
-    [ 'balance', 'กระจายงานให้เท่ากัน', 'คนที่มีงานน้อยสุดได้ก่อน · ปิด: สุ่มล้วน' ],
-    [ 'avoidRepeat', 'เลี่ยงให้ทำงานเดิมซ้ำ', 'ดูย้อนหลังตามจำนวนวันเว้นซ้ำ ใครเพิ่งทำงานนี้จะถูกเลือกทีหลัง (ลอง 60 รอบ)' ],
-    [ 'cover', 'ไม่มีหลัก → ใส่ซัพพอร์ตดูแลแทน', 'งานที่หาหลักไม่ได้เลย จะใส่ซัพพอร์ตอย่างน้อย 1 คน' ],
-    [ 'keep', 'ไม่ลบคนที่ใส่ไว้แล้ว แค่เติมที่ขาด', 'ปิด: กด "สุ่มลงงาน" = ล้างแล้วสุ่มใหม่ทั้งชุด (คน 🔒 ยังอยู่)' ]
-  ];
+  // กฎการสุ่มหน้าที่พิเศษ (ต่อแท็บ) — gap: null = ตามเว้นซ้ำเว็บ, 0 = ไม่เลี่ยงซ้ำ · multiMain: คนไม่พอ → คนเดียวเป็นหลักหลายงาน · keep: กดสุ่ม = เติมเฉพาะที่ขาด
   function normSpecialRules(r) {
     const o = r && typeof r === 'object' ? r : {};
-    const out = {};
-    window.SPECIAL_RULE_DEFS.forEach((([k]) => { out[k] = o[k] !== false; }));
     const g = o.gap === null || o.gap === undefined || o.gap === '' ? null : parseInt(o.gap);
-    out.gap = g === null || isNaN(g) ? null : Math.max(0, Math.min(14, g));
-    return out;
+    return {
+      gap: o.avoidRepeat === false ? 0 : (g === null || isNaN(g) ? null : Math.max(0, Math.min(30, g))),   // ของเดิม: ปิด "เลี่ยงซ้ำ" = 0 วัน
+      multiMain: o.multiMain !== undefined ? !!o.multiMain : o.oneMain === false,                           // ของเดิม: ปิด "หลักงานเดียว" = เปิดหลายงาน
+      keep: o.keep !== false
+    };
   }
   const DEFAULT_TABS = (window.getDepts ? window.getDepts('ops') : []).map((d => ({ label: d.label, dept: d.id, hide: [], secondary: d.mode === 'am' })));
   if (!DEFAULT_TABS.length) DEFAULT_TABS.push({ label: 'AM', dept: 'AM', hide: [], secondary: true });
@@ -852,9 +846,9 @@
         <div class="card${on ? '' : ' off'}" id="rsxSpecialAutoCard">
           <div class="ic"><span class="material-icons">casino</span></div>
           <div class="bd">
-            <div class="ttl">สุ่มหน้าที่พิเศษใหม่ทั้งชุดเมื่อกด "บันทึก" จัดหน้าที่หลัก</div>
-            <div class="desc">ทุกครั้งที่บันทึกตารางหน้าที่หลักของวัน/กะ ระบบจะล้างแล้วสุ่มหน้าที่พิเศษให้ใหม่พร้อมกัน (คนที่ 🔒 ประจำยังอยู่เหมือนเดิม)</div>
-            <div class="ex">${auto ? 'เปิดอยู่: บันทึกจัดหน้าที่หลัก = สุ่มหน้าที่พิเศษให้ด้วย' : 'ปิดอยู่: ต้องกด "สุ่มลงงาน" ในกล่องเอง'}</div>
+            <div class="ttl">ใช้การสุ่มหน้าที่พิเศษ</div>
+            <div class="desc">เปิด: มีปุ่ม "สุ่มลงงาน" ในกล่อง และทุกครั้งที่บันทึกจัดหน้าที่หลัก ระบบจะล้างแล้วสุ่มหน้าที่พิเศษให้ใหม่พร้อมกัน (คน 🔒 ประจำยังอยู่) · ปิด: ไม่มีปุ่มสุ่ม จัดคนเองทั้งหมด</div>
+            <div class="ex">${auto ? 'เปิดอยู่: สุ่มได้ + บันทึกจัดหน้าที่หลัก = สุ่มหน้าที่พิเศษให้ด้วย' : 'ปิดอยู่: ซ่อนปุ่มสุ่ม เลือกคนเองทีละงาน'}</div>
           </div>
           <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxSpecialAuto" ${auto ? 'checked' : ''}><i></i></label></div>
         </div>
@@ -862,20 +856,32 @@
           <div class="ic"><span class="material-icons">event_repeat</span></div>
           <div class="bd">
             <div class="ttl">เว้นซ้ำงานพิเศษ</div>
-            <div class="desc">ทำงานพิเศษไหนแล้ว ต้องเว้นกี่วันถึงสุ่มกลับไปงานนั้นได้อีก</div>
-            <div class="ex">${R.gap === null ? `ตามค่า "เว้นซ้ำเว็บ" ของแท็บนี้ = ${Math.max(1, Math.min(7, gapOf(D.cfg) || 1))} วัน (จำกัด 1–7)` : (R.gap > 0 ? `เว้น ${R.gap} วัน` : 'ไม่เว้น')}</div>
+            <div class="desc">ทำงานพิเศษไหนแล้ว ต้องเว้นกี่วันถึงสุ่มกลับไปงานนั้นได้อีก · 0 = ไม่เลี่ยงซ้ำ</div>
+            <div class="ex">${R.gap === null ? `ตามค่า "เว้นซ้ำเว็บ" ของแท็บนี้ = ${gapOf(D.cfg)} วัน` : (R.gap > 0 ? `เว้น ${R.gap} วัน` : 'ไม่เลี่ยงซ้ำ — ใครทำงานเดิมติดกันทุกวันก็ได้')}</div>
           </div>
           <div class="ctl" style="flex-direction:column;align-items:flex-end;gap:6px">
             <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;color:var(--k-tx3);cursor:pointer"><input type="checkbox" id="rsxSpGapFollow" ${R.gap === null ? 'checked' : ''}> ตามเว้นซ้ำเว็บ</label>
-            <span style="display:flex;align-items:center;gap:6px${R.gap === null ? ';opacity:.4;pointer-events:none' : ''}"><span class="q"><button type="button" data-spgap="-1">−</button><b id="rsxSpGapV">${R.gap === null ? Math.max(1, Math.min(7, gapOf(D.cfg) || 1)) : R.gap}</b><button type="button" data-spgap="1">+</button></span><span class="unit">วัน</span></span>
+            <span style="display:flex;align-items:center;gap:6px${R.gap === null ? ';opacity:.4;pointer-events:none' : ''}"><span class="q"><button type="button" data-spgap="-1">−</button><b id="rsxSpGapV">${R.gap === null ? gapOf(D.cfg) : R.gap}</b><button type="button" data-spgap="1">+</button></span><span class="unit">วัน</span></span>
           </div>
         </div>
-        ${window.SPECIAL_RULE_DEFS.map((([k, ttl, desc]) => `
         <div class="card${on ? '' : ' off'}">
-          <div class="ic"><span class="material-icons">rule</span></div>
-          <div class="bd"><div class="ttl">${ttl}</div><div class="desc">${desc}</div></div>
-          <div class="ctl"><label class="sw big"><input type="checkbox" data-sprule="${k}" ${R[k] ? 'checked' : ''}><i></i></label></div>
-        </div>`)).join('')}
+          <div class="ic"><span class="material-icons">people</span></div>
+          <div class="bd">
+            <div class="ttl">คนไม่พอ → ให้คนเดียวเป็น "หลัก" ได้หลายงาน</div>
+            <div class="desc">ใช้เมื่อคนที่มาน้อยกว่าจำนวนงาน · ซัพพอร์ตสุ่มตามจำนวนที่ตั้งเสมอ ไม่เกี่ยวกับสวิตช์นี้</div>
+            <div class="ex">${R.multiMain ? 'เปิด: ทุกงานมีหลักครบ คนน้อยก็แบ่งกันรับหลายงาน (เกลี่ยให้เท่ากัน)' : 'ปิด: คนหนึ่งเป็นหลักได้งานเดียว งานที่เหลือว่างไว้ (สีแดง) ให้หัวหน้าเลือกคนเอง'}</div>
+          </div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" data-sprule="multiMain" ${R.multiMain ? 'checked' : ''}><i></i></label></div>
+        </div>
+        <div class="card${on ? '' : ' off'}">
+          <div class="ic"><span class="material-icons">casino</span></div>
+          <div class="bd">
+            <div class="ttl">กด "สุ่มลงงาน" แล้ว เติมเฉพาะที่ขาด</div>
+            <div class="desc">คนที่อยู่ในงานแล้ว (รวมที่เลือกมือ) อยู่ที่เดิม ระบบสุ่มแค่ช่องที่ยังว่าง</div>
+            <div class="ex">${R.keep ? 'เปิด: เติมเฉพาะที่ขาด' : 'ปิด: ล้างทั้งหมดแล้วสุ่มใหม่ทุกครั้ง (คน 🔒 ประจำยังอยู่)'}</div>
+          </div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" data-sprule="keep" ${R.keep ? 'checked' : ''}><i></i></label></div>
+        </div>
         <div class="card">
           <div class="ic"><span class="material-icons">today</span></div>
           <div class="bd">
@@ -937,7 +943,7 @@
         hc.style.padding = '0'; hc.style.margin = '8px 0 0';
         const collectTabs = () => { el.querySelectorAll('#rsxTabs tr').forEach((row => { const i = +row.dataset.i; D.tabs[i].label = row.querySelector('[data-f=label]').value.trim(); D.tabs[i].dept = String(row.querySelector('[data-f=dept]').value || '').toUpperCase(); })); };
         const collectAccess = () => { el.querySelectorAll('#rsxAccess input[data-u]').forEach((cb => { const uid = cb.dataset.u, t = cb.dataset.t; D.access[uid] = (D.access[uid] || []).filter((x => x !== t)); if (cb.checked) D.access[uid].push(t); })); };
-        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { if (mc) tt.multi = !!mc.checked; if (sc) tt.secondary = !!sc.checked && !tt.multi; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; const R = normSpecialRules(tt.specialRules); el.querySelectorAll('input[data-sprule]').forEach((cb => { R[cb.dataset.sprule] = !!cb.checked; })); const gf = el.querySelector('#rsxSpGapFollow'), gv = el.querySelector('#rsxSpGapV'); if (gf) R.gap = gf.checked ? null : Math.max(0, Math.min(14, parseInt(gv && gv.textContent) || 0)); tt.specialRules = R; } if (sm) D.myToday = !!sm.checked; };
+        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { if (mc) tt.multi = !!mc.checked; if (sc) tt.secondary = !!sc.checked && !tt.multi; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; const R = normSpecialRules(tt.specialRules); el.querySelectorAll('input[data-sprule]').forEach((cb => { R[cb.dataset.sprule] = !!cb.checked; })); const gf = el.querySelector('#rsxSpGapFollow'), gv = el.querySelector('#rsxSpGapV'); if (gf) R.gap = gf.checked ? null : Math.max(0, Math.min(30, parseInt(gv && gv.textContent) || 0)); tt.specialRules = R; } if (sm) D.myToday = !!sm.checked; };
         const fixCfg = () => { if (!tabOf(D.cfg)) { const v = validTabs(); D.cfg = v.length ? v[0].dept : ''; } };
         const repaintAccess = () => { el.querySelector('#rsxAccess').innerHTML = accessHtml(); };
         const repaintCfg = () => {
@@ -980,7 +986,7 @@
           const rowb = ev.target.closest('button[data-row]');
           if (rowb) { const tr = rowb.closest('tr'); tr.querySelectorAll('input[data-u]').forEach((c => { c.checked = rowb.dataset.row === 'all'; })); collectAccess(); repaintAccess(); return; }
           const sg = ev.target.closest('button[data-spgap]');
-          if (sg) { const tt = tabOf(D.cfg); if (!tt) return; const R = normSpecialRules(tt.specialRules); const cur = R.gap === null ? Math.max(1, Math.min(7, gapOf(D.cfg) || 1)) : R.gap; R.gap = Math.max(0, Math.min(14, cur + (+sg.dataset.spgap))); tt.specialRules = R; collectGap(); el.querySelector('#rsxSpecialBox').innerHTML = specialHtml(); return; }
+          if (sg) { const tt = tabOf(D.cfg); if (!tt) return; const R = normSpecialRules(tt.specialRules); const cur = R.gap === null ? gapOf(D.cfg) : R.gap; R.gap = Math.max(0, Math.min(30, cur + (+sg.dataset.spgap))); tt.specialRules = R; collectGap(); el.querySelector('#rsxSpecialBox').innerHTML = specialHtml(); return; }
           const gb = ev.target.closest('button[data-gap]');
           if (gb) { const h = el.querySelector('#rsxGap'); const v = Math.max(0, Math.min(30, (parseInt(h.value) || 0) + (+gb.dataset.d))); h.value = v; D.gapCfg[D.cfg] = v; el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
         }));
