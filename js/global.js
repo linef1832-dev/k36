@@ -908,9 +908,17 @@ document.addEventListener('DOMContentLoaded', (async () => {
   const savedUser = sessionStorage.getItem('user_platinum_plus');
   if (savedUser) {
     currentUser = JSON.parse(savedUser);
+    // F5: ยิงทุกอย่างที่ต้องรอ "พร้อมกัน" — force_logout, ip_whitelist, dept_menu_rules และ probe IP ภายนอก (เดิมรอทีละอย่าง 3–4 รอบ)
+    let _kickP = null, _ipCfgP = null, _menuP = null;
+    if (appDB && currentUser && currentUser.id) {
+      try { if (typeof window.prewarmIpProbe === 'function') window.prewarmIpProbe(); } catch (e) {}
+      _kickP = appDB.from('settings').select('value').eq('key', `force_logout_${currentUser.id}`).maybeSingle();
+      _ipCfgP = appDB.from('settings').select('value').eq('key', 'ip_whitelist').maybeSingle();
+      _menuP = appDB.from('settings').select('value').eq('key', 'dept_menu_rules').maybeSingle();
+    }
     if (appDB && currentUser && currentUser.id) {
       try {
-        const {data: kick} = await appDB.from('settings').select('value').eq('key', `force_logout_${currentUser.id}`).maybeSingle();
+        const {data: kick} = await _kickP;
         const kickedAt = kick && kick.value ? parseInt(kick.value, 10) : 0;
         if (kickedAt && kickedAt > (currentUser._loginAt || 0)) {
           sessionStorage.removeItem('user_platinum_plus');
@@ -931,7 +939,7 @@ document.addEventListener('DOMContentLoaded', (async () => {
     // เปิดบังคับ IP อยู่ → รีเฟรชหน้าก็ต้องผ่านรายการ (เดิมคืน session ให้เลยโดยไม่เช็ค)
     if (appDB && currentUser && currentUser.id && typeof window.ipWhitelistGate === 'function') {
       try {
-        const gate = await window.ipWhitelistGate(currentUser, 'restore');
+        const gate = await window.ipWhitelistGate(currentUser, 'restore', _ipCfgP);
         if (gate === false) return;
       } catch (e) {}
     }
@@ -945,7 +953,7 @@ document.addEventListener('DOMContentLoaded', (async () => {
     document.getElementById('main-layout').classList.remove('hidden');
     if (appDB) {
       try {
-        const {data: data} = await appDB.from('settings').select('value').eq('key', 'dept_menu_rules').maybeSingle();
+        const {data: data} = await (_menuP || appDB.from('settings').select('value').eq('key', 'dept_menu_rules').maybeSingle());
         if (data && data.value) {
           if (typeof SETTINGS !== 'undefined') {
             SETTINGS['dept_menu_rules'] = data.value;
@@ -1609,8 +1617,7 @@ window.checkCoverage = function(username, covMap, slotBookings) {
 
 async function showPage(pageName) {
   const loading = document.getElementById('loading');
-  try { await window.ensureTeamList(); } catch (e) {}
-  try { await window.ensureDeptList(); } catch (e) {}
+  try { await Promise.all([ window.ensureTeamList().catch((() => {})), window.ensureDeptList().catch((() => {})) ]); } catch (e) {}
   window.cleanupPageSubscriptions();
   window.cleanupPageIntervals();
   try { window.dispatchEvent(new CustomEvent('k36:page-change', { detail: { from: window._currentPageName, to: pageName } })); } catch (e) {}
