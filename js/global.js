@@ -2150,6 +2150,14 @@ window._warmupAllPages = async function() {
   if (window._warmedUp) return;
   window._warmedUp = true;
   const names = [ ...new Set([ ...typeof PAGE_SCRIPTS !== 'undefined' ? Object.keys(PAGE_SCRIPTS) : [], 'dashboard', 'announcement' ]) ];
+  // หน้าจัดหน้าที่ใหม่: โหลดสคริปต์ + ดึงข้อมูลรอไว้เลย → เปิดครั้งแรกขึ้นทันที
+  try {
+    if (window._currentPageName !== 'roster') {
+      await window._prefetchPage('roster');
+      await window.loadPageScripts('roster');
+      if (typeof window.rosterWarm === 'function') window.rosterWarm();
+    }
+  } catch (e) {}
   for (const n of names) {
     if (window._currentPageName === n) continue;
     await window._prefetchPage(n);
