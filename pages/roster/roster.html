@@ -92,15 +92,20 @@ html:not(.dark) #rosterPage .bk{color:#b45309}
 #rosterPage .rs-suphead .ttl{font-size:14px;font-weight:900;color:var(--k-tx-strong)}
 #rosterPage .rs-suphead .sub{font-size:11px;color:var(--k-mute);margin-top:1px}
 #rosterPage .rs-suplist{display:flex;flex-direction:column}
-#rosterPage .rs-suprowp{display:flex;align-items:center;gap:12px;padding:7px 14px;border-top:1px solid var(--k-line)}
-#rosterPage .rs-suprowp .pair{display:flex;align-items:center;gap:6px;flex:none;min-width:200px;font-size:12.5px;font-weight:900;color:var(--k-tx-strong)}
+#rosterPage .rs-suprowp{display:grid;grid-template-columns:230px 1fr;align-items:center;gap:14px;padding:8px 14px;border-top:1px solid var(--k-line)}
+#rosterPage .rs-suprowp .pair{display:grid;grid-template-columns:auto auto auto 1fr auto;align-items:center;column-gap:6px;row-gap:2px;font-size:12.5px;font-weight:900;color:var(--k-tx-strong)}
+#rosterPage .rs-suprowp .pair .win{grid-column:1/4;margin-left:0}
+#rosterPage .rs-suprowp .pair .n{grid-column:4;justify-self:start}
+#rosterPage .rs-suprowp .pair .x{grid-column:5;grid-row:1}
 #rosterPage .rs-suprowp .pair .arr{font-size:14px;color:var(--k-mute)}
 #rosterPage .rs-suprowp .pair .win{font-size:11px;font-weight:800;color:#38bdf8;margin-left:4px}
 #rosterPage .rs-suprowp .pair .n{font-size:10.5px;font-weight:700;color:var(--k-mute)}
 #rosterPage .rs-suprowp .pair .x{border:0;background:transparent;color:var(--k-mute);cursor:pointer;padding:0;display:flex;margin-left:2px}
 #rosterPage .rs-suprowp .pair .x:hover{color:#ef4444}
 #rosterPage .rs-suprowp .pair .x .material-icons{font-size:15px}
-#rosterPage .rs-suprowp .sl{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0}
+#rosterPage .rs-suprowp .sl{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 6px;min-width:0}
+#rosterPage .rs-suprowp .sl .rs-supchip{justify-content:space-between;width:100%;box-sizing:border-box;border-radius:8px;padding:3px 8px}
+#rosterPage .rs-suprowp .sl .rs-supchip b{font-variant-numeric:tabular-nums}
 #rosterPage .rs-supchip.sm{font-size:10.5px;padding:1px 7px;gap:5px}
 #rosterPage .rs-supchip.sm b{font-weight:800}
 #rosterPage .rs-supcard{border:1px solid rgba(56,189,248,.35);background:rgba(56,189,248,.06);border-radius:12px;padding:8px 10px}
