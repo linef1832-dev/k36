@@ -230,7 +230,14 @@ html:not(.dark) .rh-nm.me{color:#6b5210;background:rgba(232,193,90,.22)}
 #rosterPage .rsp-head .sub{font-size:11px;font-weight:700;color:var(--k-mute);margin-top:1px}
 #rosterPage .rsp-head .sub b.ok{color:var(--k-green-tx)}
 #rosterPage .rsp-head .sub b.miss{color:var(--k-amber-tx)}
-#rosterPage .rsp-head .rs-btn{height:28px;padding:0 12px;font-size:12px}
+/* ปุ่มในหัวกล่อง (หน้าที่พิเศษ / ซัพพอร์ต): กลุ่มปุ่มสี่เหลี่ยมมุมมน ขนาดเดียวกัน เรียบ ๆ */
+#rosterPage .rsp-head .rs-btn{height:28px;padding:0 11px;font-size:11.5px;font-weight:800;border-radius:9px;background:transparent;border:1px solid var(--k-line3);color:var(--k-tx2);gap:5px;box-shadow:none}
+#rosterPage .rsp-head .rs-btn:hover{background:var(--k-btn-h);color:var(--k-tx-strong);border-color:var(--k-line3)}
+#rosterPage .rsp-head .rs-btn .material-icons{font-size:15px;opacity:.85}
+#rosterPage .rsp-head .rs-btn.primary{background:rgba(var(--a),.12);border-color:rgba(var(--a),.55);color:var(--k-gold-tx)}
+#rosterPage .rsp-head .rs-btn.primary:hover{background:rgba(var(--a),.22)}
+#rosterPage .rsp-head .rs-btn[disabled]{opacity:.5;cursor:not-allowed}
+#rosterPage .rsp-head .rs-btn+.rs-btn{margin-left:6px}
 #rosterPage .rsp-head .rs-btn .material-icons{font-size:14px}
 #rosterPage .rsp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;padding:10px 14px 12px;align-items:stretch}
 #rosterPage .rsp-empty{padding:18px 14px;text-align:center;font-size:12px;font-weight:700;color:var(--k-mute)}
