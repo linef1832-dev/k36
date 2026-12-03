@@ -153,8 +153,16 @@ window.renderShiftButtons = function(allowedShift) {
   // เห็น/เลือกได้ทุกกะ ตามสิทธิ์ "ลงเวลาได้ทุกกะ" เท่านั้น — เดิมใครมีสิทธิ์ "ฐานข้อมูล DS" (Discord) หรือ "เครื่องมือผู้จัดการ" ก็เห็นทุกกะด้วย
   const canViewAllShifts = window.hasUserPerm('dashboard_view_all_shifts');
   const isAdmin = canViewAllShifts;
+  // ไม่มีสิทธิ์ "ลงเวลาได้ทุกกะ" → เห็นเฉพาะกะของตัวเอง (+ กะที่ถูกจัดเวรวันนั้น)
+  // คนที่กะประจำเป็น "ทุกกะ/กะอิสระ" เดิมเห็นทั้ง 3 กะ → ตอนนี้ใช้กะที่ตรงกับเวลาตอนนี้แทน
+  let ownShift = window.isShiftId(shiftRight) ? shiftRight : '';
+  if (!canViewAllShifts && !ownShift) {
+    const h = (typeof window.serverNow === 'function' ? window.serverNow() : new Date).getHours();
+    const byTime = (window.getShifts ? window.getShifts('dashboard') : []).find((d => { const o = parseInt(d.open || '0', 10), c = parseInt(d.close || '0', 10); return d.night ? h >= o || h < c : h >= o && h < c; }));
+    ownShift = byTime ? byTime.id : shifts[0] || '';
+  }
   shifts.forEach(((s, index) => {
-    if (!canViewAllShifts && shiftRight !== 'all' && shiftRight !== s && dutyExtra !== s) {
+    if (!canViewAllShifts && s !== ownShift && dutyExtra !== s) {
       return;
     }
     let bgClass = 'bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-900/30 cursor-pointer';
@@ -167,7 +175,12 @@ window.renderShiftButtons = function(allowedShift) {
         hasChecked = true;
       }
     } else if (!hasChecked) {
-      if (shiftRight === 'all' || isAdmin) {
+      if (!canViewAllShifts) {
+        if (s === ownShift) {
+          isChecked = true;
+          hasChecked = true;
+        }
+      } else if (shiftRight === 'all' || isAdmin) {
         if (index === 0) {
           isChecked = true;
           hasChecked = true;
