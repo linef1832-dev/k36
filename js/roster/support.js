@@ -138,18 +138,20 @@
     el.classList.remove('hidden');
     const isAdmin = admin(), locked = hasDraft();
     const entries = Object.values(D.data).sort(((a, b) => (a.target + a.source).localeCompare(b.target + b.source)));
-    const cards = entries.map((info => {
+    const rows = entries.map((info => {
       const ek = entryKey(info.source, info.target), w = winOf(info);
-      return `<div class="rs-supcard">
-        <div class="hd">${ICON}<b>${esc(info.source)}</b><span class="material-icons arr">east</span><b>${esc(info.target)}</b><span class="win">${fmt(w.start)}–${fmt(w.end)}</span>${isAdmin ? `<button type="button" class="x" title="ลบคู่นี้" onclick="rsSupRemove('${escJ(ek)}')"><span class="material-icons">close</span></button>` : ''}</div>
-        <div class="sl">${(info.slots || []).map((s => `<span class="rs-supchip"${s.breakMin ? ` title="ชนเวลาพัก ${s.breakMin} นาที"` : ''}>${esc(s.name)} <b>${fmt(s.start)}–${fmt(s.end)}</b>${s.breakMin ? '<i class="material-icons warn">schedule</i>' : ''}</span>`)).join('')}</div>
+      return `<div class="rs-suprowp">
+        <div class="pair"><b>${esc(info.source)}</b><span class="material-icons arr">east</span><b>${esc(info.target)}</b><span class="win">${fmt(w.start)}–${fmt(w.end)}</span><span class="n">${(info.slots || []).length} คน</span>${isAdmin ? `<button type="button" class="x" title="ลบคู่นี้" onclick="rsSupRemove('${escJ(ek)}')"><span class="material-icons">close</span></button>` : ''}</div>
+        <div class="sl">${(info.slots || []).map((s => `<span class="rs-supchip sm" title="${fmt(s.start)}–${fmt(s.end)}${s.breakMin ? ` · ชนเวลาพัก ${s.breakMin} นาที` : ''}">${esc(s.name)}<b>${fmt(s.start)}</b>${s.breakMin ? '<i class="material-icons warn">schedule</i>' : ''}</span>`)).join('')}</div>
       </div>`;
     })).join('');
-    el.innerHTML = `<div class="rs-suphead">
-        <div class="t">${ICON}<div><div class="ttl">ซัพพอร์ตข้ามเว็บ</div><div class="sub">${entries.length ? `${entries.length} คู่ · ส่งคนจากเว็บหนึ่งไปช่วยอีกเว็บ ผลัดกันตามช่วงเวลา` : 'ยังไม่มี — เลือกเว็บที่มีคน ส่งไปช่วยเว็บที่คนไม่พอ ระบบแบ่งเวลาให้ผลัดกัน'}</div></div></div>
+    el.innerHTML = `<div class="rsp-head">
+        <span class="rsp-ic sup">${ICON}</span>
+        <div><div class="ttl">ซัพพอร์ตข้ามเว็บ</div><div class="sub">${entries.length ? `${entries.length} คู่ · ชื่อ + เวลาเริ่มช่วงของแต่ละคน (ชี้ที่ชื่อเพื่อดูช่วงเต็ม)` : 'ยังไม่มี — ส่งคนจากเว็บที่มีคนไปช่วยเว็บที่ขาด ระบบแบ่งเวลาให้ผลัดกัน'}</div></div>
+        <span class="sp"></span>
         ${isAdmin ? (locked ? `<button type="button" class="rs-btn sm" disabled title="บันทึกตารางเวรก่อน แล้วค่อยส่งคนไปช่วย"><span class="material-icons">lock</span>บันทึกตารางเวรก่อน</button>` : `<button type="button" class="rs-btn sm primary" onclick="rsSupAdd()"><span class="material-icons">add</span>ส่งคนไปช่วย</button>`) : ''}
       </div>
-      ${cards ? `<div class="rs-supgrid">${cards}</div>` : ''}`;
+      ${rows ? `<div class="rs-suplist">${rows}</div>` : ''}`;
   };
 
   async function persist(detail) {

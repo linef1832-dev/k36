@@ -83,13 +83,26 @@ html:not(.dark) #rosterPage .bk{color:#b45309}
 #rosterPage .room{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:800;background:rgba(34,197,94,.14);color:var(--k-green-tx);vertical-align:middle;white-space:nowrap}
 #rosterPage .room .material-icons{font-size:12px}
 .rsx-ta{display:block;width:100%;margin-top:8px;background:var(--k-panel2);color:var(--k-tx-strong);border:1px solid var(--k-line2);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.6;outline:none;resize:vertical;font-family:inherit}
-#rosterPage #rosterSupport{padding:10px 14px 12px}
+#rosterPage #rosterSupport{padding:0;overflow:hidden}
+#rosterPage .rsp-ic.sup{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.4)}
+#rosterPage .rsp-ic.sup .rs-supico{font-size:16px}
 #rosterPage .rs-suphead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 #rosterPage .rs-suphead .t{display:flex;align-items:center;gap:10px}
 #rosterPage .rs-suphead .t>.material-icons{font-size:22px;color:#38bdf8}
 #rosterPage .rs-suphead .ttl{font-size:14px;font-weight:900;color:var(--k-tx-strong)}
 #rosterPage .rs-suphead .sub{font-size:11px;color:var(--k-mute);margin-top:1px}
-#rosterPage .rs-supgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px;margin-top:10px}
+#rosterPage .rs-suplist{display:flex;flex-direction:column}
+#rosterPage .rs-suprowp{display:flex;align-items:center;gap:12px;padding:7px 14px;border-top:1px solid var(--k-line)}
+#rosterPage .rs-suprowp .pair{display:flex;align-items:center;gap:6px;flex:none;min-width:200px;font-size:12.5px;font-weight:900;color:var(--k-tx-strong)}
+#rosterPage .rs-suprowp .pair .arr{font-size:14px;color:var(--k-mute)}
+#rosterPage .rs-suprowp .pair .win{font-size:11px;font-weight:800;color:#38bdf8;margin-left:4px}
+#rosterPage .rs-suprowp .pair .n{font-size:10.5px;font-weight:700;color:var(--k-mute)}
+#rosterPage .rs-suprowp .pair .x{border:0;background:transparent;color:var(--k-mute);cursor:pointer;padding:0;display:flex;margin-left:2px}
+#rosterPage .rs-suprowp .pair .x:hover{color:#ef4444}
+#rosterPage .rs-suprowp .pair .x .material-icons{font-size:15px}
+#rosterPage .rs-suprowp .sl{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0}
+#rosterPage .rs-supchip.sm{font-size:10.5px;padding:1px 7px;gap:5px}
+#rosterPage .rs-supchip.sm b{font-weight:800}
 #rosterPage .rs-supcard{border:1px solid rgba(56,189,248,.35);background:rgba(56,189,248,.06);border-radius:12px;padding:8px 10px}
 #rosterPage .rs-supcard .hd{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:900;color:var(--k-tx-strong)}
 #rosterPage .rs-supcard .hd>.material-icons{font-size:16px;color:#38bdf8}
@@ -217,7 +230,14 @@ html:not(.dark) .rh-nm.me{color:#6b5210;background:rgba(232,193,90,.22)}
 #rosterPage .rsp-head .sub{font-size:11px;font-weight:700;color:var(--k-mute);margin-top:1px}
 #rosterPage .rsp-head .sub b.ok{color:var(--k-green-tx)}
 #rosterPage .rsp-head .sub b.miss{color:var(--k-amber-tx)}
-#rosterPage .rsp-head .rs-btn{height:28px;padding:0 12px;font-size:12px}
+/* ปุ่มในหัวกล่อง (หน้าที่พิเศษ / ซัพพอร์ต): กลุ่มปุ่มสี่เหลี่ยมมุมมน ขนาดเดียวกัน เรียบ ๆ */
+#rosterPage .rsp-head .rs-btn{height:28px;padding:0 11px;font-size:11.5px;font-weight:800;border-radius:9px;background:transparent;border:1px solid var(--k-line3);color:var(--k-tx2);gap:5px;box-shadow:none}
+#rosterPage .rsp-head .rs-btn:hover{background:var(--k-btn-h);color:var(--k-tx-strong);border-color:var(--k-line3)}
+#rosterPage .rsp-head .rs-btn .material-icons{font-size:15px;opacity:.85}
+#rosterPage .rsp-head .rs-btn.primary{background:rgba(var(--a),.12);border-color:rgba(var(--a),.55);color:var(--k-gold-tx)}
+#rosterPage .rsp-head .rs-btn.primary:hover{background:rgba(var(--a),.22)}
+#rosterPage .rsp-head .rs-btn[disabled]{opacity:.5;cursor:not-allowed}
+#rosterPage .rsp-head .rs-btn+.rs-btn{margin-left:6px}
 #rosterPage .rsp-head .rs-btn .material-icons{font-size:14px}
 #rosterPage .rsp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;padding:10px 14px 12px;align-items:stretch}
 #rosterPage .rsp-empty{padding:18px 14px;text-align:center;font-size:12px;font-weight:700;color:var(--k-mute)}
