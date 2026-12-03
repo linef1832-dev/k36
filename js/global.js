@@ -1614,7 +1614,10 @@ window.checkCoverage = function(username, covMap, slotBookings) {
 
 async function showPage(pageName) {
   const loading = document.getElementById('loading');
-  try { await Promise.all([ window.ensureTeamList().catch((() => {})), window.ensureDeptList().catch((() => {})) ]); } catch (e) {}
+  // โหลด SETTINGS (เวลาเข้า–เลิกกะ ฯลฯ) ครั้งแรกก่อนวาดหน้าใดก็ตาม — เดิมโหลดเฉพาะตอนเปิดแดชบอร์ด
+  // ถ้า F5 ค้างอยู่หน้าอื่น (เช่น จัดหน้าที่) ค่ากะจะเป็นค่าเริ่มต้น 00:00–23:59 ไปทั้งเซสชัน
+  if (!window._settingsLoadedP && window.appDB && typeof window.loadSettings === 'function') window._settingsLoadedP = window.loadSettings().catch((e => console.warn('[settings] first load', e)));
+  try { await Promise.all([ window.ensureTeamList().catch((() => {})), window.ensureDeptList().catch((() => {})), window._settingsLoadedP || null ]); } catch (e) {}
   window.cleanupPageSubscriptions();
   window.cleanupPageIntervals();
   try { window.dispatchEvent(new CustomEvent('k36:page-change', { detail: { from: window._currentPageName, to: pageName } })); } catch (e) {}
