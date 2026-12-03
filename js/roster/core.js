@@ -1039,7 +1039,7 @@
           <div class="ic"><span class="material-icons">casino</span></div>
           <div class="bd">
             <div class="ttl">ใช้การสุ่มหน้าที่พิเศษ</div>
-            <div class="desc">เปิด: มีปุ่ม "สุ่มลงงาน" ในกล่อง และทุกครั้งที่กด "จัดหน้าที่หลัก" ระบบจะล้างแล้วสุ่มหน้าที่พิเศษให้ใหม่พร้อมกันทันที (ตอนบันทึกเติมเฉพาะที่ยังขาด) (คน 🔒 ประจำยังอยู่) · ปิด: ไม่มีปุ่มสุ่ม จัดคนเองทั้งหมด</div>
+            <div class="desc">เปิด: มีปุ่ม "สุ่มลงงาน" ในกล่อง และกด "จัดหน้าที่หลัก" ระบบจะสุ่มหน้าที่พิเศษให้ทันทีเฉพาะช่องที่ยังว่าง (คนที่จัดไว้แล้วอยู่ที่เดิม — อยากสลับให้กด "สุ่มลงงาน" ในกล่อง) (คน 🔒 ประจำยังอยู่) · ปิด: ไม่มีปุ่มสุ่ม จัดคนเองทั้งหมด</div>
             <div class="ex">${auto ? 'เปิดอยู่: สุ่มได้ + กดจัดหน้าที่หลัก = สุ่มหน้าที่พิเศษให้ด้วยทันที' : 'ปิดอยู่: ซ่อนปุ่มสุ่ม เลือกคนเองทีละงาน'}</div>
           </div>
           <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxSpecialAuto" ${auto ? 'checked' : ''}><i></i></label></div>
@@ -1622,7 +1622,8 @@
     // สุ่มหน้าที่พิเศษให้เลยตอนจัด (ไม่ต้องรอบันทึก) — ใช้คนที่มาทำงานวันนี้ คนล็อกอยู่ที่เดิม
     const tb = currentTab();
     if (tb && tb.special !== false && tb.specialAuto !== false && typeof window.rsImpRandom === 'function') {
-      try { await window.rsImpRandom({ fresh: true, silent: true }); } catch (e) { console.warn('[roster] special on generate', e); }
+      // เติมเฉพาะที่ยังว่าง — คนที่จัดไว้แล้วอยู่ที่เดิม (อยากสลับหน้าที่พิเศษ ให้กด "สุ่มลงงาน" ในกล่องเอง)
+      try { await window.rsImpRandom({ fresh: false, silent: true }); } catch (e) { console.warn('[roster] special on generate', e); }
       render();
     }
   };
