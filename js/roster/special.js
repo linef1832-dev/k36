@@ -154,6 +154,8 @@
   };
 
   // ---- วาดกล่อง
+  // วาดใหม่ทั้งหน้า (กล่อง + คอลัมน์หน้าที่พิเศษในตาราง) ทุกครั้งที่ข้อมูลเปลี่ยน — ไม่ให้ตารางค้างภาพเก่า
+  const repaint = () => { if (typeof window.rosterRender === 'function') window.rosterRender(); else window.rsImpRender(); };
   window.rsImpRender = function() {
     const box = $('rosterSpecial');
     if (!box) return;
@@ -197,7 +199,7 @@
     box.innerHTML = `
       <div class="rsp-head">
         <span class="rsp-ic"><span class="material-icons">star</span></span>
-        <div><div class="ttl">หน้าที่ประจำ / พิเศษ</div><div class="sub">${sum}${ruleTxt && isAdmin ? ' · ' + ruleTxt : ''}${auto && isAdmin ? ' · สุ่มใหม่อัตโนมัติเมื่อบันทึกจัดหน้าที่หลัก' : ''}</div></div>
+        <div><div class="ttl">หน้าที่ประจำ / พิเศษ</div><div class="sub">${sum}${ruleTxt && isAdmin ? ' · ' + ruleTxt : ''}${auto && isAdmin ? ' · สุ่มอัตโนมัติเมื่อกดจัดหน้าที่หลัก' : ''}</div></div>
         <span class="sp"></span>
         ${isAdmin ? `${auto ? `<button type="button" class="rs-btn sm" onclick="rsImpRandom()" title="${R.keep ? 'เติมคนให้ครบทุกงาน (ไม่ลบคนที่ใส่ไว้แล้ว)' : 'ล้างแล้วสุ่มใหม่ทั้งชุด (คน 🔒 ยังอยู่)'}"><span class="material-icons">casino</span>สุ่มลงงาน</button>` : ''}<button type="button" class="rs-btn sm primary" onclick="rsImpAdd()"><span class="material-icons">add</span>เพิ่มงาน</button>` : ''}
       </div>
@@ -260,7 +262,7 @@
       if (!added.length) return Swal().fire('มีอยู่แล้ว', `งาน "${esc(f.name)}" มีอยู่ใน ${skipped.join(' และ ')} แล้ว`, 'info');
       await upsert(ups);
       await log(`เพิ่มงาน "${f.name}" (หลัก ${f.counts.main} · ซัพ ${f.counts.support}) ใน ${added.join(', ')}`);
-      window.rsImpRender();
+      repaint();
       toast(`เพิ่ม "${f.name}" แล้ว${skipped.length ? ` (${skipped.join(', ')} มีอยู่แล้ว)` : ''}`);
     } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
   };
@@ -316,7 +318,7 @@
       if (!sameCnt) parts.push(`จำนวน หลัก ${f.counts.main} · ซัพ ${f.counts.support}`);
       if (cut.length) parts.push(`ปลด ${cut.join(', ')}`);
       await log(`แก้ไขงาน: ${parts.join(' · ')}`);
-      window.rsImpRender();
+      repaint();
       toast('แก้ไขแล้ว' + (cut.length ? ` (ปลดออก: ${cut.join(', ')})` : ''));
     } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); window.rsImpLoad().then(window.rsImpRender); }
   };
@@ -332,7 +334,7 @@
     try {
       await upsert([ { key: k.list, value: JSON.stringify(I.list) }, { key: k.assign, value: JSON.stringify(I.assign) }, { key: k.lock, value: JSON.stringify(I.lock) }, { key: k.cfg, value: JSON.stringify(I.cfg) } ]);
       await log(`ลบงาน "${task}"${had.main.length || had.support.length ? ` (ปลด ${[ ...had.main, ...had.support ].join(', ')})` : ''}`);
-      window.rsImpRender();
+      repaint();
       toast(`ลบ "${task}" แล้ว`);
     } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
   };
@@ -346,7 +348,7 @@
     if (pruneLocks(task)) rows.push({ key: k.lock, value: JSON.stringify(I.lock) });
     await upsert(rows);
     if (detail) await log(detail);
-    window.rsImpRender();
+    repaint();
   }
 
   // ---- เลือกคน
@@ -402,7 +404,7 @@
     try {
       await upsert([ { key: k.lock, value: JSON.stringify(I.lock) } ]);
       await log(`${msg} — งาน "${task}" [${roleLb}]`);
-      window.rsImpRender();
+      repaint();
       toast(msg);
     } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
   };
@@ -489,7 +491,7 @@
       const lines = tasks.map((t => { const tm = normTeam(I.assign[t]); return tm ? `${t}: ${tm.main.join(', ') || '-'}${tm.support.length ? ' (ซัพ ' + tm.support.join(', ') + ')' : ''}` : `${t}: -`; }));
       await log(`${fresh ? 'สุ่มใหม่ทั้งชุด' : 'สุ่มลงงาน'}${silent ? ' (พร้อมจัดหน้าที่หลัก)' : ''}: เพิ่มหลัก ${mainAdded} · ซัพ ${supAdded + coverAdded}${repeats.length ? ' · ซ้ำงานเดิม: ' + repeats.join(', ') : ''} → ${lines.join(' | ')}`);
     } catch (e) { if (!silent) Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); return null; }
-    window.rsImpRender();
+    repaint();
     const res = { mainAdded, supAdded, coverAdded, shortMain, shortSup, noMain: noMain.length, repeats, gap, total };
     if (silent) return res;
     const sum = `เพิ่มหลัก ${mainAdded} · ซัพ ${supAdded + coverAdded} คน` + (repeats.length ? `<div class="rsp-note" style="margin-top:8px;text-align:left">คนไม่พอ ต้องให้ทำงานเดิมซ้ำ (ทำใน ${gap} วันล่าสุด):<br><b>${repeats.map(esc).join('<br>')}</b></div>` : '');
