@@ -10,6 +10,11 @@
   // =====================================================================
   // แผนกของแท็บที่เปิดอยู่ (ตั้งได้จาก settings.roster_tabs)
   // กฎการสุ่มหน้าที่พิเศษ (ต่อแท็บ) — gap: null = ตามเว้นซ้ำเว็บ, 0 = ไม่เลี่ยงซ้ำ · multiMain: คนไม่พอ → คนเดียวเป็นหลักหลายงาน · keep: กดสุ่ม = เติมเฉพาะที่ขาด
+  // กฎซัพพอร์ตข้ามเว็บ (ต่อแท็บ) — ค่าเริ่มต้นเปิดทุกตัว
+  function normSupportRules(r) {
+    r = r && typeof r === 'object' ? r : {};
+    return { avoidBreak: r.avoidBreak !== false, noOverlap: r.noOverlap !== false, wholeWeb: r.wholeWeb !== false };
+  }
   function normSpecialRules(r) {
     const o = r && typeof r === 'object' ? r : {};
     const g = o.gap === null || o.gap === undefined || o.gap === '' ? null : parseInt(o.gap);
@@ -142,6 +147,7 @@
       groupCover: !!(t && t.groupCover),   // เว็บที่ขาด ให้คนในกลุ่มเว็บร่วม (ห้องดิสเดียวกัน) ดูแทน
       rooms: !!(t && t.rooms),             // จัดเว็บลงห้อง Discord ตอนบันทึก (เฉลี่ยคนต่อห้อง)
       support: !!(t && t.support),         // ซัพพอร์ตข้ามเว็บ: ส่งคนทั้งเว็บไปช่วยอีกเว็บ ผลัดกันตามช่วงเวลา
+      supportRules: normSupportRules(t && t.supportRules),
       roomNames: Array.isArray(t && t.roomNames) ? t.roomNames.map((x => String(x).trim())).filter(Boolean) : [],
       special: !(t && t.special === false),          // กล่องหน้าที่ประจำ/พิเศษ (ค่าเริ่มต้นเปิด)
       specialAuto: !(t && t.specialAuto === false),  // สุ่มหน้าที่พิเศษใหม่ทั้งชุดเมื่อบันทึกจัดหน้าที่หลัก
@@ -688,7 +694,7 @@
       mb.classList.remove('hidden');
       const mineImp = typeof window.rsImpMyHtml === 'function' ? window.rsImpMyHtml(m.username) : '';
       const mineSup = typeof window.rsSupMyHtml === 'function' ? window.rsSupMyHtml(m.id, myTeam) : '';
-      mb.innerHTML = `<span class="rs-av me">${esc(initials(m.username))}</span><div><div class="nm">${esc(m.username)}</div><div class="sub">งานของฉัน · ${esc(fmtDate(S.date))} · ${esc(S.shift)}</div>${mineImp}${mineSup}</div><div class="my"><div>${right}</div></div>`;
+      mb.innerHTML = `<span class="rs-av me">${esc(initials(m.username))}</span><div class="rs-mebody"><div class="nm">${esc(m.username)}</div><div class="sub">งานของฉัน · ${esc(fmtDate(S.date))} · ${esc(S.shift)}</div><div class="rs-meextra">${mineImp}${mineSup}</div></div><div class="my"><div>${right}</div></div>`;
     } else mb.classList.add('hidden');
     if (typeof window.rsImpRender === 'function') window.rsImpRender();
     if (typeof window.rsSupRender === 'function') window.rsSupRender();
@@ -780,6 +786,7 @@
 
   function renderPerson({ roster, admin, T, teamOf, away, match }) {
     const SPC = (() => { const t = currentTab(); return !!(t && t.special !== false); })();
+    const SUPC = (() => { const t = currentTab(); return !!(t && t.support); })();
     const wrap = $('rosterTableWrap');
     const rows = [];
     const assignedBy = {};
@@ -820,8 +827,9 @@
         <td><div class="p"${nameClick}><span class="rs-av${isMe(u) ? ' me' : ''}">${esc(initials(u.username))}</span><div><b>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}</b><small>${sub}</small></div></div></td>
         <td><span class="bd bd-sh">${esc(shNow.replace('กะ', '') || '-')}</span>${swapped ? ' <span class="dim" style="font-size:11px">สลับมา</span>' : ''}</td>
         <td>${stBadge}</td>
-        <td>${job}${typeof window.rsSupTagsOf === 'function' ? window.rsSupTagsOf(u.id) : ''}</td>
+        <td>${job}</td>
         ${SPC ? `<td>${(typeof window.rsImpTagsOf === 'function' && window.rsImpTagsOf(u.username)) || '<span class="dim">—</span>'}</td>` : ''}
+        ${SUPC ? `<td>${typeof window.rsSupCellOf === 'function' ? window.rsSupCellOf(u.id) : '—'}</td>` : ''}
         ${roomCell}
         ${useSecondary() ? `<td>${(() => { if (!team) return '<span class="dim">—</span>'; const e = userEntry(roster, uid); const st = e && e.secondary_team; if (st) return `<span class="bd bd-sec${admin ? ' click' : ''}"${admin ? ` onclick="rosterSetSecondary('${esc(uid)}')"` : ''}>${esc(st)}</span>`; return admin ? `<span class="add" onclick="rosterSetSecondary('${esc(uid)}')">+ เลือก</span>` : '<span class="dim">—</span>'; })()}</td>` : ''}
         <td>${isAway ? '<span class="dim">—</span>' : (breakChips(u.username) || '<span class="dim">ยังไม่ลง</span>')}</td>
@@ -830,11 +838,12 @@
     }));
     const RC = useRooms(), rcCol = RC ? '<col style="width:9%">' : '';
     const spCol = SPC ? '<col style="width:14%">' : '';
-    const nameW = (useSecondary() ? 20 : 22) - (SPC ? 3 : 0) - (RC ? 2 : 0);
-    const mainW = (useSecondary() ? 28 : 32) - (RC ? 7 : 0) - (SPC ? 11 : 0);
-    const cg = useSecondary() ? `<col style="width:${nameW}%"><col style="width:7%"><col style="width:11%"><col style="width:${mainW}%">${spCol}${rcCol}<col style="width:11%"><col style="width:12%"><col style="width:11%">` : `<col style="width:${nameW}%"><col style="width:8%"><col style="width:12%"><col style="width:${mainW}%">${spCol}${rcCol}<col style="width:13%"><col style="width:13%">`;
-    const nCol = 6 + (useSecondary() ? 1 : 0) + (RC ? 1 : 0) + (SPC ? 1 : 0);
-    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup>${cg}</colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>หน้าที่หลัก</th>${SPC ? '<th>หน้าที่พิเศษ</th>' : ''}${RC ? '<th>ห้อง Discord</th>' : ''}${useSecondary() ? '<th>หน้าที่รอง</th>' : ''}<th>เวลาพัก</th><th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="${nCol}" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
+    const suCol = SUPC ? '<col style="width:13%">' : '';
+    const nameW = (useSecondary() ? 20 : 22) - (SPC ? 3 : 0) - (RC ? 2 : 0) - (SUPC ? 3 : 0);
+    const mainW = (useSecondary() ? 28 : 32) - (RC ? 7 : 0) - (SPC ? 11 : 0) - (SUPC ? 10 : 0);
+    const cg = useSecondary() ? `<col style="width:${nameW}%"><col style="width:7%"><col style="width:11%"><col style="width:${mainW}%">${spCol}${suCol}${rcCol}<col style="width:11%"><col style="width:12%"><col style="width:11%">` : `<col style="width:${nameW}%"><col style="width:8%"><col style="width:12%"><col style="width:${mainW}%">${spCol}${suCol}${rcCol}<col style="width:13%"><col style="width:13%">`;
+    const nCol = 6 + (useSecondary() ? 1 : 0) + (RC ? 1 : 0) + (SPC ? 1 : 0) + (SUPC ? 1 : 0);
+    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup>${cg}</colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>หน้าที่หลัก</th>${SPC ? '<th>หน้าที่พิเศษ</th>' : ''}${SUPC ? '<th>ซัพพอร์ต</th>' : ''}${RC ? '<th>ห้อง Discord</th>' : ''}${useSecondary() ? '<th>หน้าที่รอง</th>' : ''}<th>เวลาพัก</th><th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="${nCol}" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
     $('rosterAway').innerHTML = '';
   }
 
@@ -859,7 +868,7 @@
     const depts = systemDepts();
     const normDept = u => window.normDept(u && u.department);
     const D = {
-      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary, multi: !!t.multi, groupCover: !!t.groupCover, rooms: !!t.rooms, roomNames: (t.roomNames || []).slice(), support: !!t.support, special: t.special !== false, specialAuto: t.specialAuto !== false, specialRules: normSpecialRules(t.specialRules) }))),
+      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary, multi: !!t.multi, groupCover: !!t.groupCover, rooms: !!t.rooms, roomNames: (t.roomNames || []).slice(), support: !!t.support, supportRules: normSupportRules(t.supportRules), special: t.special !== false, specialAuto: t.specialAuto !== false, specialRules: normSpecialRules(t.specialRules) }))),
       myToday: true,               // แสดงหน้าที่พิเศษใน "วันนี้ของฉัน" (settings.roster_special_mytoday)
       cfg: S.dept,                 // แท็บ (แผนก) ที่กำลังตั้งค่าในกล่อง
       shift: SH.includes(S.shift) ? S.shift : SH[0],
@@ -1012,26 +1021,6 @@
           </div>
           <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxGroupCover" ${t.groupCover ? 'checked' : ''}><i></i></label></div>
         </div>
-        <div class="card" id="rsxRoomsCard">
-          <div class="ic"><span class="material-icons">headset_mic</span></div>
-          <div class="bd">
-            <div class="ttl">จัดเว็บลงห้อง Discord</div>
-            <div class="desc">ตอนกดบันทึกตาราง ระบบจะเฉลี่ยเว็บลงห้องพวกนี้ให้คนต่อห้องใกล้เคียงกัน แล้วโชว์ชื่อห้องข้างเว็บ + ใน "วันนี้ของฉัน"</div>
-            ${t.rooms ? `<textarea id="rsxRoomNames" class="rsx-ta" rows="3" placeholder="พิมพ์ชื่อห้อง 1 ห้องต่อ 1 บรรทัด เช่น
-ห้อง 1
-ห้อง 2">${esc((t.roomNames || []).join('\n'))}</textarea><div class="ex" id="rsxRoomsEx">${(t.roomNames || []).length ? `${t.roomNames.length} ห้อง: ${esc(t.roomNames.join(', '))}` : 'ยังไม่ได้ใส่ชื่อห้อง — ใส่แล้วกดบันทึกถึงจะเริ่มจัด'}</div>` : `<div class="ex">ปิดอยู่</div>`}
-          </div>
-          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxRooms" ${t.rooms ? 'checked' : ''}><i></i></label></div>
-        </div>
-        <div class="card">
-          <div class="ic"><span class="material-icons">handshake</span></div>
-          <div class="bd">
-            <div class="ttl">ซัพพอร์ตข้ามเว็บ (ส่งคนไปช่วยเว็บอื่น)</div>
-            <div class="desc">เปิด: มีแผง "ซัพพอร์ตข้ามเว็บ" เหนือตาราง เลือกเว็บที่มีคน ส่งทั้งเว็บไปช่วยอีกเว็บ ระบบแบ่งช่วงเวลาให้ผลัดกันและเลี่ยงเวลาพักของแต่ละคน · ปิด: ไม่มีแผงนี้</div>
-            <div class="ex">${t.support ? 'เปิดอยู่: ปุ่ม "ส่งคนไปช่วย" จะอยู่เหนือตาราง · ในตารางเห็นป้าย 🤝 ว่าใครไปช่วยเว็บไหนช่วงไหน' : 'ปิดอยู่'}</div>
-          </div>
-          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxSupport" ${t.support ? 'checked' : ''}><i></i></label></div>
-        </div>
       </div>`;
     };
 
@@ -1101,6 +1090,57 @@
       </div>`;
     };
 
+    // ---- หัวข้อ ห้อง Discord (ต่อแท็บ)
+    const roomsHtml = () => {
+      const t = tabOf(D.cfg);
+      if (!t) return '<div class="rsx-empty">ยังไม่มีแท็บ</div>';
+      const on = !!t.rooms;
+      return `<div class="rsx-cards">
+        <div class="card main">
+          <div class="ic"><span class="material-icons">headset_mic</span></div>
+          <div class="bd">
+            <div class="ttl">ใช้ห้อง Discord ในแท็บนี้</div>
+            <div class="desc">เปิด: ตอนบันทึกตารางเวร ระบบจะเฉลี่ยเว็บลงห้องที่ตั้งไว้ ให้คนต่อห้องใกล้เคียงกัน แล้วแสดงคอลัมน์ "ห้อง Discord" ในตาราง + บอกห้องใน "วันนี้ของฉัน" · ปิด: ไม่มีคอลัมน์ห้อง</div>
+            <div class="ex">${on ? (t.roomNames.length ? `เปิดอยู่: ${t.roomNames.length} ห้อง — ${esc(t.roomNames.join(', '))}` : 'เปิดอยู่: ยังไม่ได้ใส่ชื่อห้อง (ต้องใส่อย่างน้อย 1 ห้องถึงบันทึกได้)') : 'ปิดอยู่'}</div>
+          </div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxRooms" ${on ? 'checked' : ''}><i></i></label></div>
+        </div>
+        ${on ? `<div class="card">
+          <div class="ic"><span class="material-icons">meeting_room</span></div>
+          <div class="bd">
+            <div class="ttl">ชื่อห้อง</div>
+            <div class="desc">พิมพ์ 1 ห้องต่อ 1 บรรทัด ตามชื่อห้องเสียงใน Discord — ตั้งกี่ห้องก็ได้ ระบบแบ่งเว็บลงห้องให้เอง</div>
+            <textarea id="rsxRoomNames" class="rsx-ta" rows="4" placeholder="ห้อง 1\nห้อง 2">${esc((t.roomNames || []).join('\n'))}</textarea>
+          </div>
+        </div>` : ''}
+      </div>`;
+    };
+    // ---- หัวข้อ ซัพพอร์ตข้ามเว็บ (ต่อแท็บ)
+    const supportHtml = () => {
+      const t = tabOf(D.cfg);
+      if (!t) return '<div class="rsx-empty">ยังไม่มีแท็บ</div>';
+      const on = !!t.support, R = normSupportRules(t.supportRules);
+      const sub = (id, ic, ttl, desc, exOn, exOff, val) => `<div class="card${on ? '' : ' off'}">
+          <div class="ic"><span class="material-icons">${ic}</span></div>
+          <div class="bd"><div class="ttl">${ttl}</div><div class="desc">${desc}</div><div class="ex">${val ? exOn : exOff}</div></div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" data-suprule="${id}" ${val ? 'checked' : ''} ${on ? '' : 'disabled'}><i></i></label></div>
+        </div>`;
+      return `<div class="rsx-cards">
+        <div class="card main">
+          <div class="ic"><span class="material-icons">handshake</span></div>
+          <div class="bd">
+            <div class="ttl">ใช้ซัพพอร์ตข้ามเว็บในแท็บนี้</div>
+            <div class="desc">เปิด: มีแผง "ซัพพอร์ตข้ามเว็บ" เหนือตาราง ส่งคนจากเว็บหนึ่งไปช่วยอีกเว็บ ระบบแบ่งช่วงเวลาให้ผลัดกัน และโชว์ในตาราง / วันนี้ของฉัน · ปิด: ไม่มีแผงนี้</div>
+            <div class="ex">${on ? 'เปิดอยู่: ปุ่ม "ส่งคนไปช่วย" อยู่เหนือตาราง (กดได้เมื่อตารางเวรบันทึกแล้ว) · จัดเวรใหม่แล้วระบบจัดช่วงช่วยใหม่ให้เอง' : 'ปิดอยู่'}</div>
+          </div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxSupport" ${on ? 'checked' : ''}><i></i></label></div>
+        </div>
+        ${sub('avoidBreak', 'free_breakfast', 'เลี่ยงเวลาพัก', 'จับคนลงช่วงเวลาให้ชนกับเวลาพักที่ลงไว้น้อยที่สุด (ระยะเวลาต่อคนเท่ากันเสมอ แค่สลับว่าใครได้ช่วงไหน)', 'เปิดอยู่: หลบเวลาพักให้', 'ปิดอยู่: เรียงตามลำดับชื่อในเว็บ ไม่ดูเวลาพัก', R.avoidBreak)}
+        ${sub('noOverlap', 'block', 'ห้ามช่วยซ้อนเวลา', 'คนเดียวกันช่วย 2 เว็บในช่วงเวลาเดียวกันไม่ได้', 'เปิดอยู่: ซ้อนแล้วบันทึกไม่ได้ ต้องแก้ช่วงเวลาหรือลดคนก่อน', 'ปิดอยู่: แค่เตือน กดบันทึกได้', R.noOverlap)}
+        ${sub('wholeWeb', 'groups', 'ส่งทั้งเว็บอัตโนมัติ', 'เปิด: ทุกคนในเว็บต้นทางไปช่วยหมด ไม่มีช่องให้เลือก · ปิด: ในกล่องมีช่อง "ส่งกี่คน" + รายชื่อติ๊กถูก เลือกเองได้', 'เปิดอยู่: ส่งทั้งเว็บ', 'ปิดอยู่: เลือกจำนวน/รายชื่อได้ในกล่อง', R.wholeWeb)}
+      </div>`;
+    };
+
     const html = `
       <div class="rsx">
         <div class="rsx-nav">
@@ -1109,6 +1149,8 @@
           <button type="button" data-p="access"><span class="material-icons">rule</span>สิทธิ์เว็บ</button>
           <button type="button" data-p="rules"><span class="material-icons">tune</span>ตัวเลือกการสุ่ม</button>
           <button type="button" data-p="special"><span class="material-icons">star</span>หน้าที่พิเศษ</button>
+          <button type="button" data-p="rooms"><span class="material-icons">headset_mic</span>ห้อง Discord</button>
+          <button type="button" data-p="support"><span class="material-icons">handshake</span>ซัพพอร์ตข้ามเว็บ</button>
         </div>
         <div class="rsx-main">
           <div class="rsx-pane on" data-p="tabs">
@@ -1136,6 +1178,14 @@
             ${cfgBar()}
             <div id="rsxSpecialBox" class="rsx-body">${specialHtml()}</div>
           </div>
+          <div class="rsx-pane" data-p="rooms">
+            ${cfgBar()}
+            <div id="rsxRoomsBox" class="rsx-body">${roomsHtml()}</div>
+          </div>
+          <div class="rsx-pane" data-p="support">
+            ${cfgBar()}
+            <div id="rsxSupportBox" class="rsx-body">${supportHtml()}</div>
+          </div>
         </div>
       </div>`;
 
@@ -1150,7 +1200,7 @@
         hc.style.padding = '0'; hc.style.margin = '8px 0 0';
         const collectTabs = () => { el.querySelectorAll('#rsxTabs tr').forEach((row => { const i = +row.dataset.i; D.tabs[i].label = row.querySelector('[data-f=label]').value.trim(); D.tabs[i].dept = String(row.querySelector('[data-f=dept]').value || '').toUpperCase(); })); };
         const collectAccess = () => { el.querySelectorAll('#rsxAccess input[data-u]').forEach((cb => { const uid = cb.dataset.u, t = cb.dataset.t; D.access[uid] = (D.access[uid] || []).filter((x => x !== t)); if (cb.checked) D.access[uid].push(t); })); };
-        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { const gc = el.querySelector('#rsxGroupCover'); if (gc) tt.groupCover = !!gc.checked; const rc = el.querySelector('#rsxRooms'); if (rc) tt.rooms = !!rc.checked; const sp = el.querySelector('#rsxSupport'); if (sp) tt.support = !!sp.checked; const rn = el.querySelector('#rsxRoomNames'); if (rn) tt.roomNames = rn.value.split('\n').map((x => x.trim())).filter(Boolean); if (mc) tt.multi = !!mc.checked && !tt.groupCover; if (sc) tt.secondary = !!sc.checked && !tt.multi && !tt.groupCover; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; const R = normSpecialRules(tt.specialRules); el.querySelectorAll('input[data-sprule]').forEach((cb => { R[cb.dataset.sprule] = !!cb.checked; })); const gf = el.querySelector('#rsxSpGapFollow'), gv = el.querySelector('#rsxSpGapV'); if (gf) R.gap = gf.checked ? null : Math.max(0, Math.min(30, parseInt(gv && gv.textContent) || 0)); tt.specialRules = R; } if (sm) D.myToday = !!sm.checked; };
+        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { const gc = el.querySelector('#rsxGroupCover'); if (gc) tt.groupCover = !!gc.checked; const rc = el.querySelector('#rsxRooms'); if (rc) tt.rooms = !!rc.checked; const sp = el.querySelector('#rsxSupport'); if (sp) tt.support = !!sp.checked; const SR = normSupportRules(tt.supportRules); el.querySelectorAll('input[data-suprule]').forEach((x => { SR[x.dataset.suprule] = !!x.checked; })); tt.supportRules = SR; const rn = el.querySelector('#rsxRoomNames'); if (rn) tt.roomNames = rn.value.split('\n').map((x => x.trim())).filter(Boolean); if (mc) tt.multi = !!mc.checked && !tt.groupCover; if (sc) tt.secondary = !!sc.checked && !tt.multi && !tt.groupCover; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; const R = normSpecialRules(tt.specialRules); el.querySelectorAll('input[data-sprule]').forEach((cb => { R[cb.dataset.sprule] = !!cb.checked; })); const gf = el.querySelector('#rsxSpGapFollow'), gv = el.querySelector('#rsxSpGapV'); if (gf) R.gap = gf.checked ? null : Math.max(0, Math.min(30, parseInt(gv && gv.textContent) || 0)); tt.specialRules = R; } if (sm) D.myToday = !!sm.checked; };
         const fixCfg = () => { if (!tabOf(D.cfg)) { const v = validTabs(); D.cfg = v.length ? v[0].dept : ''; } };
         // วาดใหม่โดยคงตำแหน่งเลื่อน (กด +/− แถวล่างแล้วไม่เด้งกลับขึ้นบน)
         const keepScroll = (boxId, fn) => { const sc = el.querySelector(boxId + ' .rsx-scroll'); const top = sc ? sc.scrollTop : 0; fn(); const sc2 = el.querySelector(boxId + ' .rsx-scroll'); if (sc2) sc2.scrollTop = top; };
@@ -1163,6 +1213,8 @@
           repaintAccess();
           el.querySelector('#rsxRules').innerHTML = rulesHtml();
           el.querySelector('#rsxSpecialBox').innerHTML = specialHtml();
+          el.querySelector('#rsxRoomsBox').innerHTML = roomsHtml();
+          el.querySelector('#rsxSupportBox').innerHTML = supportHtml();
         };
         el._collect = () => { collectTabs(); collectAccess(); collectGap(); };
         el.addEventListener('click', (ev => {
@@ -1207,7 +1259,8 @@
           if (ev.target.matches('#rsxUseSec')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.multi = false; tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxMulti')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.secondary = false; tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxGroupCover')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.secondary = false; tt.multi = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
-          if (ev.target.matches('#rsxRooms') || ev.target.matches('#rsxSupport')) { collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
+          if (ev.target.matches('#rsxRooms')) { collectGap(); el.querySelector('#rsxRoomsBox').innerHTML = roomsHtml(); return; }
+          if (ev.target.matches('#rsxSupport, input[data-suprule]')) { collectGap(); el.querySelector('#rsxSupportBox').innerHTML = supportHtml(); return; }
           if (ev.target.matches('#rsxSpecial, #rsxSpecialAuto, #rsxSpecialMy, input[data-sprule], #rsxSpGapFollow')) { collectGap(); el.querySelector('#rsxSpecialBox').innerHTML = specialHtml(); return; }
         }));
         el.addEventListener('input', (ev => {
@@ -1258,7 +1311,7 @@
     if (!window.rosterIsAdmin()) return;
     const depts = systemDepts();
     const webs = allTeams();
-    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: t.secondary, multi: t.multi, special: t.special, specialAuto: t.specialAuto, specialRules: t.specialRules, groupCover: t.groupCover, rooms: t.rooms, roomNames: (t.roomNames || []).slice(), support: t.support })));
+    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: t.secondary, multi: t.multi, special: t.special, specialAuto: t.specialAuto, specialRules: t.specialRules, groupCover: t.groupCover, rooms: t.rooms, roomNames: (t.roomNames || []).slice(), support: t.support, supportRules: normSupportRules(t.supportRules) })));
     const rowHtml = (t, i) => `
       <div class="rs-tabrow" data-i="${i}" style="border:1px solid var(--k-line2);border-radius:12px;padding:10px 12px;background:var(--k-panel2);display:flex;flex-direction:column;gap:8px">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -1820,7 +1873,11 @@
           if (r) impMsg = `หน้าที่พิเศษ: หลัก ${r.mainAdded} · ซัพ ${r.supAdded + r.coverAdded}${r.shortMain + r.shortSup ? ` · ยังขาด ${r.shortMain + r.shortSup}` : ''}`;
         } catch (e) { console.warn('[roster] special auto', e); }
       }
-      Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', text: impMsg, timer: impMsg ? 2200 : 1100, showConfirmButton: false });
+      // ซัพพอร์ตข้ามเว็บ: คนในเว็บเปลี่ยน → จัดช่วงช่วยใหม่ให้ทุกคู่ (ไม่ลบ) แล้วบอกว่าเปลี่ยนอะไร
+      let supMsg = '';
+      if (typeof window.rsSupAfterRosterSave === 'function') { try { supMsg = await window.rsSupAfterRosterSave(clean); } catch (e) { console.warn('[roster] support after save', e); } }
+      if (supMsg) Swal.fire({ icon: 'info', title: 'บันทึกแล้ว · จัดช่วงซัพพอร์ตใหม่ให้ตามเวรใหม่', html: `<div style="text-align:left;font-size:12.5px;line-height:1.7">${supMsg}</div>${impMsg ? `<div style="margin-top:8px;color:var(--k-mute);font-size:12px">${esc(impMsg)}</div>` : ''}`, confirmButtonText: 'ตกลง' });
+      else Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', text: impMsg, timer: impMsg ? 2200 : 1100, showConfirmButton: false });
       S.cache = {}; await window.rosterReload();
     } catch (e) {
       Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error');
