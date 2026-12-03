@@ -23,12 +23,6 @@ let SETTINGS = {
   "quota_total_เช้า": 50,
   "quota_total_กลาง": 50,
   "quota_total_ดึก": 50,
-  "open_time_เช้า": '00:00',
-  "close_time_เช้า": '23:59',
-  "open_time_กลาง": '00:00',
-  "close_time_กลาง": '23:59',
-  "open_time_ดึก": '00:00',
-  "close_time_ดึก": '23:59',
   daily_limit: 2,
   period_limit: 1
 };
