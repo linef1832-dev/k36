@@ -516,7 +516,12 @@
     const { teams, mainAdded, coverAdded, supAdded, shortMain, shortSup, noMain, repeats } = best;
     const total = mainAdded + coverAdded + supAdded;
     if (!silent && total === 0) {
-      if (shortMain + shortSup > 0) return Swal().fire('คนไม่พอ', `ยังขาด หลัก ${shortMain} · ซัพ ${shortSup} ตำแหน่ง แต่ไม่มีคนเหลือให้สุ่มแล้ว`, 'info');
+      if (shortMain + shortSup > 0) {
+        // ขาดแต่เติมไม่ได้ (โหมดเติมเฉพาะที่ขาด) → เสนอสุ่มใหม่ทั้งชุดได้เลย
+        const a3 = await Swal().fire({ icon: 'info', title: 'คนไม่พอ', html: `ยังขาด หลัก ${shortMain} · ซัพ ${shortSup} ตำแหน่ง แต่ไม่มีคนเหลือให้เติม${!fresh ? '<br><span style="color:var(--k-mute);font-size:12px">แท็บนี้ตั้ง "กดสุ่มแล้วเติมเฉพาะที่ขาด" ไว้ คนเดิมเลยไม่ถูกสลับ</span>' : ''}`, showCancelButton: !fresh, confirmButtonText: fresh ? 'ปิด' : 'สุ่มใหม่ทั้งชุด (คน 🔒 ยังอยู่)', cancelButtonText: 'ปิด', confirmButtonColor: fresh ? '#475569' : '#6366f1' });
+        if (!fresh && a3.isConfirmed) return window.rsImpRandom({ fresh: true });
+        return null;
+      }
       // ครบแล้วในโหมด "เติมเฉพาะที่ขาด" → เสนอสุ่มใหม่ทั้งชุดให้เลย ไม่ต้องไปกดล้างก่อน
       const a2 = await Swal().fire({ icon: 'info', title: 'ครบแล้ว', html: 'ทุกงานมีคนครบตามจำนวนที่ตั้งไว้<br><span style="color:var(--k-mute);font-size:12px">แท็บนี้ตั้ง "กดสุ่มแล้วเติมเฉพาะที่ขาด" ไว้ เลยไม่ล้างคนเดิม</span>', showCancelButton: true, confirmButtonText: 'สุ่มใหม่ทั้งชุด (คน 🔒 ยังอยู่)', cancelButtonText: 'ปิด', confirmButtonColor: '#6366f1' });
       if (a2.isConfirmed) return window.rsImpRandom({ fresh: true });
