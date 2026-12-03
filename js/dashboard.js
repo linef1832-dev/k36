@@ -1660,34 +1660,55 @@ window._renderMyTodayNow = async function() {
   };
   const lvVal = `<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:4px">${_lvMonthBlock(thisYM, 'เดือนนี้', '#f472b6')}${_lvMonthBlock(nextYM, 'เดือนหน้า', '#60a5fa')}</div>`;
   const lvSub = `<a href="javascript:void(0)" onclick="showPage('leave')" style="color:light-dark(#054ea8,#60a5fa);font-weight:700;text-decoration:underline">ดู/จองเพิ่ม</a>` + (lvTotal ? ` · รวม ${lvTotal} วัน (2 เดือน)` : ' · ยังไม่ได้จองวันหยุด');
-  // การ์ดสลับกะ (แบบ "สองวันเทียบกัน"): ซ้าย = วันสุดท้ายกะเดิม · ขวา = วันแรกกะใหม่ · ป้ายส้มบอกว่าวันนี้อยู่ตรงไหน
+  // การ์ดสลับกะ: ไทม์ไลน์ตามวันจริง (คืน/วันสุดท้ายกะเดิม → [หยุดพัก] → วันแรกกะใหม่) + ชี้ว่าวันนี้อยู่ขั้นไหน
   const swapChip = t => {
     const d = _mtTaskDateTH(t.scheduled_for);
     const to = t.pl.target_shift || '-', from = t.pl.from_shift || t.pl.original_shift || '';
     const stay = to === 'คงเดิม';
-    const prevIso = (() => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); if (!m) return ''; const x = new Date(+m[1], +m[2] - 1, +m[3] - 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; })();
+    const addD = (iso, n) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); if (!m) return ''; const x = new Date(+m[1], +m[2] - 1, +m[3] + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
     const fmtDM = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); if (!m) return iso || '-'; const x = new Date(+m[1], +m[2] - 1, +m[3]); return `${_MT_TH_DAYS[x.getDay()]} ${x.getDate()} ${_MT_TH_MON[x.getMonth()]}`; };
-    const isD = d === dateVal, isPrev = prevIso === dateVal;
-    const bF = _mtShiftBadge(from), bT = _mtShiftBadge(to);
     const shortOf = id => { const x = window.getShiftById(id); return x ? x.short : String(id || '-').replace('กะ', ''); };
-    const tag = isPrev ? `วันนี้คือวันสุดท้ายของกะ${_mtEsc(shortOf(from))}` : isD ? `วันนี้คือวันแรกของกะ${_mtEsc(shortOf(to))}` : '';
+    const colorOf = id => { const x = window.getShiftById(id); return x ? x.color : '#94a3b8'; };
+    const iconOf = id => (typeof window.shiftIcon === 'function' && window.shiftIcon(id)) || 'swap_horiz';
+    const done = t.status === 'completed' || (d && d < dateVal);
     if (stay) {
-      return `<div style="margin:4px 0 8px;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,var(--k-panel2) 70%,transparent);border:1px solid ${isD ? '#fb923c' : 'rgba(148,163,184,.25)'};display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px">
-            <span style="font-weight:800;color:var(--k-tx)">${_mtEsc(fmtDM(d))}</span><span style="color:var(--k-tx3)">คงเดิม (${_mtEsc(from)})</span>${isD ? '<b style="font-size:10px;color:#fff;background:#fb923c;padding:1px 6px;border-radius:5px">วันนี้</b>' : ''}
+      return `<div style="margin:4px 0 8px;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,var(--k-panel2) 70%,transparent);border:1px solid rgba(148,163,184,.25);display:flex;align-items:center;gap:10px;font-size:12.5px">
+            <span class="material-icons" style="font-size:18px;color:var(--k-mute)">person_off</span><span style="font-weight:800;color:var(--k-tx)">รอบ ${_mtEsc(fmtDM(d))}</span><span style="color:var(--k-tx3)">อยู่${_mtEsc(shortOf(from))}ตามเดิม ไม่ได้สลับ</span>
         </div>`;
     }
-    // กล่องเล็กพอดีเนื้อหา (ไม่ยืดเต็มความกว้าง) · ตัวหนังสือเล็กลง
-    const box = (label, labelColor, dateTxt, shiftName, b, left, today) => `<div style="padding:7px 11px;border-radius:${left ? '10px 0 0 10px' : '0 10px 10px 0'};background:${b[1]}14;border:1px solid ${today ? '#fb923c' : b[1] + '66'};${left ? 'border-right:none;' : ''}${today ? 'box-shadow:inset 0 0 0 1px #fb923c;' : ''}display:flex;flex-direction:column;gap:2px;min-width:150px">
-            <span style="font-size:9.5px;font-weight:800;color:${labelColor};letter-spacing:.03em;white-space:nowrap">${label}</span>
-            <span style="display:flex;align-items:center;gap:7px;white-space:nowrap"><span style="font-size:14px;font-weight:900;color:var(--k-tx);line-height:1.1">${_mtEsc(dateTxt)}</span><span style="font-size:10.5px;font-weight:800;color:#0f172a;background:${b[1]};padding:1px 7px;border-radius:5px">${_mtEsc(shiftName)}</span></span>
-        </div>`;
-    return `<div style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;margin:3px 0 8px">
-            <div style="display:inline-grid;grid-template-columns:auto auto;position:relative;width:fit-content">
-                ${box('วันสุดท้าย · กะเดิม', bF[1], fmtDM(prevIso), from || '?', bF, true, isPrev)}
-                ${box('วันแรก · กะใหม่', bT[1], fmtDM(d), to, bT, false, isD)}
-                <span style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;background:var(--k-card);border:2px solid #fb923c;display:flex;align-items:center;justify-content:center"><span class="material-icons" style="font-size:13px;color:#fb923c">arrow_forward</span></span>
+    // ขั้นตอน: ไปกะดึก = 2 ขั้น (วันสุดท้ายกะเดิม → เริ่มกะใหม่) · ไปกะกลางวัน = 3 ขั้น (คืนสุดท้าย → หยุดพัก 1 วัน → เริ่มกะใหม่)
+    const isN = id => (typeof window.shiftIsNight === 'function' && window.shiftIsNight(id)) || /ดึก/.test(String(id || ''));
+    const toNight = isN(to), fromNight = isN(from);
+    const steps = [];
+    if (toNight) {
+      steps.push({ iso: addD(d, -1), txt: `ทำ${shortOf(from)}${fromNight ? 'คืน' : 'วัน'}สุดท้าย`, c: colorOf(from), ic: iconOf(from) });
+    } else {
+      steps.push({ iso: addD(d, -2), txt: `ทำ${shortOf(from)}${fromNight ? 'คืน' : 'วัน'}สุดท้าย`, c: colorOf(from), ic: iconOf(from) });
+      steps.push({ iso: addD(d, -1), txt: 'หยุดพัก 1 วัน (สลับกะ)', c: '#f59e0b', ic: 'hotel', rest: true });
+    }
+    steps.push({ iso: d, txt: `เริ่มเข้า${shortOf(to)}`, c: colorOf(to), ic: iconOf(to), start: true });
+    const todayIdx = steps.findIndex((x => x.iso === dateVal));
+    const headTag = todayIdx >= 0
+      ? `<span style="font-size:10.5px;font-weight:900;color:#0f172a;background:#fb923c;padding:3px 10px;border-radius:999px;white-space:nowrap">วันนี้: ${_mtEsc(steps[todayIdx].rest ? 'หยุดพัก' : steps[todayIdx].start ? 'วันแรกของ' + shortOf(to) : 'วันสุดท้ายของ' + shortOf(from))}</span>`
+      : (d > dateVal ? `<span style="font-size:10.5px;font-weight:800;color:var(--k-mute);border:1px solid var(--k-line2);padding:2px 9px;border-radius:999px;white-space:nowrap">อีก ${Math.round((new Date(d) - new Date(dateVal)) / 864e5)} วัน</span>` : '');
+    const stTag = done ? `<span style="display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:800;color:var(--k-green-tx);background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.4);padding:2px 8px;border-radius:999px"><span class="material-icons" style="font-size:12px">check_circle</span>สำเร็จแล้ว</span>` : `<span style="font-size:10.5px;font-weight:800;color:#fb923c;background:rgba(251,146,60,.12);border:1px solid rgba(251,146,60,.4);padding:2px 8px;border-radius:999px">ตั้งเวลาไว้แล้ว</span>`;
+    const rows = steps.map(((x, i) => {
+      const isT = x.iso === dateVal, past = x.iso < dateVal;
+      return `<div style="display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:10px;${isT ? 'background:rgba(251,146,60,.10);box-shadow:inset 0 0 0 1.5px #fb923c;' : ''}${past && !isT ? 'opacity:.55;' : ''}">
+            <span style="width:22px;height:22px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:${x.c}22;border:2px solid ${x.c}"><span class="material-icons" style="font-size:13px;color:${x.c}">${x.ic}</span></span>
+            <span style="font-size:13px;font-weight:900;color:var(--k-tx);min-width:92px">${_mtEsc(fmtDM(x.iso))}</span>
+            <span style="font-size:12px;font-weight:700;color:${x.start ? 'var(--k-green-tx)' : x.rest ? '#f59e0b' : 'var(--k-tx2)'}">${_mtEsc(x.txt)}</span>
+            ${isT ? '<b style="margin-left:auto;font-size:10px;color:#0f172a;background:#fb923c;padding:1px 7px;border-radius:999px">วันนี้</b>' : ''}
+        </div>${i < steps.length - 1 ? `<div style="width:2px;height:8px;margin-left:20px;background:${x.c}66"></div>` : ''}`;
+    })).join('');
+    return `<div style="margin:4px 0 10px;padding:10px 12px 8px;border-radius:14px;background:color-mix(in srgb,var(--k-panel2) 70%,transparent);border:1px solid ${todayIdx >= 0 ? '#fb923c' : colorOf(to) + '55'}">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 2px 8px">
+                <span class="material-icons" style="font-size:18px;color:${colorOf(to)}">${iconOf(to)}</span>
+                <span style="font-size:13.5px;font-weight:900;color:var(--k-tx)">สลับ${_mtEsc(shortOf(from))} → ${_mtEsc(shortOf(to))}</span>
+                ${stTag}
+                <span style="margin-left:auto">${headTag}</span>
             </div>
-            ${tag ? `<span style="font-size:10.5px;font-weight:800;color:#0f172a;background:#fb923c;padding:3px 10px;border-radius:999px;white-space:nowrap">${tag}</span>` : ''}
+            ${rows}
         </div>`;
   };
   const swVal = mySwaps.length ? mySwaps.map(swapChip).join('') : 'ไม่มีการสลับกะ';
