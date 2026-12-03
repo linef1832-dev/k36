@@ -101,7 +101,9 @@
 
   // ---- โหลด
   // คีย์ที่หน้าหลักดึงให้ใน query เดียว (core.js fetchAll) → rsImpApply(rows)
-  window.rsImpKeys = function() { const k = keys(); return k.dept && k.shift && k.date ? [ k.list, k.cfg, k.assign, k.lock ] : []; };
+  // คีย์ประวัติย้อนหลัง (ไว้เลี่ยงซ้ำ) ดึงมาพร้อม query หลักเลย → ตอนสุ่มไม่ต้องรอ DB
+  const histKeys = () => { const k = keys(), n = Math.min(30, gapDays()), out = []; for (let i = 1; i <= n; i++) out.push(`duty_important_assign_${k.dept}_${addDays(k.date, -i)}_${k.shift}`); return out; };
+  window.rsImpKeys = function() { const k = keys(); return k.dept && k.shift && k.date ? [ k.list, k.cfg, k.assign, k.lock, ...histKeys() ] : []; };
   window.rsImpApply = function(data) {
     const k = keys();
     I.key = k.assign; I.loaded = false;
@@ -111,6 +113,8 @@
     const list = parse(k.list); I.list = Array.isArray(list) ? list.map((x => String(x))).filter(Boolean) : [];
     const cfg = parse(k.cfg); I.cfg = cfg && typeof cfg === 'object' && !Array.isArray(cfg) ? cfg : {};
     I.assign = normMap(parse(k.assign)); I.lock = normMap(parse(k.lock));
+    I.histRows = (data || []).filter((r => r.key.startsWith(`duty_important_assign_${k.dept}_`) && r.key !== k.assign));
+    I.histDays = Math.min(30, gapDays());
     I.loaded = true;
   };
   // หลังโหลดเสร็จ: ถ้ามีคนล็อกประจำที่ยังไม่อยู่ในวันนี้ → เติมแล้วบันทึก (เฉพาะวันนี้/อนาคต)
@@ -443,7 +447,8 @@
     const k = keys(), out = {}, ks = [], ago = {};
     for (let i = 1; i <= days; i++) { const key = `duty_important_assign_${k.dept}_${addDays(k.date, -i)}_${k.shift}`; ks.push(key); ago[key] = i; }
     try {
-      const { data } = await appDB.from('settings').select('key, value').in('key', ks);
+      // ใช้แถวที่โหลดมาพร้อม query หลักแล้ว (rsImpApply ดึงย้อนหลังตาม gap) — ยิง DB เฉพาะตอนขอย้อนไกลกว่าที่โหลดไว้
+      const data = (I.histRows && days <= I.histDays) ? I.histRows.filter((r => ago[r.key])) : (await appDB.from('settings').select('key, value').in('key', ks)).data;
       (data || []).forEach((r => { let obj; try { obj = JSON.parse(r.value); } catch (e) { return; } const map = normMap(obj || {}); Object.keys(map).forEach((t => { [ ...map[t].main, ...map[t].support ].forEach((n => { out[n] = out[n] || {}; if (!out[n][t] || ago[r.key] < out[n][t]) out[n][t] = ago[r.key]; })); })); }));
     } catch (e) {}
     return out;
@@ -511,16 +516,26 @@
     const { teams, mainAdded, coverAdded, supAdded, shortMain, shortSup, noMain, repeats } = best;
     const total = mainAdded + coverAdded + supAdded;
     if (!silent && total === 0) {
-      if (shortMain + shortSup > 0) return Swal().fire('คนไม่พอ', `ยังขาด หลัก ${shortMain} · ซัพ ${shortSup} ตำแหน่ง แต่ไม่มีคนเหลือให้สุ่มแล้ว`, 'info');
-      return Swal().fire('ครบแล้ว', 'ทุกงานมีคนครบตามจำนวนที่ตั้งไว้', 'info');
+      if (shortMain + shortSup > 0) {
+        // ขาดแต่เติมไม่ได้ (โหมดเติมเฉพาะที่ขาด) → เสนอสุ่มใหม่ทั้งชุดได้เลย
+        const a3 = await Swal().fire({ icon: 'info', title: 'คนไม่พอ', html: `ยังขาด หลัก ${shortMain} · ซัพ ${shortSup} ตำแหน่ง แต่ไม่มีคนเหลือให้เติม${!fresh ? '<br><span style="color:var(--k-mute);font-size:12px">แท็บนี้ตั้ง "กดสุ่มแล้วเติมเฉพาะที่ขาด" ไว้ คนเดิมเลยไม่ถูกสลับ</span>' : ''}`, showCancelButton: !fresh, confirmButtonText: fresh ? 'ปิด' : 'สุ่มใหม่ทั้งชุด (คน 🔒 ยังอยู่)', cancelButtonText: 'ปิด', confirmButtonColor: fresh ? '#475569' : '#6366f1' });
+        if (!fresh && a3.isConfirmed) return window.rsImpRandom({ fresh: true });
+        return null;
+      }
+      // ครบแล้วในโหมด "เติมเฉพาะที่ขาด" → เสนอสุ่มใหม่ทั้งชุดให้เลย ไม่ต้องไปกดล้างก่อน
+      const a2 = await Swal().fire({ icon: 'info', title: 'ครบแล้ว', html: 'ทุกงานมีคนครบตามจำนวนที่ตั้งไว้<br><span style="color:var(--k-mute);font-size:12px">แท็บนี้ตั้ง "กดสุ่มแล้วเติมเฉพาะที่ขาด" ไว้ เลยไม่ล้างคนเดิม</span>', showCancelButton: true, confirmButtonText: 'สุ่มใหม่ทั้งชุด (คน 🔒 ยังอยู่)', cancelButtonText: 'ปิด', confirmButtonColor: '#6366f1' });
+      if (a2.isConfirmed) return window.rsImpRandom({ fresh: true });
+      return null;
     }
     tasks.forEach((t => { const n = normTeam(teams[t]); if (n) I.assign[t] = n; else delete I.assign[t]; }));
-    try {
-      await upsert([ { key: k.assign, value: JSON.stringify(I.assign) } ]);
-      const lines = tasks.map((t => { const tm = normTeam(I.assign[t]); return tm ? `${t}: ${tm.main.join(', ') || '-'}${tm.support.length ? ' (ซัพ ' + tm.support.join(', ') + ')' : ''}` : `${t}: -`; }));
-      await log(`${fresh ? 'สุ่มใหม่ทั้งชุด' : 'สุ่มลงงาน'}${silent ? ' (พร้อมจัดหน้าที่หลัก)' : ''}: เพิ่มหลัก ${mainAdded} · ซัพ ${supAdded + coverAdded}${repeats.length ? ' · ซ้ำงานเดิม: ' + repeats.join(', ') : ''} → ${lines.join(' | ')}`);
-    } catch (e) { if (!silent) Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); return null; }
-    repaint();
+    repaint();   // โชว์ผลทันที — บันทึกลง DB + log ตามหลังเบื้องหลัง
+    (async () => {
+      try {
+        await upsert([ { key: k.assign, value: JSON.stringify(I.assign) } ]);
+        const lines = tasks.map((t => { const tm = normTeam(I.assign[t]); return tm ? `${t}: ${tm.main.join(', ') || '-'}${tm.support.length ? ' (ซัพ ' + tm.support.join(', ') + ')' : ''}` : `${t}: -`; }));
+        await log(`${fresh ? 'สุ่มใหม่ทั้งชุด' : 'สุ่มลงงาน'}${silent ? ' (พร้อมจัดหน้าที่หลัก)' : ''}: เพิ่มหลัก ${mainAdded} · ซัพ ${supAdded + coverAdded}${repeats.length ? ' · ซ้ำงานเดิม: ' + repeats.join(', ') : ''} → ${lines.join(' | ')}`);
+      } catch (e) { Swal().fire('บันทึกหน้าที่พิเศษไม่สำเร็จ', e.message || String(e), 'error'); }
+    })();
     const res = { mainAdded, supAdded, coverAdded, shortMain, shortSup, noMain: noMain.length, repeats, gap, total };
     if (silent) return res;
     const sum = `เพิ่มหลัก ${mainAdded} · ซัพ ${supAdded + coverAdded} คน` + (repeats.length ? `<div class="rsp-note" style="margin-top:8px;text-align:left">คนไม่พอ ต้องให้ทำงานเดิมซ้ำ (ทำใน ${gap} วันล่าสุด):<br><b>${repeats.map(esc).join('<br>')}</b></div>` : '');
