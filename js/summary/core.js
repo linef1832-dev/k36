@@ -145,6 +145,17 @@ function getTpl(templateId, data = {}) {
 // ===== กะตามเวลาที่ทำรายการจริง (แนวเดียวกับระบบ FT) =====
 // ช่วง 'm' = 08:00–19:59 → กะกลางวัน · 'n' = 20:00–07:59 → กะดึก (ช่วงเดียวกับที่ใช้แยกยอด summary_parts)
 // ใช้กะจากตั้งค่าระบบ: กะดึก = กะที่ติ๊ก "ข้ามคืน" · กะกลางวัน = กะแรกที่ไม่ข้ามคืน
+// ช่วงของแถว: 'm' 08:00–19:59 · 'n' 20:00–07:59 · 'x' ไม่มีเวลา — บวกช่วงส่งงาน 1 ชม.หลังหมดกะตามกะประจำของคน
+window.smPartOfRow = function(hour, regularShift) {
+  if (hour === null || hour === undefined || isNaN(hour)) return 'x';
+  let part = hour >= 8 && hour < 20 ? 'm' : 'n';
+  if (window.isShiftId && window.isShiftId(regularShift)) {
+    const isNight = !!window.shiftIsNight(regularShift);
+    if (isNight && hour >= 8 && hour < 9) part = 'n';
+    if (!isNight && hour >= 20 && hour < 21) part = 'm';
+  }
+  return part;
+};
 window.smShiftByPart = function(part) {
   if (part !== 'm' && part !== 'n') return null;
   const all = window.getShifts ? window.getShifts() : [];
@@ -1010,8 +1021,10 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
               }
             }
             // กะตามเวลาที่ทำรายการจริง ชนะกะประจำ (08:00–19:59 = กลางวัน · 20:00–07:59 = ดึก) — ไม่มีเวลาในแถวค่อยใช้กะประจำ
+            // ช่วงส่งงาน 1 ชม.หลังหมดกะ (08:00–08:59 ของคนกะดึก · 20:00–20:59 ของคนกะกลางวัน) ยังนับเป็นกะเดิมของคนนั้น ไม่ให้ยอดท้ายกะไปโผล่อีกกะ
+            const rowPart = window.smPartOfRow(hour, realUser ? realUser.allowed_shift : '');
             {
-              const _byTime = window.smShiftByPart(hour === null ? 'x' : hour >= 8 && hour < 20 ? 'm' : 'n');
+              const _byTime = window.smShiftByPart(rowPart);
               if (_byTime) finalShift = _byTime;
             }
             const finalRowDate = rowDate || detectedDate || document.getElementById('summaryDateFilter').value;
@@ -1026,7 +1039,7 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
               shift: finalShift,
               noWeb: noWeb,
               rawAccount: rawAccount,
-              part: hour === null ? 'x' : hour >= 8 && hour < 20 ? 'm' : 'n'
+              part: rowPart
             });
           }
           {
