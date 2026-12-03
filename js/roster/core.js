@@ -141,6 +141,7 @@
       multi: !!(t && t.multi),
       groupCover: !!(t && t.groupCover),   // เว็บที่ขาด ให้คนในกลุ่มเว็บร่วม (ห้องดิสเดียวกัน) ดูแทน
       rooms: !!(t && t.rooms),             // จัดเว็บลงห้อง Discord ตอนบันทึก (เฉลี่ยคนต่อห้อง)
+      support: !!(t && t.support),         // ซัพพอร์ตข้ามเว็บ: ส่งคนทั้งเว็บไปช่วยอีกเว็บ ผลัดกันตามช่วงเวลา
       roomNames: Array.isArray(t && t.roomNames) ? t.roomNames.map((x => String(x).trim())).filter(Boolean) : [],
       special: !(t && t.special === false),          // กล่องหน้าที่ประจำ/พิเศษ (ค่าเริ่มต้นเปิด)
       specialAuto: !(t && t.specialAuto === false),  // สุ่มหน้าที่พิเศษใหม่ทั้งชุดเมื่อบันทึกจัดหน้าที่หลัก
@@ -207,6 +208,7 @@
     const keys = [ rosterKey(), quotaKey(), 'duty_access_matrix', 'duty_rotation_gap', roomKey(), 'break_web_groups' ];
     for (let i = 1; i <= 30; i++) keys.push(`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`);
     if (typeof window.rsImpKeys === 'function') keys.push(...window.rsImpKeys());
+    if (typeof window.rsSupKeys === 'function') keys.push(...window.rsSupKeys());
     return keys;
   }
   async function fetchAll() {
@@ -227,6 +229,7 @@
     applySettings(raw.rows);
     applyRotation(raw.rows);
     if (typeof window.rsImpApply === 'function') window.rsImpApply(raw.rows);
+    if (typeof window.rsSupApply === 'function') window.rsSupApply(raw.rows);
   }
   // ---- ดึงข้อมูลแท็บ/วัน/กะข้างเคียงไว้ล่วงหน้า → สลับแล้วขึ้นทันที
   function withCtx(ctx, fn) { const k = [ S.dept, S.shift, S.date ]; S.dept = ctx.dept; S.shift = ctx.shift; S.date = ctx.date; try { return fn(); } finally { S.dept = k[0]; S.shift = k[1]; S.date = k[2]; } }
@@ -687,6 +690,7 @@
       mb.innerHTML = `<span class="rs-av me">${esc(initials(m.username))}</span><div><div class="nm">${esc(m.username)}</div><div class="sub">งานของฉัน · ${esc(fmtDate(S.date))} · ${esc(S.shift)}</div>${mineImp}</div><div class="my"><div>${right}</div></div>`;
     } else mb.classList.add('hidden');
     if (typeof window.rsImpRender === 'function') window.rsImpRender();
+    if (typeof window.rsSupRender === 'function') window.rsSupRender();
 
     // ---- draft bar
     const db = $('rosterDraftBar');
@@ -736,7 +740,8 @@
     const style = opts.dim ? ' style="opacity:.35"' : '';
     const held = !u.group_cover && opts.held && opts.held > 1 ? `<em class="xn">×${opts.held}</em>` : '';
     const bk = opts.noBreak ? '' : breakChips(u.username, 'in');
-    return `<span class="${cls}" data-tip="${esc(tip)}"${click}${style}>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}${held}${bk}</span>`;
+    const sup = typeof window.rsSupTagsOf === 'function' && !opts.noSup ? window.rsSupTagsOf(u.id) : '';
+    return `<span class="${cls}" data-tip="${esc(tip)}"${click}${style}>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}${held}${bk}${sup}</span>`;
   }
 
   function renderWeb({ roster, admin, T, spare, away, match }) {
@@ -765,7 +770,7 @@
       const pct = qo.target ? Math.min(100, Math.round(real.length / qo.target * 100)) : 0;
       const warn = real.length < qo.min;
       const roomCell = RC ? `<td>${RM[t] ? `<span class="room"><span class="material-icons">headset_mic</span>${esc(RM[t])}</span>` : '<span class="dim">—</span>'}</td>` : '';
-      html += `<tr class="${mine ? 'me' : ''}"><td class="web">${t}<small>${real.length} คน${useSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td>${roomCell}<td><div class="names">${cells}</div>${secLine}</td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
+      html += `<tr class="${mine ? 'me' : ''}"><td class="web">${t}<small>${real.length} คน${useSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td>${roomCell}<td><div class="names">${cells}</div>${secLine}${typeof window.rsSupRowHtml === 'function' ? window.rsSupRowHtml(t) : ''}</td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
     }));
     html += '</tbody></table>';
     wrap.innerHTML = html;
@@ -853,7 +858,7 @@
     const depts = systemDepts();
     const normDept = u => window.normDept(u && u.department);
     const D = {
-      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary, multi: !!t.multi, groupCover: !!t.groupCover, rooms: !!t.rooms, roomNames: (t.roomNames || []).slice(), special: t.special !== false, specialAuto: t.specialAuto !== false, specialRules: normSpecialRules(t.specialRules) }))),
+      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary, multi: !!t.multi, groupCover: !!t.groupCover, rooms: !!t.rooms, roomNames: (t.roomNames || []).slice(), support: !!t.support, special: t.special !== false, specialAuto: t.specialAuto !== false, specialRules: normSpecialRules(t.specialRules) }))),
       myToday: true,               // แสดงหน้าที่พิเศษใน "วันนี้ของฉัน" (settings.roster_special_mytoday)
       cfg: S.dept,                 // แท็บ (แผนก) ที่กำลังตั้งค่าในกล่อง
       shift: SH.includes(S.shift) ? S.shift : SH[0],
@@ -1017,6 +1022,15 @@
           </div>
           <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxRooms" ${t.rooms ? 'checked' : ''}><i></i></label></div>
         </div>
+        <div class="card">
+          <div class="ic"><span class="material-icons">handshake</span></div>
+          <div class="bd">
+            <div class="ttl">ซัพพอร์ตข้ามเว็บ (ส่งคนไปช่วยเว็บอื่น)</div>
+            <div class="desc">เปิด: มีแผง "ซัพพอร์ตข้ามเว็บ" เหนือตาราง เลือกเว็บที่มีคน ส่งทั้งเว็บไปช่วยอีกเว็บ ระบบแบ่งช่วงเวลาให้ผลัดกันและเลี่ยงเวลาพักของแต่ละคน · ปิด: ไม่มีแผงนี้</div>
+            <div class="ex">${t.support ? 'เปิดอยู่: ปุ่ม "ส่งคนไปช่วย" จะอยู่เหนือตาราง · ในตารางเห็นป้าย 🤝 ว่าใครไปช่วยเว็บไหนช่วงไหน' : 'ปิดอยู่'}</div>
+          </div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxSupport" ${t.support ? 'checked' : ''}><i></i></label></div>
+        </div>
       </div>`;
     };
 
@@ -1135,7 +1149,7 @@
         hc.style.padding = '0'; hc.style.margin = '8px 0 0';
         const collectTabs = () => { el.querySelectorAll('#rsxTabs tr').forEach((row => { const i = +row.dataset.i; D.tabs[i].label = row.querySelector('[data-f=label]').value.trim(); D.tabs[i].dept = String(row.querySelector('[data-f=dept]').value || '').toUpperCase(); })); };
         const collectAccess = () => { el.querySelectorAll('#rsxAccess input[data-u]').forEach((cb => { const uid = cb.dataset.u, t = cb.dataset.t; D.access[uid] = (D.access[uid] || []).filter((x => x !== t)); if (cb.checked) D.access[uid].push(t); })); };
-        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { const gc = el.querySelector('#rsxGroupCover'); if (gc) tt.groupCover = !!gc.checked; const rc = el.querySelector('#rsxRooms'); if (rc) tt.rooms = !!rc.checked; const rn = el.querySelector('#rsxRoomNames'); if (rn) tt.roomNames = rn.value.split('\n').map((x => x.trim())).filter(Boolean); if (mc) tt.multi = !!mc.checked && !tt.groupCover; if (sc) tt.secondary = !!sc.checked && !tt.multi && !tt.groupCover; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; const R = normSpecialRules(tt.specialRules); el.querySelectorAll('input[data-sprule]').forEach((cb => { R[cb.dataset.sprule] = !!cb.checked; })); const gf = el.querySelector('#rsxSpGapFollow'), gv = el.querySelector('#rsxSpGapV'); if (gf) R.gap = gf.checked ? null : Math.max(0, Math.min(30, parseInt(gv && gv.textContent) || 0)); tt.specialRules = R; } if (sm) D.myToday = !!sm.checked; };
+        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { const gc = el.querySelector('#rsxGroupCover'); if (gc) tt.groupCover = !!gc.checked; const rc = el.querySelector('#rsxRooms'); if (rc) tt.rooms = !!rc.checked; const sp = el.querySelector('#rsxSupport'); if (sp) tt.support = !!sp.checked; const rn = el.querySelector('#rsxRoomNames'); if (rn) tt.roomNames = rn.value.split('\n').map((x => x.trim())).filter(Boolean); if (mc) tt.multi = !!mc.checked && !tt.groupCover; if (sc) tt.secondary = !!sc.checked && !tt.multi && !tt.groupCover; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; const R = normSpecialRules(tt.specialRules); el.querySelectorAll('input[data-sprule]').forEach((cb => { R[cb.dataset.sprule] = !!cb.checked; })); const gf = el.querySelector('#rsxSpGapFollow'), gv = el.querySelector('#rsxSpGapV'); if (gf) R.gap = gf.checked ? null : Math.max(0, Math.min(30, parseInt(gv && gv.textContent) || 0)); tt.specialRules = R; } if (sm) D.myToday = !!sm.checked; };
         const fixCfg = () => { if (!tabOf(D.cfg)) { const v = validTabs(); D.cfg = v.length ? v[0].dept : ''; } };
         // วาดใหม่โดยคงตำแหน่งเลื่อน (กด +/− แถวล่างแล้วไม่เด้งกลับขึ้นบน)
         const keepScroll = (boxId, fn) => { const sc = el.querySelector(boxId + ' .rsx-scroll'); const top = sc ? sc.scrollTop : 0; fn(); const sc2 = el.querySelector(boxId + ' .rsx-scroll'); if (sc2) sc2.scrollTop = top; };
@@ -1192,7 +1206,7 @@
           if (ev.target.matches('#rsxUseSec')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.multi = false; tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxMulti')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.secondary = false; tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxGroupCover')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.secondary = false; tt.multi = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
-          if (ev.target.matches('#rsxRooms')) { collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
+          if (ev.target.matches('#rsxRooms') || ev.target.matches('#rsxSupport')) { collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxSpecial, #rsxSpecialAuto, #rsxSpecialMy, input[data-sprule], #rsxSpGapFollow')) { collectGap(); el.querySelector('#rsxSpecialBox').innerHTML = specialHtml(); return; }
         }));
         el.addEventListener('input', (ev => {
@@ -1221,7 +1235,7 @@
       if (typeof SETTINGS !== 'undefined') SETTINGS.duty_rotation_gap = JSON.stringify(D.gapCfg);
       if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 200);   // เครื่องอื่นเห็นตั้งค่าใหม่ทันที
       if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
-      try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าจัดหน้าที่', performed_by: me() && me().username || '', target_details: `แท็บ: ${r.value.tabs.map((t => `${t.label} (${t.dept}${t.special === false ? ' ปิดหน้าที่พิเศษ' : ''}${t.specialAuto === false ? ' ไม่สุ่มพิเศษอัตโนมัติ' : ''}${t.rooms ? ' ห้องดิส: ' + t.roomNames.join('/') : ''})`)).join(', ')} · อัปเดตจำนวน/สิทธิ์เว็บ/เว้นซ้ำ · วันนี้ของฉันแสดงหน้าที่พิเศษ: ${D.myToday ? 'เปิด' : 'ปิด'}` } ]); } catch (e) {}
+      try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าจัดหน้าที่', performed_by: me() && me().username || '', target_details: `แท็บ: ${r.value.tabs.map((t => `${t.label} (${t.dept}${t.special === false ? ' ปิดหน้าที่พิเศษ' : ''}${t.specialAuto === false ? ' ไม่สุ่มพิเศษอัตโนมัติ' : ''}${t.rooms ? ' ห้องดิส: ' + t.roomNames.join('/') : ''}${t.support ? ' ซัพพอร์ตข้ามเว็บ' : ''})`)).join(', ')} · อัปเดตจำนวน/สิทธิ์เว็บ/เว้นซ้ำ · วันนี้ของฉันแสดงหน้าที่พิเศษ: ${D.myToday ? 'เปิด' : 'ปิด'}` } ]); } catch (e) {}
       const curDept = S.dept;
       S.tabs = r.value.tabs;
       const idx = S.tabs.findIndex((t => t.dept === curDept));
@@ -1243,7 +1257,7 @@
     if (!window.rosterIsAdmin()) return;
     const depts = systemDepts();
     const webs = allTeams();
-    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: t.secondary, multi: t.multi, special: t.special, specialAuto: t.specialAuto, specialRules: t.specialRules, groupCover: t.groupCover, rooms: t.rooms, roomNames: (t.roomNames || []).slice() })));
+    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: t.secondary, multi: t.multi, special: t.special, specialAuto: t.specialAuto, specialRules: t.specialRules, groupCover: t.groupCover, rooms: t.rooms, roomNames: (t.roomNames || []).slice(), support: t.support })));
     const rowHtml = (t, i) => `
       <div class="rs-tabrow" data-i="${i}" style="border:1px solid var(--k-line2);border-radius:12px;padding:10px 12px;background:var(--k-panel2);display:flex;flex-direction:column;gap:8px">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">

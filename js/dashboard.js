@@ -934,10 +934,10 @@ window.subscribeDashboardChanges = function() {
       if (typeof window.refreshTimeSlots === 'function') window.refreshTimeSlots();
     } else if (key.startsWith('duty_important_') || key === 'roster_special_mytoday') {
       if (key === 'roster_special_mytoday' || window.k36DutyDepts(window.currentUser).some((dp => key.includes(`_${dp}_`)))) window._myTodayRefresh();
-    } else if (key.startsWith('duty_roster_') || key.startsWith('duty_od_rooms_') || key.startsWith('duty_rooms_')) {
+    } else if (key.startsWith('duty_roster_') || key.startsWith('duty_od_rooms_') || key.startsWith('duty_rooms_') || key.startsWith('duty_support_')) {
       if (typeof _rosterCache !== 'undefined') delete _rosterCache[key];
       const myDep = window.normDept(window.currentUser && window.currentUser.department);
-      const relevant = window.k36DutyDepts(window.currentUser).some((dp => key.startsWith(`duty_roster_${dp}_`) || key.startsWith(`duty_rooms_${dp}_`))) || window.deptMode(myDep) === 'od' && key.startsWith('duty_od_rooms_');
+      const relevant = window.k36DutyDepts(window.currentUser).some((dp => key.startsWith(`duty_roster_${dp}_`) || key.startsWith(`duty_rooms_${dp}_`) || key.startsWith(`duty_support_${dp}_`))) || window.deptMode(myDep) === 'od' && key.startsWith('duty_od_rooms_');
       if (!relevant) return;
       window._myTodayRefresh();
       if (typeof window.refreshTimeSlots === 'function') window.refreshTimeSlots();
@@ -1420,6 +1420,8 @@ window._renderMyTodayNow = async function() {
   // ห้อง Discord: คีย์ใหม่ต่อแผนก (หน้าจัดหน้าที่ใหม่) + คีย์เก่าของ OD (หน้าเก่า)
   const roomKeys = dutyDepts.flatMap((dp => shiftsToLoad.map((s => `duty_rooms_${dp}_${dateVal}_${s}`)))).concat(window.deptMode(myDep) === 'od' ? window.getShiftIds().map((s => `duty_od_rooms_${dateVal}_${s}`)) : []);
   // หน้าที่ประจำ/พิเศษ (ชุดเดียวกับหน้าจัดหน้าที่): มอบหมายของวันนี้ + รายชื่อที่ล็อกประจำ
+  // ซัพพอร์ตข้ามเว็บ (หน้าจัดหน้าที่): ใครไปช่วยเว็บไหนช่วงไหน
+  const supKeys = dutyDepts.flatMap((dp => shiftsToLoad.map((s => `duty_support_${dp}_${dateVal}_${s}`))));
   const impKeys = dutyDepts.flatMap((dp => shiftsToLoad.flatMap((s => [ `duty_important_assign_${dp}_${dateVal}_${s}`, `duty_important_permanent_lock_${dp}_${s}` ])))).concat([ 'roster_special_mytoday' ]);
   let rosterRows = [], myBreaks = [], myLeaves = [], mySwaps = [];
   try {
@@ -1429,7 +1431,7 @@ window._renderMyTodayNow = async function() {
     const _c = window._myTodayData;
     const _useCache = window._myTodayUseCache && _c && _c.k === _ck && Date.now() - _c.t < 5 * 60 * 1e3;
     window._myTodayUseCache = false;
-    const [r1, r2, r3, r4] = _useCache ? _c.res : await Promise.all([ appDB.from('settings').select('key, value').in('key', [ ...rosterKeys, ...roomKeys, ...impKeys ]), appDB.from('schedules').select('id, shift_name, time_slot, team').eq('work_date', dateVal).eq('staff_name', me.username), appDB.from('leave_requests').select('leave_date, reason').eq('user_id', me.id).gte('leave_date', dateVal.slice(0, 8) + '01').lt('leave_date', (() => {
+    const [r1, r2, r3, r4] = _useCache ? _c.res : await Promise.all([ appDB.from('settings').select('key, value').in('key', [ ...rosterKeys, ...roomKeys, ...impKeys, ...supKeys ]), appDB.from('schedules').select('id, shift_name, time_slot, team').eq('work_date', dateVal).eq('staff_name', me.username), appDB.from('leave_requests').select('leave_date, reason').eq('user_id', me.id).gte('leave_date', dateVal.slice(0, 8) + '01').lt('leave_date', (() => {
       const d = new Date(+dateVal.slice(0, 4), +dateVal.slice(5, 7) + 1, 1);
       return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01';
     })()).order('leave_date', {
@@ -1539,7 +1541,25 @@ window._renderMyTodayNow = async function() {
   const jobsVal = jobs.length ? jobs.map((j => _jobChip(j, false))).join('') : 'ยังไม่มีงานที่ได้รับมอบหมาย';
   const roomLine = roomOn ? `<div style="margin-top:8px"><span style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:rgba(34,197,94,.10);border:1px dashed rgba(34,197,94,.45)"><span class="material-icons" style="font-size:15px;color:light-dark(#1a9447,#22c55e)">headset_mic</span><span style="font-size:11.5px;color:var(--k-tx3)">Discord</span>${mainJob && mainJob.room ? `<b style="color:var(--k-green-tx);font-size:13.5px">${_mtEsc(mainJob.room)}</b>` : `<span style="color:var(--k-tx3);font-size:12px">ยังไม่จัดห้อง</span>`}</span></div>` : '';
   const yLine = `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:8px"><span style="font-size:11px;color:var(--k-mute);margin-right:4px"><span class="material-icons" style="font-size:12px;vertical-align:-2px">history</span> เมื่อวาน (${_mtFmt(ydate).replace(/^\S+\s/, '')}):</span>${jobsY.length ? jobsY.map((j => _jobChip(j, true))).join('') : '<span style="font-size:11px;color:var(--k-mute)">ไม่มีข้อมูล</span>'}</div>`;
-  const jobsSub = (jobs.length ? '' : 'หัวหน้ายังไม่ได้จัดเวรวันนี้ หรือคุณไม่อยู่ในตาราง') + roomLine + yLine;
+  // 🤝 ช่วงที่ฉันไปช่วยเว็บอื่น / คนที่มาช่วยเว็บฉัน
+  const _f = m => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const mySup = [], toMe = [];
+  rosterRows.filter((r => r.key.startsWith('duty_support_'))).forEach((r => {
+    let d; try { d = JSON.parse(r.value || '{}'); } catch (e) { return; }
+    Object.values(d || {}).forEach((info => {
+      (info.slots || []).forEach((sl => {
+        if (String(sl.id) === String(window.currentUser.id)) mySup.push({ target: info.target, start: sl.start, end: sl.end });
+        else if (mainJob && info.target === mainJob.team) toMe.push({ name: sl.name, source: info.source, start: sl.start, end: sl.end });
+      }));
+    }));
+  }));
+  mySup.sort(((a, b) => a.start - b.start)); toMe.sort(((a, b) => a.start - b.start));
+  const _supChip = (txt, strong) => `<span style="display:inline-flex;align-items:center;gap:5px;margin:2px 6px 2px 0;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:${strong ? 900 : 700};background:rgba(56,189,248,.10);border:1px solid rgba(56,189,248,.4);color:light-dark(#0369a1,#7dd3fc)">${txt}</span>`;
+  const supLine = (mySup.length || toMe.length) ? `<div style="margin-top:8px;display:flex;flex-wrap:wrap;align-items:center;gap:2px">
+      ${mySup.length ? `<span style="font-size:11px;color:var(--k-mute);margin-right:4px">🤝 ไปช่วย</span>${mySup.map((x => _supChip(`${window.escapeHtml(x.target)} <b>${_f(x.start)}–${_f(x.end)}</b>`, true))).join('')}` : ''}
+      ${toMe.length ? `<span style="font-size:11px;color:var(--k-mute);margin:0 4px 0 ${mySup.length ? 8 : 0}px">มาช่วยเว็บฉัน</span>${toMe.map((x => _supChip(`${window.escapeHtml(x.name)} <b>${_f(x.start)}–${_f(x.end)}</b>`, false))).join('')}` : ''}
+    </div>` : '';
+  const jobsSub = (jobs.length ? '' : 'หัวหน้ายังไม่ได้จัดเวรวันนี้ หรือคุณไม่อยู่ในตาราง') + roomLine + supLine + yLine;
   const _impChip = x => `<span style="display:inline-flex;align-items:center;gap:6px;margin:3px 8px 3px 0;padding:6px 12px 6px 10px;border-radius:10px;font-size:13.5px;font-weight:800;background:${x.role === 'หลัก' ? 'rgba(16,185,129,.14)' : 'rgba(56,189,248,.12)'};color:${x.role === 'หลัก' ? 'var(--k-green-tx)' : 'light-dark(#0369a1,#7dd3fc)'};border:1px solid ${x.role === 'หลัก' ? 'rgba(16,185,129,.45)' : 'rgba(56,189,248,.45)'}"><span class="material-icons" style="font-size:16px">${x.role === 'หลัก' ? 'star' : 'support_agent'}</span>${_mtEsc(x.task)}<span style="font-size:10px;font-weight:900;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.14)">${x.role}</span>${x.locked ? '<span title="หน้าที่ประจำ (ล็อกไว้ทุกวัน)" style="font-size:12px">🔒</span>' : ''}${x.shift && x.shift !== effShift ? `<span style="font-size:10px;color:var(--k-mute)">${_mtEsc(window.shiftShort ? window.shiftShort(x.shift) : x.shift)}</span>` : ''}</span>`;
   const impVal = impMine.length ? impMine.map(_impChip).join('') : '<span style="font-size:13.5px;color:var(--k-tx3);font-weight:700">วันนี้ไม่มีหน้าที่พิเศษ</span>';
   const impSub = impMine.length ? `${impMine.length} งาน${impMine.some((x => x.locked)) ? ' · 🔒 = หน้าที่ประจำ ทำทุกวัน' : ''}` : 'ถ้าหัวหน้ามอบหมายงานพิเศษ (เช่น โพสเทเลแกรม เช็คชื่อ) จะขึ้นที่นี่';
