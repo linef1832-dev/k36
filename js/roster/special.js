@@ -154,6 +154,8 @@
   };
 
   // ---- วาดกล่อง
+  // วาดใหม่ทั้งหน้า (กล่อง + คอลัมน์หน้าที่พิเศษในตาราง) ทุกครั้งที่ข้อมูลเปลี่ยน — ไม่ให้ตารางค้างภาพเก่า
+  const repaint = () => { if (typeof window.rosterRender === 'function') window.rosterRender(); else window.rsImpRender(); };
   window.rsImpRender = function() {
     const box = $('rosterSpecial');
     if (!box) return;
@@ -197,9 +199,9 @@
     box.innerHTML = `
       <div class="rsp-head">
         <span class="rsp-ic"><span class="material-icons">star</span></span>
-        <div><div class="ttl">หน้าที่ประจำ / พิเศษ</div><div class="sub">${sum}${ruleTxt && isAdmin ? ' · ' + ruleTxt : ''}${auto && isAdmin ? ' · สุ่มใหม่อัตโนมัติเมื่อบันทึกจัดหน้าที่หลัก' : ''}</div></div>
+        <div><div class="ttl">หน้าที่ประจำ / พิเศษ</div><div class="sub">${sum}${ruleTxt && isAdmin ? ' · ' + ruleTxt : ''}${auto && isAdmin ? ' · สุ่มอัตโนมัติเมื่อกดจัดหน้าที่หลัก' : ''}</div></div>
         <span class="sp"></span>
-        ${isAdmin ? `${auto ? `<button type="button" class="rs-btn sm" onclick="rsImpRandom()" title="${R.keep ? 'เติมคนให้ครบทุกงาน (ไม่ลบคนที่ใส่ไว้แล้ว)' : 'ล้างแล้วสุ่มใหม่ทั้งชุด (คน 🔒 ยังอยู่)'}"><span class="material-icons">casino</span>สุ่มลงงาน</button>` : ''}<button type="button" class="rs-btn sm primary" onclick="rsImpAdd()"><span class="material-icons">add</span>เพิ่มงาน</button>` : ''}
+        ${isAdmin ? `${auto ? `<button type="button" class="rs-btn sm" onclick="rsImpRandom()" title="${R.keep ? 'เติมคนให้ครบทุกงาน (ไม่ลบคนที่ใส่ไว้แล้ว)' : 'ล้างแล้วสุ่มใหม่ทั้งชุด (คน 🔒 ยังอยู่)'}"><span class="material-icons">casino</span>สุ่มลงงาน</button>` : ''}${Object.keys(I.assign).length ? `<button type="button" class="rs-btn sm" onclick="rsImpClearAll()" title="เอาคนออกจากทุกงาน (คน 🔒 ยังอยู่)"><span class="material-icons">backspace</span>ล้างทั้งหมด</button>` : ''}<button type="button" class="rs-btn sm primary" onclick="rsImpAdd()"><span class="material-icons">add</span>เพิ่มงาน</button>` : ''}
       </div>
       ${tasks.length ? `<div class="rsp-grid">${cards}</div>` : `<div class="rsp-empty">ยังไม่มีงานประจำของแผนกนี้ในกะนี้${isAdmin ? ' — กด "เพิ่มงาน" แล้วค่อย "สุ่มลงงาน" หรือเลือกคนเอง' : ''}</div>`}`;
   };
@@ -260,7 +262,7 @@
       if (!added.length) return Swal().fire('มีอยู่แล้ว', `งาน "${esc(f.name)}" มีอยู่ใน ${skipped.join(' และ ')} แล้ว`, 'info');
       await upsert(ups);
       await log(`เพิ่มงาน "${f.name}" (หลัก ${f.counts.main} · ซัพ ${f.counts.support}) ใน ${added.join(', ')}`);
-      window.rsImpRender();
+      repaint();
       toast(`เพิ่ม "${f.name}" แล้ว${skipped.length ? ` (${skipped.join(', ')} มีอยู่แล้ว)` : ''}`);
     } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
   };
@@ -316,7 +318,7 @@
       if (!sameCnt) parts.push(`จำนวน หลัก ${f.counts.main} · ซัพ ${f.counts.support}`);
       if (cut.length) parts.push(`ปลด ${cut.join(', ')}`);
       await log(`แก้ไขงาน: ${parts.join(' · ')}`);
-      window.rsImpRender();
+      repaint();
       toast('แก้ไขแล้ว' + (cut.length ? ` (ปลดออก: ${cut.join(', ')})` : ''));
     } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); window.rsImpLoad().then(window.rsImpRender); }
   };
@@ -332,7 +334,7 @@
     try {
       await upsert([ { key: k.list, value: JSON.stringify(I.list) }, { key: k.assign, value: JSON.stringify(I.assign) }, { key: k.lock, value: JSON.stringify(I.lock) }, { key: k.cfg, value: JSON.stringify(I.cfg) } ]);
       await log(`ลบงาน "${task}"${had.main.length || had.support.length ? ` (ปลด ${[ ...had.main, ...had.support ].join(', ')})` : ''}`);
-      window.rsImpRender();
+      repaint();
       toast(`ลบ "${task}" แล้ว`);
     } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
   };
@@ -346,7 +348,7 @@
     if (pruneLocks(task)) rows.push({ key: k.lock, value: JSON.stringify(I.lock) });
     await upsert(rows);
     if (detail) await log(detail);
-    window.rsImpRender();
+    repaint();
   }
 
   // ---- เลือกคน
@@ -386,6 +388,35 @@
     catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
   };
 
+  // ---- ล้างทั้งหมด (ยกเว้น 🔒): เอาคนออกจากทุกงาน ไม่สุ่ม
+  window.rsImpClearAll = async function() {
+    if (denied()) return;
+    const k = keys();
+    const before = Object.keys(I.assign).length;
+    if (!before) return;
+    let removed = 0, kept = 0;
+    const next = {};
+    Object.keys(I.assign).forEach((task => {
+      const cur = normTeam(I.assign[task]) || { main: [], support: [] };
+      const lk = normTeam(I.lock[task]) || { main: [], support: [] };
+      const main = cur.main.filter((n => lk.main.includes(n)));
+      const support = cur.support.filter((n => lk.support.includes(n)));
+      removed += (cur.main.length - main.length) + (cur.support.length - support.length);
+      kept += main.length + support.length;
+      const t = normTeam({ main: main, support: support });
+      if (t) next[task] = t;
+    }));
+    if (!removed) { Swal().fire('ไม่มีอะไรให้ล้าง', 'ทุกคนที่อยู่ในงานตอนนี้ถูกล็อกไว้', 'info'); return; }
+    const a = await Swal().fire({ icon: 'warning', title: 'ล้างหน้าที่พิเศษทั้งหมด?', html: `เอาคนออก <b>${removed}</b> คน จากทุกงานของ ${esc(k.dept)} ${esc(k.shift)} ${esc(k.date)}${kept ? `<br><span style="color:var(--k-mute)">คนล็อก 🔒 ${kept} คน ยังอยู่ที่เดิม</span>` : ''}`, showCancelButton: true, confirmButtonText: 'ล้างเลย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#ef4444' });
+    if (!a.isConfirmed) return;
+    I.assign = next;
+    try {
+      await upsert([ { key: k.assign, value: JSON.stringify(I.assign) } ]);
+      await log(`ล้างหน้าที่พิเศษทั้งหมด (เอาออก ${removed} คน${kept ? `, ล็อกคงอยู่ ${kept} คน` : ''})`);
+    } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
+    repaint();
+  };
+
   // ---- 🔒 ล็อก / ปลดล็อก
   window.rsImpLock = async function(task, role, name) {
     if (denied()) return;
@@ -402,7 +433,7 @@
     try {
       await upsert([ { key: k.lock, value: JSON.stringify(I.lock) } ]);
       await log(`${msg} — งาน "${task}" [${roleLb}]`);
-      window.rsImpRender();
+      repaint();
       toast(msg);
     } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
   };
@@ -489,7 +520,7 @@
       const lines = tasks.map((t => { const tm = normTeam(I.assign[t]); return tm ? `${t}: ${tm.main.join(', ') || '-'}${tm.support.length ? ' (ซัพ ' + tm.support.join(', ') + ')' : ''}` : `${t}: -`; }));
       await log(`${fresh ? 'สุ่มใหม่ทั้งชุด' : 'สุ่มลงงาน'}${silent ? ' (พร้อมจัดหน้าที่หลัก)' : ''}: เพิ่มหลัก ${mainAdded} · ซัพ ${supAdded + coverAdded}${repeats.length ? ' · ซ้ำงานเดิม: ' + repeats.join(', ') : ''} → ${lines.join(' | ')}`);
     } catch (e) { if (!silent) Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); return null; }
-    window.rsImpRender();
+    repaint();
     const res = { mainAdded, supAdded, coverAdded, shortMain, shortSup, noMain: noMain.length, repeats, gap, total };
     if (silent) return res;
     const sum = `เพิ่มหลัก ${mainAdded} · ซัพ ${supAdded + coverAdded} คน` + (repeats.length ? `<div class="rsp-note" style="margin-top:8px;text-align:left">คนไม่พอ ต้องให้ทำงานเดิมซ้ำ (ทำใน ${gap} วันล่าสุด):<br><b>${repeats.map(esc).join('<br>')}</b></div>` : '');

@@ -187,6 +187,7 @@
     return !!(u.username && m.username && String(u.username).toLowerCase() === String(m.username).toLowerCase());
   }
 
+  window.rosterRender = function() { try { render(); } catch (e) { console.warn('[roster] render', e); } };
   window.rosterIsAdmin = function() {
     const p = id => typeof window.hasUserPerm === 'function' && window.hasUserPerm(id);
     return p('roster_manage') || p('duty_manage_' + String(S.dept || window.defaultDeptId()).toLowerCase()) || p('duty_manage');
@@ -1038,8 +1039,8 @@
           <div class="ic"><span class="material-icons">casino</span></div>
           <div class="bd">
             <div class="ttl">ใช้การสุ่มหน้าที่พิเศษ</div>
-            <div class="desc">เปิด: มีปุ่ม "สุ่มลงงาน" ในกล่อง และทุกครั้งที่บันทึกจัดหน้าที่หลัก ระบบจะล้างแล้วสุ่มหน้าที่พิเศษให้ใหม่พร้อมกัน (คน 🔒 ประจำยังอยู่) · ปิด: ไม่มีปุ่มสุ่ม จัดคนเองทั้งหมด</div>
-            <div class="ex">${auto ? 'เปิดอยู่: สุ่มได้ + บันทึกจัดหน้าที่หลัก = สุ่มหน้าที่พิเศษให้ด้วย' : 'ปิดอยู่: ซ่อนปุ่มสุ่ม เลือกคนเองทีละงาน'}</div>
+            <div class="desc">เปิด: มีปุ่ม "สุ่มลงงาน" ในกล่อง และทุกครั้งที่กด "จัดหน้าที่หลัก" ระบบจะล้างแล้วสุ่มหน้าที่พิเศษให้ใหม่พร้อมกันทันที (ตอนบันทึกเติมเฉพาะที่ยังขาด) (คน 🔒 ประจำยังอยู่) · ปิด: ไม่มีปุ่มสุ่ม จัดคนเองทั้งหมด</div>
+            <div class="ex">${auto ? 'เปิดอยู่: สุ่มได้ + กดจัดหน้าที่หลัก = สุ่มหน้าที่พิเศษให้ด้วยทันที' : 'ปิดอยู่: ซ่อนปุ่มสุ่ม เลือกคนเองทีละงาน'}</div>
           </div>
           <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxSpecialAuto" ${auto ? 'checked' : ''}><i></i></label></div>
         </div>
@@ -1618,6 +1619,12 @@
     roster._summary = parts.join(' · ');
     S.draft = roster;
     render();
+    // สุ่มหน้าที่พิเศษให้เลยตอนจัด (ไม่ต้องรอบันทึก) — ใช้คนที่มาทำงานวันนี้ คนล็อกอยู่ที่เดิม
+    const tb = currentTab();
+    if (tb && tb.special !== false && tb.specialAuto !== false && typeof window.rsImpRandom === 'function') {
+      try { await window.rsImpRandom({ fresh: true, silent: true }); } catch (e) { console.warn('[roster] special on generate', e); }
+      render();
+    }
   };
 
   window.rosterDiscardDraft = function() { S.draft = null; render(); };
@@ -1793,7 +1800,7 @@
       const tb = currentTab();
       if (tb && tb.special !== false && tb.specialAuto !== false && typeof window.rsImpRandom === 'function') {
         try {
-          const r = await window.rsImpRandom({ fresh: true, silent: true });
+          const r = await window.rsImpRandom({ fresh: false, silent: true });   // เติมเฉพาะที่ยังขาด (สุ่มจริงทำไปแล้วตอนกดจัดหน้าที่หลัก)
           if (r) impMsg = `หน้าที่พิเศษ: หลัก ${r.mainAdded} · ซัพ ${r.supAdded + r.coverAdded}${r.shortMain + r.shortSup ? ` · ยังขาด ${r.shortMain + r.shortSup}` : ''}`;
         } catch (e) { console.warn('[roster] special auto', e); }
       }
