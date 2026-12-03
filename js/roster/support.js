@@ -142,12 +142,12 @@
       const ek = entryKey(info.source, info.target), w = winOf(info);
       return `<div class="rs-suprowp">
         <div class="pair"><b>${esc(info.source)}</b><span class="material-icons arr">east</span><b>${esc(info.target)}</b><span class="win">${fmt(w.start)}–${fmt(w.end)}</span><span class="n">${(info.slots || []).length} คน</span>${isAdmin ? `<button type="button" class="x" title="ลบคู่นี้" onclick="rsSupRemove('${escJ(ek)}')"><span class="material-icons">close</span></button>` : ''}</div>
-        <div class="sl">${(info.slots || []).map((s => `<span class="rs-supchip sm" title="${fmt(s.start)}–${fmt(s.end)}${s.breakMin ? ` · ชนเวลาพัก ${s.breakMin} นาที` : ''}">${esc(s.name)}<b>${fmt(s.start)}</b>${s.breakMin ? '<i class="material-icons warn">schedule</i>' : ''}</span>`)).join('')}</div>
+        <div class="sl">${(info.slots || []).map((s => `<span class="rs-supchip sm"${s.breakMin ? ` title="ชนเวลาพัก ${s.breakMin} นาที"` : ''}>${esc(s.name)}<b>${fmt(s.start)}–${fmt(s.end)}</b>${s.breakMin ? '<i class="material-icons warn">schedule</i>' : ''}</span>`)).join('')}</div>
       </div>`;
     })).join('');
     el.innerHTML = `<div class="rsp-head">
         <span class="rsp-ic sup">${ICON}</span>
-        <div><div class="ttl">ซัพพอร์ตข้ามเว็บ</div><div class="sub">${entries.length ? `${entries.length} คู่ · ชื่อ + เวลาเริ่มช่วงของแต่ละคน (ชี้ที่ชื่อเพื่อดูช่วงเต็ม)` : 'ยังไม่มี — ส่งคนจากเว็บที่มีคนไปช่วยเว็บที่ขาด ระบบแบ่งเวลาให้ผลัดกัน'}</div></div>
+        <div><div class="ttl">ซัพพอร์ตข้ามเว็บ</div><div class="sub">${entries.length ? `${entries.length} คู่ · ผลัดกันตามช่วงเวลา` : 'ยังไม่มี — ส่งคนจากเว็บที่มีคนไปช่วยเว็บที่ขาด ระบบแบ่งเวลาให้ผลัดกัน'}</div></div>
         <span class="sp"></span>
         ${isAdmin ? (locked ? `<button type="button" class="rs-btn sm" disabled title="บันทึกตารางเวรก่อน แล้วค่อยส่งคนไปช่วย"><span class="material-icons">lock</span>บันทึกตารางเวรก่อน</button>` : `<button type="button" class="rs-btn sm primary" onclick="rsSupAdd()"><span class="material-icons">add</span>ส่งคนไปช่วย</button>`) : ''}
       </div>
@@ -198,46 +198,41 @@
     const tgtOpts = T.map((t => `<option value="${esc(t)}">${esc(t)} (${staffOf(roster, t).length} คน)</option>`)).join('');
     if (!srcOpts) return Swal().fire('ไม่มีเว็บที่มีคน', '', 'info');
     const bm = breakMap(cfg);
-    // รายชื่อให้ติ๊ก (โหมดเลือกคน) — อัปเดตตามเว็บต้นทาง/ช่วงเวลา
-    const pickerHtml = (src, ws, we, nSel) => {
-      const mem = staffOf(roster, src);
-      const ranked = mem.map((u => ({ u, c: overlapMin(bm, u.username, ws, we) }))).sort(((a, b) => a.c - b.c));
-      const chosen = new Set(ranked.slice(0, Math.max(0, Math.min(mem.length, nSel))).map((x => String(x.u.id))));
-      return `<div class="row"><div><label>ส่งกี่คน</label><input id="rsSupN" class="rs-ctl" type="number" min="1" max="${mem.length}" value="${chosen.size}"></div><div><label>&nbsp;</label><div class="hint" style="margin:0;padding-top:9px">จาก ${mem.length} คน · เลือกให้คนที่พักชนช่วงนี้น้อยสุดก่อน แก้ติ๊กเองได้</div></div></div>
-        <div class="rs-suppick" id="rsSupPick">${mem.map((u => `<label><input type="checkbox" value="${esc(String(u.id))}" ${chosen.has(String(u.id)) ? 'checked' : ''}><span>${esc(u.username)}</span>${overlapMin(bm, u.username, ws, we) ? `<i>พัก ${overlapMin(bm, u.username, ws, we)} น.</i>` : ''}</label>`)).join('')}</div>`;
-    };
+    const cardsHtml = (list, sel, excl) => list.map((t => { const n = staffOf(roster, t).length; const off = t === excl; return `<button type="button" class="wc${t === sel ? ' on' : ''}${off ? ' off' : ''}" data-v="${esc(t)}" ${off ? 'disabled' : ''}><b>${esc(t)}</b><small>${n} คน</small></button>`; })).join('');
+    const srcList = T.filter((t => staffOf(roster, t).length));
+    let src0 = srcList[0] || '', tgt0 = T.find((t => t !== src0)) || '';
     const r = await Swal().fire({
       title: `<div class="rs-supttl">${ICON}ส่งคนไปช่วยเว็บอื่น</div>`,
-      html: `<div class="rs-supform">
-          <label>จากเว็บ${R.wholeWeb ? ' (คนทั้งเว็บจะผลัดกันไป)' : ''}</label><select id="rsSupSrc" class="rs-ctl">${srcOpts}</select>
-          <label>ไปช่วยเว็บ</label><select id="rsSupTgt" class="rs-ctl">${tgtOpts}</select>
-          <div class="row"><div><label>ตั้งแต่</label><input id="rsSupS" class="rs-ctl" value="${fmt(cfg.start)}" placeholder="09:00"></div><div><label>ถึง</label><input id="rsSupE" class="rs-ctl" value="${fmt(cfg.end)}" placeholder="18:00"></div></div>
-          ${R.wholeWeb ? '' : `<div id="rsSupPickBox"></div>`}
-          <div class="hint">กะ ${esc(s.shift)} อยู่ในช่วง ${fmt(cfg.start)}–${fmt(cfg.end)} · แบ่งช่วงเท่า ๆ กันให้ทุกคนที่ไป${R.avoidBreak ? ' และเลี่ยงเวลาพักของแต่ละคน' : ''}</div>
+      html: `<div class="rs-supform v3">
+          <input type="hidden" id="rsSupSrc" value="${esc(src0)}"><input type="hidden" id="rsSupTgt" value="${esc(tgt0)}">
+          <div class="sec"><label>จากเว็บ <small>${R.wholeWeb ? 'คนทั้งเว็บผลัดกันไป' : 'เลือกคนได้ด้านล่าง'}</small></label><div class="rs-webpick" id="rsSupSrcPick">${cardsHtml(srcList, src0, '')}</div></div>
+          <div class="sec"><label>ไปช่วยเว็บ</label><div class="rs-webpick" id="rsSupTgtPick">${cardsHtml(T, tgt0, src0)}</div></div>
+          <div class="row3"><div><label>ตั้งแต่</label><input id="rsSupS" class="rs-ctl" value="${fmt(cfg.start)}" placeholder="09:00"></div><div><label>ถึง</label><input id="rsSupE" class="rs-ctl" value="${fmt(cfg.end)}" placeholder="18:00"></div>${R.wholeWeb ? '<div></div>' : `<div><label>ส่งกี่คน</label><input id="rsSupN" class="rs-ctl" type="number" min="1" value="${staffOf(roster, src0).length}"></div>`}</div>
+          ${R.wholeWeb ? '' : `<div class="sec"><label>รายชื่อที่ไป <small>ระบบติ๊กคนที่พักชนช่วงนี้น้อยสุดให้ก่อน แก้เองได้</small></label><div class="rs-suppick" id="rsSupPick"></div></div>`}
+          <div class="hint">กะ${esc(window.shiftShort ? window.shiftShort(s.shift) : s.shift)} ${fmt(cfg.start)}–${fmt(cfg.end)} · แบ่งช่วงเท่ากันทุกคน${R.avoidBreak ? ' · เลี่ยงเวลาพัก' : ''}${R.noOverlap ? ' · ห้ามช่วยซ้อน' : ''}</div>
         </div>`,
-      width: 520,
+      width: 560,
       showCancelButton: true, confirmButtonText: 'ดูตัวอย่าง', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#0284c7',
       didOpen: (el) => {
-        const a = el.querySelector('#rsSupSrc'), b = el.querySelector('#rsSupTgt');
-        if (a && b && b.options.length > 1) { for (let i = 0; i < b.options.length; i++) if (b.options[i].value !== a.value) { b.selectedIndex = i; break; } }
-        if (!R.wholeWeb) {
-          const box = el.querySelector('#rsSupPickBox');
-          const win = () => { const ws = parseT(el.querySelector('#rsSupS').value, cfg), we = parseT(el.querySelector('#rsSupE').value, cfg); return { ws: ws === null ? cfg.start : ws, we: we === null ? cfg.end : we }; };
-          const draw = (n) => { const w = win(); const mem = staffOf(roster, a.value); box.innerHTML = pickerHtml(a.value, w.ws, w.we, n === undefined ? mem.length : n); };
-          draw();
-          a.addEventListener('change', (() => draw()));
-          el.querySelector('#rsSupS').addEventListener('change', (() => draw(+el.querySelector('#rsSupN').value || undefined)));
-          el.querySelector('#rsSupE').addEventListener('change', (() => draw(+el.querySelector('#rsSupN').value || undefined)));
-          box.addEventListener('input', (ev => {
-            if (ev.target.id !== 'rsSupN') return;
-            const mem = staffOf(roster, a.value), w = win();
-            const v = Math.max(1, Math.min(mem.length, parseInt(ev.target.value) || 1));
-            const ranked = mem.map((u => ({ u, c: overlapMin(bm, u.username, w.ws, w.we) }))).sort(((x, y) => x.c - y.c));
-            const chosen = new Set(ranked.slice(0, v).map((x => String(x.u.id))));
-            box.querySelectorAll('#rsSupPick input').forEach((cb => { cb.checked = chosen.has(cb.value); }));
-          }));
-          box.addEventListener('change', (ev => { if (ev.target.matches('#rsSupPick input')) { const n = box.querySelectorAll('#rsSupPick input:checked').length; const ni = box.querySelector('#rsSupN'); if (ni) ni.value = n; } }));
-        }
+        const hs = el.querySelector('#rsSupSrc'), ht = el.querySelector('#rsSupTgt');
+        const win = () => { const ws = parseT(el.querySelector('#rsSupS').value, cfg), we = parseT(el.querySelector('#rsSupE').value, cfg); return { ws: ws === null ? cfg.start : ws, we: we === null ? cfg.end : we }; };
+        const drawPick = (n) => {
+          const box = el.querySelector('#rsSupPick'); if (!box) return;
+          const mem = staffOf(roster, hs.value), w = win();
+          const ranked = mem.map((u => ({ u, c: overlapMin(bm, u.username, w.ws, w.we) }))).sort(((a, b) => a.c - b.c));
+          const cnt = Math.max(1, Math.min(mem.length, n === undefined ? mem.length : n));
+          const chosen = new Set(ranked.slice(0, cnt).map((x => String(x.u.id))));
+          box.innerHTML = mem.map((u => `<label><input type="checkbox" value="${esc(String(u.id))}" ${chosen.has(String(u.id)) ? 'checked' : ''}><span>${esc(u.username)}</span>${overlapMin(bm, u.username, w.ws, w.we) ? `<i>พัก ${overlapMin(bm, u.username, w.ws, w.we)} น.</i>` : ''}</label>`)).join('');
+          const ni = el.querySelector('#rsSupN'); if (ni) { ni.max = mem.length; ni.value = cnt; }
+        };
+        const redrawTgt = () => { el.querySelector('#rsSupTgtPick').innerHTML = cardsHtml(T, ht.value === hs.value ? '' : ht.value, hs.value); if (ht.value === hs.value) ht.value = ''; };
+        el.querySelector('#rsSupSrcPick').addEventListener('click', (ev => { const b = ev.target.closest('.wc'); if (!b || b.disabled) return; hs.value = b.dataset.v; el.querySelectorAll('#rsSupSrcPick .wc').forEach((x => x.classList.toggle('on', x === b))); redrawTgt(); drawPick(); }));
+        el.querySelector('#rsSupTgtPick').addEventListener('click', (ev => { const b = ev.target.closest('.wc'); if (!b || b.disabled) return; ht.value = b.dataset.v; el.querySelectorAll('#rsSupTgtPick .wc').forEach((x => x.classList.toggle('on', x === b))); }));
+        el.querySelector('#rsSupS').addEventListener('change', (() => drawPick(+(el.querySelector('#rsSupN') || {}).value || undefined)));
+        el.querySelector('#rsSupE').addEventListener('change', (() => drawPick(+(el.querySelector('#rsSupN') || {}).value || undefined)));
+        const ni = el.querySelector('#rsSupN'); if (ni) ni.addEventListener('input', (() => drawPick(parseInt(ni.value) || 1)));
+        const pb = el.querySelector('#rsSupPick'); if (pb) pb.addEventListener('change', (() => { const n = pb.querySelectorAll('input:checked').length; if (ni) ni.value = n; }));
+        drawPick();
       },
       preConfirm: () => {
         const g = id => (document.getElementById(id) || {}).value || '';
