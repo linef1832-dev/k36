@@ -1688,27 +1688,25 @@ window._renderMyTodayNow = async function() {
     }
     steps.push({ iso: d, txt: `เริ่มเข้า${shortOf(to)}`, c: colorOf(to), ic: iconOf(to), start: true });
     const todayIdx = steps.findIndex((x => x.iso === dateVal));
-    const headTag = todayIdx >= 0
-      ? `<span style="font-size:10.5px;font-weight:900;color:#0f172a;background:#fb923c;padding:3px 10px;border-radius:999px;white-space:nowrap">วันนี้: ${_mtEsc(steps[todayIdx].rest ? 'หยุดพัก' : steps[todayIdx].start ? 'วันแรกของ' + shortOf(to) : 'วันสุดท้ายของ' + shortOf(from))}</span>`
-      : (d > dateVal ? `<span style="font-size:10.5px;font-weight:800;color:var(--k-mute);border:1px solid var(--k-line2);padding:2px 9px;border-radius:999px;white-space:nowrap">อีก ${Math.round((new Date(d) - new Date(dateVal)) / 864e5)} วัน</span>` : '');
-    const stTag = done ? `<span style="display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:800;color:var(--k-green-tx);background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.4);padding:2px 8px;border-radius:999px"><span class="material-icons" style="font-size:12px">check_circle</span>สำเร็จแล้ว</span>` : `<span style="font-size:10.5px;font-weight:800;color:#fb923c;background:rgba(251,146,60,.12);border:1px solid rgba(251,146,60,.4);padding:2px 8px;border-radius:999px">ตั้งเวลาไว้แล้ว</span>`;
-    const rows = steps.map(((x, i) => {
-      const isT = x.iso === dateVal, past = x.iso < dateVal;
-      return `<div style="display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:10px;${isT ? 'background:rgba(251,146,60,.10);box-shadow:inset 0 0 0 1.5px #fb923c;' : ''}${past && !isT ? 'opacity:.55;' : ''}">
-            <span style="width:22px;height:22px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:${x.c}22;border:2px solid ${x.c}"><span class="material-icons" style="font-size:13px;color:${x.c}">${x.ic}</span></span>
-            <span style="font-size:13px;font-weight:900;color:var(--k-tx);min-width:92px">${_mtEsc(fmtDM(x.iso))}</span>
-            <span style="font-size:12px;font-weight:700;color:${x.start ? 'var(--k-green-tx)' : x.rest ? '#f59e0b' : 'var(--k-tx2)'}">${_mtEsc(x.txt)}</span>
-            ${isT ? '<b style="margin-left:auto;font-size:10px;color:#0f172a;background:#fb923c;padding:1px 7px;border-radius:999px">วันนี้</b>' : ''}
-        </div>${i < steps.length - 1 ? `<div style="width:2px;height:8px;margin-left:20px;background:${x.c}66"></div>` : ''}`;
-    })).join('');
-    return `<div style="margin:4px 0 10px;padding:10px 12px 8px;border-radius:14px;background:color-mix(in srgb,var(--k-panel2) 70%,transparent);border:1px solid ${todayIdx >= 0 ? '#fb923c' : colorOf(to) + '55'}">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 2px 8px">
-                <span class="material-icons" style="font-size:18px;color:${colorOf(to)}">${iconOf(to)}</span>
-                <span style="font-size:13.5px;font-weight:900;color:var(--k-tx)">สลับ${_mtEsc(shortOf(from))} → ${_mtEsc(shortOf(to))}</span>
-                ${stTag}
-                <span style="margin-left:auto">${headTag}</span>
+    const tag = todayIdx >= 0 ? `วันนี้คือ${steps[todayIdx].rest ? 'วันหยุดพัก (สลับกะ)' : steps[todayIdx].start ? 'วันแรกของกะ' + shortOf(to) : 'วันสุดท้ายของกะ' + shortOf(from)}` : (d > dateVal ? `อีก ${Math.round((new Date(d) - new Date(dateVal)) / 864e5)} วัน` : (done ? 'สำเร็จแล้ว' : ''));
+    // กล่องต่อกันแนวนอนแบบเดิม: [คืนสุดท้าย · กะเดิม] → [หยุดพัก] → [วันแรก · กะใหม่]  (ขั้นที่เป็นวันนี้ขอบส้ม)
+    const n = steps.length;
+    const box = (x, i) => {
+      const first = i === 0, last = i === n - 1, today = x.iso === dateVal;
+      const label = x.rest ? 'หยุดพัก · สลับกะ' : x.start ? 'วันแรก · กะใหม่' : (fromNight ? 'คืนสุดท้าย · กะเดิม' : 'วันสุดท้าย · กะเดิม');
+      const chip = x.rest ? 'หยุด 1 วัน' : shortOf(x.start ? to : from);
+      const radius = first ? '10px 0 0 10px' : last ? '0 10px 10px 0' : '0';
+      return `<div style="padding:7px 11px;border-radius:${radius};background:${x.c}14;border:1px solid ${today ? '#fb923c' : x.c + '66'};${last ? '' : 'border-right:none;'}${today ? 'box-shadow:inset 0 0 0 1px #fb923c;' : ''}display:flex;flex-direction:column;gap:2px;min-width:${x.rest ? 120 : 150}px;position:relative${x.iso < dateVal && !today ? ';opacity:.6' : ''}">
+            ${last ? '' : '<span style="position:absolute;right:-11px;top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:50%;background:var(--k-card);border:2px solid #fb923c;display:flex;align-items:center;justify-content:center;z-index:1"><span class="material-icons" style="font-size:13px;color:#fb923c">arrow_forward</span></span>'}
+            <span style="font-size:9.5px;font-weight:800;color:${x.c};letter-spacing:.03em;white-space:nowrap">${label}</span>
+            <span style="display:flex;align-items:center;gap:7px;white-space:nowrap"><span style="font-size:14px;font-weight:900;color:var(--k-tx);line-height:1.1">${_mtEsc(fmtDM(x.iso))}</span><span style="font-size:10.5px;font-weight:800;color:#0f172a;background:${x.c};padding:1px 7px;border-radius:5px">${_mtEsc(chip)}</span></span>
+        </div>`;
+    };
+    return `<div style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;margin:3px 0 8px">
+            <div style="display:inline-grid;grid-template-columns:repeat(${n},auto);position:relative;width:fit-content">
+                ${steps.map(box).join('')}
             </div>
-            ${rows}
+            ${tag ? (todayIdx >= 0 ? `<span style="font-size:10.5px;font-weight:800;color:#0f172a;background:#fb923c;padding:3px 10px;border-radius:999px;white-space:nowrap">${_mtEsc(tag)}</span>` : `<span style="font-size:10.5px;font-weight:800;color:${done ? 'var(--k-green-tx)' : 'var(--k-mute)'};border:1px solid ${done ? 'rgba(34,197,94,.45)' : 'var(--k-line2)'};padding:2px 9px;border-radius:999px;white-space:nowrap">${_mtEsc(tag)}</span>`) : ''}
         </div>`;
   };
   const swVal = mySwaps.length ? mySwaps.map(swapChip).join('') : 'ไม่มีการสลับกะ';
