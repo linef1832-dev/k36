@@ -20,7 +20,24 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
     
     <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;800&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons&display=block" rel="stylesheet">
+    <style>
+      /* กันไอคอนโผล่เป็นตัวหนังสือ (chevron_left, expand_more…) ตอน F5 ระหว่างฟอนต์ไอคอนยังโหลดไม่เสร็จ */
+      html:not(.icons-ready) .material-icons{ visibility:hidden; }
+    </style>
+    <script>
+      (function(){
+        var done = function(){ document.documentElement.classList.add('icons-ready'); };
+        try {
+          if (document.fonts && document.fonts.load) {
+            document.fonts.load('24px "Material Icons"').then(done, done);
+            document.fonts.ready.then(done, done);
+          } else done();
+        } catch (e) { done(); }
+        setTimeout(done, 3000);   // เผื่อฟอนต์โหลดไม่ได้ ให้โชว์อะไรสักอย่างแทนที่จะว่างตลอด
+      })();
+    </script>
     
     <script>
 window._APP_VERSION = "AP209";
