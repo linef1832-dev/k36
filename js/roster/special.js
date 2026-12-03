@@ -474,6 +474,11 @@
     const hist = gap > 0 ? await history(gap) : {};
     const fresh = opts.fresh !== undefined ? !!opts.fresh : !R.keep;
     if (fresh) I.assign = {};
+    else {
+      // โหมดเติม: เอาคนที่วันนี้ไม่มา (ลา/หยุด/สลับกะ) ออกก่อน ช่องนั้นจะได้ถูกเติมใหม่
+      const okSet = new Set(avail);
+      Object.keys(I.assign).forEach((t => { const tm = normTeam(I.assign[t]); if (!tm) { delete I.assign[t]; return; } const n = normTeam({ main: tm.main.filter((x => okSet.has(x))), support: tm.support.filter((x => okSet.has(x))) }); if (n) I.assign[t] = n; else delete I.assign[t]; }));
+    }
     applyLocks();
     const tasks = I.list.slice();
     const recent = (n, t) => { const a = hist[n] && hist[n][t]; return a ? gap + 1 - a : 0; };
