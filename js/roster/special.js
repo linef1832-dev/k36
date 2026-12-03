@@ -201,7 +201,7 @@
         <span class="rsp-ic"><span class="material-icons">star</span></span>
         <div><div class="ttl">หน้าที่ประจำ / พิเศษ</div><div class="sub">${sum}${ruleTxt && isAdmin ? ' · ' + ruleTxt : ''}${auto && isAdmin ? ' · สุ่มอัตโนมัติเมื่อกดจัดหน้าที่หลัก' : ''}</div></div>
         <span class="sp"></span>
-        ${isAdmin ? `${auto ? `<button type="button" class="rs-btn sm" onclick="rsImpRandom()" title="${R.keep ? 'เติมคนให้ครบทุกงาน (ไม่ลบคนที่ใส่ไว้แล้ว)' : 'ล้างแล้วสุ่มใหม่ทั้งชุด (คน 🔒 ยังอยู่)'}"><span class="material-icons">casino</span>สุ่มลงงาน</button>` : ''}<button type="button" class="rs-btn sm primary" onclick="rsImpAdd()"><span class="material-icons">add</span>เพิ่มงาน</button>` : ''}
+        ${isAdmin ? `${auto ? `<button type="button" class="rs-btn sm" onclick="rsImpRandom()" title="${R.keep ? 'เติมคนให้ครบทุกงาน (ไม่ลบคนที่ใส่ไว้แล้ว)' : 'ล้างแล้วสุ่มใหม่ทั้งชุด (คน 🔒 ยังอยู่)'}"><span class="material-icons">casino</span>สุ่มลงงาน</button>` : ''}${Object.keys(I.assign).length ? `<button type="button" class="rs-btn sm" onclick="rsImpClearAll()" title="เอาคนออกจากทุกงาน (คน 🔒 ยังอยู่)"><span class="material-icons">backspace</span>ล้างทั้งหมด</button>` : ''}<button type="button" class="rs-btn sm primary" onclick="rsImpAdd()"><span class="material-icons">add</span>เพิ่มงาน</button>` : ''}
       </div>
       ${tasks.length ? `<div class="rsp-grid">${cards}</div>` : `<div class="rsp-empty">ยังไม่มีงานประจำของแผนกนี้ในกะนี้${isAdmin ? ' — กด "เพิ่มงาน" แล้วค่อย "สุ่มลงงาน" หรือเลือกคนเอง' : ''}</div>`}`;
   };
@@ -386,6 +386,35 @@
     team[role] = team[role].filter((n => n !== name));
     try { await saveTeam(task, team, `ปลด ${name} ออกจาก "${task}" [${role === 'main' ? 'หลัก' : 'ซัพพอร์ต'}]`); }
     catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
+  };
+
+  // ---- ล้างทั้งหมด (ยกเว้น 🔒): เอาคนออกจากทุกงาน ไม่สุ่ม
+  window.rsImpClearAll = async function() {
+    if (denied()) return;
+    const k = keys();
+    const before = Object.keys(I.assign).length;
+    if (!before) return;
+    let removed = 0, kept = 0;
+    const next = {};
+    Object.keys(I.assign).forEach((task => {
+      const cur = normTeam(I.assign[task]) || { main: [], support: [] };
+      const lk = normTeam(I.lock[task]) || { main: [], support: [] };
+      const main = cur.main.filter((n => lk.main.includes(n)));
+      const support = cur.support.filter((n => lk.support.includes(n)));
+      removed += (cur.main.length - main.length) + (cur.support.length - support.length);
+      kept += main.length + support.length;
+      const t = normTeam({ main: main, support: support });
+      if (t) next[task] = t;
+    }));
+    if (!removed) { Swal().fire('ไม่มีอะไรให้ล้าง', 'ทุกคนที่อยู่ในงานตอนนี้ถูกล็อกไว้', 'info'); return; }
+    const a = await Swal().fire({ icon: 'warning', title: 'ล้างหน้าที่พิเศษทั้งหมด?', html: `เอาคนออก <b>${removed}</b> คน จากทุกงานของ ${esc(k.dept)} ${esc(k.shift)} ${esc(k.date)}${kept ? `<br><span style="color:var(--k-mute)">คนล็อก 🔒 ${kept} คน ยังอยู่ที่เดิม</span>` : ''}`, showCancelButton: true, confirmButtonText: 'ล้างเลย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#ef4444' });
+    if (!a.isConfirmed) return;
+    I.assign = next;
+    try {
+      await upsert([ { key: k.assign, value: JSON.stringify(I.assign) } ]);
+      await log(`ล้างหน้าที่พิเศษทั้งหมด (เอาออก ${removed} คน${kept ? `, ล็อกคงอยู่ ${kept} คน` : ''})`);
+    } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
+    repaint();
   };
 
   // ---- 🔒 ล็อก / ปลดล็อก
