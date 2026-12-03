@@ -866,6 +866,11 @@ window.saveMenuPerms = async function() {
   renderPermsTable();
 };
 
+// รหัสสิทธิ์ "เข้าหน้า" ของแต่ละหน้า (ชื่อหน้า = รหัสสิทธิ์) — ใช้กันเข้าหน้าผ่านลิงก์ #ชื่อหน้า ทั้งที่ปิดสิทธิ์
+window.pageNeedsPerm = function(pageName) {
+  if (!pageName || pageName === 'dashboard' || pageName === 'login') return false;
+  return PERM_GROUPS.some((g => g.items.some((it => !it.isSub && it.id === pageName))));
+};
 window.hasUserPerm = function(menuId) {
   if (!window.currentUser || !window.currentUser.id) return false;
   let perms = {};
@@ -894,7 +899,7 @@ window.applySidebarPermissions = async function() {
     allMenuBtns.forEach((btn => {
       const onClickAttr = btn.getAttribute('onclick') || '';
       let shouldShow = false;
-      if (onClickAttr.includes('dashboard') || onClickAttr.includes('password')) {
+      if (onClickAttr.includes("showPage('dashboard')")) {
         shouldShow = true;
       } else {
         PERM_GROUPS.forEach((group => {

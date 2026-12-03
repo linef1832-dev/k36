@@ -1618,6 +1618,16 @@ async function showPage(pageName) {
   // ถ้า F5 ค้างอยู่หน้าอื่น (เช่น จัดหน้าที่) ค่ากะจะเป็นค่าเริ่มต้น 00:00–23:59 ไปทั้งเซสชัน
   if (!window._settingsLoadedP && window.appDB && typeof window.loadSettings === 'function') window._settingsLoadedP = window.loadSettings().catch((e => console.warn('[settings] first load', e)));
   try { await Promise.all([ window.ensureTeamList().catch((() => {})), window.ensureDeptList().catch((() => {})), window._settingsLoadedP || null ]); } catch (e) {}
+  // กันเข้าหน้าที่ปิดสิทธิ์ (เช่น พิมพ์ #summary ในช่อง URL หรือกดลิงก์เก่า) — เดิมแค่ซ่อนปุ่มเมนู แต่เข้าทางลิงก์ได้
+  try {
+    const S = typeof SETTINGS !== 'undefined' ? SETTINGS : null;
+    if (S && S.dept_menu_rules && window.currentUser && window.currentUser.id && typeof window.pageNeedsPerm === 'function' && window.pageNeedsPerm(pageName) && !window.hasUserPerm(pageName)) {
+      if (window.Swal) Swal.fire({ toast: true, position: 'top-end', icon: 'warning', title: 'แผนกของคุณไม่มีสิทธิ์เข้าหน้านี้', showConfirmButton: false, timer: 2500 });
+      if (window._currentPageName === pageName || !window._currentPageName) return showPage('dashboard');
+      try { history.replaceState({ page: window._currentPageName }, '', '#' + window._currentPageName); } catch (e) {}
+      return;
+    }
+  } catch (e) {}
   window.cleanupPageSubscriptions();
   window.cleanupPageIntervals();
   try { window.dispatchEvent(new CustomEvent('k36:page-change', { detail: { from: window._currentPageName, to: pageName } })); } catch (e) {}

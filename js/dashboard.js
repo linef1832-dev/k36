@@ -150,8 +150,9 @@ window.renderShiftButtons = function(allowedShift) {
   const shifts = window.getShiftIds('dashboard');
   let hasChecked = false;
   const shiftRight = allowedShift || 'all';
-  const isAdmin = window.hasUserPerm('ds_manage') || window.hasUserPerm('admin');
-  const canViewAllShifts = isAdmin || window.hasUserPerm('dashboard_view_all_shifts');
+  // เห็น/เลือกได้ทุกกะ ตามสิทธิ์ "ลงเวลาได้ทุกกะ" เท่านั้น — เดิมใครมีสิทธิ์ "ฐานข้อมูล DS" (Discord) หรือ "เครื่องมือผู้จัดการ" ก็เห็นทุกกะด้วย
+  const canViewAllShifts = window.hasUserPerm('dashboard_view_all_shifts');
+  const isAdmin = canViewAllShifts;
   shifts.forEach(((s, index) => {
     if (!canViewAllShifts && shiftRight !== 'all' && shiftRight !== s && dutyExtra !== s) {
       return;
