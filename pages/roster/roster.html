@@ -27,6 +27,13 @@
 #rosterPage .rs-av.me{background:rgba(var(--a),.18);border-color:rgba(var(--a),.5);color:var(--k-gold-tx)}
 #rosterPage .rs-me .nm{font-size:13.5px;font-weight:900;color:var(--k-tx-strong)}
 #rosterPage .rs-me .sub{font-size:11.5px;color:var(--k-mute);margin-top:1px}
+#rosterPage .rs-me{height:96px;box-sizing:border-box}
+#rosterPage .rs-me .rs-mebody{min-width:0;flex:1;display:flex;flex-direction:column;justify-content:center}
+#rosterPage .rs-me .rs-meextra{height:24px;margin-top:4px;display:flex;align-items:center;gap:8px;overflow:hidden;white-space:nowrap}
+#rosterPage .rs-me .rs-meextra:empty{visibility:hidden}
+#rosterPage .rs-me .rs-meextra .rsp-mine{margin-top:0;flex-wrap:nowrap;flex:none}
+#rosterPage .rs-me .rs-meextra .rsp-tag.big{font-size:11px;padding:1px 8px}
+#rosterPage .rs-me .rs-meextra .rs-supmine{flex-wrap:nowrap;margin-top:0;flex:none}
 #rosterPage .rs-me .my{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--k-tx2);text-align:right}
 #rosterPage .rs-me .my .big{font-size:15px;font-weight:900;color:var(--k-tx-strong)}
 
@@ -97,24 +104,42 @@ html:not(.dark) #rosterPage .bk{color:#b45309}
 #rosterPage .rs-supchip .material-icons{font-size:12px;color:#38bdf8}
 #rosterPage .rs-supchip .warn{color:#f59e0b}
 #rosterPage .rs-suprow{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--k-line2)}
-#rosterPage .rs-supmine{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:6px}
-#rosterPage .rs-supmine .lb{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:800;color:#38bdf8}
+#rosterPage .rs-supmine{display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:6px}
+#rosterPage .rs-supmine .lb{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:800;color:#38bdf8;margin-left:4px}
 #rosterPage .rs-supmine .lb .material-icons{font-size:13px}
 #rosterPage .rs-person td .xn.sup{margin-left:4px;font-size:10.5px;padding:1px 6px}
-#rosterPage .bd em.xn.sup{background:rgba(56,189,248,.14);color:#38bdf8;font-style:normal}
+#rosterPage .bd em.xn.sup{display:inline-flex;align-items:center;gap:3px;background:rgba(56,189,248,.14);color:#38bdf8;font-style:normal;padding:0 6px}
+.rs-supico{font-size:13px;color:#38bdf8;vertical-align:middle}
+#rosterPage .bd em.xn.sup .rs-supico{font-size:11px}
+.rs-supttl{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:900;color:var(--k-tx-strong)}
+.rs-supttl .rs-supico{font-size:20px}
+.rs-supttl .arr{font-size:16px;color:var(--k-mute)}
+.rs-supsub{font-size:12px;color:var(--k-mute);margin:2px 0 10px}
+.rs-supsub b{color:var(--k-tx-strong)}
 .rs-supform{text-align:left;display:flex;flex-direction:column;gap:6px}
 .rs-supform label{font-size:11px;font-weight:800;color:var(--k-mute)}
 .rs-supform .rs-ctl{width:100%;box-sizing:border-box;background:var(--k-panel2);color:var(--k-tx-strong);border:1px solid var(--k-line2);border-radius:10px;padding:8px 10px;font-size:13px}
 .rs-supform .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .rs-supform .hint{font-size:11px;color:var(--k-mute);margin-top:2px}
-.rs-supprev{text-align:left;display:flex;flex-direction:column;gap:4px;max-height:40vh;overflow:auto}
-.rs-supprev>div{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:9px;background:var(--k-panel2);border:1px solid var(--k-line2);font-size:12.5px}
-.rs-supprev>div b{min-width:90px;color:var(--k-tx-strong)}
-.rs-supprev>div span{color:#38bdf8;font-weight:800}
-.rs-supprev>div i{margin-left:auto;font-size:10.5px;color:#f59e0b;font-style:normal}
-.rs-supwarn{margin-top:8px;font-size:11.5px;color:#f59e0b;text-align:left;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.35);border-radius:9px;padding:6px 10px}
+.rs-supprev{text-align:left;display:grid;grid-template-columns:1fr;gap:4px}
+.rs-supprev.two{grid-template-columns:1fr 1fr;gap:4px 10px}
+.rs-supprev .r{display:flex;align-items:center;gap:8px;padding:5px 9px;border-radius:9px;background:var(--k-panel2);border:1px solid var(--k-line2);font-size:12px;min-width:0}
+.rs-supprev .r b{width:78px;flex:none;color:var(--k-tx-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-supprev .r .bar{flex:1;height:6px;border-radius:999px;background:rgba(148,163,184,.18);position:relative;min-width:40px}
+.rs-supprev .r .bar i{position:absolute;top:0;bottom:0;border-radius:999px;background:#38bdf8}
+.rs-supprev .r .tm{color:#38bdf8;font-weight:800;flex:none;font-size:11.5px}
+.rs-supprev .r em{font-size:10px;color:#f59e0b;font-style:normal;flex:none}
+.rs-suppick{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;max-height:160px;overflow:auto;padding:2px}
+.rs-suppick label{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;background:var(--k-panel2);border:1px solid var(--k-line2);font-size:12px;cursor:pointer;color:var(--k-tx)}
+.rs-suppick label:has(input:checked){border-color:#38bdf8;background:rgba(56,189,248,.12)}
+.rs-suppick label input{accent-color:#38bdf8;margin:0}
+.rs-suppick label i{font-size:10px;color:#f59e0b;font-style:normal}
+.rs-supwarn{margin-top:8px;font-size:11.5px;color:#f59e0b;text-align:left;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.35);border-radius:9px;padding:6px 10px;line-height:1.6}
+.rs-supwarn.stop{color:#ef4444;background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.4)}
+#rosterPage .rs-person td .rs-supchip{margin:1px 3px 1px 0}
 #rosterPage .bd em.xn.cov{background:rgba(56,189,248,.2);color:#7dd3fc;opacity:1}
 html:not(.dark) #rosterPage .bd em.xn.cov{color:#0369a1}
+.rsx-cards .card.main{border-color:rgba(232,193,90,.5);background:rgba(232,193,90,.05)}
 .rsx-cards .card.off{opacity:.45}
 .rsx-cards .card.off .ctl{pointer-events:none}
 /* ---------- กล่องเลือกเว็บ (การ์ด 2 คอลัมน์) ---------- */
