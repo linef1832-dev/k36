@@ -596,6 +596,13 @@ async function bell_ring(rows) {
         status: 'รอยืนยัน'
       };
       // (6) เก็บแผนก/กะ ณ เวลาที่เรียก — ถ้าตารางยังไม่มีคอลัมน์ (ยังไม่รัน sql/bell_history_dept_shift.sql) ให้บันทึกแบบเดิม
+      // ตรวจว่าตารางมีคอลัมน์ department/shift ไหมด้วยการ "อ่าน" (ไม่ใช่ insert ลองผิด — ตัวดักข้อผิดพลาดกลางจะเด้งแถบแดง)
+      if (window._bellHistExtraCols == null) {
+        try {
+          const probe = await window.appDB.from('bell_history').select('department, shift').limit(1);
+          window._bellHistExtraCols = !probe.error;
+        } catch (e) { window._bellHistExtraCols = false; }
+      }
       let ins = window._bellHistExtraCols === false ? await window.appDB.from('bell_history').insert([ base ]) : await window.appDB.from('bell_history').insert([ { ...base, department: r.department || null, shift: bell_shiftOf(r) || null } ]);
       if (ins.error && window._bellHistExtraCols !== false && /column|schema cache/i.test(String(ins.error.message || ''))) {
         window._bellHistExtraCols = false;
