@@ -28,6 +28,8 @@ async function sop_openStandaloneRuleForm(editIdx) {
   const isEdit = typeof editIdx === 'number';
   const existing = isEdit ? globalStandaloneRules[editIdx] : null;
   if (isEdit && !existing) return;
+  // (3) จำข้อด้วยคีย์ ไม่ใช่ลำดับ — ระหว่างแก้มีคนเพิ่ม/ลบข้ออื่น ก็ยังบันทึกลงข้อเดิม
+  const editKey = isEdit ? window.sop_ruleKeyOf(existing) : null;
   sopRuleImagesBuffer = isEdit ? JSON.parse(JSON.stringify(existing.images || [])) : [];
   window._sopVoiceUrl = isEdit ? existing.voice_url || '' : '';
   const titleVal = isEdit ? existing.title || '' : '';
@@ -37,14 +39,14 @@ async function sop_openStandaloneRuleForm(editIdx) {
   const subgroupVal = isEdit ? existing.subgroup || '' : '';
   const categoryVal = isEdit ? existing.category || '' : globalSOPCategories[0]?.id || '';
   const pinnedVal = isEdit ? !!existing.pinned : false;
-  const categoryOptions = `\n        <option value="">-- ไม่ระบุหมวด --</option>\n        ${globalSOPCategories.map((c => `<option value="${c.id}" ${c.id === categoryVal ? 'selected' : ''}>${c.name}</option>`)).join('')}\n    `;
+  const categoryOptions = `\n        <option value="">-- ไม่ระบุหมวด --</option>\n        ${globalSOPCategories.map((c => `<option value="${sop_esc(c.id)}" ${c.id === categoryVal ? 'selected' : ''}>${sop_esc(c.name)}</option>`)).join('')}\n    `;
   const existingSubgroups = new Set;
   (globalStandaloneRules || []).forEach((r => {
     if (r.subgroup && r.subgroup.trim()) existingSubgroups.add(r.subgroup.trim());
   }));
   const subgroupOpts = `\n        <option value="">-- ไม่จัดกลุ่ม --</option>\n        ${Array.from(existingSubgroups).map((g => `<option value="${g}" ${g === subgroupVal ? 'selected' : ''}>${g}</option>`)).join('')}\n        <option value="__new__">+ เพิ่มกลุ่มใหม่...</option>\n    `;
   const colorPaletteHtml = SOP_COLOR_PALETTE.map((c => `\n        <label class="cursor-pointer relative" title="${c.name}">\n            <input type="radio" name="qaRuleColor" value="${c.val}" class="sr-only peer" ${colorVal === c.val ? 'checked' : ''}>\n            <div class="w-8 h-8 rounded-lg border-2 border-gray-300 dark:border-slate-600 peer-checked:border-slate-900 dark:peer-checked:border-white peer-checked:scale-110 transition shadow-sm" style="background: ${c.preview};"></div>\n            ${c.val === '' ? '<span class="absolute inset-0 flex items-center justify-center text-white font-black text-[8px] pointer-events-none drop-shadow">AUTO</span>' : ''}\n        </label>\n    `)).join('');
-  const formHtml = `\n        <div class="text-left space-y-3">\n            <div class="bg-orange-50 dark:bg-orange-900/20 border border-orange-300 dark:border-orange-700 rounded-xl p-3 text-xs text-slate-700 dark:text-gray-200 flex gap-2 items-start">\n                <span class="material-icons text-orange-500 text-[18px]">info</span>\n                <div>กรอกหัวข้อ → เลือกประเภท/สี/หมวด → เนื้อหา → แนบรูป (ก๊อปวาง/ลาก/อัพ) → บันทึก</div>\n            </div>\n\n            <div>\n                <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">หัวข้อกติกา <span class="text-red-500">*</span></label>\n                <input type="text" id="qaRuleTitle" value="${titleVal.replace(/"/g, '&quot;')}" placeholder="เช่น ตรวจสลิปก่อนเติม..." class="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 outline-none font-bold text-sm">\n            </div>\n\n            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">\n                <div>\n                    <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">ประเภท <span class="text-red-500">*</span></label>\n                    <div class="grid grid-cols-2 gap-1.5">\n                        <label class="flex items-center gap-1 cursor-pointer p-2 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-900/20 hover:border-emerald-500 transition has-[:checked]:bg-emerald-200 dark:has-[:checked]:bg-emerald-900/50 has-[:checked]:border-emerald-500">\n                            <input type="radio" name="qaRuleType" value="do" class="w-3 h-3 accent-emerald-500" ${typeVal === 'do' ? 'checked' : ''}>\n                            <span class="material-icons text-emerald-500 text-[14px]">check_circle</span>\n                            <span class="text-xs font-bold">ทำได้</span>\n                        </label>\n                        <label class="flex items-center gap-1 cursor-pointer p-2 rounded-lg border border-orange-300 dark:border-orange-700 bg-orange-50 dark:bg-orange-900/20 hover:border-orange-500 transition has-[:checked]:bg-orange-200 dark:has-[:checked]:bg-orange-900/50 has-[:checked]:border-orange-500">\n                            <input type="radio" name="qaRuleType" value="must" class="w-3 h-3 accent-orange-500" ${typeVal === 'must' ? 'checked' : ''}>\n                            <span class="material-icons text-orange-500 text-[14px]">priority_high</span>\n                            <span class="text-xs font-bold">ต้องทำ</span>\n                        </label>\n                        <label class="flex items-center gap-1 cursor-pointer p-2 rounded-lg border border-red-300 dark:border-red-700 bg-red-50 dark:bg-red-900/20 hover:border-red-500 transition has-[:checked]:bg-red-200 dark:has-[:checked]:bg-red-900/50 has-[:checked]:border-red-500">\n                            <input type="radio" name="qaRuleType" value="dont" class="w-3 h-3 accent-red-500" ${typeVal === 'dont' ? 'checked' : ''}>\n                            <span class="material-icons text-red-500 text-[14px]">block</span>\n                            <span class="text-xs font-bold">ห้ามทำ</span>\n                        </label>\n                        <label class="flex items-center gap-1 cursor-pointer p-2 rounded-lg border border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-900/20 hover:border-blue-500 transition has-[:checked]:bg-blue-200 dark:has-[:checked]:bg-blue-900/50 has-[:checked]:border-blue-500">\n                            <input type="radio" name="qaRuleType" value="info" class="w-3 h-3 accent-blue-500" ${typeVal === 'info' ? 'checked' : ''}>\n                            <span class="material-icons text-blue-500 text-[14px]">info</span>\n                            <span class="text-xs font-bold">หมายเหตุ</span>\n                        </label>\n                    </div>\n                </div>\n\n                <div>\n                    <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">หมวดหมู่</label>\n                    <select id="qaRuleCategory" class="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 outline-none font-bold text-sm">${categoryOptions}</select>\n                </div>\n            </div>\n\n            <div>\n                <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">หมวดหมู่ย่อย (ไม่บังคับ)</label>\n                <select id="qaRuleSubgroup" onchange="sop_onSubgroupChange(this)" class="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 outline-none font-bold text-sm">${subgroupOpts}</select>\n                <input type="text" id="qaRuleSubgroupNew" placeholder="พิมพ์ชื่อกลุ่มใหม่..." class="hidden w-full mt-1.5 p-2.5 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 outline-none text-sm">\n            </div>\n\n            <div>\n                <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">สีแถบของกติกา</label>\n                <div class="flex flex-wrap gap-1.5 p-3 bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 rounded-xl">${colorPaletteHtml}</div>\n                <div class="text-[10px] text-gray-500 mt-1">เลือก "AUTO" = ใช้สีตามประเภท</div>\n            </div>\n\n            <div>\n                <label class="flex items-center gap-2 cursor-pointer">\n                    <input type="checkbox" id="qaRulePinned" class="w-4 h-4 accent-amber-500" ${pinnedVal ? 'checked' : ''}>\n                    <span class="text-sm font-bold text-slate-700 dark:text-gray-200 flex items-center gap-1"><span class="material-icons text-amber-500 text-[16px]">push_pin</span>ปักหมุด — ให้เด้งบนสุด</span>\n                </label>\n            </div>\n\n            <div>\n                <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">รายละเอียด (ไม่บังคับ — กดที่หัวข้อเพื่อขยาย)</label>\n                <textarea id="qaRuleText" rows="5" placeholder="พิมพ์รายละเอียดเพิ่มเติม..." class="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 outline-none text-sm whitespace-pre-wrap font-medium leading-relaxed">${textVal}</textarea>\n            </div>\n\n            <div>\n                <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">รูปภาพประกอบ <span class="text-gray-400 normal-case ml-2">(ก๊อปวาง / ลากไฟล์ / กดปุ่มเลือก)</span></label>\n                <div id="qaRulePasteZone" class="border-2 border-dashed border-gray-300 dark:border-slate-600 rounded-xl p-3 bg-slate-50 dark:bg-slate-900 transition focus-within:border-orange-500 hover:border-orange-400" tabindex="0">\n                    <div class="flex gap-2 items-center mb-2">\n                        <input type="file" id="qaRuleFiles" multiple accept="image/*" class="hidden" onchange="sop_handleRuleFilesSelect(event)">\n                        <button type="button" onclick="document.getElementById('qaRuleFiles').click()" class="bg-amber-500 hover:bg-amber-400 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 shadow-sm transition active:scale-95"><span class="material-icons text-[14px]">upload</span>เลือกรูปจากคอม</button>\n                        <span class="text-[11px] text-gray-500 italic">หรือกด Ctrl+V เพื่อวางจาก clipboard / ลากรูปมาทิ้งในกล่อง</span>\n                    </div>\n                    <div id="qaRuleImagesPreview" class="grid grid-cols-3 md:grid-cols-4 gap-1.5 min-h-[60px]"></div>\n                </div>\n            </div>\n\n            \n            <div>\n                <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider flex items-center gap-1">\n                    <span class="material-icons text-[14px] text-rose-500">mic</span>เสียงอธิบาย (Voice Note) — ไม่บังคับ\n                </label>\n                <div class="border-2 border-dashed border-gray-300 dark:border-slate-600 rounded-xl p-3 bg-slate-50 dark:bg-slate-900">\n                    <div id="voiceRecorderUI">\n                        \n                    </div>\n                </div>\n            </div>\n        </div>\n    `;
+  const formHtml = `\n        <div class="text-left space-y-3">\n            <div class="bg-orange-50 dark:bg-orange-900/20 border border-orange-300 dark:border-orange-700 rounded-xl p-3 text-xs text-slate-700 dark:text-gray-200 flex gap-2 items-start">\n                <span class="material-icons text-orange-500 text-[18px]">info</span>\n                <div>กรอกหัวข้อ → เลือกประเภท/สี/หมวด → เนื้อหา → แนบรูป (ก๊อปวาง/ลาก/อัพ) → บันทึก</div>\n            </div>\n\n            <div>\n                <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">หัวข้อกติกา <span class="text-red-500">*</span></label>\n                <input type="text" id="qaRuleTitle" value="${titleVal.replace(/"/g, '&quot;')}" placeholder="เช่น ตรวจสลิปก่อนเติม..." class="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 outline-none font-bold text-sm">\n            </div>\n\n            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">\n                <div>\n                    <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">ประเภท <span class="text-red-500">*</span></label>\n                    <div class="grid grid-cols-2 gap-1.5">\n                        <label class="flex items-center gap-1 cursor-pointer p-2 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-900/20 hover:border-emerald-500 transition has-[:checked]:bg-emerald-200 dark:has-[:checked]:bg-emerald-900/50 has-[:checked]:border-emerald-500">\n                            <input type="radio" name="qaRuleType" value="do" class="w-3 h-3 accent-emerald-500" ${typeVal === 'do' ? 'checked' : ''}>\n                            <span class="material-icons text-emerald-500 text-[14px]">check_circle</span>\n                            <span class="text-xs font-bold">ทำได้</span>\n                        </label>\n                        <label class="flex items-center gap-1 cursor-pointer p-2 rounded-lg border border-orange-300 dark:border-orange-700 bg-orange-50 dark:bg-orange-900/20 hover:border-orange-500 transition has-[:checked]:bg-orange-200 dark:has-[:checked]:bg-orange-900/50 has-[:checked]:border-orange-500">\n                            <input type="radio" name="qaRuleType" value="must" class="w-3 h-3 accent-orange-500" ${typeVal === 'must' ? 'checked' : ''}>\n                            <span class="material-icons text-orange-500 text-[14px]">priority_high</span>\n                            <span class="text-xs font-bold">ต้องทำ</span>\n                        </label>\n                        <label class="flex items-center gap-1 cursor-pointer p-2 rounded-lg border border-red-300 dark:border-red-700 bg-red-50 dark:bg-red-900/20 hover:border-red-500 transition has-[:checked]:bg-red-200 dark:has-[:checked]:bg-red-900/50 has-[:checked]:border-red-500">\n                            <input type="radio" name="qaRuleType" value="dont" class="w-3 h-3 accent-red-500" ${typeVal === 'dont' ? 'checked' : ''}>\n                            <span class="material-icons text-red-500 text-[14px]">block</span>\n                            <span class="text-xs font-bold">ห้ามทำ</span>\n                        </label>\n                        <label class="flex items-center gap-1 cursor-pointer p-2 rounded-lg border border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-900/20 hover:border-blue-500 transition has-[:checked]:bg-blue-200 dark:has-[:checked]:bg-blue-900/50 has-[:checked]:border-blue-500">\n                            <input type="radio" name="qaRuleType" value="info" class="w-3 h-3 accent-blue-500" ${typeVal === 'info' ? 'checked' : ''}>\n                            <span class="material-icons text-blue-500 text-[14px]">info</span>\n                            <span class="text-xs font-bold">หมายเหตุ</span>\n                        </label>\n                    </div>\n                </div>\n\n                <div>\n                    <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">หมวดหมู่</label>\n                    <select id="qaRuleCategory" class="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 outline-none font-bold text-sm">${categoryOptions}</select>\n                </div>\n            </div>\n\n            <div>\n                <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">หมวดหมู่ย่อย (ไม่บังคับ)</label>\n                <select id="qaRuleSubgroup" onchange="sop_onSubgroupChange(this)" class="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 outline-none font-bold text-sm">${subgroupOpts}</select>\n                <input type="text" id="qaRuleSubgroupNew" placeholder="พิมพ์ชื่อกลุ่มใหม่..." class="hidden w-full mt-1.5 p-2.5 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 outline-none text-sm">\n            </div>\n\n            <div>\n                <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">สีแถบของกติกา</label>\n                <div class="flex flex-wrap gap-1.5 p-3 bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 rounded-xl">${colorPaletteHtml}</div>\n                <div class="text-[10px] text-gray-500 mt-1">เลือก "AUTO" = ใช้สีตามประเภท</div>\n            </div>\n\n            <div>\n                <label class="flex items-center gap-2 cursor-pointer">\n                    <input type="checkbox" id="qaRulePinned" class="w-4 h-4 accent-amber-500" ${pinnedVal ? 'checked' : ''}>\n                    <span class="text-sm font-bold text-slate-700 dark:text-gray-200 flex items-center gap-1"><span class="material-icons text-amber-500 text-[16px]">push_pin</span>ปักหมุด — ให้เด้งบนสุด</span>\n                </label>\n            </div>${isEdit ? '<div><label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="qaRuleMinor" class="w-4 h-4 accent-emerald-500"><span class="text-sm font-bold text-slate-700 dark:text-gray-200 flex items-center gap-1"><span class="material-icons text-emerald-500 text-[16px]">spellcheck</span>แก้เล็กน้อย (คำผิด/จัดรูปแบบ) — ไม่ต้องให้ทุกคนกดอ่านใหม่</span></label></div>' : ''}\n\n            <div>\n                <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">รายละเอียด (ไม่บังคับ — กดที่หัวข้อเพื่อขยาย)</label>\n                <textarea id="qaRuleText" rows="5" placeholder="พิมพ์รายละเอียดเพิ่มเติม..." class="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 outline-none text-sm whitespace-pre-wrap font-medium leading-relaxed">${textVal}</textarea>\n            </div>\n\n            <div>\n                <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">รูปภาพประกอบ <span class="text-gray-400 normal-case ml-2">(ก๊อปวาง / ลากไฟล์ / กดปุ่มเลือก)</span></label>\n                <div id="qaRulePasteZone" class="border-2 border-dashed border-gray-300 dark:border-slate-600 rounded-xl p-3 bg-slate-50 dark:bg-slate-900 transition focus-within:border-orange-500 hover:border-orange-400" tabindex="0">\n                    <div class="flex gap-2 items-center mb-2">\n                        <input type="file" id="qaRuleFiles" multiple accept="image/*" class="hidden" onchange="sop_handleRuleFilesSelect(event)">\n                        <button type="button" onclick="document.getElementById('qaRuleFiles').click()" class="bg-amber-500 hover:bg-amber-400 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 shadow-sm transition active:scale-95"><span class="material-icons text-[14px]">upload</span>เลือกรูปจากคอม</button>\n                        <span class="text-[11px] text-gray-500 italic">หรือกด Ctrl+V เพื่อวางจาก clipboard / ลากรูปมาทิ้งในกล่อง</span>\n                    </div>\n                    <div id="qaRuleImagesPreview" class="grid grid-cols-3 md:grid-cols-4 gap-1.5 min-h-[60px]"></div>\n                </div>\n            </div>\n\n            \n            <div>\n                <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider flex items-center gap-1">\n                    <span class="material-icons text-[14px] text-rose-500">mic</span>เสียงอธิบาย (Voice Note) — ไม่บังคับ\n                </label>\n                <div class="border-2 border-dashed border-gray-300 dark:border-slate-600 rounded-xl p-3 bg-slate-50 dark:bg-slate-900">\n                    <div id="voiceRecorderUI">\n                        \n                    </div>\n                </div>\n            </div>\n        </div>\n    `;
   const result = await Swal.fire({
     title: `<div class="text-xl font-black text-slate-800 dark:text-white flex items-center justify-center gap-2"><span class="material-icons text-${isEdit ? 'amber' : 'orange'}-500">${isEdit ? 'edit' : 'add_circle'}</span> ${isEdit ? 'แก้ไขกติกา' : 'เพิ่มกติกาใหม่'}</div>`,
     html: formHtml,
@@ -143,6 +145,7 @@ async function sop_openStandaloneRuleForm(editIdx) {
         subgroup: subgroup,
         category: category,
         pinned: pinned,
+        minor: !!(document.getElementById('qaRuleMinor') || {}).checked,
         images: [ ...sopRuleImagesBuffer ],
         voice_url: window._sopVoiceUrl || ''
       };
@@ -156,43 +159,23 @@ async function sop_openStandaloneRuleForm(editIdx) {
   });
   try {
     const authorName = currentUser && (currentUser.username || currentUser.name) || 'ผู้ใช้';
-    const nowIso = (new Date).toISOString();
+    const nowIso = sop_nowIso();
+    const v = result.value;
+    const fields = { title: v.title, text: v.text, type: v.type, color: v.color, subgroup: v.subgroup, category: v.category, pinned: v.pinned, images: v.images, voice_url: v.voice_url || '' };
     if (isEdit) {
-      globalStandaloneRules[editIdx] = {
-        ...globalStandaloneRules[editIdx],
-        title: result.value.title,
-        text: result.value.text,
-        type: result.value.type,
-        color: result.value.color,
-        subgroup: result.value.subgroup,
-        category: result.value.category,
-        pinned: result.value.pinned,
-        images: result.value.images,
-        voice_url: result.value.voice_url || '',
-        updated_at: nowIso,
-        last_editor: authorName,
-        read_by: []
-      };
+      let oldFiles = [];
+      await window.sop_patchRules((arr => {
+        const i = arr.findIndex((x => window.sop_ruleKeyOf(x) === editKey));
+        if (i === -1) throw new Error('กติกานี้ถูกลบหรือถูกแก้ไปแล้วโดยคนอื่น · รีเฟรชแล้วลองใหม่');
+        oldFiles = window.sop_filesOf(arr[i]);
+        arr[i] = { ...arr[i], ...fields, id: arr[i].id != null ? arr[i].id : 'srule_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6), updated_at: nowIso, last_editor: authorName, read_by: v.minor ? (arr[i].read_by || []) : [] };
+      }));
+      const keep = new Set(window.sop_filesOf(fields));
+      window.sop_removeStorageUrls(oldFiles.filter((u => !keep.has(u))));
     } else {
-      globalStandaloneRules.unshift({
-        id: 'srule_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
-        title: result.value.title,
-        text: result.value.text,
-        type: result.value.type,
-        color: result.value.color,
-        subgroup: result.value.subgroup,
-        category: result.value.category,
-        pinned: result.value.pinned,
-        images: result.value.images,
-        voice_url: result.value.voice_url || '',
-        read_by: [],
-        author_name: authorName,
-        last_editor: authorName,
-        created_at: nowIso,
-        updated_at: nowIso
-      });
+      const rec = { id: 'srule_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6), ...fields, read_by: [], author_name: authorName, last_editor: authorName, created_at: nowIso, updated_at: nowIso };
+      await window.sop_patchRules((arr => { arr.unshift(rec); }));
     }
-    await sop_saveStandaloneRules();
     sop_renderAllRulesPage();
     sop_updateTabCounters();
     if (!isEdit) {
@@ -237,10 +220,10 @@ window.sop_editStandaloneRule = function(idx) {
 window.sop_toggleStandalonePin = async function(idx) {
   if (!window.sopRequire(window.sopCanManage)) return;
   if (!globalStandaloneRules[idx]) return;
-  globalStandaloneRules[idx].pinned = !globalStandaloneRules[idx].pinned;
-  globalStandaloneRules[idx].updated_at = (new Date).toISOString();
+  const key = window.sop_ruleKeyOf(globalStandaloneRules[idx]);
+  const want = !globalStandaloneRules[idx].pinned;
   try {
-    await sop_saveStandaloneRules();
+    await window.sop_patchRules((arr => { const it = arr.find((x => window.sop_ruleKeyOf(x) === key)); if (!it) throw new Error('กติกานี้ถูกลบไปแล้ว'); it.pinned = want; it.updated_at = sop_nowIso(); }));
     sop_renderAllRulesPage();
     const Toast = Swal.mixin({
       toast: true,
@@ -250,7 +233,7 @@ window.sop_toggleStandalonePin = async function(idx) {
     });
     Toast.fire({
       icon: 'success',
-      title: globalStandaloneRules[idx].pinned ? '📌 ปักหมุดแล้ว' : 'เลิกปักหมุดแล้ว'
+      title: want ? '📌 ปักหมุดแล้ว' : 'เลิกปักหมุดแล้ว'
     });
   } catch (e) {
     Swal.fire('Error', e.message || 'บันทึกไม่สำเร็จ', 'error');
@@ -261,6 +244,7 @@ window.sop_deleteStandaloneRule = async function(idx) {
   if (!window.sopRequire(window.sopCanManage)) return;
   const r = globalStandaloneRules[idx];
   if (!r) return;
+  const key = window.sop_ruleKeyOf(r);
   const confirm = await Swal.fire({
     title: 'ยืนยันลบกติกาข้อนี้?',
     html: `<div class="text-left text-sm">\n                  <div class="font-bold text-slate-700 dark:text-gray-200 bg-slate-100 dark:bg-slate-900 p-3 rounded-lg border border-gray-200 dark:border-slate-700">${(r.title || '(ไม่มีหัวข้อ)').replace(/</g, '&lt;')}</div>\n                  <div class="text-gray-500 text-xs mt-2">ลบแล้วจะไม่สามารถกู้คืนได้</div>\n               </div>`,
@@ -277,8 +261,9 @@ window.sop_deleteStandaloneRule = async function(idx) {
     didOpen: () => Swal.showLoading()
   });
   try {
-    globalStandaloneRules.splice(idx, 1);
-    await sop_saveStandaloneRules();
+    let removed = null;
+    await window.sop_patchRules((arr => { const i = arr.findIndex((x => window.sop_ruleKeyOf(x) === key)); if (i === -1) return false; removed = arr.splice(i, 1)[0]; }));
+    if (removed) window.sop_removeStorageUrls(window.sop_filesOf(removed));
     sop_renderAllRulesPage();
     sop_updateTabCounters();
     Swal.fire({

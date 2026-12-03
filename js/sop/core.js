@@ -63,6 +63,43 @@ const SOP_SHIFT_OPTIONS = new Proxy([], {
 });
 window.sopNormShift = s => SOP_SHIFT_LEGACY[s] || s;
 
+// ===== ตัวช่วยบันทึกแบบปลอดภัย (อ่านล่าสุด → แก้เฉพาะข้อนั้น → เขียน) กันทับงานของแอดมินอีกคน =====
+window.sop_nowIso = () => (typeof window.serverNow === 'function' ? window.serverNow() : new Date).toISOString();
+// คีย์ประจำข้อ: มี id ใช้ id · ข้อเก่าไม่มี id ใช้ หัวข้อ+เนื้อหา+วันสร้าง
+window.sop_ruleKeyOf = r => !r ? '' : r.id != null ? 'id:' + r.id : 't:' + (r.title || '') + '|' + (r.text || '') + '|' + (r.created_at || '');
+window.sop_esc = v => typeof window.escapeHtml === 'function' ? window.escapeHtml(String(v == null ? '' : v)) : String(v == null ? '' : v).replace(/[&<>"']/g, (c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]));
+window.sop_patchArr = async function(key, mutate) {
+  const {data: data, error: error} = await appDB.from('settings').select('value').eq('key', key).maybeSingle();
+  if (error) throw error;
+  let arr = [];
+  if (data && data.value) {
+    arr = JSON.parse(data.value);
+    if (!Array.isArray(arr)) throw new Error('ข้อมูลไม่ถูกต้อง');
+  }
+  if (mutate(arr) === false) return arr;
+  const {error: e2} = await appDB.from('settings').upsert([ { key: key, value: JSON.stringify(arr) } ]);
+  if (e2) throw e2;
+  return arr;
+};
+// ลบไฟล์ใน storage (staff_images) ที่ไม่มีข้อไหนใช้แล้ว — ข้อที่ถูกคัดลอกอาจใช้ไฟล์เดียวกัน จึงเช็คก่อนลบ
+window.sop_removeStorageUrls = async function(urls) {
+  try {
+    const inUse = new Set;
+    (globalSOPData || []).forEach((r => { (r.attachments || []).forEach((a => inUse.add(a && a.url))); if (r.voice_url) inUse.add(r.voice_url); }));
+    (globalStandaloneRules || []).forEach((r => { (r.images || []).forEach((a => inUse.add(a && a.url))); if (r.voice_url) inUse.add(r.voice_url); }));
+    const paths = [ ...new Set(urls || []) ].filter((u => u && !inUse.has(u))).map((u => { const m = /\/object\/(?:public\/)?staff_images\/(.+?)(?:\?|$)/.exec(String(u)); return m ? decodeURIComponent(m[1]) : null; })).filter(Boolean);
+    if (paths.length) await appDB.storage.from('staff_images').remove(paths);
+  } catch (e) {
+    console.warn('sop storage cleanup', e);
+  }
+};
+window.sop_filesOf = r => !r ? [] : [ ...(r.attachments || []), ...(r.images || []) ].map((a => a && a.url)).concat(r.voice_url ? [ r.voice_url ] : []).filter(Boolean);
+window.sop_patchCats = async function(mutate) {
+  const arr = await window.sop_patchArr('sop_categories', mutate);
+  globalSOPCategories = arr;
+  return arr;
+};
+
 window.initSopApp = async function() {
   const hasManagePerm = typeof window.hasUserPerm === 'function' ? window.hasUserPerm('sop_manage') : false;
   const isAdmin = hasManagePerm;
@@ -134,11 +171,13 @@ window.sop_switchTab = function(tabName) {
 
 window.sop_loadCategories = async function() {
   try {
-    const {data: data} = await appDB.from('settings').select('value').eq('key', 'sop_categories').single();
+    // (1) เดิมใช้ .single() ไม่เช็ค error → เน็ตสะดุด = เขียนหมวดเริ่มต้นทับของจริง · ตอนนี้ error = หยุด ไม่เขียนอะไร
+    const {data: data, error: loadErr} = await appDB.from('settings').select('value').eq('key', 'sop_categories').maybeSingle();
+    if (loadErr) throw loadErr;
     if (data && data.value) {
       globalSOPCategories = JSON.parse(data.value);
     } else {
-      globalSOPCategories = [ {
+      const SOP_DEFAULT_CATS = [ {
         id: 'การฝาก',
         name: '💰 การฝาก',
         color: '#10b981'
@@ -159,27 +198,22 @@ window.sop_loadCategories = async function() {
         name: '📌 กฎทั่วไป',
         color: '#3b82f6'
       } ];
-      await appDB.from('settings').upsert([ {
-        key: 'sop_categories',
-        value: JSON.stringify(globalSOPCategories)
-      } ]);
+      // ยังไม่มีแถวจริงๆ → ใส่ค่าเริ่มต้น (ถ้าระหว่างนี้มีคนสร้างแล้ว ไม่ทับ)
+      await window.sop_patchCats((arr => { if (arr.length) return false; SOP_DEFAULT_CATS.forEach((c => arr.push(c))); }));
     }
-    let needsSave = false;
     const defaultColors = [ '#10b981', '#f97316', '#eab308', '#ef4444', '#3b82f6', '#a855f7', '#ec4899' ];
-    globalSOPCategories.forEach(((c, i) => {
-      if (!c.color) {
-        c.color = defaultColors[i % defaultColors.length];
-        needsSave = true;
-      }
-    }));
-    if (needsSave) await appDB.from('settings').upsert([ {
-      key: 'sop_categories',
-      value: JSON.stringify(globalSOPCategories)
-    } ]);
+    if (globalSOPCategories.some((c => !c.color))) {
+      await window.sop_patchCats((arr => {
+        let ch = false;
+        arr.forEach(((c, i) => { if (!c.color) { c.color = defaultColors[i % defaultColors.length]; ch = true; } }));
+        if (!ch) return false;
+      }));
+    }
     sop_renderCategoryDropdowns();
   } catch (e) {
     console.error('sop_loadCategories error:', e);
-    globalSOPCategories = [];
+    if (!Array.isArray(globalSOPCategories)) globalSOPCategories = [];
+    sop_renderCategoryDropdowns();
   }
 };
 
@@ -188,7 +222,7 @@ window.sop_renderCategoryDropdowns = function() {
   if (filterSelect) {
     const currentVal = filterSelect.value;
     let html = '<option value="ALL">📂 ทุกหมวดหมู่</option>';
-    globalSOPCategories.forEach((c => html += `<option value="${c.id}">${c.name}</option>`));
+    globalSOPCategories.forEach((c => html += `<option value="${sop_esc(c.id)}">${sop_esc(c.name)}</option>`));
     filterSelect.innerHTML = html;
     if (currentVal && (currentVal === 'ALL' || globalSOPCategories.some((c => c.id === currentVal)))) filterSelect.value = currentVal; else filterSelect.value = 'ALL';
   }
@@ -200,7 +234,7 @@ window.sop_renderRulesCategoryDropdown = function() {
   if (!filterSelect) return;
   const currentVal = filterSelect.value;
   let html = '<option value="ALL">📂 ทุกหมวดหมู่</option>';
-  globalSOPCategories.forEach((c => html += `<option value="${c.id}">${c.name}</option>`));
+  globalSOPCategories.forEach((c => html += `<option value="${sop_esc(c.id)}">${sop_esc(c.name)}</option>`));
   filterSelect.innerHTML = html;
   if (currentVal && (currentVal === 'ALL' || globalSOPCategories.some((c => c.id === currentVal)))) filterSelect.value = currentVal; else filterSelect.value = 'ALL';
 };
@@ -255,7 +289,7 @@ window.sop_manageCategories = function() {
   }
   function buildList() {
     if (globalSOPCategories.length === 0) return '<div class="text-center text-gray-500 text-sm py-4">ไม่มีหมวดหมู่</div>';
-    return globalSOPCategories.map(((c, idx) => `\n            <div class="bg-slate-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl mb-2 shadow-sm overflow-hidden">\n                <div class="px-3 py-2 flex justify-between items-center gap-2" style="border-left: 6px solid ${c.color || '#f97316'};">\n                    <span class="text-slate-800 dark:text-white font-bold text-sm flex-1 truncate">${c.name}</span>\n                    <button onclick="document.getElementById('sopCatPalette_${idx}').classList.toggle('hidden')" class="text-blue-400 hover:text-white bg-white dark:bg-slate-800 hover:bg-blue-500 px-2 py-1.5 rounded-lg transition shadow-sm border border-gray-200 dark:border-slate-700" title="เปลี่ยนสี"><span class="material-icons text-[16px]">palette</span></button>\n                    <button onclick="sop_deleteCategory(${idx})" class="text-red-400 hover:text-white bg-white dark:bg-slate-800 hover:bg-red-500 px-2 py-1.5 rounded-lg transition shadow-sm border border-gray-200 dark:border-slate-700" title="ลบหมวดหมู่"><span class="material-icons text-[16px]">delete</span></button>\n                </div>\n                <div id="sopCatPalette_${idx}" class="hidden px-3 py-2 border-t border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800/50">\n                    <div class="text-[10px] font-bold text-gray-500 mb-1.5 uppercase tracking-wider">เลือกสีหมวด</div>\n                    <div class="flex flex-wrap gap-1.5" data-color="${c.color || '#f97316'}" id="sopCatPaletteBtns_${idx}">\n                        ${buildPalette(c.color || '#f97316', 'color')}\n                    </div>\n                    <button onclick="sop_saveCategoryColor(${idx})" class="mt-2 w-full bg-emerald-600 hover:bg-emerald-500 text-white py-1.5 rounded-lg text-xs font-bold transition active:scale-95 shadow-sm flex items-center justify-center gap-1"><span class="material-icons text-[14px]">check</span>บันทึกสี</button>\n                </div>\n            </div>\n        `)).join('');
+    return globalSOPCategories.map(((c, idx) => `\n            <div class="bg-slate-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl mb-2 shadow-sm overflow-hidden">\n                <div class="px-3 py-2 flex justify-between items-center gap-2" style="border-left: 6px solid ${c.color || '#f97316'};">\n                    <span class="text-slate-800 dark:text-white font-bold text-sm flex-1 truncate">${sop_esc(c.name)}</span>\n                    <button onclick="document.getElementById('sopCatPalette_${idx}').classList.toggle('hidden')" class="text-blue-400 hover:text-white bg-white dark:bg-slate-800 hover:bg-blue-500 px-2 py-1.5 rounded-lg transition shadow-sm border border-gray-200 dark:border-slate-700" title="เปลี่ยนสี"><span class="material-icons text-[16px]">palette</span></button>\n                    <button onclick="sop_deleteCategory(${idx})" class="text-red-400 hover:text-white bg-white dark:bg-slate-800 hover:bg-red-500 px-2 py-1.5 rounded-lg transition shadow-sm border border-gray-200 dark:border-slate-700" title="ลบหมวดหมู่"><span class="material-icons text-[16px]">delete</span></button>\n                </div>\n                <div id="sopCatPalette_${idx}" class="hidden px-3 py-2 border-t border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800/50">\n                    <div class="text-[10px] font-bold text-gray-500 mb-1.5 uppercase tracking-wider">เลือกสีหมวด</div>\n                    <div class="flex flex-wrap gap-1.5" data-color="${c.color || '#f97316'}" id="sopCatPaletteBtns_${idx}">\n                        ${buildPalette(c.color || '#f97316', 'color')}\n                    </div>\n                    <button onclick="sop_saveCategoryColor(${idx})" class="mt-2 w-full bg-emerald-600 hover:bg-emerald-500 text-white py-1.5 rounded-lg text-xs font-bold transition active:scale-95 shadow-sm flex items-center justify-center gap-1"><span class="material-icons text-[14px]">check</span>บันทึกสี</button>\n                </div>\n            </div>\n        `)).join('');
   }
   window.renderSopManageCatHtml = buildList;
   const initialPaletteHtml = buildPalette('#f97316', 'newcatcolor');
@@ -278,13 +312,11 @@ window.sop_saveCategoryColor = async function(idx) {
   if (!palette) return;
   const newColor = palette.dataset.color;
   if (!newColor || !globalSOPCategories[idx]) return;
-  globalSOPCategories[idx].color = newColor;
-  const _saveRes286 = await appDB.from('settings').upsert([ {
-    key: 'sop_categories',
-    value: JSON.stringify(globalSOPCategories)
-  } ]);
-  if (_saveRes286 && _saveRes286.error) {
-    Swal.fire('บันทึกไม่สำเร็จ', String(_saveRes286.error.message || _saveRes286.error), 'error');
+  const catId = globalSOPCategories[idx].id;
+  try {
+    await window.sop_patchCats((arr => { const c = arr.find((x => x.id === catId)); if (!c) return false; c.color = newColor; }));
+  } catch (e) {
+    Swal.fire('บันทึกไม่สำเร็จ', String(e.message || e), 'error');
     return;
   }
   document.getElementById('sopCatListContainer').innerHTML = window.renderSopManageCatHtml();
@@ -306,21 +338,14 @@ window.sop_addCategory = async function() {
   Swal.resetValidationMessage();
   const palette = document.getElementById('sopNewCatPalette');
   const color = palette && palette.dataset.newcatcolor || '#f97316';
-  globalSOPCategories.push({
-    id: id,
-    name: val,
-    color: color
-  });
   input.value = '';
-  document.getElementById('sopCatListContainer').innerHTML = window.renderSopManageCatHtml();
-  const _saveRes316 = await appDB.from('settings').upsert([ {
-    key: 'sop_categories',
-    value: JSON.stringify(globalSOPCategories)
-  } ]);
-  if (_saveRes316 && _saveRes316.error) {
-    Swal.fire('บันทึกไม่สำเร็จ', String(_saveRes316.error.message || _saveRes316.error), 'error');
+  try {
+    await window.sop_patchCats((arr => { if (arr.some((c => c.id === id || c.name === val))) return false; arr.push({ id: id, name: val, color: color }); }));
+  } catch (e) {
+    Swal.fire('บันทึกไม่สำเร็จ', String(e.message || e), 'error');
     return;
   }
+  document.getElementById('sopCatListContainer').innerHTML = window.renderSopManageCatHtml();
   sop_renderCategoryDropdowns();
   sop_renderAllRulesPage();
 };
@@ -328,9 +353,13 @@ window.sop_addCategory = async function() {
 window.sop_deleteCategory = async function(idx) {
   if (!window.sopRequire(window.sopCanManage)) return;
   const cat = globalSOPCategories[idx];
-  const usedCount = globalSOPData.filter((r => r.category === cat.id)).length;
+  if (!cat) return;
+  const catId = cat.id;
+  // (9) นับทั้งขั้นตอน (SOP) และกติกา
+  const usedSop = globalSOPData.filter((r => r.category === catId)).length;
+  const usedRule = (globalStandaloneRules || []).filter((r => r.category === catId)).length;
   let warnText = `ต้องการลบหมวด "${cat.name}" ใช่หรือไม่?`;
-  if (usedCount > 0) warnText += `\n\n⚠️ มีกฎ ${usedCount} ข้อใช้หมวดนี้อยู่`;
+  if (usedSop + usedRule > 0) warnText += `\n\n⚠️ ยังมีขั้นตอน ${usedSop} ข้อ และกติกา ${usedRule} ข้อ ใช้หมวดนี้อยู่ (จะกลายเป็น "ไม่ระบุหมวด")`;
   const confirm = await Swal.fire({
     title: 'ยืนยันลบหมวดหมู่?',
     text: warnText,
@@ -342,18 +371,15 @@ window.sop_deleteCategory = async function(idx) {
     cancelButtonText: 'ยกเลิก'
   });
   if (confirm.isConfirmed) {
-    globalSOPCategories.splice(idx, 1);
-    document.getElementById('sopCatListContainer').innerHTML = window.renderSopManageCatHtml();
-    const _saveRes343 = await appDB.from('settings').upsert([ {
-      key: 'sop_categories',
-      value: JSON.stringify(globalSOPCategories)
-    } ]);
-    if (_saveRes343 && _saveRes343.error) {
-      Swal.fire('บันทึกไม่สำเร็จ', String(_saveRes343.error.message || _saveRes343.error), 'error');
+    try {
+      await window.sop_patchCats((arr => { const i = arr.findIndex((c => c.id === catId)); if (i === -1) return false; arr.splice(i, 1); }));
+    } catch (e) {
+      Swal.fire('บันทึกไม่สำเร็จ', String(e.message || e), 'error');
       return;
     }
     sop_renderCategoryDropdowns();
     sop_renderList();
+    sop_renderAllRulesPage();
   }
 };
 
@@ -369,7 +395,22 @@ window.sop_fetchData = async function(silent) {
       globalSOPData = [];
     }
     window._sopDataLoadOk = true;
-    globalSOPData.forEach((r => {
+    window.sop_normSopData(globalSOPData);
+    sop_sortData();
+    sop_renderList();
+    if (currentSopId) sop_readRule(currentSopId, true);
+    await sop_fetchStandaloneRules();
+  } catch (e) {
+    console.error('sop_fetchData error:', e);
+    window._sopDataLoadOk = false;
+    if (!Array.isArray(globalSOPData)) globalSOPData = [];
+    sop_renderList();
+    if (container && !globalSOPData.length) container.innerHTML = '<div class="text-center text-red-400 py-10 font-bold">โหลดข้อมูลไม่สำเร็จ · กดรีเฟรชหน้าอีกครั้ง</div>';
+  }
+};
+
+window.sop_normSopData = function(list) {
+    (list || []).forEach((r => {
       if (!r.priority) r.priority = 'medium';
       if (typeof r.pinned !== 'boolean') r.pinned = false;
       if (!Array.isArray(r.shifts)) r.shifts = [ 'all' ];
@@ -386,17 +427,16 @@ window.sop_fetchData = async function(silent) {
       }));
       if (!r.voice_url) r.voice_url = '';
     }));
-    sop_sortData();
-    sop_renderList();
-    if (currentSopId) sop_readRule(currentSopId, true);
-    await sop_fetchStandaloneRules();
-  } catch (e) {
-    console.error('sop_fetchData error:', e);
-    window._sopDataLoadOk = false;
-    if (!Array.isArray(globalSOPData)) globalSOPData = [];
-    sop_renderList();
-    if (container && !globalSOPData.length) container.innerHTML = '<div class="text-center text-red-400 py-10 font-bold">โหลดข้อมูลไม่สำเร็จ · กดรีเฟรชหน้าอีกครั้ง</div>';
-  }
+    return list;
+};
+// บันทึก SOP แบบ patch แล้วอัปเดตรายการในเครื่องเป็นของล่าสุด
+window.sop_patchSopData = async function(mutate) {
+  if (window._sopDataLoadOk === false) throw new Error('ยังโหลดคู่มือไม่สำเร็จ จึงยังบันทึกไม่ได้ (กันข้อมูลหาย) · รีเฟรชหน้าแล้วลองใหม่');
+  const arr = await window.sop_patchArr('sop_data', mutate);
+  globalSOPData = window.sop_normSopData(arr);
+  sop_sortData();
+  sop_updateUnreadBadge();
+  return globalSOPData;
 };
 
 window.sop_fetchStandaloneRules = async function() {
@@ -409,7 +449,18 @@ window.sop_fetchStandaloneRules = async function() {
     } else {
       globalStandaloneRules = [];
     }
-    globalStandaloneRules.forEach((r => {
+    window.sop_normRules(globalStandaloneRules);
+    sop_updateUnreadBadge();
+    if (typeof sop_updateTabCounters === 'function') sop_updateTabCounters();
+  } catch (e) {
+    window._sopStandaloneLoadOk = false;
+    if (!Array.isArray(globalStandaloneRules)) globalStandaloneRules = [];
+    sop_updateUnreadBadge();
+  }
+};
+
+window.sop_normRules = function(list) {
+    (list || []).forEach((r => {
       if (!r.color) r.color = '';
       if (!r.subgroup) r.subgroup = '';
       if (!Array.isArray(r.images)) r.images = [];
@@ -420,13 +471,14 @@ window.sop_fetchStandaloneRules = async function() {
       if (!Array.isArray(r.read_by)) r.read_by = [];
       if (!r.voice_url) r.voice_url = '';
     }));
-    sop_updateUnreadBadge();
-    if (typeof sop_updateTabCounters === 'function') sop_updateTabCounters();
-  } catch (e) {
-    window._sopStandaloneLoadOk = false;
-    if (!Array.isArray(globalStandaloneRules)) globalStandaloneRules = [];
-    sop_updateUnreadBadge();
-  }
+    return list;
+};
+window.sop_patchRules = async function(mutate) {
+  if (window._sopStandaloneLoadOk === false) throw new Error('ยังโหลดกติกาไม่สำเร็จ จึงยังบันทึกไม่ได้ (กันข้อมูลหาย) · รีเฟรชหน้าแล้วลองใหม่');
+  const arr = await window.sop_patchArr('sop_rules_standalone', mutate);
+  globalStandaloneRules = window.sop_normRules(arr);
+  sop_updateUnreadBadge();
+  return globalStandaloneRules;
 };
 
 window.sop_saveStandaloneRules = async function() {
@@ -758,22 +810,17 @@ window.sop_quickMoveCategory = async function(ruleId) {
     const oldCat = currentCatLabel;
     const newCatLabel = globalSOPCategories.find((c => c.id === result.value.newCat))?.name || result.value.newCat;
     const authorName = currentUser && (currentUser.username || currentUser.name) || 'ผู้ใช้';
-    const nowIso = (new Date).toISOString();
-    const idx = globalSOPData.findIndex((x => String(x.id) === String(ruleId)));
-    if (idx !== -1) {
-      globalSOPData[idx].category = result.value.newCat;
-      globalSOPData[idx].updated_at = nowIso;
-      globalSOPData[idx].last_editor = authorName;
-      if (!Array.isArray(globalSOPData[idx].history)) globalSOPData[idx].history = [];
-      globalSOPData[idx].history.push({
-        timestamp: nowIso,
-        editor: authorName,
-        title_before: globalSOPData[idx].title,
-        action: `ย้ายหมวด: ${oldCat} → ${newCatLabel}`
-      });
-      while (globalSOPData[idx].history.length > 5) globalSOPData[idx].history.shift();
-    }
-    await sop_saveAllData();
+    const nowIso = sop_nowIso();
+    await window.sop_patchSopData((arr => {
+      const it = arr.find((x => String(x.id) === String(ruleId)));
+      if (!it) throw new Error('กฎนี้ถูกลบไปแล้ว');
+      it.category = result.value.newCat;
+      it.updated_at = nowIso;
+      it.last_editor = authorName;
+      if (!Array.isArray(it.history)) it.history = [];
+      it.history.push({ timestamp: nowIso, editor: authorName, title_before: it.title, action: `ย้ายหมวด: ${oldCat} → ${newCatLabel}` });
+      while (it.history.length > 5) it.history.shift();
+    }));
     sop_sortData();
     sop_renderList();
     sop_updateTabCounters();

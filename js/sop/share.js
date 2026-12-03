@@ -292,20 +292,23 @@ window.sop_telegramTest = async function() {
   }
 };
 
+// (13) เช็คผลจาก Telegram ทุกครั้ง — เดิมส่งไม่ผ่านก็ขึ้นว่าสำเร็จ
+async function sop_tgPost(botToken, method, body) {
+  const res = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let j = null;
+  try { j = await res.json(); } catch (e) {}
+  if (!res.ok || j && j.ok === false) throw new Error('Telegram: ' + (j && j.description || res.status));
+  return j;
+}
+
 async function sop_sendChunkedMessage(botToken, chatId, text, parseMode = 'HTML') {
   const MAX = 4e3;
   if (text.length <= MAX) {
-    await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
+    await sop_tgPost(botToken, 'sendMessage', {
         chat_id: chatId,
         text: text,
         parse_mode: parseMode
-      })
-    });
+      });
     return;
   }
   const lines = text.split('\n');
@@ -313,17 +316,11 @@ async function sop_sendChunkedMessage(botToken, chatId, text, parseMode = 'HTML'
   for (const line of lines) {
     if ((chunk + '\n' + line).length > MAX) {
       if (chunk) {
-        await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
+        await sop_tgPost(botToken, 'sendMessage', {
             chat_id: chatId,
             text: chunk,
             parse_mode: parseMode
-          })
-        });
+          });
         await new Promise((r => setTimeout(r, 500)));
       }
       chunk = line;
@@ -332,17 +329,11 @@ async function sop_sendChunkedMessage(botToken, chatId, text, parseMode = 'HTML'
     }
   }
   if (chunk) {
-    await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
+    await sop_tgPost(botToken, 'sendMessage', {
         chat_id: chatId,
         text: chunk,
         parse_mode: parseMode
-      })
-    });
+      });
   }
 }
 
@@ -495,12 +486,8 @@ async function sop_loadGroups() {
   sop_updateGroupDropdown();
 }
 
-async function sop_saveGroups() {
-  const _saveRes494 = await appDB.from('settings').upsert([ {
-    key: 'sop_groups',
-    value: JSON.stringify(globalSopGroups)
-  } ]);
-  if (_saveRes494 && _saveRes494.error) throw new Error('บันทึกไม่สำเร็จ: ' + (_saveRes494.error.message || _saveRes494.error));
+async function sop_saveGroups(mutate) {
+  globalSopGroups = await window.sop_patchArr('sop_groups', mutate || (() => false));
   sop_updateGroupDropdown();
 }
 
@@ -508,17 +495,15 @@ window.sop_updateGroupDropdown = function() {
   const sel = document.getElementById('sopRulesGroupFilter');
   if (!sel) return;
   const cur = sel.value;
-  sel.innerHTML = '<option value="ALL">📁 ทุกกลุ่ม</option>';
-  globalSopGroups.forEach((g => {
-    sel.innerHTML += `<option value="${g}">${g}</option>`;
-  }));
-  sel.value = cur;
+  sel.innerHTML = '<option value="ALL">📁 ทุกกลุ่ม</option>' + globalSopGroups.map((g => `<option value="${sop_esc(g)}">${sop_esc(g)}</option>`)).join('');
+  // (8) กลุ่มที่เลือกอยู่ถูกลบ → กลับไป "ทุกกลุ่ม" (เดิมค่าว่าง = เหลือแต่กติกาที่ไม่มีกลุ่ม)
+  sel.value = globalSopGroups.includes(cur) ? cur : 'ALL';
 };
 
 window.sop_manageGroups = async function() {
   if (!window.sopRequire(window.sopCanManage)) return;
   await sop_loadGroups();
-  const listHtml = globalSopGroups.length > 0 ? globalSopGroups.map(((g, i) => `\n            <div class="flex items-center justify-between bg-slate-50 dark:bg-slate-800 rounded-xl px-3 py-2 border border-gray-200 dark:border-slate-700">\n                <span class="flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200">\n                    <span class="material-icons text-indigo-500 text-[18px]">folder</span>${g}\n                </span>\n                <button onclick="sop_deleteGroup(${i})" class="text-red-400 hover:text-red-600 p-1 rounded transition" title="ลบกลุ่ม">\n                    <span class="material-icons text-[16px]">delete</span>\n                </button>\n            </div>`)).join('') : '<div class="text-center text-gray-400 py-4 text-sm">ยังไม่มีกลุ่ม</div>';
+  const listHtml = globalSopGroups.length > 0 ? globalSopGroups.map(((g, i) => `\n            <div class="flex items-center justify-between bg-slate-50 dark:bg-slate-800 rounded-xl px-3 py-2 border border-gray-200 dark:border-slate-700">\n                <span class="flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200">\n                    <span class="material-icons text-indigo-500 text-[18px]">folder</span>${sop_esc(g)}\n                </span>\n                <button onclick="sop_deleteGroup(${i})" class="text-red-400 hover:text-red-600 p-1 rounded transition" title="ลบกลุ่ม">\n                    <span class="material-icons text-[16px]">delete</span>\n                </button>\n            </div>`)).join('') : '<div class="text-center text-gray-400 py-4 text-sm">ยังไม่มีกลุ่ม</div>';
   const {value: newName} = await Swal.fire({
     title: '<div class="flex items-center gap-2"><span class="material-icons text-indigo-500">folder</span> จัดการกลุ่ม</div>',
     html: `\n            <div class="text-left space-y-3">\n                <div class="space-y-2 max-h-48 overflow-y-auto">${listHtml}</div>\n                <hr class="border-gray-200 dark:border-slate-700">\n                <div class="font-bold text-sm text-slate-700 dark:text-slate-200">➕ สร้างกลุ่มใหม่</div>\n                <input id="sopNewGroupName" type="text" placeholder="ชื่อกลุ่ม เช่น K36, Jun88..." \n                    class="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-800 dark:text-white text-sm outline-none focus:border-indigo-500">\n            </div>`,
@@ -526,30 +511,14 @@ window.sop_manageGroups = async function() {
     confirmButtonText: 'สร้างกลุ่ม',
     cancelButtonText: 'ปิด',
     confirmButtonColor: '#6366f1',
-    didOpen: () => {
-      document.querySelectorAll('[onclick^="sop_deleteGroup"]').forEach((btn => {
-        btn.addEventListener('click', (async e => {
-          const idx = parseInt(btn.getAttribute('onclick').match(/\d+/)[0]);
-          globalSopGroups.splice(idx, 1);
-          try {
-            await sop_saveGroups();
-          } catch (e) {
-            return Swal.fire('บันทึกไม่สำเร็จ', String(e.message || e), 'error');
-          }
-          Swal.close();
-          sop_manageGroups();
-        }));
-      }));
-    },
     preConfirm: () => document.getElementById('sopNewGroupName')?.value?.trim() || null
   });
   if (newName) {
     if (globalSopGroups.includes(newName)) {
       return Swal.fire('มีกลุ่มนี้แล้ว', '', 'warning');
     }
-    globalSopGroups.push(newName);
     try {
-      await sop_saveGroups();
+      await sop_saveGroups((arr => { if (arr.includes(newName)) return false; arr.push(newName); }));
     } catch (e) {
       return Swal.fire('บันทึกไม่สำเร็จ', String(e.message || e), 'error');
     }
@@ -563,14 +532,21 @@ window.sop_manageGroups = async function() {
   }
 };
 
+// (2) ลบครั้งเดียว (เดิมปุ่มผูก 2 ตัวจัดการ ลบ 2 กลุ่ม) · ลบแล้วเอาชื่อกลุ่มออกจากกติกาและหมวดด้วย
 window.sop_deleteGroup = async function(idx) {
   if (!window.sopRequire(window.sopCanManage)) return;
-  globalSopGroups.splice(idx, 1);
+  const name = globalSopGroups[idx];
+  if (name == null) return;
   try {
-    await sop_saveGroups();
+    await sop_saveGroups((arr => { const i = arr.indexOf(name); if (i === -1) return false; arr.splice(i, 1); }));
+    if ((globalStandaloneRules || []).some((r => r.group === name))) await window.sop_patchRules((arr => { let ch = false; arr.forEach((r => { if (r.group === name) { r.group = ''; ch = true; } })); if (!ch) return false; }));
+    if (globalSOPCategories.some((c => c.group === name))) await window.sop_patchCats((arr => { let ch = false; arr.forEach((c => { if (c.group === name) { c.group = ''; ch = true; } })); if (!ch) return false; }));
   } catch (e) {
-    Swal.fire('บันทึกไม่สำเร็จ', String(e.message || e), 'error');
+    return Swal.fire('บันทึกไม่สำเร็จ', String(e.message || e), 'error');
   }
+  sop_renderAllRulesPage();
+  Swal.close();
+  sop_manageGroups();
 };
 
 window.sop_moveToGroup = async function(idx) {
@@ -598,12 +574,10 @@ window.sop_moveToGroup = async function(idx) {
     confirmButtonColor: '#6366f1'
   });
   if (selectedGroup !== undefined) {
-    const prevGroup = r.group;
-    r.group = selectedGroup || '';
+    const key = window.sop_ruleKeyOf(r);
     try {
-      await sop_saveStandaloneRules();
+      await window.sop_patchRules((arr => { const it = arr.find((x => window.sop_ruleKeyOf(x) === key)); if (!it) throw new Error('กติกานี้ถูกลบไปแล้ว'); it.group = selectedGroup || ''; }));
     } catch (e) {
-      r.group = prevGroup;
       return Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error');
     }
     sop_renderAllRulesPage();
@@ -641,13 +615,10 @@ window.sop_moveCategoryToGroup = async function(catId) {
     confirmButtonColor: '#6366f1'
   });
   if (selectedGroup !== undefined) {
-    cat.group = selectedGroup || '';
-    const _saveRes627 = await appDB.from('settings').upsert([ {
-      key: 'sop_categories',
-      value: JSON.stringify(globalSOPCategories)
-    } ]);
-    if (_saveRes627 && _saveRes627.error) {
-      Swal.fire('บันทึกไม่สำเร็จ', String(_saveRes627.error.message || _saveRes627.error), 'error');
+    try {
+      await window.sop_patchCats((arr => { const c = arr.find((x => x.id === catId)); if (!c) throw new Error('หมวดนี้ถูกลบไปแล้ว'); c.group = selectedGroup || ''; }));
+    } catch (e) {
+      Swal.fire('บันทึกไม่สำเร็จ', String(e.message || e), 'error');
       return;
     }
     sop_renderAllRulesPage();
