@@ -517,7 +517,10 @@
     const total = mainAdded + coverAdded + supAdded;
     if (!silent && total === 0) {
       if (shortMain + shortSup > 0) return Swal().fire('คนไม่พอ', `ยังขาด หลัก ${shortMain} · ซัพ ${shortSup} ตำแหน่ง แต่ไม่มีคนเหลือให้สุ่มแล้ว`, 'info');
-      return Swal().fire('ครบแล้ว', 'ทุกงานมีคนครบตามจำนวนที่ตั้งไว้', 'info');
+      // ครบแล้วในโหมด "เติมเฉพาะที่ขาด" → เสนอสุ่มใหม่ทั้งชุดให้เลย ไม่ต้องไปกดล้างก่อน
+      const a2 = await Swal().fire({ icon: 'info', title: 'ครบแล้ว', html: 'ทุกงานมีคนครบตามจำนวนที่ตั้งไว้<br><span style="color:var(--k-mute);font-size:12px">แท็บนี้ตั้ง "กดสุ่มแล้วเติมเฉพาะที่ขาด" ไว้ เลยไม่ล้างคนเดิม</span>', showCancelButton: true, confirmButtonText: 'สุ่มใหม่ทั้งชุด (คน 🔒 ยังอยู่)', cancelButtonText: 'ปิด', confirmButtonColor: '#6366f1' });
+      if (a2.isConfirmed) return window.rsImpRandom({ fresh: true });
+      return null;
     }
     tasks.forEach((t => { const n = normTeam(teams[t]); if (n) I.assign[t] = n; else delete I.assign[t]; }));
     repaint();   // โชว์ผลทันที — บันทึกลง DB + log ตามหลังเบื้องหลัง
