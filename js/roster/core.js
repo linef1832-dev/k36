@@ -687,7 +687,8 @@
       }
       mb.classList.remove('hidden');
       const mineImp = typeof window.rsImpMyHtml === 'function' ? window.rsImpMyHtml(m.username) : '';
-      mb.innerHTML = `<span class="rs-av me">${esc(initials(m.username))}</span><div><div class="nm">${esc(m.username)}</div><div class="sub">งานของฉัน · ${esc(fmtDate(S.date))} · ${esc(S.shift)}</div>${mineImp}</div><div class="my"><div>${right}</div></div>`;
+      const mineSup = typeof window.rsSupMyHtml === 'function' ? window.rsSupMyHtml(m.id, myTeam) : '';
+      mb.innerHTML = `<span class="rs-av me">${esc(initials(m.username))}</span><div><div class="nm">${esc(m.username)}</div><div class="sub">งานของฉัน · ${esc(fmtDate(S.date))} · ${esc(S.shift)}</div>${mineImp}${mineSup}</div><div class="my"><div>${right}</div></div>`;
     } else mb.classList.add('hidden');
     if (typeof window.rsImpRender === 'function') window.rsImpRender();
     if (typeof window.rsSupRender === 'function') window.rsSupRender();
@@ -819,7 +820,7 @@
         <td><div class="p"${nameClick}><span class="rs-av${isMe(u) ? ' me' : ''}">${esc(initials(u.username))}</span><div><b>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}</b><small>${sub}</small></div></div></td>
         <td><span class="bd bd-sh">${esc(shNow.replace('กะ', '') || '-')}</span>${swapped ? ' <span class="dim" style="font-size:11px">สลับมา</span>' : ''}</td>
         <td>${stBadge}</td>
-        <td>${job}</td>
+        <td>${job}${typeof window.rsSupTagsOf === 'function' ? window.rsSupTagsOf(u.id) : ''}</td>
         ${SPC ? `<td>${(typeof window.rsImpTagsOf === 'function' && window.rsImpTagsOf(u.username)) || '<span class="dim">—</span>'}</td>` : ''}
         ${roomCell}
         ${useSecondary() ? `<td>${(() => { if (!team) return '<span class="dim">—</span>'; const e = userEntry(roster, uid); const st = e && e.secondary_team; if (st) return `<span class="bd bd-sec${admin ? ' click' : ''}"${admin ? ` onclick="rosterSetSecondary('${esc(uid)}')"` : ''}>${esc(st)}</span>`; return admin ? `<span class="add" onclick="rosterSetSecondary('${esc(uid)}')">+ เลือก</span>` : '<span class="dim">—</span>'; })()}</td>` : ''}

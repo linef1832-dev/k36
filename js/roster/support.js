@@ -97,6 +97,15 @@
   window.rsSupTagsOf = function(uid) {
     return window.rsSupForUser(uid).map((x => `<em class="xn sup" title="ไปช่วย ${esc(x.target)}">🤝 ${esc(x.target)} ${fmt(x.start)}–${fmt(x.end)}</em>`)).join('');
   };
+  // กล่อง "งานของฉัน" ด้านบน: ไปช่วยเว็บไหนช่วงไหน + ใครมาช่วยเว็บฉัน
+  window.rsSupMyHtml = function(uid, myTeam) {
+    if (!enabled()) return '';
+    const mine = window.rsSupForUser(uid);
+    const toMe = myTeam ? window.rsSupForTarget(myTeam).filter((x => String(x.id) !== String(uid))) : [];
+    if (!mine.length && !toMe.length) return '';
+    const chip = (t, strong) => `<span class="rs-supchip"${strong ? ' style="font-weight:900"' : ''}>${t}</span>`;
+    return `<div class="rs-supmine">${mine.length ? `<span class="lb"><span class="material-icons">handshake</span>ไปช่วย</span>${mine.map((x => chip(`${esc(x.target)} <b>${fmt(x.start)}–${fmt(x.end)}</b>`, true))).join('')}` : ''}${toMe.length ? `<span class="lb"${mine.length ? ' style="margin-left:10px"' : ''}><span class="material-icons">groups</span>มาช่วย ${esc(myTeam)}</span>${toMe.map((x => chip(`${esc(x.name)} <b>${fmt(x.start)}–${fmt(x.end)}</b>`, false))).join('')}` : ''}</div>`;
+  };
   window.rsSupRowHtml = function(team) {
     const list = window.rsSupForTarget(team);
     if (!list.length) return '';
