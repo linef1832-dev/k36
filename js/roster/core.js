@@ -134,6 +134,27 @@
     return m;
   }
   function useSecondary() { const t = currentTab(); return !!(t && t.secondary) && !useMulti(); }
+  // โชว์เว็บรองในตาราง: เปิดสวิตช์ "หน้าที่รอง" หรือเปิด "มุมมองตาราง" (ตารางติ๊ก S ได้ → ต้องเห็นในมุมมองอื่นด้วย)
+  // มุมมองที่แท็บนี้เปิดไว้ (อย่างน้อย 1 เสมอ)
+  function viewsOn() {
+    const t = currentTab() || {};
+    const out = [];
+    if (t.viewWeb !== false) out.push('web');
+    if (t.viewPerson !== false) out.push('person');
+    if (t.matrix) out.push('matrix');
+    return out.length ? out : [ 'web' ];
+  }
+  function showSecondary() { const t = currentTab(); return useSecondary() || (!!(t && t.matrix) && !useMulti()); }
+  // เว็บรองทั้งหมดของคน (มุมมองตารางติ๊กได้หลายเว็บ) = คีย์ duty_multi_sup_* + secondary_team ในตารางเวร
+  function supsOfUser(roster, uid) {
+    const out = [];
+    const live = (typeof window.rsMxSupsMap === 'function' && window.rsMxSupsMap()) || S.sups || {};
+    (live[String(uid)] || []).forEach((w => { if (w && !out.includes(w)) out.push(w); }));
+    const e = userEntry(roster, uid);
+    if (e && e.secondary_team && !out.includes(e.secondary_team)) out.push(e.secondary_team);
+    return out.filter((w => teams().includes(w)));
+  }
+  window.rsSupsOfUser = function(uid) { return supsOfUser(current() || {}, uid); };
   function teamsOfUser(roster, uid) { return teams().filter((t => ((roster && roster[t]) || []).some((x => !isPh(x) && String(x.id) === String(uid))))); }
   function currentTab() { return (S.tabs || DEFAULT_TABS)[S.tabIdx] || (S.tabs || DEFAULT_TABS)[0]; }
   function normalizeTabs(raw) {
@@ -147,6 +168,9 @@
       groupCover: !!(t && t.groupCover),   // เว็บที่ขาด ให้คนในกลุ่มเว็บร่วม (ห้องดิสเดียวกัน) ดูแทน
       rooms: !!(t && t.rooms),             // จัดเว็บลงห้อง Discord ตอนบันทึก (เฉลี่ยคนต่อห้อง)
       support: !!(t && t.support),         // ซัพพอร์ตข้ามเว็บ: ส่งคนทั้งเว็บไปช่วยอีกเว็บ ผลัดกันตามช่วงเวลา
+      matrix: !!(t && t.matrix),           // มุมมองตาราง (คลิกช่องสลับ หลัก/รอง บันทึกทันที)
+      viewWeb: !(t && t.viewWeb === false),     // เปิด/ปิดมุมมอง "ตามเว็บ"
+      viewPerson: !(t && t.viewPerson === false), // เปิด/ปิดมุมมอง "ตามรายชื่อ"
       supportRules: normSupportRules(t && t.supportRules),
       roomNames: Array.isArray(t && t.roomNames) ? t.roomNames.map((x => String(x).trim())).filter(Boolean) : [],
       special: !(t && t.special === false),          // กล่องหน้าที่ประจำ/พิเศษ (ค่าเริ่มต้นเปิด)
@@ -195,6 +219,18 @@
   }
 
   window.rosterRender = function() { try { render(); } catch (e) { console.warn('[roster] render', e); } };
+  // ---- ของกลางให้มุมมองตาราง (roster/matrix.js) ใช้
+  window.rsCtx = function() {
+    return {
+      teams: teams(), dept: S.dept, shift: S.shift, date: S.date,
+      rosterKey: rosterKey(), supKey: typeof window.dutyMultiSupKey === 'function' ? window.dutyMultiSupKey(S.dept, S.date, S.shift) : '',
+      active: S.active || [], leaves: S.leaves, leaveByUser: S.leaveByUser || {}, shiftToday: S.shiftToday || {},
+      saved: S.saved, draft: S.draft, breaks: S.breaks || {}, statusLabel: STATUS_LB,
+      tab: currentTab(), admin: window.rosterIsAdmin(), me: me()
+    };
+  };
+  window.rsSetSaved = function(next) { S.saved = next; S.cache = {}; };
+  window.rsBreaksOf = function(username) { return breaksOf(username); };
   window.rosterIsAdmin = function() {
     const p = id => typeof window.hasUserPerm === 'function' && window.hasUserPerm(id);
     return p('roster_manage') || p('duty_manage_' + String(S.dept || window.defaultDeptId()).toLowerCase()) || p('duty_manage');
@@ -215,6 +251,7 @@
     for (let i = 1; i <= 30; i++) keys.push(`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`);
     if (typeof window.rsImpKeys === 'function') keys.push(...window.rsImpKeys());
     if (typeof window.rsSupKeys === 'function') keys.push(...window.rsSupKeys());
+    if (typeof window.dutyMultiSupKey === 'function') keys.push(window.dutyMultiSupKey(S.dept, S.date, S.shift));
     return keys;
   }
   async function fetchAll() {
@@ -329,6 +366,7 @@
     else if (gapRaw && typeof gapRaw === 'object' && gapRaw[S.dept] !== undefined) S.gap = parseInt(gapRaw[S.dept]);
     if (isNaN(S.gap) || S.gap < 0) S.gap = 3;
     S.quota = normalizeQuota(parse(row(quotaKey()), null));
+    try { const mk = typeof window.dutyMultiSupKey === 'function' ? window.dutyMultiSupKey(S.dept, S.date, S.shift) : ''; const mr = mk ? row(mk) : null; S.sups = mr && mr.value ? JSON.parse(mr.value) || {} : {}; } catch (e) { S.sups = {}; }
     const bwg = row('break_web_groups');
     if (bwg) { try { window._breakWebGroups = JSON.parse(bwg.value || '{}') || {}; } catch (e) {} }
   }
@@ -437,7 +475,7 @@
       }
       $('rosterShift').value = S.shift;
     }
-    try { const v = localStorage.getItem('roster_view'); if (v === 'person' || v === 'web') S.view = v; } catch (e) {}
+    try { const v = localStorage.getItem('roster_view'); if (v === 'person' || v === 'web' || v === 'matrix') S.view = v; } catch (e) {}
     applyAdminUI();
     syncSegs();
     S.draft = null;
@@ -519,13 +557,17 @@
   window.rosterShiftDate = function(n) { $('rosterDate').value = addDays(S.date, n); window.rosterReload(); };
   window.rosterGoToday = function() { $('rosterDate').value = todayStr(); window.rosterReload(); };
   window.rosterSetShift = function(sh) { if (!SHIFTS.includes(sh)) return; $('rosterShift').value = sh; syncSegs(); window.rosterReload(); };
-  window.rosterSetView = function(v) { S.view = v === 'person' ? 'person' : 'web'; try { localStorage.setItem('roster_view', S.view); } catch (e) {} syncSegs(); render(); };
+  window.rosterSetView = function(v) { const av = viewsOn(); v = v === 'person' || v === 'matrix' ? v : 'web'; S.view = av.includes(v) ? v : av[0]; try { localStorage.setItem('roster_view', S.view); } catch (e) {} syncSegs(); render(); };
   window.rosterSetQuery = function(v) { S.q = String(v || ''); render(); };
   window.rosterSetStatus = function(v) { S.fStatus = String(v || ''); render(); };
   window.rosterClearFilters = function() { S.q = ''; S.fStatus = ''; const q = $('rosterQ'); if (q) q.value = ''; const st = $('rosterStatus'); if (st) st.value = ''; render(); };
   function syncSegs() {
     document.querySelectorAll('#rosterShiftSeg button').forEach((b => b.classList.toggle('on', b.dataset.sh === ($('rosterShift') ? $('rosterShift').value : S.shift))));
-    document.querySelectorAll('#rosterViewSeg button').forEach((b => b.classList.toggle('on', b.dataset.v === S.view)));
+    const avail = viewsOn();
+    if (!avail.includes(S.view)) S.view = avail[0];
+    document.querySelectorAll('#rosterViewSeg button').forEach((b => { b.style.display = avail.includes(b.dataset.v) ? '' : 'none'; b.classList.toggle('on', b.dataset.v === S.view); }));
+    const seg = $('rosterViewSeg'), segWrap = seg && seg.closest('.rs-f');
+    if (segWrap) segWrap.style.display = avail.length > 1 ? '' : 'none';
     const sf = $('rosterStatusF'); if (sf) sf.style.display = S.view === 'person' ? '' : 'none';
   }
 
@@ -714,6 +756,7 @@
       awayBox.innerHTML = '';
       return;
     }
+    if (S.view === 'matrix' && typeof window.rsMxRender === 'function' && typeof window.rsMxEnabled === 'function' && window.rsMxEnabled()) { window.rsMxRender(wrap); awayBox.innerHTML = ''; return; }
     if (S.view === 'person') renderPerson({ roster, admin, T, teamOf, away, match });
     else renderWeb({ roster, admin, T, spare, away, match });
   }
@@ -768,16 +811,20 @@
       if (admin && roster && spare.length && missing > 0) cells += `<span class="add" onclick="rosterAddTo('${t}')">+ เพิ่ม</span>`;
       if (!cells) cells = `<span class="dim">—</span>`;
       // คนจากเว็บอื่นที่มีหน้าที่รองเป็นเว็บนี้
+      // คนที่มีเว็บนี้เป็นเว็บรอง (รวมคนที่ยังไม่มีเว็บหลัก — ติ๊ก S ไว้ในมุมมองตาราง)
       const helpers = [];
-      T.forEach((t2 => { if (t2 === t) return; ((roster && roster[t2]) || []).forEach((u => { if (!isPh(u) && u.secondary_team === t) helpers.push(u); })); }));
+      const hseen = new Set();
+      const addHelper = u => { if (!u || isPh(u) || hseen.has(String(u.id))) return; if ((roster && (roster[t] || []).some((x => !isPh(x) && String(x.id) === String(u.id))))) return; if (!supsOfUser(roster, u.id).includes(t)) return; hseen.add(String(u.id)); helpers.push(u); };
+      T.forEach((t2 => { if (t2 === t) return; ((roster && roster[t2]) || []).forEach(addHelper); }));
+      (S.active || []).forEach(addHelper);
       let secLine = '';
-      if (useSecondary() && roster && (helpers.length || admin)) {
+      if (showSecondary() && roster && (helpers.length || admin)) {
         secLine = `<div class="sec"><span class="lb">รอง:</span>${helpers.map((u => `<span class="bd bd-sec${admin ? ' click' : ''}" title="เว็บหลัก ${esc(teamOfUser(roster, u.id) || '-')}"${admin ? ` onclick="rosterSetSecondary('${esc(String(u.id))}')"` : ''}>${esc(u.username)}</span>`)).join('') || '<span class="dim" style="font-size:11px">ยังไม่มีคนช่วย</span>'}</div>`;
       }
       const pct = qo.target ? Math.min(100, Math.round(real.length / qo.target * 100)) : 0;
       const warn = real.length < qo.min;
       const roomCell = RC ? `<td>${RM[t] ? `<span class="room"><span class="material-icons">headset_mic</span>${esc(RM[t])}</span>` : '<span class="dim">—</span>'}</td>` : '';
-      html += `<tr class="${mine ? 'me' : ''}"><td class="web">${t}<small>${real.length} คน${useSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td>${roomCell}<td><div class="names">${cells}</div>${secLine}${typeof window.rsSupRowHtml === 'function' ? window.rsSupRowHtml(t) : ''}</td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
+      html += `<tr class="${mine ? 'me' : ''}"><td class="web">${t}<small>${real.length} คน${showSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td>${roomCell}<td><div class="names">${cells}</div>${secLine}${typeof window.rsSupRowHtml === 'function' ? window.rsSupRowHtml(t) : ''}</td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
     }));
     html += '</tbody></table>';
     wrap.innerHTML = html;
@@ -787,6 +834,7 @@
   function renderPerson({ roster, admin, T, teamOf, away, match }) {
     const SPC = (() => { const t = currentTab(); return !!(t && t.special !== false); })();
     const SUPC = (() => { const t = currentTab(); return !!(t && t.support); })();
+    const SECC = showSecondary();
     const wrap = $('rosterTableWrap');
     const rows = [];
     const assignedBy = {};
@@ -831,7 +879,7 @@
         ${SPC ? `<td>${(typeof window.rsImpTagsOf === 'function' && window.rsImpTagsOf(u.username)) || '<span class="dim">—</span>'}</td>` : ''}
         ${SUPC ? `<td>${typeof window.rsSupCellOf === 'function' ? window.rsSupCellOf(u.id) : '—'}</td>` : ''}
         ${roomCell}
-        ${useSecondary() ? `<td>${(() => { if (!team) return '<span class="dim">—</span>'; const e = userEntry(roster, uid); const st = e && e.secondary_team; if (st) return `<span class="bd bd-sec${admin ? ' click' : ''}"${admin ? ` onclick="rosterSetSecondary('${esc(uid)}')"` : ''}>${esc(st)}</span>`; return admin ? `<span class="add" onclick="rosterSetSecondary('${esc(uid)}')">+ เลือก</span>` : '<span class="dim">—</span>'; })()}</td>` : ''}
+        ${SECC ? `<td>${(() => { const ws = supsOfUser(roster, uid); const canEd = admin && useSecondary(); if (!ws.length) return canEd ? `<span class="add" onclick="rosterSetSecondary('${esc(uid)}')">+ เลือก</span>` : '<span class="dim">—</span>'; return ws.map((w => `<span class="bd bd-sec${canEd ? ' click' : ''}"${canEd ? ` onclick="rosterSetSecondary('${esc(uid)}')"` : ''}>${esc(w)}</span>`)).join(' '); })()}</td>` : ''}
         <td>${isAway ? '<span class="dim">—</span>' : (breakChips(u.username) || '<span class="dim">ยังไม่ลง</span>')}</td>
         <td class="lastc">${last ? `<span class="lw">${esc(last.team)}</span><span class="lt${last.ago <= S.gap ? ' hot' : ''}">${esc(agoText(last.ago))}</span>` : '<span class="dim">—</span>'}</td>
       </tr>`);
@@ -839,11 +887,11 @@
     const RC = useRooms(), rcCol = RC ? '<col style="width:9%">' : '';
     const spCol = SPC ? '<col style="width:14%">' : '';
     const suCol = SUPC ? '<col style="width:13%">' : '';
-    const nameW = (useSecondary() ? 20 : 22) - (SPC ? 3 : 0) - (RC ? 2 : 0) - (SUPC ? 3 : 0);
-    const mainW = (useSecondary() ? 28 : 32) - (RC ? 7 : 0) - (SPC ? 11 : 0) - (SUPC ? 10 : 0);
-    const cg = useSecondary() ? `<col style="width:${nameW}%"><col style="width:7%"><col style="width:11%"><col style="width:${mainW}%">${spCol}${suCol}${rcCol}<col style="width:11%"><col style="width:12%"><col style="width:11%">` : `<col style="width:${nameW}%"><col style="width:8%"><col style="width:12%"><col style="width:${mainW}%">${spCol}${suCol}${rcCol}<col style="width:13%"><col style="width:13%">`;
-    const nCol = 6 + (useSecondary() ? 1 : 0) + (RC ? 1 : 0) + (SPC ? 1 : 0) + (SUPC ? 1 : 0);
-    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup>${cg}</colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>หน้าที่หลัก</th>${SPC ? '<th>หน้าที่พิเศษ</th>' : ''}${SUPC ? '<th>ซัพพอร์ต</th>' : ''}${RC ? '<th>ห้อง Discord</th>' : ''}${useSecondary() ? '<th>หน้าที่รอง</th>' : ''}<th>เวลาพัก</th><th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="${nCol}" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
+    const nameW = (SECC ? 20 : 22) - (SPC ? 3 : 0) - (RC ? 2 : 0) - (SUPC ? 3 : 0);
+    const mainW = (SECC ? 28 : 32) - (RC ? 7 : 0) - (SPC ? 11 : 0) - (SUPC ? 10 : 0);
+    const cg = SECC ? `<col style="width:${nameW}%"><col style="width:7%"><col style="width:11%"><col style="width:${mainW}%">${spCol}${suCol}${rcCol}<col style="width:11%"><col style="width:12%"><col style="width:11%">` : `<col style="width:${nameW}%"><col style="width:8%"><col style="width:12%"><col style="width:${mainW}%">${spCol}${suCol}${rcCol}<col style="width:13%"><col style="width:13%">`;
+    const nCol = 6 + (SECC ? 1 : 0) + (RC ? 1 : 0) + (SPC ? 1 : 0) + (SUPC ? 1 : 0);
+    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup>${cg}</colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>หน้าที่หลัก</th>${SPC ? '<th>หน้าที่พิเศษ</th>' : ''}${SUPC ? '<th>ซัพพอร์ต</th>' : ''}${RC ? '<th>ห้อง Discord</th>' : ''}${SECC ? '<th>หน้าที่รอง</th>' : ''}<th>เวลาพัก</th><th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="${nCol}" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
     $('rosterAway').innerHTML = '';
   }
 
@@ -868,7 +916,7 @@
     const depts = systemDepts();
     const normDept = u => window.normDept(u && u.department);
     const D = {
-      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary, multi: !!t.multi, groupCover: !!t.groupCover, rooms: !!t.rooms, roomNames: (t.roomNames || []).slice(), support: !!t.support, supportRules: normSupportRules(t.supportRules), special: t.special !== false, specialAuto: t.specialAuto !== false, specialRules: normSpecialRules(t.specialRules) }))),
+      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary, multi: !!t.multi, groupCover: !!t.groupCover, rooms: !!t.rooms, roomNames: (t.roomNames || []).slice(), support: !!t.support, supportRules: normSupportRules(t.supportRules), matrix: !!t.matrix, viewWeb: t.viewWeb !== false, viewPerson: t.viewPerson !== false, special: t.special !== false, specialAuto: t.specialAuto !== false, specialRules: normSpecialRules(t.specialRules) }))),
       myToday: true,               // แสดงหน้าที่พิเศษใน "วันนี้ของฉัน" (settings.roster_special_mytoday)
       cfg: S.dept,                 // แท็บ (แผนก) ที่กำลังตั้งค่าในกล่อง
       shift: SH.includes(S.shift) ? S.shift : SH[0],
@@ -1090,6 +1138,24 @@
       </div>`;
     };
 
+    // ---- หัวข้อ มุมมอง (เปิด/ปิดแต่ละมุมมองต่อแท็บ)
+    const viewsHtml = () => {
+      const t = tabOf(D.cfg);
+      if (!t) return '<div class="rsx-empty">ยังไม่มีแท็บ</div>';
+      const on = { web: t.viewWeb !== false, person: t.viewPerson !== false, matrix: !!t.matrix };
+      const n = (on.web ? 1 : 0) + (on.person ? 1 : 0) + (on.matrix ? 1 : 0);
+      const card = (id, ic, ttl, desc, val, exOn, exOff) => `<div class="card">
+          <div class="ic"><span class="material-icons">${ic}</span></div>
+          <div class="bd"><div class="ttl">${ttl}</div><div class="desc">${desc}</div><div class="ex">${val ? exOn : exOff}</div></div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" data-view="${id}" ${val ? 'checked' : ''}${val && n <= 1 ? ' disabled' : ''}><i></i></label></div>
+        </div>`;
+      return `<div class="rsx-cards">
+        ${card('web', 'view_module', 'ตามเว็บ', 'แถวละ 1 เว็บ เห็นว่าใครอยู่เว็บไหน จำนวนคน และคนที่ขาด — ใช้จัดเวรทั่วไป', on.web, 'เปิดอยู่', 'ปิดอยู่')}
+        ${card('person', 'format_list_bulleted', 'ตามรายชื่อ', 'แถวละ 1 คน เห็นกะ สถานะ หน้าที่หลัก/พิเศษ/รอง เวลาพัก และเว็บล่าสุด', on.person, 'เปิดอยู่', 'ปิดอยู่')}
+        ${card('matrix', 'grid_on', 'ตาราง', 'แถว = คน · คอลัมน์ = เว็บทุกเว็บ + หน้าที่พิเศษ · คลิกช่องวน ไม่ทำ → รอง → หลัก <b>บันทึกทันทีทุกคลิก</b> (ไม่ใช้ร่าง) · 1 คนถือหลายเว็บได้เลย', on.matrix, 'เปิดอยู่: เว็บรองที่ติ๊กในตารางจะไปโชว์ในอีก 2 มุมมองด้วย', 'ปิดอยู่')}
+        <div class="rsx-note"><span class="material-icons">info</span>ต้องเปิดอย่างน้อย 1 มุมมอง · ถ้าเปิดมุมมองเดียว แถบเลือกมุมมองจะถูกซ่อน</div>
+      </div>`;
+    };
     // ---- หัวข้อ ห้อง Discord (ต่อแท็บ)
     const roomsHtml = () => {
       const t = tabOf(D.cfg);
@@ -1149,6 +1215,7 @@
           <button type="button" data-p="access"><span class="material-icons">rule</span>สิทธิ์เว็บ</button>
           <button type="button" data-p="rules"><span class="material-icons">tune</span>ตัวเลือกการสุ่ม</button>
           <button type="button" data-p="special"><span class="material-icons">star</span>หน้าที่พิเศษ</button>
+          <button type="button" data-p="views"><span class="material-icons">grid_view</span>มุมมอง</button>
           <button type="button" data-p="rooms"><span class="material-icons">headset_mic</span>ห้อง Discord</button>
           <button type="button" data-p="support"><span class="material-icons">handshake</span>ซัพพอร์ตข้ามเว็บ</button>
         </div>
@@ -1178,6 +1245,10 @@
             ${cfgBar()}
             <div id="rsxSpecialBox" class="rsx-body">${specialHtml()}</div>
           </div>
+          <div class="rsx-pane" data-p="views">
+            ${cfgBar()}
+            <div id="rsxViewsBox" class="rsx-body">${viewsHtml()}</div>
+          </div>
           <div class="rsx-pane" data-p="rooms">
             ${cfgBar()}
             <div id="rsxRoomsBox" class="rsx-body">${roomsHtml()}</div>
@@ -1200,7 +1271,7 @@
         hc.style.padding = '0'; hc.style.margin = '8px 0 0';
         const collectTabs = () => { el.querySelectorAll('#rsxTabs tr').forEach((row => { const i = +row.dataset.i; D.tabs[i].label = row.querySelector('[data-f=label]').value.trim(); D.tabs[i].dept = String(row.querySelector('[data-f=dept]').value || '').toUpperCase(); })); };
         const collectAccess = () => { el.querySelectorAll('#rsxAccess input[data-u]').forEach((cb => { const uid = cb.dataset.u, t = cb.dataset.t; D.access[uid] = (D.access[uid] || []).filter((x => x !== t)); if (cb.checked) D.access[uid].push(t); })); };
-        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { const gc = el.querySelector('#rsxGroupCover'); if (gc) tt.groupCover = !!gc.checked; const rc = el.querySelector('#rsxRooms'); if (rc) tt.rooms = !!rc.checked; const sp = el.querySelector('#rsxSupport'); if (sp) tt.support = !!sp.checked; const SR = normSupportRules(tt.supportRules); el.querySelectorAll('input[data-suprule]').forEach((x => { SR[x.dataset.suprule] = !!x.checked; })); tt.supportRules = SR; const rn = el.querySelector('#rsxRoomNames'); if (rn) tt.roomNames = rn.value.split('\n').map((x => x.trim())).filter(Boolean); if (mc) tt.multi = !!mc.checked && !tt.groupCover; if (sc) tt.secondary = !!sc.checked && !tt.multi && !tt.groupCover; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; const R = normSpecialRules(tt.specialRules); el.querySelectorAll('input[data-sprule]').forEach((cb => { R[cb.dataset.sprule] = !!cb.checked; })); const gf = el.querySelector('#rsxSpGapFollow'), gv = el.querySelector('#rsxSpGapV'); if (gf) R.gap = gf.checked ? null : Math.max(0, Math.min(30, parseInt(gv && gv.textContent) || 0)); tt.specialRules = R; } if (sm) D.myToday = !!sm.checked; };
+        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { const gc = el.querySelector('#rsxGroupCover'); if (gc) tt.groupCover = !!gc.checked; const rc = el.querySelector('#rsxRooms'); if (rc) tt.rooms = !!rc.checked; const sp = el.querySelector('#rsxSupport'); if (sp) tt.support = !!sp.checked; el.querySelectorAll('input[data-view]').forEach((x => { const v = x.dataset.view; if (v === 'matrix') tt.matrix = !!x.checked; else if (v === 'web') tt.viewWeb = !!x.checked; else if (v === 'person') tt.viewPerson = !!x.checked; })); const SR = normSupportRules(tt.supportRules); el.querySelectorAll('input[data-suprule]').forEach((x => { SR[x.dataset.suprule] = !!x.checked; })); tt.supportRules = SR; const rn = el.querySelector('#rsxRoomNames'); if (rn) tt.roomNames = rn.value.split('\n').map((x => x.trim())).filter(Boolean); if (mc) tt.multi = !!mc.checked && !tt.groupCover; if (sc) tt.secondary = !!sc.checked && !tt.multi && !tt.groupCover; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; const R = normSpecialRules(tt.specialRules); el.querySelectorAll('input[data-sprule]').forEach((cb => { R[cb.dataset.sprule] = !!cb.checked; })); const gf = el.querySelector('#rsxSpGapFollow'), gv = el.querySelector('#rsxSpGapV'); if (gf) R.gap = gf.checked ? null : Math.max(0, Math.min(30, parseInt(gv && gv.textContent) || 0)); tt.specialRules = R; } if (sm) D.myToday = !!sm.checked; };
         const fixCfg = () => { if (!tabOf(D.cfg)) { const v = validTabs(); D.cfg = v.length ? v[0].dept : ''; } };
         // วาดใหม่โดยคงตำแหน่งเลื่อน (กด +/− แถวล่างแล้วไม่เด้งกลับขึ้นบน)
         const keepScroll = (boxId, fn) => { const sc = el.querySelector(boxId + ' .rsx-scroll'); const top = sc ? sc.scrollTop : 0; fn(); const sc2 = el.querySelector(boxId + ' .rsx-scroll'); if (sc2) sc2.scrollTop = top; };
@@ -1215,6 +1286,7 @@
           el.querySelector('#rsxSpecialBox').innerHTML = specialHtml();
           el.querySelector('#rsxRoomsBox').innerHTML = roomsHtml();
           el.querySelector('#rsxSupportBox').innerHTML = supportHtml();
+          el.querySelector('#rsxViewsBox').innerHTML = viewsHtml();
         };
         el._collect = () => { collectTabs(); collectAccess(); collectGap(); };
         el.addEventListener('click', (ev => {
@@ -1259,6 +1331,7 @@
           if (ev.target.matches('#rsxUseSec')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.multi = false; tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxMulti')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.secondary = false; tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxGroupCover')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.secondary = false; tt.multi = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
+          if (ev.target.matches('input[data-view]')) { collectGap(); el.querySelector('#rsxViewsBox').innerHTML = viewsHtml(); return; }
           if (ev.target.matches('#rsxRooms')) { collectGap(); el.querySelector('#rsxRoomsBox').innerHTML = roomsHtml(); return; }
           if (ev.target.matches('#rsxSupport, input[data-suprule]')) { collectGap(); el.querySelector('#rsxSupportBox').innerHTML = supportHtml(); return; }
           if (ev.target.matches('#rsxSpecial, #rsxSpecialAuto, #rsxSpecialMy, input[data-sprule], #rsxSpGapFollow')) { collectGap(); el.querySelector('#rsxSpecialBox').innerHTML = specialHtml(); return; }
@@ -1275,6 +1348,7 @@
         if (!clean.length) { Swal.showValidationMessage('ต้องมีอย่างน้อย 1 แท็บ'); return false; }
         const seen = new Set;
         for (const t of clean) { if (seen.has(t.dept)) { Swal.showValidationMessage(`แผนก ${t.dept} ซ้ำกัน 2 แท็บ`); return false; } seen.add(t.dept); }
+        for (const t of clean) { if (t.viewWeb === false && t.viewPerson === false && !t.matrix) { Swal.showValidationMessage(`แท็บ ${t.label}: ต้องเปิดมุมมองอย่างน้อย 1 แบบ`); return false; } }
         for (const t of clean) { if (t.rooms && !t.roomNames.length) { Swal.showValidationMessage(`แท็บ ${t.label}: เปิด "จัดเว็บลงห้อง Discord" แล้ว ต้องใส่ชื่อห้องอย่างน้อย 1 ห้อง`); return false; } }
         return { tabs: clean };
       }
@@ -1289,7 +1363,7 @@
       if (typeof SETTINGS !== 'undefined') SETTINGS.duty_rotation_gap = JSON.stringify(D.gapCfg);
       if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 200);   // เครื่องอื่นเห็นตั้งค่าใหม่ทันที
       if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
-      try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าจัดหน้าที่', performed_by: me() && me().username || '', target_details: `แท็บ: ${r.value.tabs.map((t => `${t.label} (${t.dept}${t.special === false ? ' ปิดหน้าที่พิเศษ' : ''}${t.specialAuto === false ? ' ไม่สุ่มพิเศษอัตโนมัติ' : ''}${t.rooms ? ' ห้องดิส: ' + t.roomNames.join('/') : ''}${t.support ? ' ซัพพอร์ตข้ามเว็บ' : ''})`)).join(', ')} · อัปเดตจำนวน/สิทธิ์เว็บ/เว้นซ้ำ · วันนี้ของฉันแสดงหน้าที่พิเศษ: ${D.myToday ? 'เปิด' : 'ปิด'}` } ]); } catch (e) {}
+      try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่าจัดหน้าที่', performed_by: me() && me().username || '', target_details: `แท็บ: ${r.value.tabs.map((t => `${t.label} (${t.dept}${t.special === false ? ' ปิดหน้าที่พิเศษ' : ''}${t.specialAuto === false ? ' ไม่สุ่มพิเศษอัตโนมัติ' : ''}${t.rooms ? ' ห้องดิส: ' + t.roomNames.join('/') : ''}${t.support ? ' ซัพพอร์ตข้ามเว็บ' : ''}${t.matrix ? ' มุมมองตาราง' : ''}${t.viewWeb === false ? ' ปิดตามเว็บ' : ''}${t.viewPerson === false ? ' ปิดตามรายชื่อ' : ''})`)).join(', ')} · อัปเดตจำนวน/สิทธิ์เว็บ/เว้นซ้ำ · วันนี้ของฉันแสดงหน้าที่พิเศษ: ${D.myToday ? 'เปิด' : 'ปิด'}` } ]); } catch (e) {}
       const curDept = S.dept;
       S.tabs = r.value.tabs;
       const idx = S.tabs.findIndex((t => t.dept === curDept));
@@ -1311,7 +1385,7 @@
     if (!window.rosterIsAdmin()) return;
     const depts = systemDepts();
     const webs = allTeams();
-    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: t.secondary, multi: t.multi, special: t.special, specialAuto: t.specialAuto, specialRules: t.specialRules, groupCover: t.groupCover, rooms: t.rooms, roomNames: (t.roomNames || []).slice(), support: t.support, supportRules: normSupportRules(t.supportRules) })));
+    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: t.secondary, multi: t.multi, special: t.special, specialAuto: t.specialAuto, specialRules: t.specialRules, groupCover: t.groupCover, rooms: t.rooms, roomNames: (t.roomNames || []).slice(), support: t.support, supportRules: normSupportRules(t.supportRules), matrix: t.matrix, viewWeb: t.viewWeb, viewPerson: t.viewPerson })));
     const rowHtml = (t, i) => `
       <div class="rs-tabrow" data-i="${i}" style="border:1px solid var(--k-line2);border-radius:12px;padding:10px 12px;background:var(--k-panel2);display:flex;flex-direction:column;gap:8px">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
