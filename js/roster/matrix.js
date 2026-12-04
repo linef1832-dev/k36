@@ -24,6 +24,7 @@
   const M = { sups: {}, supKey: '', busy: false, seenKey: '', seen: new Map(), q: { timer: null, saving: false, dirty: false, logs: [], roster: null } };
 
   window.rsMxSupsMap = function() { return M.supKey ? M.sups : null; };
+  window.rsMxReset = function() { M.supKey = ''; M.sups = {}; };
   window.rsMxEnabled = function() { const c = ctx(); return !!(c && c.tab && c.tab.matrix); };
 
   // ---- เว็บรองหลายเว็บต่อคน (คีย์เดียวกับหน้าเก่า) ----
@@ -99,7 +100,8 @@
     if (c.draft) return Swal().fire({ icon: 'info', title: 'มีร่างที่ยังไม่ได้บันทึก', text: 'กด "บันทึก" หรือ "ยกเลิก" ที่แถบด้านบนก่อน แล้วค่อยแก้ในมุมมองตาราง (มุมมองนี้บันทึกทันทีทุกคลิก)' });
     const uid = td.dataset.uid, kind = td.dataset.kind, key = td.dataset.key, name = td.dataset.name;
     const cur = td.classList.contains('job') ? 'job' : td.classList.contains('sup') ? 'sup' : 'not';
-    const next = cur === 'not' ? 'sup' : cur === 'sup' ? 'job' : 'not';
+    const secOn = kind === 'task' || typeof window.rsSecOn !== 'function' || window.rsSecOn();
+    const next = cur === 'not' ? (secOn ? 'sup' : 'job') : cur === 'sup' ? 'job' : (secOn ? 'not' : 'not');
     const lb = next === 'job' ? 'หลัก' : next === 'sup' ? 'รอง' : 'ไม่ทำ';
 
     if (kind === 'task') {
@@ -127,7 +129,8 @@
       M.sups[String(uid)] = mine;
     } else if (next === 'sup') {
       if (here) roster[key] = roster[key].filter((x => x !== here));
-      M.sups[String(uid)] = [ ...mine, key ];
+      const multi = typeof window.rsSecMulti === 'function' ? window.rsSecMulti() : true;
+      M.sups[String(uid)] = multi ? [ ...mine, key ] : [ key ];
     } else {
       if (here) roster[key] = roster[key].filter((x => x !== here));
       M.sups[String(uid)] = mine;
@@ -183,10 +186,11 @@
     const tasks = typeof window.rsImpTaskList === 'function' && c.tab && c.tab.special !== false ? window.rsImpTaskList() : [];
     const list = people(c);
     const canEdit = c.admin;
+    const secOn = typeof window.rsSecOn !== 'function' || window.rsSecOn();
     const keepX = (wrap.querySelector('.rs-mxwrap') || {}).scrollLeft || 0;
     const cell = (state, u, kind, key, locked, col) => `<td class="rs-mxc ${state}${canEdit && !locked ? ' ed' : ''}${locked ? ' lk' : ''}${col % 2 ? ' alt' : ''}" data-uid="${esc(String(u.id))}" data-name="${escA(u.username)}" data-kind="${kind}" data-key="${escA(key)}"${canEdit && !locked ? ' onclick="rsMxCycle(this)"' : ''} title="${esc(u.username)} · ${esc(key)}${locked ? ' (ล็อกประจำ)' : ''}"><i>${state === 'job' ? '<span class="material-icons">check</span>' : state === 'sup' ? 'S' : ''}</i></td>`;
     const head1 = `<th rowspan="2" class="rs-mxh f1">รายชื่อ</th><th rowspan="2" class="rs-mxh f2">กะ</th><th rowspan="2" class="rs-mxh f3">เวลาพัก</th>`
-      + `<th colspan="${c.teams.length}" class="rs-mxh grp">เว็บที่ดูแล <small>Job = หลัก · S = รอง</small></th>`
+      + `<th colspan="${c.teams.length}" class="rs-mxh grp">เว็บที่ดูแล <small>${secOn ? '✓ = หลัก · S = รอง' : '✓ = หลัก'}</small></th>`
       + (tasks.length ? `<th colspan="${tasks.length}" class="rs-mxh grp t first">หน้าที่พิเศษ</th>` : '');
     const head2 = c.teams.map(((w, i) => `<th class="rs-mxh web${i % 2 ? ' alt' : ''}" style="--wc:hsl(${hueOf(w)} 70% 62%)">${esc(w)}</th>`)).join('')
       + tasks.map(((t, i) => `<th class="rs-mxh task${i % 2 ? ' alt' : ''}${i === 0 ? ' first' : ''}" title="${esc(t)}"><span>${esc(t)}</span></th>`)).join('');
@@ -208,7 +212,7 @@
       + sum.map(((x, i) => `<td class="${i % 2 ? 'alt' : ''}"><b>${x.j}</b><small>/${x.s}</small></td>`)).join('')
       + tsum.map(((x, i) => `<td class="${i % 2 ? 'alt ' : ''}${i === 0 ? 'first' : ''}"><b>${x.main}</b><small>/${x.support}</small></td>`)).join('') + '</tr>';
     wrap.innerHTML = `${c.draft ? '<div class="rs-mxdraft"><span class="material-icons">edit_note</span>ตารางนี้แสดงข้อมูลที่<b>บันทึกแล้ว</b> — มีร่างค้างอยู่ ให้กด "บันทึก" หรือ "ยกเลิก" ที่แถบด้านบนก่อน แล้วค่อยแก้ในมุมมองตาราง</div>' : ''}<div class="rs-mxtop">
-        <div class="rs-mxlg"><span class="k job"><span class="material-icons">check</span></span>หลัก<span class="k sup">S</span>รอง/ซัพ<span class="k not"></span>ไม่ทำ${canEdit ? ' · คลิกช่องเพื่อสลับ บันทึกทันที' : ''}</div>
+        <div class="rs-mxlg"><span class="k job"><span class="material-icons">check</span></span>หลัก${secOn ? '<span class="k sup">S</span>รอง/ซัพ' : ''}<span class="k not"></span>ไม่ทำ${canEdit ? ' · คลิกช่องเพื่อสลับ บันทึกทันที' : ''}</div>
         <span id="rsMxSave" class="rs-mxsave"></span>
         <button type="button" class="rs-btn sm" onclick="rsMxCopy()"><span class="material-icons">content_copy</span>คัดลอกตาราง</button>
       </div>

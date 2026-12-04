@@ -144,7 +144,52 @@
     if (t.matrix) out.push('matrix');
     return out.length ? out : [ 'web' ];
   }
-  function showSecondary() { const t = currentTab(); return useSecondary() || (!!(t && t.matrix) && !useMulti()); }
+  function secMultiOn() { const t = currentTab(); return useSecondary() && !!(t && t.secMulti); }
+  function showSecondary() { return useSecondary(); }
+  window.rsSecOn = useSecondary; window.rsSecMulti = secMultiOn;
+  // ---- หน้าที่รอง (S): เก็บที่ duty_multi_sup_* ที่เดียว ทุกมุมมองเขียนที่นี่ แล้ว mirror เว็บแรกลง secondary_team ให้ระบบอื่นอ่าน
+  function supMapNow() { const m = {}, T = teams(); Object.keys(S.sups || {}).forEach((k => { const ws = (S.sups[k] || []).filter((w => T.includes(w))); if (ws.length) m[k] = ws.slice(); })); return m; }
+  function mirrorSups(roster, map) { teams().forEach((t => (roster[t] || []).forEach((x => { if (x && x.id) x.secondary_team = (map[String(x.id)] || [])[0] || null; })))); }
+  // ร่างแก้ secondary_team มา (สุ่มรอง / ย้ายคน / ล้างรอง) → อัปเดตแผนที่ให้ตรง แล้ว mirror กลับ
+  function syncSupsOnSave(clean) {
+    const T = teams();
+    if (!useSecondary()) { T.forEach((t => (clean[t] || []).forEach((x => { if (x) x.secondary_team = null; })))); return {}; }
+    const multi = secMultiOn(), map = supMapNow();
+    T.forEach((t => (clean[t] || []).forEach((x => {
+      if (!x || !x.id) return;
+      const k = String(x.id), st = T.includes(x.secondary_team) ? x.secondary_team : null, cur = map[k] || [];
+      if (st === (cur[0] || null)) return;                       // ร่างไม่ได้แก้ → คงของเดิม (รวมเว็บรองหลายอันจากมุมมองตาราง)
+      if (!st) delete map[k]; else map[k] = multi ? [ st ].concat(cur.filter((w => w !== st))) : [ st ];
+    }))));
+    if (!multi) Object.keys(map).forEach((k => { map[k] = map[k].slice(0, 1); }));
+    mirrorSups(clean, map);
+    return map;
+  }
+  window.rsSupKeyNow = function() { return typeof window.dutyMultiSupKey === 'function' ? window.dutyMultiSupKey(S.dept, S.date, S.shift) : ''; };
+  // ตั้งเว็บรองของคนหนึ่ง แล้วบันทึกทันที (ใช้จากมุมมองตามเว็บ/ตามรายชื่อ — มุมมองตารางมีคิวบันทึกของมันเอง)
+  window.rsSupsSave = async function(uid, webs, label) {
+    const T = teams(), k = String(uid);
+    const map = supMapNow();
+    const ws = (webs || []).filter((w => T.includes(w)));
+    if (ws.length) map[k] = secMultiOn() ? ws : ws.slice(0, 1); else delete map[k];
+    const roster = {};
+    T.forEach((t => { roster[t] = ((S.saved || {})[t] || []).map((x => Object.assign({}, x))); }));
+    mirrorSups(roster, map);
+    const supKey = window.rsSupKeyNow();
+    const ups = [ { key: rosterKey(), value: JSON.stringify(roster) } ];
+    if (supKey) ups.push({ key: supKey, value: JSON.stringify(map) });
+    const { error } = await appDB.from('settings').upsert(ups);
+    if (error) throw error;
+    S.saved = roster; S.sups = map;
+    if (window.RS) window.RS.sups = map;
+    if (typeof window.rsMxReset === 'function') window.rsMxReset();
+    if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
+    if (window._k36RsmCache) window._k36RsmCache = null;
+    if (label) { try { await appDB.from('system_logs').insert([ { action_type: 'จัดหน้าที่รอง', performed_by: me() && me().username || '', target_details: `${S.dept} ${S.shift} ${S.date} — ${label}` } ]); } catch (e) {} }
+    if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 200);
+    S.cache = {};
+    render();
+  };
   // เว็บรองทั้งหมดของคน (มุมมองตารางติ๊กได้หลายเว็บ) = คีย์ duty_multi_sup_* + secondary_team ในตารางเวร
   function supsOfUser(roster, uid) {
     const out = [];
@@ -163,7 +208,8 @@
       label: String(t && t.label || t && t.dept || '').trim(),
       dept: String(t && t.dept || '').trim().toUpperCase(),
       hide: Array.isArray(t && t.hide) ? t.hide.filter(Boolean) : [],
-      secondary: t && t.secondary === undefined ? window.deptMode(String(t && t.dept || '')) === 'am' : !!(t && t.secondary),
+      secondary: t && t.secMulti === undefined && !!(t && t.matrix) ? true : (t && t.secondary === undefined ? window.deptMode(String(t && t.dept || '')) === 'am' : !!(t && t.secondary)),
+      secMulti: t && t.secMulti === undefined ? !!(t && t.matrix) : !!(t && t.secMulti),   // 1 คนถือรองได้หลายเว็บ
       multi: !!(t && t.multi),
       groupCover: !!(t && t.groupCover),   // เว็บที่ขาด ให้คนในกลุ่มเว็บร่วม (ห้องดิสเดียวกัน) ดูแทน
       rooms: !!(t && t.rooms),             // จัดเว็บลงห้อง Discord ตอนบันทึก (เฉลี่ยคนต่อห้อง)
@@ -916,7 +962,7 @@
     const depts = systemDepts();
     const normDept = u => window.normDept(u && u.department);
     const D = {
-      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary, multi: !!t.multi, groupCover: !!t.groupCover, rooms: !!t.rooms, roomNames: (t.roomNames || []).slice(), support: !!t.support, supportRules: normSupportRules(t.supportRules), matrix: !!t.matrix, viewWeb: t.viewWeb !== false, viewPerson: t.viewPerson !== false, special: t.special !== false, specialAuto: t.specialAuto !== false, specialRules: normSpecialRules(t.specialRules) }))),
+      tabs: (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: !!t.secondary, secMulti: !!t.secMulti, multi: !!t.multi, groupCover: !!t.groupCover, rooms: !!t.rooms, roomNames: (t.roomNames || []).slice(), support: !!t.support, supportRules: normSupportRules(t.supportRules), matrix: !!t.matrix, viewWeb: t.viewWeb !== false, viewPerson: t.viewPerson !== false, special: t.special !== false, specialAuto: t.specialAuto !== false, specialRules: normSpecialRules(t.specialRules) }))),
       myToday: true,               // แสดงหน้าที่พิเศษใน "วันนี้ของฉัน" (settings.roster_special_mytoday)
       cfg: S.dept,                 // แท็บ (แผนก) ที่กำลังตั้งค่าในกล่อง
       shift: SH.includes(S.shift) ? S.shift : SH[0],
@@ -1050,6 +1096,15 @@
             <div class="ex">เปิดแล้ว: มีปุ่ม "จัดหน้าที่รอง" · แสดงหน้าที่รองในตาราง · เวลาพักคิดโควตาแยก หลัก/รอง ของแต่ละเว็บ</div>
           </div>
           <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxUseSec" ${t.secondary && !t.multi ? 'checked' : ''}><i></i></label></div>
+        </div>
+        <div class="card${t.secondary && !t.multi ? '' : ' off'}" id="rsxSecMultiCard">
+          <div class="ic"><span class="material-icons">hub</span></div>
+          <div class="bd">
+            <div class="ttl">รองช่วยได้หลายเว็บ</div>
+            <div class="desc">1 คนถือเว็บรองได้มากกว่า 1 เว็บ · ปิด = ได้เว็บเดียว เลือกเว็บใหม่แทนของเดิม</div>
+            <div class="ex">${t.secondary && !t.multi ? (t.secMulti ? 'เปิดอยู่: กล่องเลือกหน้าที่รองติ๊กได้หลายเว็บ · มุมมองตารางติ๊ก S ได้หลายช่อง' : 'ปิดอยู่: ทุกมุมมองให้รองได้คนละ 1 เว็บเท่านั้น') : 'ต้องเปิด "ใช้หน้าที่รอง" ก่อน'}</div>
+          </div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxSecMulti" ${t.secMulti && t.secondary && !t.multi ? 'checked' : ''}><i></i></label></div>
         </div>
         <div class="card${(t.secondary && !t.multi) || t.groupCover ? ' off' : ''}" id="rsxMultiCard">
           <div class="ic"><span class="material-icons">groups</span></div>
@@ -1271,7 +1326,7 @@
         hc.style.padding = '0'; hc.style.margin = '8px 0 0';
         const collectTabs = () => { el.querySelectorAll('#rsxTabs tr').forEach((row => { const i = +row.dataset.i; D.tabs[i].label = row.querySelector('[data-f=label]').value.trim(); D.tabs[i].dept = String(row.querySelector('[data-f=dept]').value || '').toUpperCase(); })); };
         const collectAccess = () => { el.querySelectorAll('#rsxAccess input[data-u]').forEach((cb => { const uid = cb.dataset.u, t = cb.dataset.t; D.access[uid] = (D.access[uid] || []).filter((x => x !== t)); if (cb.checked) D.access[uid].push(t); })); };
-        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { const gc = el.querySelector('#rsxGroupCover'); if (gc) tt.groupCover = !!gc.checked; const rc = el.querySelector('#rsxRooms'); if (rc) tt.rooms = !!rc.checked; const sp = el.querySelector('#rsxSupport'); if (sp) tt.support = !!sp.checked; el.querySelectorAll('input[data-view]').forEach((x => { const v = x.dataset.view; if (v === 'matrix') tt.matrix = !!x.checked; else if (v === 'web') tt.viewWeb = !!x.checked; else if (v === 'person') tt.viewPerson = !!x.checked; })); const SR = normSupportRules(tt.supportRules); el.querySelectorAll('input[data-suprule]').forEach((x => { SR[x.dataset.suprule] = !!x.checked; })); tt.supportRules = SR; const rn = el.querySelector('#rsxRoomNames'); if (rn) tt.roomNames = rn.value.split('\n').map((x => x.trim())).filter(Boolean); if (mc) tt.multi = !!mc.checked && !tt.groupCover; if (sc) tt.secondary = !!sc.checked && !tt.multi && !tt.groupCover; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; const R = normSpecialRules(tt.specialRules); el.querySelectorAll('input[data-sprule]').forEach((cb => { R[cb.dataset.sprule] = !!cb.checked; })); const gf = el.querySelector('#rsxSpGapFollow'), gv = el.querySelector('#rsxSpGapV'); if (gf) R.gap = gf.checked ? null : Math.max(0, Math.min(30, parseInt(gv && gv.textContent) || 0)); tt.specialRules = R; } if (sm) D.myToday = !!sm.checked; };
+        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { const gc = el.querySelector('#rsxGroupCover'); if (gc) tt.groupCover = !!gc.checked; const rc = el.querySelector('#rsxRooms'); if (rc) tt.rooms = !!rc.checked; const sp = el.querySelector('#rsxSupport'); if (sp) tt.support = !!sp.checked; el.querySelectorAll('input[data-view]').forEach((x => { const v = x.dataset.view; if (v === 'matrix') tt.matrix = !!x.checked; else if (v === 'web') tt.viewWeb = !!x.checked; else if (v === 'person') tt.viewPerson = !!x.checked; })); const SR = normSupportRules(tt.supportRules); el.querySelectorAll('input[data-suprule]').forEach((x => { SR[x.dataset.suprule] = !!x.checked; })); tt.supportRules = SR; const rn = el.querySelector('#rsxRoomNames'); if (rn) tt.roomNames = rn.value.split('\n').map((x => x.trim())).filter(Boolean); if (mc) tt.multi = !!mc.checked && !tt.groupCover; if (sc) tt.secondary = !!sc.checked && !tt.multi && !tt.groupCover; const smc = el.querySelector('#rsxSecMulti'); if (smc) tt.secMulti = !!smc.checked && !!tt.secondary; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; const R = normSpecialRules(tt.specialRules); el.querySelectorAll('input[data-sprule]').forEach((cb => { R[cb.dataset.sprule] = !!cb.checked; })); const gf = el.querySelector('#rsxSpGapFollow'), gv = el.querySelector('#rsxSpGapV'); if (gf) R.gap = gf.checked ? null : Math.max(0, Math.min(30, parseInt(gv && gv.textContent) || 0)); tt.specialRules = R; } if (sm) D.myToday = !!sm.checked; };
         const fixCfg = () => { if (!tabOf(D.cfg)) { const v = validTabs(); D.cfg = v.length ? v[0].dept : ''; } };
         // วาดใหม่โดยคงตำแหน่งเลื่อน (กด +/− แถวล่างแล้วไม่เด้งกลับขึ้นบน)
         const keepScroll = (boxId, fn) => { const sc = el.querySelector(boxId + ' .rsx-scroll'); const top = sc ? sc.scrollTop : 0; fn(); const sc2 = el.querySelector(boxId + ' .rsx-scroll'); if (sc2) sc2.scrollTop = top; };
@@ -1328,6 +1383,7 @@
           if (ev.target.matches('select[data-f=dept]')) { collectTabs(); D.tabs.forEach((t => ensureQuota(t.dept))); repaintCfg(); return; }
           if (ev.target.matches('input[data-show]')) { collectAccess(); const w = ev.target.closest('tr').dataset.w; const t = tabOf(D.cfg); if (!t) return; if (ev.target.checked) t.hide = t.hide.filter((x => x !== w)); else if (!t.hide.includes(w)) t.hide.push(w); repaintQuota(); repaintAccess(); return; }
           if (ev.target.matches('#rsxAccess input[data-u]')) { collectAccess(); const tr = ev.target.closest('tr'); const uid = tr.dataset.uid; const T = webs.filter((w => !hideOf(D.cfg).includes(w))); const acc = D.access[uid] || []; tr.querySelector('.cnt').textContent = `${T.filter((t => acc.includes(t))).length}/${T.length}`; tr.querySelector('.dot').classList.toggle('on', JSON.stringify((D.access0[uid] || []).slice().sort()) !== JSON.stringify(acc.slice().sort())); return; }
+          if (ev.target.matches('#rsxSecMulti')) { collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxUseSec')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.multi = false; tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxMulti')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.secondary = false; tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxGroupCover')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.secondary = false; tt.multi = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
@@ -1385,7 +1441,7 @@
     if (!window.rosterIsAdmin()) return;
     const depts = systemDepts();
     const webs = allTeams();
-    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: t.secondary, multi: t.multi, special: t.special, specialAuto: t.specialAuto, specialRules: t.specialRules, groupCover: t.groupCover, rooms: t.rooms, roomNames: (t.roomNames || []).slice(), support: t.support, supportRules: normSupportRules(t.supportRules), matrix: t.matrix, viewWeb: t.viewWeb, viewPerson: t.viewPerson })));
+    const draft = (S.tabs || DEFAULT_TABS).map((t => ({ label: t.label, dept: t.dept, hide: t.hide.slice(), secondary: t.secondary, secMulti: t.secMulti, multi: t.multi, special: t.special, specialAuto: t.specialAuto, specialRules: t.specialRules, groupCover: t.groupCover, rooms: t.rooms, roomNames: (t.roomNames || []).slice(), support: t.support, supportRules: normSupportRules(t.supportRules), matrix: t.matrix, viewWeb: t.viewWeb, viewPerson: t.viewPerson })));
     const rowHtml = (t, i) => `
       <div class="rs-tabrow" data-i="${i}" style="border:1px solid var(--k-line2);border-radius:12px;padding:10px 12px;background:var(--k-panel2);display:flex;flex-direction:column;gap:8px">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -1828,37 +1884,49 @@
 
   window.rosterSetSecondary = async function(uid) {
     if (!window.rosterIsAdmin()) return;
+    if (!useSecondary()) return Swal.fire('แท็บนี้ปิดหน้าที่รองอยู่', 'เปิดได้ที่ ตั้งค่า → ตัวเลือกการสุ่ม → ใช้หน้าที่รอง', 'info');
     const u = findUser(uid);
     if (!u) return;
-    // อ่านจากตารางปัจจุบันก่อน — สร้าง draft เฉพาะตอนเลือกจริง (เปิดดูแล้วปิดต้องไม่ค้างเป็น "ยังไม่ได้บันทึก")
-    const ro = current() || {};
-    const e0 = userEntry(ro, uid);
-    if (!e0) return;
-    const primary = teamOfUser(ro, uid);
+    if (S.draft && !S.saved) return Swal.fire('ยังไม่ได้บันทึกตาราง', 'กด "บันทึก" ที่แถบด้านบนก่อน แล้วค่อยตั้งหน้าที่รอง (หน้าที่รองบันทึกทันทีทุกครั้ง)', 'info');
+    if (S.draft) return Swal.fire('มีร่างที่ยังไม่ได้บันทึก', 'กด "บันทึก" หรือ "ยกเลิก" ที่แถบด้านบนก่อน แล้วค่อยตั้งหน้าที่รอง', 'info');
+    const ro = S.saved || {};
+    const multi = secMultiOn();
     const mains = teamsOfUser(ro, uid);
+    const primary = teamOfUser(ro, uid);
+    const now = supsOfUser(ro, uid).filter((w => !mains.includes(w)));
     const T = teams();
+    let pickedSet = now.slice();
     const list = T.filter((t => !mains.includes(t))).map((t => {
       const members = (ro[t] || []).filter((x => !isPh(x)));
-      return teamCard(t, { ok: canDo(uid, t), ago: daysAgo(uid, t), sec: e0.secondary_team === t, count: members.length, max: 0, names: members.map((x => x.username)) });
+      return teamCard(t, { ok: canDo(uid, t), ago: daysAgo(uid, t), sec: now.includes(t), count: members.length, max: 0, names: members.map((x => x.username)) });
     })).join('');
+    const head = `<div style="font-size:15px;font-weight:900">หน้าที่รองของ ${esc(u.username)}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">หลัก ${esc(mains.length ? mains.join(' · ') : (primary || '-'))}${now.length ? ' · รองตอนนี้ ' + esc(now.join(' · ')) : ''}${multi ? ' · เลือกได้หลายเว็บ' : ''}</div>`;
     const r = await Swal.fire({
-      title: `<div style="font-size:15px;font-weight:900">หน้าที่รองของ ${esc(u.username)}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">หลัก ${esc(mains.length ? mains.join(' · ') : (primary || '-'))}${e0.secondary_team ? ' · รองตอนนี้ ' + esc(e0.secondary_team) : ''}</div>`,
-      html: `<div class="${PICK_CSS}">${list}</div><button type="button" data-t="" class="rs-pick rs-wide soft">ลบหน้าที่รอง</button>`,
-      background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'ปิด', cancelButtonColor: '#475569',
+      title: head,
+      html: `<div class="${PICK_CSS}">${list}</div><button type="button" data-t="" class="rs-pick rs-wide soft">ลบหน้าที่รองทั้งหมด</button>`,
+      background: '#0b1120', showConfirmButton: multi, confirmButtonText: 'บันทึก', confirmButtonColor: '#16a34a', showCancelButton: true, cancelButtonText: multi ? 'ยกเลิก' : 'ปิด', cancelButtonColor: '#475569',
       customClass: { popup: 'rounded-3xl border border-slate-700' },
-      didOpen: (el) => { el.querySelectorAll('.rs-pick').forEach((b => b.addEventListener('click', (() => Swal.close({ isConfirmed: true, value: b.dataset.t }))))); }
+      didOpen: (el) => {
+        const paint = () => el.querySelectorAll('.rs-pick[data-t]').forEach((b => { if (b.dataset.t) b.classList.toggle('cur', pickedSet.includes(b.dataset.t)); }));
+        el.querySelectorAll('.rs-pick').forEach((b => b.addEventListener('click', (() => {
+          const t = b.dataset.t;
+          if (!multi) return Swal.close({ isConfirmed: true, value: t ? [ t ] : [] });
+          if (!t) { pickedSet = []; return paint(); }
+          pickedSet = pickedSet.includes(t) ? pickedSet.filter((x => x !== t)) : pickedSet.concat([ t ]);
+          paint();
+        }))));
+        paint();
+      },
+      preConfirm: () => pickedSet
     });
     if (!r || !r.isConfirmed) return;
-    const to = r.value || null;
-    if (to && !canDo(uid, to)) return;
-    if ((e0.secondary_team || null) === to) return;
-    const d = workingCopy();
-    const e = userEntry(d, uid);
-    if (!e) return;
-    e.secondary_team = to;
-    (d._moves = d._moves || []).push(`${u.username}: รอง → ${to || '-'}`);
-    d._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';
-    render();
+    const picked = (Array.isArray(r.value) ? r.value : []).filter((t => canDo(uid, t) && !mains.includes(t)));
+    if (picked.slice().sort().join('|') === now.slice().sort().join('|')) return;
+    try {
+      Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      await window.rsSupsSave(uid, picked, `${u.username}: รอง → ${picked.join(' · ') || '-'}`);
+      Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', timer: 900, showConfirmButton: false });
+    } catch (e) { Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
   };
 
   window.rosterSaveDraft = async function() {
@@ -1912,8 +1980,15 @@
       if (S.saved) {
         try { await appDB.from('settings').upsert([ { key: `backup_${key}`, value: JSON.stringify(S.saved) } ]); } catch (e) {}
       }
-      const { error } = await appDB.from('settings').upsert([ { key: key, value: JSON.stringify(clean) } ]);
+      const supMap = syncSupsOnSave(clean);
+      const supKey = window.rsSupKeyNow();
+      const ups0 = [ { key: key, value: JSON.stringify(clean) } ];
+      if (supKey) ups0.push({ key: supKey, value: JSON.stringify(supMap) });
+      const { error } = await appDB.from('settings').upsert(ups0);
       if (error) throw error;
+      S.sups = supMap;
+      if (window.RS) window.RS.sups = supMap;
+      if (typeof window.rsMxReset === 'function') window.rsMxReset();
       let roomMsg = '';
       if (useRooms()) {
         const rm = assignRooms(clean, roomNames());
@@ -1958,39 +2033,94 @@
     }
   };
 
+  // ---- ล้าง: เลือกได้ว่าจะล้างอะไรบ้าง (ทุกอย่างสำรองไว้ก่อน กู้คืนได้) ----
   window.rosterClear = async function() {
     if (!window.rosterIsAdmin()) return;
     if (S.draft && !S.saved) { S.draft = null; render(); return; }
-    if (!S.saved) return Swal.fire('ยังไม่มีตาราง', '', 'info');
-    const ok = await Swal.fire({ icon: 'warning', title: 'ล้างตารางของวัน/กะนี้?', text: `${fmtDate(S.date)} · ${S.shift} — กู้คืนได้จากปุ่ม "กู้คืนหน้าที่"`, showCancelButton: true, confirmButtonText: 'ล้างเลย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#ef4444' });
-    if (!ok.isConfirmed) return;
+    if (S.draft) { const c0 = await Swal.fire({ icon: 'question', title: 'ทิ้งร่างที่ยังไม่ได้บันทึก?', text: 'กดต่อเพื่อเลือกว่าจะล้างอะไรบ้าง', showCancelButton: true, confirmButtonText: 'ต่อไป', cancelButtonText: 'ยกเลิก' }); if (!c0.isConfirmed) return; S.draft = null; }
+    const T = teams(), ro = S.saved || {};
+    const nMain = T.reduce(((a2, t) => a2 + (ro[t] || []).filter((x => x && !isPh(x))).length), 0);
+    const nSec = Object.keys(supMapNow()).length;
+    const nImp = typeof window.rsImpCountAll === 'function' ? window.rsImpCountAll() : 0;
+    const nRoom = Object.keys(S.rooms || {}).length;
+    const nSup = typeof window.rsSupCountAll === 'function' ? window.rsSupCountAll() : 0;
+    const items = [
+      { k: 'main', ic: 'event_note', t: 'หน้าที่หลัก (ตารางเวร)', n: nMain, unit: 'คน', on: true },
+      { k: 'sec', ic: 'group_add', t: 'หน้าที่รอง / S', n: nSec, unit: 'คน', on: true },
+      { k: 'imp', ic: 'star', t: 'หน้าที่พิเศษ', n: nImp, unit: 'คน', on: false },
+      { k: 'room', ic: 'meeting_room', t: 'ห้อง Discord', n: nRoom, unit: 'เว็บ', on: false },
+      { k: 'sup', ic: 'swap_horiz', t: 'ซัพพอร์ตข้ามเว็บ', n: nSup, unit: 'คู่', on: false }
+    ].filter((x => x.k === 'main' || x.n > 0));
+    if (!items.some((x => x.n > 0))) return Swal.fire('ไม่มีอะไรให้ล้าง', `${fmtDate(S.date)} · ${S.shift} ว่างอยู่แล้ว`, 'info');
+    const rows = items.map((x => `<label class="rs-clr${x.n ? '' : ' dis'}"><input type="checkbox" data-clr="${x.k}" ${x.on && x.n ? 'checked' : ''} ${x.n ? '' : 'disabled'}><span class="material-icons">${x.ic}</span><b>${esc(x.t)}</b><em>${x.n ? x.n + ' ' + x.unit : '—'}</em></label>`)).join('');
+    const r = await Swal.fire({
+      icon: 'warning',
+      title: 'ล้างตารางของวัน/กะนี้?',
+      html: `<div style="font-size:12.5px;color:var(--k-mute);margin:-4px 0 10px">${esc(fmtDate(S.date))} · ${esc(S.shift)} — เลือกว่าจะล้างอะไรบ้าง</div><div class="rs-clrbox">${rows}</div><div style="font-size:11.5px;color:var(--k-mute);margin-top:8px">กู้คืนได้จากปุ่ม "กู้คืนหน้าที่"</div>`,
+      background: '#0b1120', showCancelButton: true, confirmButtonText: 'ล้างเลย', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#ef4444',
+      customClass: { popup: 'rounded-3xl border border-slate-700' },
+      preConfirm: () => Array.from(document.querySelectorAll('[data-clr]:checked')).map((x => x.dataset.clr))
+    });
+    if (!r || !r.isConfirmed) return;
+    const pick = r.value || [];
+    if (!pick.length) return;
     try {
-      await appDB.from('settings').upsert([ { key: `backup_${rosterKey()}`, value: JSON.stringify(S.saved) } ]);
-      const { error } = await appDB.from('settings').delete().eq('key', rosterKey());
-      if (error) throw error;
-      try { await appDB.from('system_logs').insert([ { action_type: 'ล้างตารางงาน', performed_by: me() && me().username || '', target_details: `ล้างตาราง ${S.dept} (${S.shift}, ${S.date})` } ]); } catch (e) {}
+      Swal.fire({ title: 'กำลังล้าง...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      const key = rosterKey(), supKey = window.rsSupKeyNow();
+      const back = { roster: S.saved || null, sups: supMapNow(), rooms: S.rooms || null };
+      try { await appDB.from('settings').upsert([ { key: `backup_${key}`, value: JSON.stringify(back.roster || {}) }, { key: `backup2_${key}`, value: JSON.stringify(back) } ]); } catch (e) {}
+      const del = [], ups = [], done = [];
+      if (pick.includes('main')) {
+        del.push(key); done.push('หน้าที่หลัก');
+        if (!pick.includes('sec') && supKey) ups.push({ key: supKey, value: JSON.stringify(supMapNow()) });   // ตารางหายแต่ยังเก็บรองไว้
+      }
+      if (pick.includes('sec')) {
+        done.push('หน้าที่รอง/S');
+        if (supKey) del.push(supKey);
+        if (!pick.includes('main') && S.saved) { const ro2 = {}; T.forEach((t => { ro2[t] = (S.saved[t] || []).map((x => Object.assign({}, x, x && x.id ? { secondary_team: null } : {}))); })); ups.push({ key: key, value: JSON.stringify(ro2) }); }
+      }
+      if (pick.includes('room')) { del.push(roomKey()); if (window.deptMode(S.dept) === 'od') del.push(`duty_od_rooms_${S.date}_${S.shift}`); done.push('ห้อง Discord'); }
+      if (pick.includes('sup') && typeof window.rsSupKeys === 'function') { (window.rsSupKeys() || []).forEach((k => del.push(k))); done.push('ซัพพอร์ตข้ามเว็บ'); }
+      if (pick.includes('imp') && typeof window.rsImpClearQuiet === 'function') { (await window.rsImpClearQuiet() || []).forEach((k => del.push(k))); done.push('หน้าที่พิเศษ'); }
+      if (ups.length) { const { error } = await appDB.from('settings').upsert(ups); if (error) throw error; }
+      for (const k of del) { const { error } = await appDB.from('settings').delete().eq('key', k); if (error) throw error; }
+      try { await appDB.from('system_logs').insert([ { action_type: 'ล้างตารางงาน', performed_by: me() && me().username || '', target_details: `ล้าง ${done.join(' + ')} — ${S.dept} (${S.shift}, ${S.date})` } ]); } catch (e) {}
       if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
+      if (window._k36RsmCache) window._k36RsmCache = null;
+      if (typeof window.rsMxReset === 'function') window.rsMxReset();
       if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 200);
-      S.saved = null; S.draft = null;
-      S.cache = {}; await window.rosterReload();
+      S.draft = null;
+      if (pick.includes('main')) S.saved = null;
+      if (pick.includes('sec')) S.sups = {};
+      S.cache = {};
+      await window.rosterReload();
+      Swal.fire({ icon: 'success', title: 'ล้างแล้ว', text: done.join(' · '), timer: 1300, showConfirmButton: false });
     } catch (e) { Swal.fire('ล้างไม่สำเร็จ', e.message || String(e), 'error'); }
   };
 
   window.rosterRestore = async function() {
     if (!window.rosterIsAdmin()) return;
     const bkey = `backup_${rosterKey()}`;
-    let bk = null;
+    let bk = null, bk2 = null;
     try {
-      const { data } = await appDB.from('settings').select('value').eq('key', bkey).maybeSingle();
-      bk = data && data.value ? JSON.parse(data.value) : null;
+      const { data } = await appDB.from('settings').select('key, value').in('key', [ bkey, `backup2_${rosterKey()}` ]);
+      const r1 = (data || []).find((x => x.key === bkey)), r2 = (data || []).find((x => x.key !== bkey));
+      bk = r1 && r1.value ? JSON.parse(r1.value) : null;
+      bk2 = r2 && r2.value ? JSON.parse(r2.value) : null;
+      if (bk2 && bk2.roster) bk = bk2.roster;
     } catch (e) {}
     if (!bk) return Swal.fire('ไม่มีสำรอง', `ยังไม่เคยล้าง/บันทึกทับตารางของ ${fmtDate(S.date)} · ${S.shift}`, 'info');
     const n = teams().reduce(((a, t) => a + (bk[t] || []).filter((u => u && u.id)).length), 0);
     const ok = await Swal.fire({ icon: 'question', title: 'กู้คืนหน้าที่?', html: `<div style="font-size:13px">${esc(fmtDate(S.date))} · ${esc(S.shift)} — สำรองล่าสุดมี <b>${n}</b> คน</div><div style="font-size:12px;color:var(--k-tx3);margin-top:6px">ตารางที่แสดงอยู่ตอนนี้จะถูกแทนที่</div>`, showCancelButton: true, confirmButtonText: 'กู้คืน', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#0891b2' });
     if (!ok.isConfirmed) return;
     try {
-      const { error } = await appDB.from('settings').upsert([ { key: rosterKey(), value: JSON.stringify(bk) } ]);
+      const ups = [ { key: rosterKey(), value: JSON.stringify(bk) } ];
+      const supKey = window.rsSupKeyNow();
+      if (bk2 && supKey) ups.push({ key: supKey, value: JSON.stringify(bk2.sups || {}) });
+      if (bk2 && bk2.rooms && useRooms()) ups.push({ key: roomKey(), value: JSON.stringify(bk2.rooms) });
+      const { error } = await appDB.from('settings').upsert(ups);
       if (error) throw error;
+      if (bk2) { S.sups = bk2.sups || {}; if (window.RS) window.RS.sups = S.sups; if (typeof window.rsMxReset === 'function') window.rsMxReset(); }
       try { await appDB.from('system_logs').insert([ { action_type: 'กู้คืนตารางงาน', performed_by: me() && me().username || '', target_details: `กู้คืนตาราง ${S.dept} (${S.shift}, ${S.date}) — ${n} คน` } ]); } catch (e) {}
       if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
       if (window._k36RsmCache) window._k36RsmCache = null;
