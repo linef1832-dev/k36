@@ -1006,25 +1006,39 @@ window.refreshLeaveSheetBtn = async function() {
 
 // สถานะรอบซิงก์ล่าสุดที่บอทเขียนไว้ (settings.leave_sheet_status_YYYY-MM)
 window._leaveSheetStatusHtml = async function() {
-  let st = null;
+  let st = null, bot = null;
+  const key = 'leave_sheet_status_' + window._leaveSheetKey().slice('leave_sheet_'.length);
   try {
-    const key = 'leave_sheet_status_' + window._leaveSheetKey().slice('leave_sheet_'.length);
-    const { data } = await appDB.from('settings').select('value').eq('key', key).maybeSingle();
-    if (data && data.value) st = JSON.parse(data.value);
+    const { data } = await appDB.from('settings').select('key, value').in('key', [ key, 'botlink_status' ]);
+    (data || []).forEach((r => {
+      try { const v = JSON.parse(r.value); if (r.key === key) st = v; else bot = v; } catch (e) {}
+    }));
   } catch (e) {}
   const esc = v => window.escapeHtml ? window.escapeHtml(String(v)) : String(v);
   const box = (c, t) => `<div style="margin-top:10px;padding:8px 11px;border-radius:10px;font-size:12px;line-height:1.7;text-align:left;background:${c}1a;border:1px solid ${c}55;color:#cbd5e1">${t}</div>`;
-  if (!st) return box('#64748b', '<b style="color:#94a3b8">ยังไม่เคยซิงก์</b><br><span style="color:#94a3b8">บอทลองทุก 5 นาที · ถ้าเกิน 10 นาทีแล้วยังขึ้นแบบนี้ แปลว่าบอทยังไม่ได้ทำงาน</span>');
+  // สถานะบอท — ถ้าบอทไม่ขยับ ปัญหาไม่ได้อยู่ที่ชีตหรือลิงก์
+  let botHtml = '';
+  if (bot) {
+    const hhmm = v => { try { return new Date(v).toLocaleString('th-TH', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return String(v || ''); } };
+    const up = bot.updated ? (Date.now() - new Date(bot.updated).getTime()) / 60000 : 999;
+    const live = bot.online && up < 10;
+    botHtml = box(live ? '#22c55e' : '#ef4444',
+      `<b style="color:${live ? '#86efac' : '#fca5a5'}">บอท: ${live ? 'ออนไลน์' : 'ไม่ตอบสนอง'}</b>`
+      + `<br><span style="color:#94a3b8">อัปเดตล่าสุด ${esc(hhmm(bot.updated))} · เริ่มทำงาน ${esc(hhmm(bot.started))}${bot.build ? ' · รุ่น ' + esc(bot.build) : ''}</span>`);
+  } else {
+    botHtml = box('#ef4444', '<b style="color:#fca5a5">ไม่เจอสถานะบอท</b><br><span style="color:#94a3b8">บอทอาจไม่ได้รันอยู่</span>');
+  }
+  if (!st) return botHtml + box('#64748b', '<b style="color:#94a3b8">ยังไม่เคยซิงก์</b><br><span style="color:#94a3b8">บอทลองทุก 5 นาที · ถ้าเกิน 10 นาทีแล้วยังขึ้นแบบนี้ แปลว่าบอทยังไม่ได้รันโค้ดซิงก์</span>');
   if (st.skip) {
     let w = '';
     if (st.why && st.why.length) w = `<br><span style="color:#94a3b8;font-size:11.5px">${st.why.map((x => esc(x))).join('<br>')}</span>`;
-    return box('#ef4444', `<b style="color:#fca5a5">ซิงก์ไม่สำเร็จ</b> · ${esc(st.at || '')}<br>${esc(st.skip)}${w}`);
+    return botHtml + box('#ef4444', `<b style="color:#fca5a5">ซิงก์ไม่สำเร็จ</b> · ${esc(st.at || '')}<br>${esc(st.skip)}${w}`);
   }
   let t = `<b style="color:#86efac">ซิงก์ล่าสุด ${esc(st.at || '')}</b>`
     + `<br>เพิ่ม ${st.add || 0} · แก้ ${st.edit || 0} · ลบ ${st.del || 0} · ตรงกันแล้ว ${st.people || 0} คน`;
   if (st.tabs && st.tabs.length) t += `<br><span style="color:#94a3b8">แท็บที่อ่าน: ${esc(st.tabs.join(' · '))}</span>`;
   if (st.missing) t += `<br><span style="color:#fbbf24">หาชื่อใน K36 ไม่เจอ ${st.missing} คน${st.missing_names && st.missing_names.length ? ': ' + esc(st.missing_names.join(', ')) : ''}</span>`;
-  return box('#22c55e', t);
+  return botHtml + box('#22c55e', t);
 };
 
 window.openLeaveSheetModal = async function() {
