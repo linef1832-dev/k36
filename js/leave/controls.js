@@ -1004,6 +1004,25 @@ window.refreshLeaveSheetBtn = async function() {
   if (t) t.textContent = cfg.url ? 'ชีต ✓' : 'ยังไม่มีชีต';
 };
 
+// สถานะรอบซิงก์ล่าสุดที่บอทเขียนไว้ (settings.leave_sheet_status_YYYY-MM)
+window._leaveSheetStatusHtml = async function() {
+  let st = null;
+  try {
+    const key = 'leave_sheet_status_' + window._leaveSheetKey().slice('leave_sheet_'.length);
+    const { data } = await appDB.from('settings').select('value').eq('key', key).maybeSingle();
+    if (data && data.value) st = JSON.parse(data.value);
+  } catch (e) {}
+  const esc = v => window.escapeHtml ? window.escapeHtml(String(v)) : String(v);
+  const box = (c, t) => `<div style="margin-top:10px;padding:8px 11px;border-radius:10px;font-size:12px;line-height:1.7;text-align:left;background:${c}1a;border:1px solid ${c}55;color:#cbd5e1">${t}</div>`;
+  if (!st) return box('#64748b', '<b style="color:#94a3b8">ยังไม่เคยซิงก์</b><br><span style="color:#94a3b8">บอทลองทุก 5 นาที · ถ้าเกิน 10 นาทีแล้วยังขึ้นแบบนี้ แปลว่าบอทยังไม่ได้ทำงาน</span>');
+  if (st.skip) return box('#ef4444', `<b style="color:#fca5a5">ซิงก์ไม่สำเร็จ</b> · ${esc(st.at || '')}<br>${esc(st.skip)}`);
+  let t = `<b style="color:#86efac">ซิงก์ล่าสุด ${esc(st.at || '')}</b>`
+    + `<br>เพิ่ม ${st.add || 0} · แก้ ${st.edit || 0} · ลบ ${st.del || 0} · ตรงกันแล้ว ${st.people || 0} คน`;
+  if (st.tabs && st.tabs.length) t += `<br><span style="color:#94a3b8">แท็บที่อ่าน: ${esc(st.tabs.join(' · '))}</span>`;
+  if (st.missing) t += `<br><span style="color:#fbbf24">หาชื่อใน K36 ไม่เจอ ${st.missing} คน${st.missing_names && st.missing_names.length ? ': ' + esc(st.missing_names.join(', ')) : ''}</span>`;
+  return box('#22c55e', t);
+};
+
 window.openLeaveSheetModal = async function() {
   if (!(typeof window.leaveCanManage === 'function' && window.leaveCanManage(typeof currentViewDept !== 'undefined' ? currentViewDept : ''))) return;
   const key = window._leaveSheetKey(), mtx = window._leaveSheetMonthTx();
@@ -1014,6 +1033,7 @@ window.openLeaveSheetModal = async function() {
     cfg = window._leaveSheetParse(raw);
   }
   const url = cfg.url;
+  const stHtml = await window._leaveSheetStatusHtml();
   const r = await Swal.fire({
     title: `ลิงก์ชีตวันหยุด เดือน ${mtx}`,
     html: `<div style="text-align:left;font-size:12.5px;line-height:1.7;color:#94a3b8">`
@@ -1022,7 +1042,7 @@ window.openLeaveSheetModal = async function() {
       + `ชีตต้องเปิดให้ "ใครมีลิงก์ก็ดูได้" และชื่อแท็บต้องเป็นเดือน ${mtx}<br>`
       + `<span style="color:#64748b">ระบบดูเฉพาะรหัส X · TX · KL · KP · X4 · PN — รหัสอื่นไม่แตะ</span></div>`
       + `<input id="lvSheetUrl" class="swal2-input" style="font-size:12px" placeholder="https://docs.google.com/spreadsheets/d/..." value="${window.escapeHtml ? window.escapeHtml(url || '') : (url || '')}">`
-,
+      + stHtml,
     background: '#0b1120',
     showCancelButton: true,
     confirmButtonText: 'บันทึก',
