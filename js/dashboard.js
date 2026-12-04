@@ -63,6 +63,16 @@ window.initDashboard = async function() {
   if (typeof renderShiftButtons === 'function') renderShiftButtons(window.currentUser.allowed_shift);
   if (typeof initQuickRebook === 'function') setTimeout((() => initQuickRebook()), 400);
   localStorage.removeItem(`last_team_${window.currentUser.username}`);
+  // ล้างข้อมูลเวรที่จำไว้ในเครื่อง (k36_myjobs_…) ที่เก่ากว่า 7 วัน — เดิมสะสมไปเรื่อยๆ
+  try {
+    const _cut = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith('k36_myjobs_')) continue;
+      const m = /_(\d{4}-\d{2}-\d{2})_/.exec(k);
+      if (m && m[1] < _cut) localStorage.removeItem(k);
+    }
+  } catch (e) {}
   const teamSelect = document.getElementById('dailyTeam');
   if (teamSelect && window.currentUser.team) teamSelect.value = window.currentUser.team;
   if (typeof window.renderMyToday === 'function') window.renderMyToday();
@@ -130,6 +140,7 @@ window.k36ApplyDutyShift = function(jobs, dateVal, jobsY, ydate) {
   const key = dateVal + '|' + duty;
   if (window._k36DutyShiftKey === key) return;
   window._k36DutyShiftKey = key;
+  const _hadDuty = !!window._k36DutyShift;
   window._k36DutyShift = duty ? {
     date: dateVal,
     shift: duty
@@ -137,6 +148,8 @@ window.k36ApplyDutyShift = function(jobs, dateVal, jobsY, ydate) {
   if (typeof window.renderShiftButtons === 'function') {
     window.renderShiftButtons(own);
     if (typeof refreshTimeSlots === 'function') refreshTimeSlots();
+    // ตารางด้านล่างต้องรวมกะที่ถูกจัดเวรด้วย (เดิมกรองแค่กะประจำ → รอบที่ลงในกะที่ถูกจัดไม่ขึ้น)
+    if ((duty || _hadDuty) && typeof fetchData === 'function') fetchData();
   }
 };
 
@@ -146,6 +159,7 @@ window.renderShiftButtons = function(allowedShift) {
   const dutyExtra = _dsx && _dEl && _dsx.date === _dEl.value ? _dsx.shift : '';
   const container = document.getElementById('shiftContainer');
   if (!container) return;
+  const _prevPicked = (container.querySelector('input[name="shift"]:checked') || {}).value || '';
   container.innerHTML = '';
   const shifts = window.getShiftIds('dashboard');
   let hasChecked = false;
@@ -160,6 +174,11 @@ window.renderShiftButtons = function(allowedShift) {
     const h = (typeof window.serverNow === 'function' ? window.serverNow() : new Date).getHours();
     const byTime = (window.getShifts ? window.getShifts('dashboard') : []).find((d => { const o = parseInt(d.open || '0', 10), c = parseInt(d.close || '0', 10); return d.night ? h >= o || h < c : h >= o && h < c; }));
     ownShift = byTime ? byTime.id : shifts[0] || '';
+  }
+  // ผู้ที่เห็นทุกกะ: คงกะที่กดเลือกไว้ → กะที่ถูกจัดเวร → กะประจำ → (ไม่มี) กะแรก  · เดิมเด้งกลับกะแรกเสมอ
+  let _allPick = '';
+  if (canViewAllShifts) {
+    _allPick = [ _prevPicked, dutyExtra, window.isShiftId(shiftRight) ? shiftRight : '' ].find((x => x && shifts.includes(x))) || shifts[0] || '';
   }
   shifts.forEach(((s, index) => {
     if (!canViewAllShifts && s !== ownShift && dutyExtra !== s) {
@@ -181,7 +200,7 @@ window.renderShiftButtons = function(allowedShift) {
           hasChecked = true;
         }
       } else if (shiftRight === 'all' || isAdmin) {
-        if (index === 0) {
+        if (s === _allPick) {
           isChecked = true;
           hasChecked = true;
         }
@@ -336,6 +355,14 @@ window.renderSlotChips = function() {
     box.innerHTML = '<div class="slotc-empty">☝️ เลือกกะก่อน แล้วรอบเวลาจะขึ้นให้เลือกตรงนี้</div>';
     return;
   }
+  if (window._rosterMissing === 'load_err') {
+    window._pickedSlots = [];
+    sel.value = '';
+    box.innerHTML = `<div style="border:1px dashed rgba(244,63,94,.45);background:rgba(244,63,94,.06);border-radius:14px;padding:18px 12px;text-align:center"><div style="font-weight:900;font-size:13px;color:var(--k-red-tx)">โหลดตารางเวรไม่สำเร็จ</div><div style="font-size:11.5px;color:var(--k-mute);margin-top:4px">เน็ตอาจสะดุด — ระบบจะลองใหม่เองใน 5 วินาที</div><button type="button" onclick="refreshTimeSlots()" style="margin-top:10px;height:32px;padding:0 14px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-btn);color:var(--k-tx);font-size:12px;font-weight:800;cursor:pointer">ลองใหม่ตอนนี้</button></div>`;
+    const btn = document.getElementById('btnSave');
+    if (btn) btn.innerHTML = '<span class="material-icons" style="font-size:19px">sync_problem</span> รอโหลดตารางเวร';
+    return;
+  }
   if (window._rosterMissing) {
     window._pickedSlots = [];
     sel.value = '';
@@ -440,10 +467,22 @@ window.pickTimeSlot = function(time) {
   if (i > -1) {
     P.splice(i, 1);
   } else {
-    const maxPick = Math.max(1, parseInt(typeof SETTINGS !== 'undefined' && SETTINGS.daily_limit || 2));
+    const dayLimit = Math.max(1, parseInt(typeof SETTINGS !== 'undefined' && SETTINGS.daily_limit || 2));
+    // นับรอบที่ลงไปแล้ววันนี้ (ทุกกะ) ด้วย — เดิมนับแค่ที่กำลังเลือก เลยกดเกินโควตาได้แล้วไปพังตอนบันทึก
+    const _wd = (document.getElementById('wDate') || {}).value || '';
+    const _dc = window._myDayBookCount;
+    const bookedN = Math.max(_dc && _dc.date === _wd ? _dc.n : 0, (window._myBookedSlots || new Set).size);
+    const maxPick = Math.max(0, dayLimit - bookedN);
+    if (maxPick === 0) return Swal.fire({
+      icon: 'info',
+      title: `วันนี้ลงครบ ${dayLimit} รอบแล้ว`,
+      text: 'อยากเปลี่ยนรอบ ลบรอบเดิมจากการ์ด "วันนี้ของฉัน" (ปุ่ม ✕) แล้วค่อยเลือกใหม่',
+      timer: 2600,
+      showConfirmButton: false
+    });
     if (P.length >= maxPick) return Swal.fire({
       icon: 'info',
-      title: `เลือกได้สูงสุด ${maxPick} รอบ`,
+      title: bookedN ? `เลือกได้อีก ${maxPick} รอบ (ลงไปแล้ว ${bookedN})` : `เลือกได้สูงสุด ${maxPick} รอบ`,
       text: 'เอารอบที่เลือกไว้ออกก่อน (กดซ้ำที่ปุ่มนั้น) แล้วค่อยเลือกใหม่',
       timer: 2200,
       showConfirmButton: false
@@ -580,15 +619,18 @@ async function _doRefreshTimeSlots() {
       } catch (e) {}
     }
     if (_rosterCache[rosterKey] && now - _rosterCache[rosterKey].ts < _SLOT_TTL) {
+      window._rosterLoadErr = false;
       assignedTeams = _rosterCache[rosterKey].data;
       coverageMap = _rosterCache[rosterKey].covMap || null;
       pairMap = _rosterCache[rosterKey].pairMap || null;
       myJobs = _rosterCache[rosterKey].myJobs || null;
     } else {
+      window._rosterLoadErr = false;
       try {
         // ยิงพร้อมกัน: ตารางเวร + ตั้งค่าเหลือเฝ้า + กลุ่มเว็บ (เดิมรอทีละอัน)
-        const [ { data: rosterData } ] = await Promise.all([ appDB.from('settings').select('value').eq('key', rosterKey).maybeSingle(), window.loadBreakMinRemainCfg().catch((() => {})), window.loadBreakWebGroups().catch((() => {})) ]);
+        const [ { data: rosterData, error: rosterErr } ] = await Promise.all([ appDB.from('settings').select('value').eq('key', rosterKey).maybeSingle(), window.loadBreakMinRemainCfg().catch((() => {})), window.loadBreakWebGroups().catch((() => {})) ]);
         if (myReq !== window._slotReqId) return;
+        if (rosterErr) throw rosterErr;
         if (rosterData && rosterData.value) {
           const roster = JSON.parse(rosterData.value);
           coverageMap = window.buildCoverageMap(roster, myDep, shiftName);
@@ -624,6 +666,10 @@ async function _doRefreshTimeSlots() {
         try { localStorage.setItem('k36_myjobs_' + rosterKey, JSON.stringify({ myJobs: myJobs, hasRoster: !!coverageMap })); } catch (e) {}
       } catch (e) {
         console.error(e);
+        // โหลดเวรไม่สำเร็จ (เน็ต/เซิร์ฟเวอร์) ≠ เวรยังไม่ออก → ไม่ล็อก ให้ลองใหม่อัตโนมัติ
+        window._rosterLoadErr = true;
+        clearTimeout(window._rosterRetryTimer);
+        window._rosterRetryTimer = setTimeout((() => { if (typeof refreshTimeSlots === 'function') refreshTimeSlots(); }), 5e3);
       }
     }
     window._myAssignedTeams = assignedTeams;
@@ -632,7 +678,7 @@ async function _doRefreshTimeSlots() {
     window._myJobs = myJobs;
     const _lockable = !_bypass && currentUser.check_type !== 'shift' && window.deptIsOps(myDep);
     const _inRoster = coverageMap && ((coverageMap.combinedOf && coverageMap.combinedOf[currentUser.username] || []).length > 0 || assignedTeams.length > 0);
-    window._rosterMissing = _lockable ? !coverageMap ? 'no_roster' : !_inRoster ? 'not_in' : false : false;
+    window._rosterMissing = _lockable ? window._rosterLoadErr && !coverageMap ? 'load_err' : !coverageMap ? 'no_roster' : !_inRoster ? 'not_in' : false : false;
     const oldVal = teamSelect.value;
     const sortedTeams = [ ...TEAM_LIST ].sort(((a, b) => a.localeCompare(b)));
     let tHtml = '';
@@ -661,7 +707,7 @@ async function _doRefreshTimeSlots() {
         if (currentUser && currentUser.team && sortedTeams.includes(currentUser.team)) teamSelect.value = currentUser.team;
         if (!info) { info = document.createElement('div'); info.id = 'dailyTeamInfo'; box.appendChild(info); }
         info.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--k-sunk);border:1px dashed var(--k-line3)';
-        info.innerHTML = `<span style="font-size:11.5px;font-weight:700;color:var(--k-mute)">${coverageMap ? 'ไม่มีชื่อคุณในเวรกะนี้' : 'เวรกะนี้ยังไม่ออก'}</span>`;
+        info.innerHTML = `<span style="font-size:11.5px;font-weight:700;color:var(--k-mute)">${window._rosterLoadErr && !coverageMap ? 'โหลดตารางเวรไม่สำเร็จ' : coverageMap ? 'ไม่มีชื่อคุณในเวรกะนี้' : 'เวรกะนี้ยังไม่ออก'}</span>${teamSelect.value ? `<span style="font-size:11px;color:var(--k-mute)">· บันทึกในชื่อเว็บ <b style="color:var(--k-tx2)">${window.escapeHtml(teamSelect.value)}</b>${currentUser.team && currentUser.team === teamSelect.value ? ' (เว็บประจำ)' : ''}</span>` : ''}`;
         // หาว่าวันนี้จริงๆ อยู่กะไหน (จากเวรกะอื่น) แล้วบอกให้
         (async () => {
           try {
@@ -669,6 +715,7 @@ async function _doRefreshTimeSlots() {
             const rsm = await window.k36RosterShiftMap(dateVal);
             const realShift = rsm[String(currentUser.username || '').toLowerCase().trim()];
             const el2 = document.getElementById('dailyTeamInfo');
+            if (myReq !== window._slotReqId) return; // ผู้ใช้เปลี่ยนกะ/วันไปแล้ว → อย่าเขียนทับกล่องของกะใหม่
             if (!el2 || !realShift || realShift === shiftName) return;
             let team = '';
             try {
@@ -676,6 +723,7 @@ async function _doRefreshTimeSlots() {
               const ro = r2 && r2.value ? JSON.parse(r2.value) : {};
               for (const t in ro) if ((ro[t] || []).some((u => String(u.id) === String(currentUser.id)))) { team = t; break; }
             } catch (e) {}
+            if (myReq !== window._slotReqId) return;
             el2.style.borderColor = 'rgba(245,158,11,.5)'; el2.style.background = 'rgba(245,158,11,.08)';
             el2.innerHTML = `<span class="material-icons" style="font-size:15px;color:var(--k-amber-tx)">info</span><span style="font-size:11.5px;font-weight:800;color:var(--k-amber-tx)">วันนี้คุณอยู่ <b>${window.escapeHtml(realShift)}</b>${team ? ` (${window.escapeHtml(team)})` : ''} — กรุณาเลือกกะทำงานของตนเอง</span>`;
           } catch (e) {}
@@ -706,13 +754,15 @@ async function _doRefreshTimeSlots() {
     const times = Array.isArray(_g) ? _g : [].concat(...Object.values(_g || {}));
     let html = '<option value="">-- เลือกรอบเวลา --</option>';
     window._myBookedSlots = new Set((bookings || []).filter((b => b.staff_name === currentUser.username)).map((b => b.time_slot)));
+    // รอบของฉันในกะนี้ (ใส่ shift_name ให้ — กฎ "จองครั้งแรกหลังเข้างาน" เช็คจาก shift_name เหมือนตอนบันทึก)
+    const _myShiftBk = (bookings || []).filter((b => b.staff_name === currentUser.username)).map((b => ({ ...b, shift_name: shiftName })));
     const _slotInfo = {};
     {
       times.forEach((time => {
         const slotB = (bookings || []).filter((b => b.time_slot === time));
         const deptBooked = slotB.filter((b => window.normDept(b.department) === myDep)).length;
         let isFull = false, statusText = '', freeN = null, fullReason = '';
-        const _bk = typeof window.bsrCheckBooking === 'function' && !_bypass ? window.bsrCheckBooking(dateVal, shiftName, time, (bookings || []).filter((b => b.staff_name === currentUser.username))) : { ok: true };
+        const _bk = typeof window.bsrCheckBooking === 'function' && !_bypass ? window.bsrCheckBooking(dateVal, shiftName, time, _myShiftBk) : { ok: true };
         if (!_bk.ok) { isFull = true; fullReason = _bk.msg; }
         const pr = window._myPairMap && currentUser.check_type !== 'shift' && typeof window.checkPairRule === 'function' ? window.checkPairRule(currentUser.username, window._myPairMap, slotB) : { ok: true, problems: [] };
         if (!pr.ok) {
@@ -811,8 +861,11 @@ window.fetchLogs = async function() {
   let query = appDB.from('system_logs').select('*').order('log_date', {
     ascending: false
   });
+  const _dayOf = v => { const d = new Date(v); return isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const _shiftDay = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return _dayOf(d); };
   if (dateVal) {
-    query = query.gte('log_date', dateVal + 'T00:00:00').lte('log_date', dateVal + 'T23:59:59');
+    // ดึงกว้าง ±1 วันแล้วกรองตามวันที่ไทยที่เครื่อง (เดิมเวลา 00:00–07:00 ของไทยไปตกวันผิด)
+    query = query.gte('log_date', _shiftDay(dateVal, -1) + 'T00:00:00').lte('log_date', _shiftDay(dateVal, 1) + 'T23:59:59');
   } else {
     query = query.limit(100);
   }
@@ -828,7 +881,7 @@ window.fetchLogs = async function() {
     return;
   }
   if (data && data.length > 0) {
-    const filtered = data.filter((log => !userVal || (log.performed_by || '').toLowerCase().includes(userVal)));
+    const filtered = data.filter((log => (!dateVal || _dayOf(log.log_date) === dateVal) && (!userVal || (log.performed_by || '').toLowerCase().includes(userVal))));
     if (filtered.length === 0) {
       box.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-gray-500">ไม่พบประวัติที่ค้นหา</td></tr>`;
       return;
@@ -837,7 +890,7 @@ window.fetchLogs = async function() {
     filtered.forEach((log => {
       const time = new Date(log.log_date).toLocaleString('th-TH');
       const badgeColor = log.action_type === 'ลงเวลา' ? 'bg-green-900/50 text-green-400 border-green-700' : (log.action_type || '').includes('ลบ') ? 'bg-red-900/50 text-red-400 border-red-700' : 'bg-blue-900/50 text-blue-400 border-blue-700';
-      logsHtml += `\n            <tr class="border-b border-slate-700/50 hover:bg-slate-800/50 transition">\n                <td class="px-4 py-3 text-xs text-gray-400">${time}</td>\n                <td class="px-4 py-3 font-bold text-white">${log.performed_by || '-'}</td>\n                <td class="px-4 py-3"><span class="px-2 py-1 rounded text-[10px] font-bold border ${badgeColor}">${log.action_type || '-'}</span></td>\n                <td class="px-4 py-3 text-xs text-gray-300">${log.target_details || ''}</td>\n            </tr>`;
+      logsHtml += `\n            <tr class="border-b border-slate-700/50 hover:bg-slate-800/50 transition">\n                <td class="px-4 py-3 text-xs text-gray-400">${time}</td>\n                <td class="px-4 py-3 font-bold text-white">${_mtEsc(log.performed_by || '-')}</td>\n                <td class="px-4 py-3"><span class="px-2 py-1 rounded text-[10px] font-bold border ${badgeColor}">${_mtEsc(log.action_type || '-')}</span></td>\n                <td class="px-4 py-3 text-xs text-gray-300">${_mtEsc(log.target_details || '')}</td>\n            </tr>`;
     }));
     box.innerHTML = logsHtml;
   } else {
@@ -962,6 +1015,14 @@ window.subscribeDashboardChanges = function() {
       }));
     } else if (key === 'break_gap_min') {
       if (typeof SETTINGS !== 'undefined') SETTINGS.break_gap_min = payload.new && payload.new.value || '0';
+      // ตรวจรอบที่เลือกค้างไว้ใหม่ตามระยะห่างใหม่
+      try {
+        const gap = typeof window.getBreakGapMin === 'function' ? window.getBreakGapMin() : 0;
+        const kept = [];
+        (window._pickedSlots || []).forEach((t => { if (![ ...kept, ...window._myBookedSlots || [] ].some((x => window.isSlotTooClose(x, t, gap)))) kept.push(t); }));
+        window._pickedSlots = kept;
+        if (typeof window.renderSlotChips === 'function') window.renderSlotChips();
+      } catch (e) {}
     } else if (key === 'daily_limit') {
       if (typeof SETTINGS !== 'undefined') SETTINGS.daily_limit = parseInt(payload.new && payload.new.value || 2);
       const ld = document.getElementById('limitDisplay');
@@ -1008,15 +1069,13 @@ window.subscribeDashboardChanges = function() {
         const idx = globalScheduleData.findIndex((item => String(item.id) === String(payload.new.id)));
         if (idx > -1) globalScheduleData[idx] = payload.new;
       }
-      globalScheduleData.sort(((a, b) => String(a.time_slot || '').localeCompare(String(b.time_slot || ''))));
+      // เรียง + กรองกะ แบบเดียวกับ fetchData (เดิมเรียงแค่เวลา และคนกะอิสระเห็นแถวกะอื่นโผล่มา)
+      globalScheduleData.sort(typeof window.k36SchedSort === 'function' ? window.k36SchedSort : ((a, b) => String(a.time_slot || '').localeCompare(String(b.time_slot || ''))));
       let dataToRender = globalScheduleData;
       const tableTeam = document.getElementById('tableTeamFilter') ? document.getElementById('tableTeamFilter').value : 'all';
       if (tableTeam !== 'all') dataToRender = dataToRender.filter((item => item.team === tableTeam));
-      if (typeof currentUser !== 'undefined' && !canPerm('dashboard_view_all_shifts')) {
-        if (window.isShiftId(currentUser.allowed_shift)) {
-          dataToRender = dataToRender.filter((item => item.shift_name === currentUser.allowed_shift));
-        }
-      }
+      const _allow = typeof window.k36SchedShiftAllow === 'function' ? window.k36SchedShiftAllow() : null;
+      if (_allow) dataToRender = dataToRender.filter((item => _allow.includes(item.shift_name)));
       const deptFilterForSummary = document.getElementById('summaryDeptFilter') ? document.getElementById('summaryDeptFilter').value : 'all';
       let dataForSummary = dataToRender;
       if (deptFilterForSummary !== 'all') {
@@ -1299,9 +1358,11 @@ function _mtShiftHours(shift) {
     'ดึก': [ '20:00', '08:00' ]
   }[suf] || [ null, null ];
   const S = typeof SETTINGS !== 'undefined' && SETTINGS ? SETTINGS : {};
+  // ใช้เวลาจากนิยามกะ (ตั้งค่ากะ) ก่อน ให้ตรงกับปุ่มกะ/การลงเวลา · ไม่มีค่อยใช้ open_time_/close_time_ แบบเดิม
+  const sd = typeof window.getShiftById === 'function' ? window.getShiftById(shift) : null;
   return {
-    open: S[`open_time_${suf}`] || def[0],
-    close: S[`close_time_${suf}`] || def[1]
+    open: sd && sd.open || S[`open_time_${suf}`] || def[0],
+    close: sd && sd.close || S[`close_time_${suf}`] || def[1]
   };
 }
 
@@ -1313,7 +1374,7 @@ function _mtShiftStatus(shift) {
     color: '#64748b',
     bg: 'rgba(100,116,139,.15)'
   };
-  const now = new Date;
+  const now = typeof window.serverNow === 'function' ? window.serverNow() : new Date;
   const n = now.getHours() * 60 + now.getMinutes();
   const inShift = o <= c ? n >= o && n < c : n >= o || n < c;
   if (inShift) return {
@@ -1460,6 +1521,7 @@ window._renderMyTodayNow = async function() {
     };
     rosterRows = r1.data || [];
     myBreaks = r2.data || [];
+    if (!r2.error) window._myDayBookCount = { date: dateVal, n: myBreaks.length };
     if (isToday || !window._myBookingIds) window._myBookingIds = new Set(myBreaks.map((b => String(b.id))));
     myLeaves = r3.data || [];
     mySwaps = (r4.data || []).map((t => {
@@ -1498,7 +1560,8 @@ window._renderMyTodayNow = async function() {
     if (!target) return;
     const roomOf = t => (dateOfKey === dateVal ? (roomMaps[shiftOfKey] || {})[t] : '') || '';
     for (const team in roster) (roster[team] || []).forEach((u => {
-      if (!u || String(u.username || '').toLowerCase() !== String(me.username).toLowerCase()) return;
+      // ตรงกับช่องลงเวลา: เทียบ id ก่อน (เปลี่ยนชื่อแล้วยังเจอ) แล้วค่อยเทียบชื่อ
+      if (!u || !(u.id != null && String(u.id) === String(me.id) || String(u.username || '').toLowerCase() === String(me.username).toLowerCase())) return;
       target.push({
         team: team,
         role: 'หลัก',

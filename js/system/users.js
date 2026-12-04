@@ -577,6 +577,28 @@ function clearSpecificTimeFilter() {
   window.resetSchedPage();
 }
 
+// เรียงตาราง: ช่วงที่ 1→2→3 แล้วตามเวลา (ใช้ทั้งตอนโหลดและตอนอัปเดตเรียลไทม์ ให้ลำดับไม่กระโดด)
+window.k36SchedSort = function(a, b) {
+  const pOrder = { 'ช่วงที่ 1': 1, 'ช่วงที่ 2': 2, 'ช่วงที่ 3': 3 };
+  const oA = pOrder[getPeriodForTime(a.shift_name, a.time_slot)] || 9, oB = pOrder[getPeriodForTime(b.shift_name, b.time_slot)] || 9;
+  if (oA !== oB) return oA - oB;
+  return String(a.time_slot || '').localeCompare(String(b.time_slot || ''));
+};
+
+// กะที่ตารางด้านล่างแสดงได้ (null = ทุกกะ) — ใช้ร่วมกันทั้ง fetchData และเรียลไทม์
+// กะประจำ + กะที่ถูกจัดเวรวันนั้น (เดิมเห็นแค่กะประจำ → รอบที่ลงในกะที่ถูกจัดไม่ขึ้น) · กะอิสระ = กะที่เลือกอยู่
+window.k36SchedShiftAllow = function() {
+  if (typeof canPerm === 'function' && canPerm('dashboard_view_all_shifts')) return null;
+  const userShift = window.currentUser && window.currentUser.allowed_shift;
+  if (window.isShiftId(userShift)) {
+    const ds = window._k36DutyShift, dEl = document.getElementById('wDate');
+    const extra = ds && dEl && ds.date === dEl.value && window.isShiftId(ds.shift) && ds.shift !== userShift ? [ ds.shift ] : [];
+    return [ userShift, ...extra ];
+  }
+  const checkedShift = document.querySelector('input[name="shift"]:checked');
+  return checkedShift && window.isShiftId(checkedShift.value) ? [ checkedShift.value ] : null;
+};
+
 async function fetchData() {
   const dateEl = document.getElementById('wDate');
   const teamEl = document.getElementById('tableTeamFilter');
@@ -594,18 +616,8 @@ async function fetchData() {
   if (tableTeam !== 'all') {
     query = query.eq('team', tableTeam);
   }
-  const canViewAllShifts = canPerm('dashboard_view_all_shifts');
-  if (!canViewAllShifts) {
-    const userShift = currentUser.allowed_shift;
-    if (window.isShiftId(userShift)) {
-      query = query.eq('shift_name', userShift);
-    } else if (!userShift || userShift === 'all') {
-      const checkedShift = document.querySelector('input[name="shift"]:checked');
-      if (checkedShift && window.isShiftId(checkedShift.value)) {
-        query = query.eq('shift_name', checkedShift.value);
-      }
-    }
-  }
+  const _allow = window.k36SchedShiftAllow();
+  if (_allow) query = _allow.length === 1 ? query.eq('shift_name', _allow[0]) : query.in('shift_name', _allow);
   const {data: data, error: fdErr} = await query;
   if (reqId !== window._fetchDataReq) return;
   if (fdErr) {
@@ -613,18 +625,7 @@ async function fetchData() {
     return;
   }
   if (data) {
-    data.sort(((a, b) => {
-      const pA = getPeriodForTime(a.shift_name, a.time_slot);
-      const pB = getPeriodForTime(b.shift_name, b.time_slot);
-      const pOrder = {
-        'ช่วงที่ 1': 1,
-        'ช่วงที่ 2': 2,
-        'ช่วงที่ 3': 3
-      };
-      const oA = pOrder[pA] || 9, oB = pOrder[pB] || 9;
-      if (oA !== oB) return oA - oB;
-      return a.time_slot.localeCompare(b.time_slot);
-    }));
+    data.sort(window.k36SchedSort);
     globalScheduleData = data;
     const deptFilterForSummary = document.getElementById('summaryDeptFilter') ? document.getElementById('summaryDeptFilter').value : 'all';
     let dataForSummary = data;
