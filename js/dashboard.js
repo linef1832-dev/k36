@@ -1729,16 +1729,19 @@ window._renderMyTodayNow = async function() {
     const curIdx = todayIdx >= 0 ? todayIdx : steps.filter((x => x.iso < dateVal)).length;
     const lbl = x => x.rest ? 'หยุดพัก 1 วัน' : x.start ? `เริ่มเข้า${shortOf(to)}วันแรก` : `ทำ${shortOf(from)}${fromNight ? 'คืน' : 'วัน'}สุดท้าย`;
     const fmtShort = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); if (!m) return iso || '-'; const x = new Date(+m[1], +m[2] - 1, +m[3]); return `${[ 'อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส' ][x.getDay()]} ${x.getDate()} ${_MT_TH_MON[x.getMonth()]}`; };
+    // วงกลม = วันที่ (เลขวัน) · ใต้วงกลม = ทำอะไร + วัน/เดือน
+    const dayNum = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? String(+m[3]) : '-'; };
+    const dowMon = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); if (!m) return ''; const x = new Date(+m[1], +m[2] - 1, +m[3]); return `${_MT_TH_DAYS[x.getDay()]} · ${_MT_TH_MON[x.getMonth()]}`; };
     const stepHtml = (x, i) => {
       const today = x.iso === dateVal, past = x.iso < dateVal && !today;
       const fg = x.rest ? '#0f172a' : '#fff';
-      return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;position:relative;z-index:1;min-width:0${past ? ';opacity:.5' : ''}">
-            <span style="width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:900;background:${x.c};color:${fg};border:3px solid var(--k-card);${today ? 'box-shadow:0 0 0 2px #fb923c;' : ''}">${past ? '<span class="material-icons" style="font-size:15px">check</span>' : i + 1}</span>
-            <span style="font-size:10.5px;font-weight:800;color:${today ? '#fb923c' : 'var(--k-mute)'};white-space:nowrap">${today ? 'วันนี้ · ' : ''}${_mtEsc(lbl(x))}</span>
-            <span style="font-size:14px;font-weight:900;color:var(--k-tx);white-space:nowrap">${_mtEsc(fmtShort(x.iso))}</span>
+      return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;position:relative;z-index:1;min-width:0${past ? ';opacity:.5' : ''}">
+            <span style="width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:900;background:${x.c};color:${fg};border:3px solid var(--k-card);${today ? 'box-shadow:0 0 0 2px #fb923c;' : ''}">${_mtEsc(dayNum(x.iso))}</span>
+            <span style="font-size:11px;font-weight:800;color:${today ? '#fb923c' : 'var(--k-tx)'};white-space:nowrap">${today ? 'วันนี้ · ' : ''}${_mtEsc(lbl(x))}</span>
+            <span style="font-size:10.5px;font-weight:700;color:var(--k-mute);white-space:nowrap">${_mtEsc(dowMon(x.iso))}</span>
         </div>`;
     };
-    const line = `<span style="position:absolute;left:${50 / n}%;right:${50 / n}%;top:${15 + 12}px;height:3px;border-radius:2px;background:linear-gradient(90deg,${steps.map((x => x.c)).join(',')});opacity:.55"></span>`;
+    const line = `<span style="position:absolute;left:${50 / n}%;right:${50 / n}%;top:${10 + 19}px;height:3px;border-radius:2px;background:linear-gradient(90deg,${steps.map((x => x.c)).join(',')});opacity:.55"></span>`;
     const head = `<span style="font-size:13px;font-weight:900;color:var(--k-tx)">สลับกะ: <span style="color:${colorOf(from)}">${_mtEsc(shortOf(from))}</span> → <span style="color:${colorOf(to)}">${_mtEsc(shortOf(to))}</span></span>`;
     const badge = done ? `<span style="font-size:10.5px;font-weight:800;color:var(--k-green-tx);border:1px solid rgba(34,197,94,.45);padding:2px 9px;border-radius:999px;white-space:nowrap">สำเร็จแล้ว</span>` : todayIdx >= 0 ? `<span style="font-size:10.5px;font-weight:800;color:#0f172a;background:#fb923c;padding:2px 9px;border-radius:999px;white-space:nowrap">ตอนนี้อยู่ขั้นที่ ${todayIdx + 1}</span>` : d > dateVal ? `<span style="font-size:10.5px;font-weight:800;color:var(--k-mute);border:1px solid var(--k-line2);padding:2px 9px;border-radius:999px;white-space:nowrap">${_mtEsc(tag)}</span>` : '';
     return `<div style="margin:4px 0 10px;max-width:520px">
