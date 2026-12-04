@@ -889,9 +889,9 @@ window.renderUserTableDirectly = function() {
   const st = document.createElement('style');
   st.id = 'udCss';
   st.textContent = `.ud-split{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;padding:12px}
-.ud-left{flex:1 1 380px;min-width:0;max-width:520px;border:1px solid rgba(148,163,184,.16);border-radius:12px;overflow:hidden}
+.ud-left{flex:0 1 420px;min-width:0;max-width:460px;border:1px solid rgba(148,163,184,.16);border-radius:12px;overflow:hidden}
 .ud-left #userPaginationControls{padding:10px 12px;gap:8px;border-top:1px solid rgba(148,163,184,.12);font-size:12px}
-.ud-panel{flex:999 1 440px;min-width:0;position:sticky;top:10px}
+.ud-panel{flex:1 1 440px;min-width:0;max-width:720px;position:sticky;top:10px}
 .ud-list td{border-bottom:1px solid rgba(148,163,184,.1)}
 .ud-row{cursor:pointer;transition:background .15s}
 .ud-row:hover{background:rgba(148,163,184,.08)}
@@ -905,6 +905,8 @@ window.renderUserTableDirectly = function() {
 .ud-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 @media (max-width:560px){.ud-grid{grid-template-columns:minmax(0,1fr)}}
 .ud-f{display:flex;flex-direction:column;gap:5px;font-size:11.5px;font-weight:700;color:var(--k-tx3);min-width:0}
+.ud-in:focus{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.14)}
+.ud-in.mono{font-family:ui-monospace,Menlo,monospace;font-weight:600;cursor:text}
 .ud-in{width:100%;height:38px;box-sizing:border-box;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2,#334155);background:var(--k-bg,#0f172a);color:var(--k-tx);font-size:13px;font-weight:700;outline:none;cursor:pointer}
 .ud-ro{display:flex;align-items:center;gap:8px;height:38px;box-sizing:border-box;padding:0 10px;border-radius:9px;border:1px dashed var(--k-line2,#334155);font-family:monospace;font-size:12.5px;color:var(--k-tx2);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .ud-seg{display:flex;height:38px;border-radius:9px;border:1px solid var(--k-line2,#334155);overflow:hidden}
@@ -932,6 +934,32 @@ window.udDeleteOne = function(id) {
   if (typeof deleteSelectedUsers === 'function') deleteSelectedUsers();
 };
 
+// บันทึกทีละช่องจากแผงขวา (ชื่อ / Discord / Telegram / TAG) — เงื่อนไขเดียวกับหน้าต่างแก้ไขเดิม (saveEditUser)
+window.udSaveField = async function(id, field, el) {
+  if (!window.sysRequireAdmin()) return window.renderUserDetail();
+  const user = GLOBAL_USER_LIST.find((u => String(u.id) === String(id)));
+  if (!user) return;
+  const v = String(el.value || '').trim();
+  if (field === 'username' && !v) {
+    Swal.fire('ข้อมูลไม่ครบ', 'กรุณาใส่ชื่อพนักงาน', 'warning');
+    el.value = user.username || '';
+    return;
+  }
+  const val = field === 'username' ? v : v || null;
+  if ((user[field] || null) === val || (field === 'username' && user.username === v)) return;
+  el.disabled = true;
+  const {error: error} = await appDB.from('users').update({ [field]: val }).eq('id', id);
+  el.disabled = false;
+  if (error) {
+    Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
+    el.value = user[field] || '';
+    return;
+  }
+  user[field] = val;
+  window.renderUserTableDirectly();
+  Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'บันทึกแล้ว', showConfirmButton: false, timer: 1000 });
+};
+
 window.renderUserDetail = function() {
   const box = document.getElementById('userDetailPanel');
   if (!box) return;
@@ -957,6 +985,10 @@ window.renderUserDetail = function() {
   const seg = `<div class="ud-seg"><button type="button" class="${ct === 'team' ? 'on' : ''}" ${ct === 'team' ? 'disabled' : `onclick="Promise.resolve(updateCheckType(this, ${u.id}, '${ct}')).then(()=>window.renderUserTableDirectly())"`}>เน้นทีม</button><button type="button" class="${ct === 'shift' ? 'on' : ''}" ${ct === 'shift' ? 'disabled' : `onclick="Promise.resolve(updateCheckType(this, ${u.id}, '${ct}')).then(()=>window.renderUserTableDirectly())"`}>เน้นกะ</button></div>`;
   const ro = (v, c) => v ? `<div class="ud-ro" title="${esc(v)}">${esc(v)}<span class="material-icons" style="font-size:14px;margin-left:auto;cursor:pointer;opacity:.7;color:${c}" title="ก็อป" onclick="navigator.clipboard&&navigator.clipboard.writeText('${ea(String(v))}');Swal.fire({toast:true,position:'top-end',icon:'success',title:'ก็อปแล้ว',showConfirmButton:false,timer:1200})">content_copy</span></div>` : `<div class="ud-ro" style="font-family:inherit;font-style:italic;color:var(--k-mute3)">ยังไม่มี</div>`;
   const shLbl = u.allowed_shift === 'all' || !u.allowed_shift ? 'ทุกกะ' : window.shiftLabel(u.allowed_shift);
+  const tagSrc = document.getElementById('editTag');
+  const tagList = tagSrc ? Array.from(tagSrc.options).map((o => [ o.value, o.textContent ])) : [ [ '', '— ไม่ระบุ —' ], [ 'ONLINE', 'ONLINE' ], [ 'TEMP', 'TEMP' ], [ 'ONSITE', 'ONSITE' ] ];
+  if (u.tag && !tagList.some((t => t[0] === u.tag))) tagList.push([ u.tag, u.tag ]);
+  const tagOpts = tagList.map((t => `<option value="${esc(t[0])}" ${(u.tag || '') === t[0] ? 'selected' : ''}>${esc(t[1])}</option>`)).join('');
   box.innerHTML = `<div class="ud-card">
       <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
         <div class="ud-av" style="width:52px;height:52px;font-size:16px;background:rgba(56,189,248,.14);color:light-dark(#0369a1,#7dd3fc)">${esc(String(u.username || '?').substring(0, 2).toUpperCase())}</div>
@@ -965,13 +997,14 @@ window.renderUserDetail = function() {
           <div style="font-size:12px;color:var(--k-tx3);margin-top:2px">${esc(dep === 'NEW' ? 'NEW' : window.deptLabel(dep))} · ${esc(shLbl)} · ${ct === 'shift' ? 'เน้นกะ' : 'เน้นทีม'}${u.team ? ' · ' + esc(u.team) : ''}</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="ud-btn" onclick="window.openEditUserModal(${u.id})"><span class="material-icons">edit</span>แก้ไขข้อมูล</button>
           <button type="button" class="ud-btn" onclick="window.kickUserOut(${u.id}, '${ea(u.username)}')" title="เตะออกจากระบบ (ต้องล็อกอินใหม่)"><span class="material-icons">logout</span>เตะออกจากระบบ</button>
         </div>
       </div>
       <div class="ud-grid">
-        <label class="ud-f">Discord ID${ro(u.discord_id, '#a78bfa')}</label>
-        <label class="ud-f">Telegram${ro(u.telegram_id, '#38bdf8')}</label>
+        <label class="ud-f">ชื่อพนักงาน<input class="ud-in" style="cursor:text" value="${esc(u.username || '')}" onchange="window.udSaveField('${ea(String(u.id))}', 'username', this)" onkeydown="if(event.key==='Enter')this.blur()"></label>
+        <label class="ud-f">TAG<select class="ud-in" onchange="window.udSaveField('${ea(String(u.id))}', 'tag', this)">${tagOpts}</select></label>
+        <label class="ud-f">Discord ID<input class="ud-in mono" value="${esc(u.discord_id || '')}" placeholder="ยังไม่มี" onchange="window.udSaveField('${ea(String(u.id))}', 'discord_id', this)" onkeydown="if(event.key==='Enter')this.blur()"></label>
+        <label class="ud-f">Telegram<input class="ud-in mono" value="${esc(u.telegram_id || '')}" placeholder="ยังไม่มี" onchange="window.udSaveField('${ea(String(u.id))}', 'telegram_id', this)" onkeydown="if(event.key==='Enter')this.blur()"></label>
         <label class="ud-f">แผนก${depSel}</label>
         <div class="ud-f">ทีม${teamBtn}</div>
         <label class="ud-f">กะ${shSel}</label>
@@ -984,7 +1017,7 @@ window.renderUserDetail = function() {
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <button type="button" class="ud-btn danger" onclick="window.udDeleteOne('${ea(String(u.id))}')"><span class="material-icons">delete</span>ลบพนักงาน</button>
-        <span style="margin-left:auto;font-size:11px;color:var(--k-mute)">แผนก / กะ / ทีม / ระบบเช็ค บันทึกทันทีเมื่อเปลี่ยน</span>
+        <span style="margin-left:auto;font-size:11px;color:var(--k-mute)">แก้ช่องไหนก็บันทึกทันที (ช่องพิมพ์ บันทึกเมื่อกด Enter หรือคลิกออก)</span>
       </div>
     </div>`;
 };
