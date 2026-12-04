@@ -133,7 +133,7 @@
     T.forEach((t => { if (!inG.has(t)) m += S.quota[t].min; }));
     return m;
   }
-  function useSecondary() { const t = currentTab(); return !!(t && t.secondary) && !useMulti(); }
+  function useSecondary() { const t = currentTab(); return !!(t && t.secondary); }
   // โชว์เว็บรองในตาราง: เปิดสวิตช์ "หน้าที่รอง" หรือเปิด "มุมมองตาราง" (ตารางติ๊ก S ได้ → ต้องเห็นในมุมมองอื่นด้วย)
   // มุมมองที่แท็บนี้เปิดไว้ (อย่างน้อย 1 เสมอ)
   function viewsOn() {
@@ -154,10 +154,13 @@
   function syncSupsOnSave(clean) {
     const T = teams();
     if (!useSecondary()) { T.forEach((t => (clean[t] || []).forEach((x => { if (x) x.secondary_team = null; })))); return {}; }
-    const multi = secMultiOn(), map = supMapNow();
+    const multi = secMultiOn(), map = supMapNow(), seen = {};
     T.forEach((t => (clean[t] || []).forEach((x => {
       if (!x || !x.id) return;
-      const k = String(x.id), st = T.includes(x.secondary_team) ? x.secondary_team : null, cur = map[k] || [];
+      const k = String(x.id);
+      if (seen[k]) return;                                    // 1 คนหลายเว็บหลัก → ดูแถวแรกพอ
+      const st = T.includes(x.secondary_team) ? x.secondary_team : null, cur = map[k] || [];
+      seen[k] = 1;
       if (st === (cur[0] || null)) return;                       // ร่างไม่ได้แก้ → คงของเดิม (รวมเว็บรองหลายอันจากมุมมองตาราง)
       if (!st) delete map[k]; else map[k] = multi ? [ st ].concat(cur.filter((w => w !== st))) : [ st ];
     }))));
@@ -1088,30 +1091,30 @@
           </div>
           <div class="ctl"><span class="q"><button type="button" data-gap="-1">−</button><b id="rsxGapV">${g}</b><button type="button" data-gap="1">+</button></span><span class="unit">วัน</span><input type="hidden" id="rsxGap" value="${g}"></div>
         </div>
-        <div class="card${t.multi || t.groupCover ? ' off' : ''}" id="rsxSecCard">
+        <div class="card${t.groupCover ? ' off' : ''}" id="rsxSecCard">
           <div class="ic"><span class="material-icons">group_add</span></div>
           <div class="bd">
             <div class="ttl">ใช้หน้าที่รอง (ไปช่วยเว็บอื่น)</div>
             <div class="desc">ให้แต่ละคนมีเว็บรองอีก 1 เว็บ นอกจากเว็บหลัก</div>
             <div class="ex">เปิดแล้ว: มีปุ่ม "จัดหน้าที่รอง" · แสดงหน้าที่รองในตาราง · เวลาพักคิดโควตาแยก หลัก/รอง ของแต่ละเว็บ</div>
           </div>
-          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxUseSec" ${t.secondary && !t.multi ? 'checked' : ''}><i></i></label></div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxUseSec" ${t.secondary ? 'checked' : ''}><i></i></label></div>
         </div>
-        <div class="card${t.secondary && !t.multi ? '' : ' off'}" id="rsxSecMultiCard">
+        <div class="card${t.secondary ? '' : ' off'}" id="rsxSecMultiCard">
           <div class="ic"><span class="material-icons">hub</span></div>
           <div class="bd">
             <div class="ttl">รองช่วยได้หลายเว็บ</div>
             <div class="desc">1 คนถือเว็บรองได้มากกว่า 1 เว็บ · ปิด = ได้เว็บเดียว เลือกเว็บใหม่แทนของเดิม</div>
-            <div class="ex">${t.secondary && !t.multi ? (t.secMulti ? 'เปิดอยู่: กล่องเลือกหน้าที่รองติ๊กได้หลายเว็บ · มุมมองตารางติ๊ก S ได้หลายช่อง' : 'ปิดอยู่: ทุกมุมมองให้รองได้คนละ 1 เว็บเท่านั้น') : 'ต้องเปิด "ใช้หน้าที่รอง" ก่อน'}</div>
+            <div class="ex">${t.secondary ? (t.secMulti ? 'เปิดอยู่: กล่องเลือกหน้าที่รองติ๊กได้หลายเว็บ · มุมมองตารางติ๊ก S ได้หลายช่อง' : 'ปิดอยู่: ทุกมุมมองให้รองได้คนละ 1 เว็บเท่านั้น') : 'ต้องเปิด "ใช้หน้าที่รอง" ก่อน'}</div>
           </div>
-          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxSecMulti" ${t.secMulti && t.secondary && !t.multi ? 'checked' : ''}><i></i></label></div>
+          <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxSecMulti" ${t.secMulti && t.secondary ? 'checked' : ''}><i></i></label></div>
         </div>
-        <div class="card${(t.secondary && !t.multi) || t.groupCover ? ' off' : ''}" id="rsxMultiCard">
+        <div class="card${t.groupCover ? ' off' : ''}" id="rsxMultiCard">
           <div class="ic"><span class="material-icons">groups</span></div>
           <div class="bd">
             <div class="ttl">1 คนรับได้หลายเว็บ</div>
             <div class="desc">คนน้อยกว่าเว็บก็จัดได้ — ทุกคนได้เว็บหลักก่อน แล้ววนให้คนเดิมดูเว็บที่ยังขาดเพิ่ม โดยเฉลี่ยภาระให้เท่ากัน (สำหรับแผนกผู้สอน)</div>
-            <div class="ex" id="rsxMultiEx">${t.multi ? 'เปิดอยู่: ปุ่ม "จัดหน้าที่รอง" ถูกซ่อน · ย้ายชื่อ = ย้ายเฉพาะช่องที่กด · "+ เพิ่ม" เลือกคนที่มีเว็บแล้วได้' : (t.secondary ? 'ปิดอยู่ เพราะเปิด "ใช้หน้าที่รอง" — เปิดได้ทีละอย่าง' : 'เปิดแล้ว "ใช้หน้าที่รอง" จะถูกปิดอัตโนมัติ')}</div>
+            <div class="ex" id="rsxMultiEx">${t.multi ? 'เปิดอยู่: ย้ายชื่อ = ย้ายเฉพาะช่องที่กด · "+ เพิ่ม" เลือกคนที่มีเว็บแล้วได้' + (t.secondary ? ' · เปิดคู่กับหน้าที่รองได้ (หลักหลายเว็บ + รองอีก)' : '') : 'ปิดอยู่: สุ่มแล้วทุกคนได้เว็บหลักคนละ 1 เว็บ'}</div>
           </div>
           <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxMulti" ${t.multi ? 'checked' : ''}><i></i></label></div>
         </div>
@@ -1326,7 +1329,7 @@
         hc.style.padding = '0'; hc.style.margin = '8px 0 0';
         const collectTabs = () => { el.querySelectorAll('#rsxTabs tr').forEach((row => { const i = +row.dataset.i; D.tabs[i].label = row.querySelector('[data-f=label]').value.trim(); D.tabs[i].dept = String(row.querySelector('[data-f=dept]').value || '').toUpperCase(); })); };
         const collectAccess = () => { el.querySelectorAll('#rsxAccess input[data-u]').forEach((cb => { const uid = cb.dataset.u, t = cb.dataset.t; D.access[uid] = (D.access[uid] || []).filter((x => x !== t)); if (cb.checked) D.access[uid].push(t); })); };
-        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { const gc = el.querySelector('#rsxGroupCover'); if (gc) tt.groupCover = !!gc.checked; const rc = el.querySelector('#rsxRooms'); if (rc) tt.rooms = !!rc.checked; const sp = el.querySelector('#rsxSupport'); if (sp) tt.support = !!sp.checked; el.querySelectorAll('input[data-view]').forEach((x => { const v = x.dataset.view; if (v === 'matrix') tt.matrix = !!x.checked; else if (v === 'web') tt.viewWeb = !!x.checked; else if (v === 'person') tt.viewPerson = !!x.checked; })); const SR = normSupportRules(tt.supportRules); el.querySelectorAll('input[data-suprule]').forEach((x => { SR[x.dataset.suprule] = !!x.checked; })); tt.supportRules = SR; const rn = el.querySelector('#rsxRoomNames'); if (rn) tt.roomNames = rn.value.split('\n').map((x => x.trim())).filter(Boolean); if (mc) tt.multi = !!mc.checked && !tt.groupCover; if (sc) tt.secondary = !!sc.checked && !tt.multi && !tt.groupCover; const smc = el.querySelector('#rsxSecMulti'); if (smc) tt.secMulti = !!smc.checked && !!tt.secondary; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; const R = normSpecialRules(tt.specialRules); el.querySelectorAll('input[data-sprule]').forEach((cb => { R[cb.dataset.sprule] = !!cb.checked; })); const gf = el.querySelector('#rsxSpGapFollow'), gv = el.querySelector('#rsxSpGapV'); if (gf) R.gap = gf.checked ? null : Math.max(0, Math.min(30, parseInt(gv && gv.textContent) || 0)); tt.specialRules = R; } if (sm) D.myToday = !!sm.checked; };
+        const collectGap = () => { const g = el.querySelector('#rsxGap'); if (g) D.gapCfg[D.cfg] = Math.max(0, Math.min(30, parseInt(g.value) || 0)); const sc = el.querySelector('#rsxUseSec'); const mc = el.querySelector('#rsxMulti'); const tt = tabOf(D.cfg); if (tt) { const gc = el.querySelector('#rsxGroupCover'); if (gc) tt.groupCover = !!gc.checked; const rc = el.querySelector('#rsxRooms'); if (rc) tt.rooms = !!rc.checked; const sp = el.querySelector('#rsxSupport'); if (sp) tt.support = !!sp.checked; el.querySelectorAll('input[data-view]').forEach((x => { const v = x.dataset.view; if (v === 'matrix') tt.matrix = !!x.checked; else if (v === 'web') tt.viewWeb = !!x.checked; else if (v === 'person') tt.viewPerson = !!x.checked; })); const SR = normSupportRules(tt.supportRules); el.querySelectorAll('input[data-suprule]').forEach((x => { SR[x.dataset.suprule] = !!x.checked; })); tt.supportRules = SR; const rn = el.querySelector('#rsxRoomNames'); if (rn) tt.roomNames = rn.value.split('\n').map((x => x.trim())).filter(Boolean); if (mc) tt.multi = !!mc.checked && !tt.groupCover; if (sc) tt.secondary = !!sc.checked && !tt.groupCover; const smc = el.querySelector('#rsxSecMulti'); if (smc) tt.secMulti = !!smc.checked && !!tt.secondary; } const sp = el.querySelector('#rsxSpecial'), sa = el.querySelector('#rsxSpecialAuto'), sm = el.querySelector('#rsxSpecialMy'); if (tt) { if (sp) tt.special = !!sp.checked; if (sa) tt.specialAuto = !!sa.checked; const R = normSpecialRules(tt.specialRules); el.querySelectorAll('input[data-sprule]').forEach((cb => { R[cb.dataset.sprule] = !!cb.checked; })); const gf = el.querySelector('#rsxSpGapFollow'), gv = el.querySelector('#rsxSpGapV'); if (gf) R.gap = gf.checked ? null : Math.max(0, Math.min(30, parseInt(gv && gv.textContent) || 0)); tt.specialRules = R; } if (sm) D.myToday = !!sm.checked; };
         const fixCfg = () => { if (!tabOf(D.cfg)) { const v = validTabs(); D.cfg = v.length ? v[0].dept : ''; } };
         // วาดใหม่โดยคงตำแหน่งเลื่อน (กด +/− แถวล่างแล้วไม่เด้งกลับขึ้นบน)
         const keepScroll = (boxId, fn) => { const sc = el.querySelector(boxId + ' .rsx-scroll'); const top = sc ? sc.scrollTop : 0; fn(); const sc2 = el.querySelector(boxId + ' .rsx-scroll'); if (sc2) sc2.scrollTop = top; };
@@ -1384,8 +1387,8 @@
           if (ev.target.matches('input[data-show]')) { collectAccess(); const w = ev.target.closest('tr').dataset.w; const t = tabOf(D.cfg); if (!t) return; if (ev.target.checked) t.hide = t.hide.filter((x => x !== w)); else if (!t.hide.includes(w)) t.hide.push(w); repaintQuota(); repaintAccess(); return; }
           if (ev.target.matches('#rsxAccess input[data-u]')) { collectAccess(); const tr = ev.target.closest('tr'); const uid = tr.dataset.uid; const T = webs.filter((w => !hideOf(D.cfg).includes(w))); const acc = D.access[uid] || []; tr.querySelector('.cnt').textContent = `${T.filter((t => acc.includes(t))).length}/${T.length}`; tr.querySelector('.dot').classList.toggle('on', JSON.stringify((D.access0[uid] || []).slice().sort()) !== JSON.stringify(acc.slice().sort())); return; }
           if (ev.target.matches('#rsxSecMulti')) { collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
-          if (ev.target.matches('#rsxUseSec')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.multi = false; tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
-          if (ev.target.matches('#rsxMulti')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.secondary = false; tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
+          if (ev.target.matches('#rsxUseSec')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
+          if (ev.target.matches('#rsxMulti')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxGroupCover')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.secondary = false; tt.multi = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('input[data-view]')) { collectGap(); el.querySelector('#rsxViewsBox').innerHTML = viewsHtml(); return; }
           if (ev.target.matches('#rsxRooms')) { collectGap(); el.querySelector('#rsxRoomsBox').innerHTML = roomsHtml(); return; }
@@ -1833,8 +1836,15 @@
   // รอบ 1 เติมเว็บที่ยังไม่มีคนช่วยให้ครบก่อน → รอบ 2 กระจายคนที่เหลือไปเว็บที่มีคนช่วยน้อยสุด
   function buildSecondary(roster) {
     const T = teams();
-    const people = [];
-    T.forEach((t => (roster[t] || []).forEach((u => { if (!isPh(u)) people.push({ u: u, primary: t }); }))));
+    const people = [], byId = {};
+    T.forEach((t => (roster[t] || []).forEach((u => {
+      if (isPh(u) || !u.id) return;
+      const k = String(u.id);
+      if (byId[k]) { byId[k].mains.push(t); byId[k].rows.push(u); return; }   // 1 คนหลายเว็บ = คนเดียว
+      byId[k] = { u: u, primary: t, mains: [ t ], rows: [ u ] };
+      people.push(byId[k]);
+    }))));
+    const setSec = (p, t) => { p.rows.forEach((r => { r.secondary_team = t; })); };
     const hasPrimary = t => (roster[t] || []).some((u => !isPh(u)));
     const helpersOf = t => people.filter((p => p.u.secondary_team === t)).length;
     const breakClash = (p, t) => {
@@ -1842,7 +1852,7 @@
       if (!mine.length) return false;
       return (roster[t] || []).some((u => !isPh(u) && ((S.breaks || {})[u.username] || []).some((sl => mine.includes(sl)))));
     };
-    const ok = (p, t) => t !== p.primary && hasPrimary(t) && canDo(p.u.id, t) && !(daysAgo(p.u.id, t) <= S.gap) && !breakClash(p, t);
+    const ok = (p, t) => !p.mains.includes(t) && hasPrimary(t) && canDo(p.u.id, t) && !(daysAgo(p.u.id, t) <= S.gap) && !breakClash(p, t);
     const flex = p => (S.access[String(p.u.id)] || []).length;
     const stat = { phase1: 0, phase2: 0, none: [] };
     // รอบ 1
@@ -1850,14 +1860,14 @@
       const cands = people.filter((p => !p.u.secondary_team && ok(p, t)));
       if (!cands.length) return;
       cands.sort(((a, b) => { const fa = flex(a), fb = flex(b); if (fa !== fb) return fa - fb; const da = daysAgo(a.u.id, t), db = daysAgo(b.u.id, t); if (da !== db) { if (da === Infinity) return -1; if (db === Infinity) return 1; return db - da; } return Math.random() - .5; }));
-      cands[0].u.secondary_team = t; stat.phase1++;
+      setSec(cands[0], t); stat.phase1++;
     }));
     // รอบ 2
     people.filter((p => !p.u.secondary_team)).sort((() => Math.random() - .5)).forEach((p => {
       const valid = T.filter((t => ok(p, t)));
       if (!valid.length) { stat.none.push(p.u.username); return; }
       valid.sort(((a, b) => { const ca = helpersOf(a), cb = helpersOf(b); if (ca !== cb) return ca - cb; const da = daysAgo(p.u.id, a), db = daysAgo(p.u.id, b); if (da !== db) { if (da === Infinity) return -1; if (db === Infinity) return 1; return db - da; } return Math.random() - .5; }));
-      p.u.secondary_team = valid[0]; stat.phase2++;
+      setSec(p, valid[0]); stat.phase2++;
     }));
     return stat;
   }
