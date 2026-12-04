@@ -1015,7 +1015,11 @@ window._leaveSheetStatusHtml = async function() {
   const esc = v => window.escapeHtml ? window.escapeHtml(String(v)) : String(v);
   const box = (c, t) => `<div style="margin-top:10px;padding:8px 11px;border-radius:10px;font-size:12px;line-height:1.7;text-align:left;background:${c}1a;border:1px solid ${c}55;color:#cbd5e1">${t}</div>`;
   if (!st) return box('#64748b', '<b style="color:#94a3b8">ยังไม่เคยซิงก์</b><br><span style="color:#94a3b8">บอทลองทุก 5 นาที · ถ้าเกิน 10 นาทีแล้วยังขึ้นแบบนี้ แปลว่าบอทยังไม่ได้ทำงาน</span>');
-  if (st.skip) return box('#ef4444', `<b style="color:#fca5a5">ซิงก์ไม่สำเร็จ</b> · ${esc(st.at || '')}<br>${esc(st.skip)}`);
+  if (st.skip) {
+    let w = '';
+    if (st.why && st.why.length) w = `<br><span style="color:#94a3b8;font-size:11.5px">${st.why.map((x => esc(x))).join('<br>')}</span>`;
+    return box('#ef4444', `<b style="color:#fca5a5">ซิงก์ไม่สำเร็จ</b> · ${esc(st.at || '')}<br>${esc(st.skip)}${w}`);
+  }
   let t = `<b style="color:#86efac">ซิงก์ล่าสุด ${esc(st.at || '')}</b>`
     + `<br>เพิ่ม ${st.add || 0} · แก้ ${st.edit || 0} · ลบ ${st.del || 0} · ตรงกันแล้ว ${st.people || 0} คน`;
   if (st.tabs && st.tabs.length) t += `<br><span style="color:#94a3b8">แท็บที่อ่าน: ${esc(st.tabs.join(' · '))}</span>`;
