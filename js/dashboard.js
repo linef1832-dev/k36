@@ -1820,7 +1820,9 @@ window.renderHeadContactsEditor = async function() {
   await window.loadHeadContacts(true);
   const list = window._headContacts;
   const esc = v => window.escapeHtml ? window.escapeHtml(v) : String(v ?? '');
-  const depts = [ ...window.getDeptIds('ops'), 'ทุกแผนก' ];
+  // ทุกแผนกในระบบ (เดิมมีแค่แผนกปฏิบัติการ → คนที่บันทึกเป็นแผนกอื่น เช่น ODTT ดรอปดาวน์โชว์ AM หลอกตา ทั้งที่ค่าจริงเป็น ODTT)
+  const depts = [ ...window.getDeptIds(), 'ทุกแผนก' ];
+  list.forEach((c => { const v = c.dept || window.defaultDeptId(); if (!depts.includes(v)) depts.splice(depts.length - 1, 0, v); }));
   const shifts = [ '', ...window.getShiftIds() ];
   if (!list.length) {
     box.innerHTML = `<div class="text-center text-gray-500 text-xs py-8 border border-dashed border-slate-700 rounded-xl">ยังไม่มีรายชื่อ — กด "เพิ่มคน" เพื่อเริ่ม<br><span class="text-[10px]">(ถ้าไม่ตั้ง ระบบจะดึงแอดมิน/หัวหน้าจากรายชื่อพนักงานให้อัตโนมัติ)</span></div>`;
