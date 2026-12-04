@@ -226,7 +226,7 @@
       specialAuto: !(t && t.specialAuto === false),  // สุ่มหน้าที่พิเศษใหม่ทั้งชุดเมื่อบันทึกจัดหน้าที่หลัก
       specialRules: normSpecialRules(t && t.specialRules)
     }))).filter((t => t.dept));
-    out.forEach((t => { if (t.multi) t.secondary = false; if (t.groupCover) { t.multi = false; t.secondary = false; } }));
+    out.forEach((t => { if (t.groupCover) { t.multi = false; t.secondary = false; } if (!t.secondary) t.secMulti = false; }));
     out.forEach((t => { if (!t.label) t.label = t.dept; }));
     return out.length ? out : DEFAULT_TABS.map((t => Object.assign({}, t)));
   }
@@ -1387,9 +1387,9 @@
           if (ev.target.matches('input[data-show]')) { collectAccess(); const w = ev.target.closest('tr').dataset.w; const t = tabOf(D.cfg); if (!t) return; if (ev.target.checked) t.hide = t.hide.filter((x => x !== w)); else if (!t.hide.includes(w)) t.hide.push(w); repaintQuota(); repaintAccess(); return; }
           if (ev.target.matches('#rsxAccess input[data-u]')) { collectAccess(); const tr = ev.target.closest('tr'); const uid = tr.dataset.uid; const T = webs.filter((w => !hideOf(D.cfg).includes(w))); const acc = D.access[uid] || []; tr.querySelector('.cnt').textContent = `${T.filter((t => acc.includes(t))).length}/${T.length}`; tr.querySelector('.dot').classList.toggle('on', JSON.stringify((D.access0[uid] || []).slice().sort()) !== JSON.stringify(acc.slice().sort())); return; }
           if (ev.target.matches('#rsxSecMulti')) { collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
-          if (ev.target.matches('#rsxUseSec')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
-          if (ev.target.matches('#rsxMulti')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
-          if (ev.target.matches('#rsxGroupCover')) { const tt = tabOf(D.cfg); if (tt && ev.target.checked) { tt.secondary = false; tt.multi = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
+          if (ev.target.matches('#rsxUseSec')) { const tt = tabOf(D.cfg); if (ev.target.checked) { const gc0 = el.querySelector('#rsxGroupCover'); if (gc0) gc0.checked = false; if (tt) tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
+          if (ev.target.matches('#rsxMulti')) { const tt = tabOf(D.cfg); if (ev.target.checked) { const gc0 = el.querySelector('#rsxGroupCover'); if (gc0) gc0.checked = false; if (tt) tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
+          if (ev.target.matches('#rsxGroupCover')) { const tt = tabOf(D.cfg); if (ev.target.checked) { const s0 = el.querySelector('#rsxUseSec'), m0 = el.querySelector('#rsxMulti'), sm0 = el.querySelector('#rsxSecMulti'); if (s0) s0.checked = false; if (m0) m0.checked = false; if (sm0) sm0.checked = false; if (tt) { tt.secondary = false; tt.multi = false; tt.secMulti = false; } } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('input[data-view]')) { collectGap(); el.querySelector('#rsxViewsBox').innerHTML = viewsHtml(); return; }
           if (ev.target.matches('#rsxRooms')) { collectGap(); el.querySelector('#rsxRoomsBox').innerHTML = roomsHtml(); return; }
           if (ev.target.matches('#rsxSupport, input[data-suprule]')) { collectGap(); el.querySelector('#rsxSupportBox').innerHTML = supportHtml(); return; }
