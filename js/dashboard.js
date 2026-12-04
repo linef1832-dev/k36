@@ -1778,6 +1778,23 @@ window._renderMyTodayNow = async function() {
   })();
   const _hcSk = v => String(v || '').replace('กะ', '').trim();
   const isOnNow = u => !!_hcNowShift && window.isShiftId(u.allowed_shift) && _hcSk(u.allowed_shift) === _hcSk(_hcNowShift);
+  if (!document.getElementById('hcCardCss')) {
+    const st = document.createElement('style');
+    st.id = 'hcCardCss';
+    st.textContent = `.hc-card{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(148,163,184,.05);border:1px solid rgba(148,163,184,.12);min-width:0;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease,background .18s ease;animation:hcIn .35s ease both}
+.hc-card.hc-on{background:rgba(34,197,94,.06);border-color:rgba(34,197,94,.28)}
+.hc-card:hover{transform:translateY(-2px);background:rgba(96,165,250,.08);border-color:rgba(96,165,250,.45);box-shadow:0 6px 16px rgba(0,0,0,.28)}
+.hc-card.hc-on:hover{background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.6);box-shadow:0 6px 16px rgba(34,197,94,.14)}
+.hc-card .hc-av{transition:transform .2s ease}
+.hc-card:hover .hc-av{transform:scale(1.08)}
+.hc-btn{transition:transform .15s ease,filter .15s ease,box-shadow .15s ease}
+.hc-btn:hover{transform:translateX(2px);filter:brightness(1.15);box-shadow:0 3px 10px rgba(14,165,233,.35)}
+.hc-btn:hover .material-icons{animation:hcSend .5s ease}
+@keyframes hcIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes hcSend{0%{transform:none}40%{transform:translateX(3px) rotate(-12deg)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.hc-card,.hc-btn,.hc-av{animation:none!important;transition:none!important}.hc-card:hover,.hc-btn:hover{transform:none}}`;
+    document.head.appendChild(st);
+  }
   const renderOne = u => {
     const b = _mtShiftBadge(u.allowed_shift);
     const ini = _mtEsc(String(u.username || '?').substring(0, 2).toUpperCase());
@@ -1790,9 +1807,9 @@ window._renderMyTodayNow = async function() {
     const status = on ? `<span style="font-size:10.5px;font-weight:700;color:var(--k-green-tx,#4ade80)">อยู่ในกะ</span>` : '';
     const sub = u.note ? `<div style="font-size:10.5px;color:var(--k-tx3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px">${_mtEsc(u.note)}</div>` : '';
     const dc = u.discord_id ? `<button type="button" title="ก็อป Discord: ${_mtEsc(u.discord_id)}" onclick="navigator.clipboard&&navigator.clipboard.writeText('${_mtEsc(u.discord_id)}');Swal.fire({toast:true,position:'top-end',icon:'success',title:'ก็อป Discord แล้ว',showConfirmButton:false,timer:1500})" style="width:32px;height:32px;flex:none;border-radius:8px;border:1px solid var(--k-line2);background:transparent;color:light-dark(#2f07a6,#a78bfa);cursor:pointer;display:flex;align-items:center;justify-content:center"><span class="material-icons" style="font-size:15px">content_copy</span></button>` : '';
-    const btn = tg ? `<a href="${_mtEsc(tg)}" target="_blank" rel="noopener" title="ทักแชท Telegram ${_mtEsc(u.telegram_id || '')}" style="height:32px;flex:none;padding:0 11px;border-radius:8px;font-size:11.5px;font-weight:800;display:flex;align-items:center;gap:4px;text-decoration:none;${on ? 'background:#0ea5e9;color:#fff' : 'background:rgba(14,165,233,.12);color:light-dark(#0676a8,#38bdf8)'}"><span class="material-icons" style="font-size:13px">send</span>ทัก</a>` : `<span title="ไม่มี Telegram" style="font-size:10.5px;color:var(--k-mute3);flex:none">ไม่มี TG</span>`;
-    return `<div title="${_mtEsc(tip)}" style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:${on ? 'rgba(34,197,94,.06)' : 'rgba(148,163,184,.05)'};border:1px solid ${on ? 'rgba(34,197,94,.28)' : 'rgba(148,163,184,.12)'};min-width:0">
-            <span style="position:relative;width:34px;height:34px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:900;color:var(--k-tx2);background:var(--k-card);border:1px solid var(--k-line2)">${ini}${on ? '<span style="position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;background:#22c55e;border:2px solid var(--k-panel2)"></span>' : ''}</span>
+    const btn = tg ? `<a class="hc-btn" href="${_mtEsc(tg)}" target="_blank" rel="noopener" title="ทักแชท Telegram ${_mtEsc(u.telegram_id || '')}" style="height:32px;flex:none;padding:0 11px;border-radius:8px;font-size:11.5px;font-weight:800;display:flex;align-items:center;gap:4px;text-decoration:none;${on ? 'background:#0ea5e9;color:#fff' : 'background:rgba(14,165,233,.12);color:light-dark(#0676a8,#38bdf8)'}"><span class="material-icons" style="font-size:13px">send</span>ทัก</a>` : `<span title="ไม่มี Telegram" style="font-size:10.5px;color:var(--k-mute3);flex:none">ไม่มี TG</span>`;
+    return `<div title="${_mtEsc(tip)}" class="hc-card${on ? ' hc-on' : ''}">
+            <span class="hc-av" style="position:relative;width:34px;height:34px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:900;color:var(--k-tx2);background:var(--k-card);border:1px solid var(--k-line2)">${ini}${on ? '<span style="position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;background:#22c55e;border:2px solid var(--k-panel2)"></span>' : ''}</span>
             <div style="flex:1;min-width:0">
                 <div style="font-size:13px;font-weight:800;color:var(--k-tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_mtEsc(u.username)}</div>
                 <div style="display:flex;align-items:center;gap:6px;margin-top:2px">${chip}${status}</div>${sub}
