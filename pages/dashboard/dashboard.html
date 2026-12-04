@@ -355,14 +355,14 @@
 
             <div class="st-panel st-top">
                 <div class="ic"><span class="material-icons">tune</span></div>
-                <div><h1>ตั้งค่าระบบ</h1><p>กะการทำงาน · รายการเว็บ · รอบเวลาพัก · เพดานพัก</p></div>
+                <div><h1>ตั้งค่าระบบ</h1></div>
             </div>
 
             <div class="st-cols">
                 <div class="st-col">
 
                     <div class="st-panel">
-                        <div class="st-head"><span class="material-icons">work_history</span><h4>กะการทำงาน</h4><small>เพิ่ม/ลบกะ และเวลาเข้า-เลิกงาน</small><span class="sp"></span>
+                        <div class="st-head"><span class="material-icons">work_history</span><h4>กะการทำงาน</h4><span class="sp"></span>
                             <button onclick="addOperatingShift()" class="st-btn small"><span class="material-icons">add</span>เพิ่ม</button>
                             <button onclick="saveTimeSettings()" class="st-btn small primary"><span class="material-icons">save</span>บันทึก</button>
                         </div>
@@ -373,7 +373,7 @@
                     </div>
 
                     <div class="st-panel">
-                        <div class="st-head"><span class="material-icons">language</span><h4>รายการเว็บ</h4><small>เว็บทั้งหมดของระบบ และลำดับที่แสดง</small><span class="sp"></span>
+                        <div class="st-head"><span class="material-icons">language</span><h4>รายการเว็บ</h4><span class="sp"></span>
                             <button onclick="addTeam()" class="st-btn small"><span class="material-icons">add</span>เพิ่ม</button>
                             <button onclick="saveTeamList()" class="st-btn small primary"><span class="material-icons">save</span>บันทึก</button>
                         </div>
@@ -384,7 +384,7 @@
                     </div>
 
                     <div class="st-panel">
-                        <div class="st-head"><span class="material-icons">apartment</span><h4>รายการแผนก</h4><small>แผนกทั้งหมดของระบบ ประเภท และสังกัด</small><span class="sp"></span>
+                        <div class="st-head"><span class="material-icons">apartment</span><h4>รายการแผนก</h4><span class="sp"></span>
                             <button onclick="addDept()" class="st-btn small"><span class="material-icons">add</span>เพิ่ม</button>
                             <button onclick="saveDeptList()" class="st-btn small primary"><span class="material-icons">save</span>บันทึก</button>
                         </div>
@@ -414,7 +414,7 @@
                 <div class="st-col">
 
                     <div class="st-panel">
-                        <div class="st-head"><span class="material-icons">shield</span><h4>เพดานพักต่อเว็บ</h4><small>พักพร้อมกันได้กี่คน ต่อเว็บ/กลุ่ม</small></div>
+                        <div class="st-head"><span class="material-icons">shield</span><h4>เพดานพักต่อเว็บ</h4></div>
                         <div class="st-body">
                             <div id="quotaSettingsContainer" class="flex-1 overflow-y-auto custom-scrollbar p-1">
                             <div class="text-center py-10 text-gray-500"><span class="material-icons animate-spin mb-2 text-2xl">sync</span><br>กำลังโหลดข้อมูลโควตา...</div>
@@ -441,13 +441,13 @@
                 <div class="ap-ch">
                     <div class="ap-ct">
                         <span class="material-icons" style="color:#22c55e;background:rgba(34,197,94,.12)">person_add</span>
-                        <div><div class="ap-h">เพิ่มพนักงาน</div><div class="ap-hint">พิมพ์ชื่อทีละบรรทัด เพิ่มหลายคนได้ในครั้งเดียว ทุกคนจะได้ค่าตั้งด้านขวาเหมือนกัน</div></div>
+                        <div><div class="ap-h">เพิ่มพนักงาน</div></div>
                     </div>
                 </div>
                 <div class="ap-cb ap-add">
                     <div>
                         <label class="ap-lbl" for="newUsersArea">ชื่อพนักงาน</label>
-                        <textarea id="newUsersArea" rows="3" class="ap-in custom-scrollbar" placeholder="เช่น&#10;AIBRO&#10;BRANT"></textarea>
+                        <textarea id="newUsersArea" rows="3" class="ap-in custom-scrollbar" placeholder=""></textarea>
                         <div class="ap-ids">
                             <input id="newDiscordId" type="text" placeholder="Discord ID (ไม่บังคับ)" class="ap-in">
                             <input id="newTelegramId" type="text" placeholder="Telegram ID (ไม่บังคับ)" class="ap-in">
@@ -472,7 +472,7 @@
                 <div class="ap-ch">
                     <div class="ap-ct">
                         <span class="material-icons" style="color:var(--k-gold-tx);background:rgba(232,193,90,.12)">badge</span>
-                        <div><div class="ap-h">รายชื่อพนักงาน <span id="userTotalBadge" style="display:inline-flex;align-items:center;margin-left:6px;padding:1px 9px;border-radius:999px;font-size:11.5px;font-weight:900;background:rgba(232,193,90,.15);color:var(--k-gold-tx);border:1px solid rgba(232,193,90,.35);vertical-align:middle"></span></div><div class="ap-hint">กดชื่อพนักงานเพื่อแก้ไขทางขวา · ติกหน้าชื่อเพื่อจัดการหลายคนพร้อมกัน</div></div>
+                        <div><div class="ap-h">รายชื่อพนักงาน <span id="userTotalBadge" style="display:inline-flex;align-items:center;margin-left:6px;padding:1px 9px;border-radius:999px;font-size:11.5px;font-weight:900;background:rgba(232,193,90,.15);color:var(--k-gold-tx);border:1px solid rgba(232,193,90,.35);vertical-align:middle"></span></div></div>
                     </div>
                 </div>
                 <div class="ap-tool">
@@ -524,7 +524,7 @@
                         <span class="material-icons" style="color:#f97316;background:rgba(249,115,22,.12)">security</span>
                         <div>
                             <div class="ap-h">สิทธิ์เมนู <span style="font-size:10.5px;font-weight:800;color:light-dark(#c2410c,#fdba74);background:rgba(249,115,22,.1);border:1px solid rgba(249,115,22,.35);padding:1px 8px;border-radius:999px;margin-left:4px">ตั้งตามแผนก</span></div>
-                            <div class="ap-hint">① เลือกแผนกทางซ้าย → ② เปิด/ปิดสิทธิ์ทางขวา → ③ กดบันทึกด้านล่าง · ตำแหน่งงานไม่เกี่ยวกับสิทธิ์</div>
+                            
                         </div>
                     </div>
                 </div>
@@ -552,7 +552,7 @@
                 <div class="flex justify-between items-center mb-3 border-b border-slate-700 pb-3 flex-wrap gap-3">
                     <div>
                         <h4 class="text-yellow-400 font-bold flex items-center gap-2"><span class="material-icons text-lg">support_agent</span> ช่องทางติดต่อหัวหน้า</h4>
-                        <p class="text-[11px] text-gray-500 mt-1">รายชื่อนี้จะไปโชว์ในกล่อง "ช่องทางติดต่อหัวหน้า" บนหน้าหลักของพนักงานทุกคน (แยกตามแผนก) — ใส่ชื่อ / @Telegram / กะ ได้เอง</p>
+                        
                     </div>
                     <div class="flex gap-2">
                         <button onclick="addHeadContactRow()" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1"><span class="material-icons text-sm">person_add</span> เพิ่มคน</button>
@@ -560,9 +560,6 @@
                     </div>
                 </div>
                 <div id="headContactsEditor" class="flex flex-col gap-2"></div>
-                <div class="text-[11px] text-gray-500 mt-3 border-t border-slate-700 pt-3">
-                    💡 Telegram ใส่ได้ทั้ง <b>@ชื่อผู้ใช้</b> (เช่น @Pingly789) หรือลิงก์ t.me — พนักงานกดแล้วเปิดแชทได้เลย · ลากลำดับไม่ได้ ใช้ปุ่ม ▲▼ แทน
-                </div>
             </div>
         </div>
         

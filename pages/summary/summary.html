@@ -217,7 +217,7 @@
                 <div class="sm-src-ic"><span class="material-icons" id="smSrcIcon">inventory_2</span></div>
                 <div class="min-w-0">
                     <div class="sm-src-t"><span id="smSrcTitle">ยังไม่ได้เลือกข้อมูล</span><span class="sm-src-tag" id="smSrcTag" style="display:none"></span></div>
-                    <div class="sm-src-s" id="smSrcSub">เลือกวันที่ที่บันทึกไว้ หรืออัปโหลดไฟล์ Excel ใหม่ด้านล่าง</div>
+                    <div class="sm-src-s" id="smSrcSub"></div>
                     <span id="summaryFileDates" class="hidden">-</span>
                 </div>
                 <div class="sm-src-acts">
@@ -230,11 +230,11 @@
                 <div class="sm-ph"><div class="sm-h"><span class="sm-n">1</span>เลือกข้อมูลที่จะดู</div></div>
                 <div class="sm-pick">
                     <div>
-                        <div class="sm-sub"><span class="material-icons">event_available</span>ยอดที่บันทึกไว้แล้ว <span class="sm-tip">· กดเลือกได้หลายวัน แล้วกด "ดูยอด"</span></div>
+                        <div class="sm-sub"><span class="material-icons">event_available</span>ยอดที่บันทึกไว้แล้ว</div>
                         <div id="smDatePicker"><div class="sm-empty-s">กำลังโหลดวันที่…</div></div>
                     </div>
                     <div class="sm-upcol">
-                        <div class="sm-sub"><span class="material-icons">upload_file</span>อัปโหลดไฟล์ใหม่ <span class="sm-tip">· ยอดถอนจากหลังบ้าน เพื่อนับยอดรายคน</span></div>
+                        <div class="sm-sub"><span class="material-icons">upload_file</span>อัปโหลดไฟล์ใหม่</div>
                         <label class="sm-drop sm-drop-all sm-drop-big" style="--c:#a78bfa" ondragover="handleDragOverExcel(event)" ondragleave="handleDragLeaveExcel(event)" ondrop="handleDropExcel(event)">
                             <span class="sm-dic pointer-events-none"><span class="material-icons">cloud_upload</span></span>
                             <span class="sm-dname pointer-events-none">ลากไฟล์มาวางตรงนี้</span>
@@ -243,7 +243,7 @@
                             <span class="sm-dcta pointer-events-none"><span class="material-icons">file_upload</span>เลือกไฟล์</span>
                             <input type="file" accept=".xlsx, .csv" multiple class="hidden" onchange="processExcelUpload(event)">
                         </label>
-                        <div class="sm-dsteps"><span><b>1</b>อัปไฟล์</span><span class="material-icons">chevron_right</span><span><b>2</b>ตรวจยอดด้านล่าง</span><span class="material-icons">chevron_right</span><span><b>3</b>กด "บันทึกยอดเข้าฐานข้อมูล"</span></div>
+                        
                     </div>
                 </div>
             </section>

@@ -1562,7 +1562,7 @@ function smSyncSource() {
     box.classList.add('is-empty');
     set('smSrcIcon', 'inventory_2');
     set('smSrcTitle', 'ยังไม่ได้เลือกข้อมูล');
-    set('smSrcSub', 'เลือกวันที่ที่บันทึกไว้ หรืออัปโหลดไฟล์ Excel ใหม่ในขั้นที่ 1');
+    set('smSrcSub', '');
     if (tag) tag.style.display = 'none';
     save && save.classList.add('hide');
     clr && clr.classList.add('hide');

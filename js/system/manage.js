@@ -1021,7 +1021,7 @@ window.renderUserDetail = function() {
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <button type="button" class="ud-btn danger" onclick="window.udDeleteOne('${ea(String(u.id))}')"><span class="material-icons">delete</span>ลบพนักงาน</button>
-        <span style="margin-left:auto;font-size:11px;color:var(--k-mute)">แก้ช่องไหนก็บันทึกทันที (ช่องพิมพ์ บันทึกเมื่อกด Enter หรือคลิกออก)</span>
+        
       </div>
     </div>`;
 };
