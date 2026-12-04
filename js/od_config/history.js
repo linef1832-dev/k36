@@ -5,7 +5,7 @@ let odCfgHistPage = 1;
 const ODCFG_HIST_PER_PAGE = 10;
 
 function odCfgHist_esc(s) {
-  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function odCfgHist_fmt(ts) {
@@ -33,7 +33,7 @@ function odCfgHist_tag(st) {
 
 function odCfgHist_initDates() {
   const f = document.getElementById('odCfgHistFrom'), t = document.getElementById('odCfgHistTo');
-  const today = odCfgHist_dstr(new Date);
+  const today = odCfgHist_dstr(typeof window.serverNow === 'function' ? window.serverNow() : new Date);
   if (f && !f.value) f.value = today;
   if (t && !t.value) t.value = today;
 }
@@ -59,9 +59,10 @@ window.odCfgHist_load = async function(opts) {
     if (q) p.set('q', q);
     if (status) p.set('status', status);
     if (form) p.set('form', form);
-    p.set('limit', '500');
+    p.set('limit', '2000');
     const data = await odCfg_adminFetch('/admin/history?' + p.toString());
     odCfgHistItems = data.items || [];
+    window._odCfgHistCapped = odCfgHistItems.length >= 2000;
     odCfgHistPage = 1;
     const todayEl = document.getElementById('odCfgHistToday');
     if (todayEl) todayEl.textContent = `📤 วันนี้บอทส่งทั้งหมด ${data.today_count != null ? data.today_count : '-'} รายการ`;
@@ -122,11 +123,11 @@ function odCfgHist_render() {
   if (odCfgHistPage > total) odCfgHistPage = total;
   const s0 = (odCfgHistPage - 1) * ODCFG_HIST_PER_PAGE;
   const pageItems = odCfgHistItems.slice(s0, s0 + ODCFG_HIST_PER_PAGE);
-  if (c) c.textContent = `${odCfgHistItems.length} รายการ (แสดง ${s0 + 1}-${s0 + pageItems.length})`;
+  if (c) c.textContent = `${odCfgHistItems.length} รายการ${window._odCfgHistCapped ? ' (ล่าสุด 2,000 — แคบช่วงวันที่เพื่อดูเพิ่ม)' : ''} (แสดง ${s0 + 1}-${s0 + pageItems.length})`;
   body.innerHTML = pageItems.map((it => {
     const preview = odCfgHist_esc((it.message || '').replace(/\n+/g, ' ↵ ').slice(0, 130));
     const gone = it.status === 'deleted';
-    return `<tr class="odCfgHist-row border-b border-gray-100 dark:border-slate-700 align-top">\n            <td class="px-3 py-2 text-xs whitespace-nowrap text-gray-500 dark:text-gray-400">${odCfgHist_fmt(it.created_at)}</td>\n            <td class="px-3 py-2 text-xs text-slate-600 dark:text-slate-300">${odCfgHist_esc(it.form || 'od')}</td>\n            <td class="px-3 py-2 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">${odCfgHist_esc(it.sender || '-')}</td>\n            <td class="px-3 py-2">${odCfgHist_tag(it.status)}</td>\n            <td class="px-3 py-2 text-xs text-gray-600 dark:text-gray-300" title="${odCfgHist_esc(it.message || '')}">${preview}</td>\n            <td class="px-3 py-2 text-right">\n              <div class="flex gap-1 justify-end flex-wrap">\n                <button data-id="${it.id}" class="odCfgHist-edit bg-amber-600 hover:bg-amber-500 text-white text-xs px-2.5 py-1.5 rounded-lg font-bold whitespace-nowrap" ${gone ? 'disabled title="ลบไปแล้ว"' : ''} style="${gone ? 'opacity:.4;cursor:not-allowed' : ''}">✏️ แก้</button>\n                <button data-id="${it.id}" class="odCfgHist-del bg-red-600 hover:bg-red-500 text-white text-xs px-2.5 py-1.5 rounded-lg font-bold whitespace-nowrap" ${gone ? 'disabled title="ลบไปแล้ว"' : ''} style="${gone ? 'opacity:.4;cursor:not-allowed' : ''}">🗑️ ลบ</button>\n                <button data-id="${it.id}" class="odCfgHist-resend bg-blue-600 hover:bg-blue-500 text-white text-xs px-2.5 py-1.5 rounded-lg font-bold whitespace-nowrap">🔁 ส่งซ้ำ</button>\n              </div>\n            </td>\n        </tr>`;
+    return `<tr class="odCfgHist-row border-b border-gray-100 dark:border-slate-700 align-top">\n            <td class="px-3 py-2 text-xs whitespace-nowrap text-gray-500 dark:text-gray-400">${odCfgHist_fmt(it.created_at)}</td>\n            <td class="px-3 py-2 text-xs text-slate-600 dark:text-slate-300">${odCfgHist_esc(it.form || 'od')}</td>\n            <td class="px-3 py-2 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">${odCfgHist_esc(it.sender || '-')}</td>\n            <td class="px-3 py-2">${odCfgHist_tag(it.status)}</td>\n            <td class="px-3 py-2 text-xs text-gray-600 dark:text-gray-300" title="${odCfgHist_esc(it.message || '')}">${preview}</td>\n            <td class="px-3 py-2 text-right">\n              <div class="flex gap-1 justify-end flex-wrap">\n                <button data-id="${odCfgHist_esc(it.id)}" class="odCfgHist-edit bg-amber-600 hover:bg-amber-500 text-white text-xs px-2.5 py-1.5 rounded-lg font-bold whitespace-nowrap" ${gone ? 'disabled title="ลบไปแล้ว"' : ''} style="${gone ? 'opacity:.4;cursor:not-allowed' : ''}">✏️ แก้</button>\n                <button data-id="${odCfgHist_esc(it.id)}" class="odCfgHist-del bg-red-600 hover:bg-red-500 text-white text-xs px-2.5 py-1.5 rounded-lg font-bold whitespace-nowrap" ${gone ? 'disabled title="ลบไปแล้ว"' : ''} style="${gone ? 'opacity:.4;cursor:not-allowed' : ''}">🗑️ ลบ</button>\n                <button data-id="${odCfgHist_esc(it.id)}" class="odCfgHist-resend bg-blue-600 hover:bg-blue-500 text-white text-xs px-2.5 py-1.5 rounded-lg font-bold whitespace-nowrap">🔁 ส่งซ้ำ</button>\n              </div>\n            </td>\n        </tr>`;
   })).join('');
   body.querySelectorAll('.odCfgHist-resend').forEach((b => b.addEventListener('click', (() => odCfgHist_resend(b.dataset.id, b)))));
   body.querySelectorAll('.odCfgHist-del').forEach((b => {
@@ -139,6 +140,9 @@ function odCfgHist_render() {
 }
 
 async function odCfgHist_resend(id, btn) {
+  const it = odCfgHistItems.find((x => String(x.id) === String(id)));
+  const ok = await Swal.fire({ title: 'ส่งข้อความนี้ซ้ำ?', html: `<div style="text-align:left;font-size:12px;white-space:pre-wrap;max-height:200px;overflow:auto">${odCfgHist_esc(it && it.message || '')}</div>`, showCancelButton: true, confirmButtonText: '🔁 ส่งซ้ำ', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#2481cc' });
+  if (!ok.isConfirmed) return;
   const old = btn.textContent;
   btn.disabled = true;
   btn.textContent = 'กำลังส่ง...';
@@ -161,9 +165,21 @@ window.odCfgHist_resendAll = async function() {
     odCfg_showStatus('ยังไม่มีรายการ (กดค้นหาก่อน)', 'error');
     return;
   }
+  if (window._odCfgResendAllRunning) {
+    // (3) กดอีกครั้งระหว่างส่ง = หยุด
+    window._odCfgResendAllStop = true;
+    return;
+  }
+  const items0 = odCfgHistItems.filter((it => it.status !== 'deleted'));
+  const nDel = odCfgHistItems.length - items0.length;
+  if (!items0.length) {
+    odCfg_showStatus('ไม่มีรายการให้ส่งซ้ำ (ที่แสดงอยู่ถูกลบไปแล้วทั้งหมด)', 'error');
+    return;
+  }
+  const mins = Math.ceil(items0.length * 3 / 60);
   const c = await Swal.fire({
-    title: `ส่งซ้ำที่แสดงอยู่ทั้งหมด ${odCfgHistItems.length} รายการ?`,
-    html: 'ระบบจะส่งทีละอัน เรียงเก่า→ใหม่ ช้าๆ (~3 วิ/อัน) กัน Telegram บล็อก<br><span style="color:light-dark(#a76b07,#f59e0b);font-size:12px">⚠️ อย่าปิดหน้านี้จนกว่าจะเสร็จ</span>',
+    title: `ส่งซ้ำ ${items0.length.toLocaleString()} รายการ?`,
+    html: `ส่งทุกรายการที่ตรงตัวกรองตอนนี้ (ทุกหน้า ไม่ใช่แค่หน้าที่เห็น)${nDel ? `<br><span style="font-size:12px">ข้ามรายการที่ถูกลบแล้ว ${nDel} รายการ</span>` : ''}<br>ส่งทีละอัน เก่า→ใหม่ ~3 วิ/อัน (ประมาณ ${mins} นาที)<br><span style="color:light-dark(#a76b07,#f59e0b);font-size:12px">⚠️ ข้อความที่ส่งสำเร็จไปแล้วจะเด้งซ้ำในกลุ่ม · กดปุ่มเดิมอีกครั้งเพื่อหยุดกลางทาง</span>`,
     icon: 'question',
     showCancelButton: true,
     confirmButtonText: 'ส่งซ้ำทั้งหมด',
@@ -178,11 +194,12 @@ window.odCfgHist_resendAll = async function() {
   const btn = document.getElementById('odCfgHistResendAll');
   if (window._odCfgResendAllRunning) return;
   window._odCfgResendAllRunning = true;
-  if (btn) btn.disabled = true;
-  const items = odCfgHistItems.slice().reverse();
+  window._odCfgResendAllStop = false;
+  const items = items0.slice().reverse();
   let done = 0, fail = 0;
   for (const it of items) {
-    if (btn) btn.textContent = `🔁 กำลังส่ง ${done + fail + 1}/${items.length}...`;
+    if (window._odCfgResendAllStop) break;
+    if (btn) btn.textContent = `⏹ หยุด (ส่งแล้ว ${done + fail}/${items.length})`;
     try {
       await odCfg_adminFetch('/admin/resend', 'POST', {
         id: it.id,
@@ -194,12 +211,14 @@ window.odCfgHist_resendAll = async function() {
     }
     await new Promise((r => setTimeout(r, 3e3)));
   }
+  const stopped = window._odCfgResendAllStop;
   window._odCfgResendAllRunning = false;
+  window._odCfgResendAllStop = false;
   if (btn) {
     btn.disabled = false;
     btn.textContent = '🔁 ส่งซ้ำที่แสดงทั้งหมด';
   }
-  odCfg_showStatus(`เสร็จแล้ว: ส่งซ้ำสำเร็จ ${done}${fail ? ` · ไม่สำเร็จ ${fail}` : ''}`, fail ? 'error' : 'success');
+  odCfg_showStatus(`${stopped ? 'หยุดแล้ว' : 'เสร็จแล้ว'}: ส่งซ้ำสำเร็จ ${done}${fail ? ` · ไม่สำเร็จ ${fail}` : ''}${stopped ? ` · เหลือ ${items.length - done - fail}` : ''}`, fail ? 'error' : 'success');
   odCfgHist_load();
 };
 

@@ -215,6 +215,8 @@ function odCfg_bindNavSpy() {
     window.odCfg_go(t);
   }
   return;
+}
+function odCfg_bindNavSpy_unused(app) {
   if (!app || app.dataset.navSpy || typeof IntersectionObserver === 'undefined') return;
   app.dataset.navSpy = '1';
   const io = new IntersectionObserver((entries => {
@@ -441,6 +443,8 @@ window.initOdConfig = async function(opts = {}) {
         }
       };
     }
+    // (2) เก็บค่าที่โหลดมา ไว้เทียบตอนบันทึก — ส่วนที่หน้านี้ไม่ได้แก้ จะใช้ค่าล่าสุดในฐานข้อมูล (ไม่ทับคนอื่น)
+    window._odCfgBase = JSON.parse(JSON.stringify(odCfgData));
     if ((typeof GLOBAL_USER_LIST === 'undefined' || !GLOBAL_USER_LIST || !GLOBAL_USER_LIST.length) && typeof fetchUsers === 'function') {
       try {
         await fetchUsers();
@@ -482,7 +486,24 @@ window.initOdConfig = async function(opts = {}) {
   }
 };
 
-window.odCfg_save = async function() {
+// (2) รวมค่า 3 ทาง: ส่วนที่หน้านี้แก้ (ต่างจากตอนโหลด) ใช้ของเรา · ส่วนที่ไม่ได้แก้ ใช้ค่าล่าสุดในฐานข้อมูล
+// ลงลึก 2 ชั้น (เช่น tags.day แยกจาก tags.map, promos ทีละเว็บ) — กันทับ "ซิงค์ @ ตามกะ" / "เปลี่ยนชื่อเว็บ" / แอดมินอีกคน
+function odCfg_merge3(base, mine, cur, depth) {
+  const J = v => JSON.stringify(v === undefined ? null : v);
+  const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+  if (!isObj(mine) || !isObj(cur) || !isObj(base) || depth <= 0) return J(mine) !== J(base) ? mine : cur;
+  const out = {};
+  new Set([ ...Object.keys(cur), ...Object.keys(mine), ...Object.keys(base) ]).forEach((k => {
+    const inMine = k in mine, inBase = k in base;
+    if (!inMine && inBase) return; // หน้านี้ลบคีย์นี้ทิ้ง
+    if (!inMine) { out[k] = cur[k]; return; }
+    if (!(k in cur) && inBase && J(mine[k]) === J(base[k])) return; // คนอื่นลบ และเราไม่ได้แก้
+    out[k] = k in cur ? odCfg_merge3(inBase ? base[k] : undefined, mine[k], cur[k], depth - 1) : mine[k];
+  }));
+  return out;
+}
+
+window.odCfg_save = async function(opts = {}) {
   if (window._odCfgLoadOk === false) {
     odCfg_showStatus('❌ ยังโหลดการตั้งค่าเดิมไม่สำเร็จ จึงยังบันทึกไม่ได้ (กันค่าเดิมถูกทับ) · รีเฟรชหน้าแล้วลองใหม่', 'error');
     return false;
@@ -498,6 +519,20 @@ window.odCfg_save = async function() {
     odCfgData.lock.chat_id = (document.getElementById('odCfgLockChatId') || {
       value: ''
     }).value.trim();
+    // (6) แถว @ ที่หาพนักงานไม่เจอ — เดิมหายไปเงียบๆ ตอนบันทึก → ตอนนี้แจ้งก่อน
+    const _rawMap = odCfg_readTagMapRaw();
+    const _badMap = _rawMap.filter((r => String(r.handle || '').trim() && !r.user_id));
+    if (_badMap.length && !opts.skipTagCheck) {
+      const ok = await Swal.fire({ icon: 'warning', title: 'มี @ ที่หาชื่อพนักงานไม่เจอ', html: `${_badMap.map((r => `<b>${odCfg_h(r.handle)}</b> → "${odCfg_h(r.name || '-')}"`)).join('<br>')}<br><br>ถ้าบันทึกต่อ แถวเหล่านี้จะถูกเอาออก`, showCancelButton: true, confirmButtonText: 'บันทึกต่อ', cancelButtonText: 'กลับไปแก้' });
+      if (!ok.isConfirmed) { odCfg_hideStatus(); return false; }
+    }
+    // (8) เวลาเริ่มกะต้องเป็น HH:MM
+    const _hm = v => /^([01]?\d|2[0-3]):[0-5]\d$/.test(v);
+    const _ds = document.getElementById('odCfgTagDayStart').value.trim() || '08:00', _ns = document.getElementById('odCfgTagNightStart').value.trim() || '20:00';
+    if (!_hm(_ds) || !_hm(_ns)) {
+      odCfg_showStatus('❌ เวลาเริ่มกะต้องเป็นรูปแบบ ชั่วโมง:นาที เช่น 08:00', 'error');
+      return false;
+    }
     odCfgData.tags = {
       day: document.getElementById('odCfgTagDay').value.trim(),
       night: document.getElementById('odCfgTagNight').value.trim(),
@@ -555,11 +590,23 @@ window.odCfg_save = async function() {
       odCfgData.odol.default_note = odCfgData.odol.notes[0];
     }
     window._odCfgSavedAt = Date.now();
+    // (2) อ่านค่าล่าสุดก่อน แล้วรวมเฉพาะส่วนที่หน้านี้แก้
+    let toSave = odCfgData;
+    const {data: curRow, error: curErr} = await appDB.from('settings').select('value').eq('key', OD_CFG_KEY).maybeSingle();
+    if (curErr) throw curErr;
+    if (curRow && curRow.value && window._odCfgBase) {
+      const cur = typeof curRow.value === 'string' ? JSON.parse(curRow.value) : curRow.value;
+      toSave = odCfg_merge3(window._odCfgBase, odCfgData, cur, 2);
+    }
     const {error: error} = await appDB.from('settings').upsert([ {
       key: OD_CFG_KEY,
-      value: JSON.stringify(odCfgData)
+      value: JSON.stringify(toSave)
     } ]);
     if (error) throw error;
+    window._odCfgBase = JSON.parse(JSON.stringify(toSave));
+    const _mergedRemote = JSON.stringify(toSave) !== JSON.stringify(odCfgData);
+    odCfgData = toSave;
+    if (_mergedRemote) odCfg_renderAll();
     window._odCfgDirty = false;
     odCfg_syncSaveBar();
     odCfg_showStatus('✅ บันทึกสำเร็จ! ส่วนขยายจะดึงค่าใหม่เมื่อเปิดครั้งถัดไป', 'success');
@@ -685,6 +732,7 @@ window.odCfg_editNote = async function(i) {
   });
   const v = odCfg_clean(value);
   if (!v) return;
+  if (odCfgData.odol.notes.some(((x, j) => j !== i && x === v))) return Swal.fire('มีอยู่แล้ว', `หมายเหตุ "${v}" มีอยู่แล้ว`, 'info');
   if (odCfgData.odol.default_note === odCfgData.odol.notes[i]) odCfgData.odol.default_note = v;
   odCfgData.odol.notes[i] = v;
   odCfg_renderNotes();
@@ -760,6 +808,7 @@ window.odCfg_editLockNote = async function(i) {
   });
   const v = odCfg_clean(value);
   if (!v) return;
+  if (notes.some(((x, j) => j !== i && x === v))) return Swal.fire('มีอยู่แล้ว', `หมายเหตุ "${v}" มีอยู่แล้ว`, 'info');
   if (notes.some(((x, j) => x === v && j !== i))) return Swal.fire('มีอยู่แล้ว', `หมายเหตุ "${v}" มีอยู่แล้ว`, 'info');
   notes[i] = v;
   odCfg_renderLockNotes();
@@ -883,11 +932,30 @@ window.odCfg_botToggle = async function() {
     }
   });
   if (!isConfirmed) return;
-  odCfgData.bot.enabled = next;
-  const ok = await odCfg_save();
-  if (!ok) odCfgData.bot.enabled = !next;
+  // (5) บันทึกเฉพาะสถานะบอท — ไม่พาค่าที่กำลังแก้ค้างบนหน้าไปด้วย
+  if (window._odCfgLoadOk === false) return odCfg_showStatus('❌ ยังโหลดการตั้งค่าเดิมไม่สำเร็จ · รีเฟรชหน้าแล้วลองใหม่', 'error');
+  odCfg_showStatus('กำลังบันทึก...', 'loading');
+  try {
+    window._odCfgSavedAt = Date.now();
+    const {data: row, error: e1} = await appDB.from('settings').select('value').eq('key', OD_CFG_KEY).maybeSingle();
+    if (e1) throw e1;
+    const cur = row && row.value ? (typeof row.value === 'string' ? JSON.parse(row.value) : row.value) : JSON.parse(JSON.stringify(window._odCfgBase || odCfgData));
+    cur.bot = { ...cur.bot || {}, enabled: next };
+    const {error: e2} = await appDB.from('settings').upsert([ { key: OD_CFG_KEY, value: JSON.stringify(cur) } ]);
+    if (e2) throw e2;
+    odCfgData.bot.enabled = next;
+    if (window._odCfgBase) window._odCfgBase.bot = { ...window._odCfgBase.bot || {}, enabled: next };
+    odCfg_showStatus(next ? '✅ เริ่มบอทแล้ว' : '✅ หยุดบอทแล้ว', 'success');
+    odCfg_adminFetch('/admin/reload', 'POST').catch((() => {}));
+    setTimeout((() => odCfg_hideStatus()), 3e3);
+  } catch (e) {
+    odCfg_showStatus('❌ บันทึกไม่สำเร็จ: ' + (e.message || e), 'error');
+  }
   odCfg_paintBotBadge(odCfgData.bot.enabled !== false, null);
+  const wasDirty = window._odCfgDirty;
   odCfg_refreshPreview();
+  window._odCfgDirty = wasDirty;
+  odCfg_syncSaveBar();
 };
 
 window.odCfg_botTest = async function(form) {
@@ -921,6 +989,8 @@ window.odCfg_botTest = async function(form) {
 function odCfg_syncWebs() {
   const names = typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : [];
   const old = Array.isArray(odCfgData.webs) ? odCfgData.webs : [];
+  // (1) โหลดรายการเว็บไม่ขึ้น (เน็ตสะดุด) → ใช้รายชื่อเดิมไว้ก่อน ไม่สร้างทับเป็นรายการว่าง
+  if (!names.length) return;
   odCfgData.webs = names.map((n => { const hit = old.find((w => String(w.name).toLowerCase() === n.toLowerCase())); return { name: n, color: hit && hit.color || '#2481cc' }; }));
   odCfgData.promos = odCfgData.promos || {};
   names.forEach((n => { if (!odCfgData.promos[n]) { const k = Object.keys(odCfgData.promos).find((x => x.toLowerCase() === n.toLowerCase())); odCfgData.promos[n] = k ? odCfgData.promos[k] : []; } }));
@@ -1002,6 +1072,7 @@ window.odCfg_editPromo = async function(web, i) {
   });
   const v = odCfg_clean(value).toUpperCase();
   if (!v) return;
+  if (odCfgData.promos[web].some(((x, j) => j !== i && x === v))) return Swal.fire('มีอยู่แล้ว', `รหัส ${v} มีในเว็บ ${web} แล้ว`, 'info');
   odCfgData.promos[web][i] = v;
   odCfg_renderPromos();
   odCfg_refreshPreview();
@@ -1066,6 +1137,7 @@ window.odCfg_editReason = async function(i) {
   });
   const v = odCfg_clean(value);
   if (!v) return;
+  if (odCfgData.reasons.some(((x, j) => j !== i && x === v))) return Swal.fire('มีอยู่แล้ว', 'สาเหตุนี้มีอยู่แล้ว', 'info');
   odCfgData.reasons[i] = v;
   odCfg_renderReasons();
   odCfg_refreshPreview();
@@ -1288,14 +1360,15 @@ window.subscribeOdConfigChanges = function() {
   window._odCfgRtSub = appDB.channel('odconfig-updates').on('postgres_changes', {
     event: '*',
     schema: 'public',
-    table: 'settings'
+    table: 'settings',
+    filter: 'key=eq.' + OD_CFG_KEY
   }, (function(payload) {
     if (window._currentPageName !== 'od_config') return;
     var key = payload.new && payload.new.key || payload.old && payload.old.key;
     if (key !== 'od_form_config') return;
     if (window._odCfgSavedAt && Date.now() - window._odCfgSavedAt < 8e3) return;
     if (window._odCfgDirty) {
-      odCfg_showStatus('⚠️ มีคนบันทึกการตั้งค่าจากเครื่องอื่น — ค่าที่คุณกำลังแก้ยังไม่ถูกทับ (ถ้าบันทึก จะทับของอีกคน · รีเฟรชหน้าเพื่อดูค่าล่าสุด)', 'error');
+      odCfg_showStatus('ℹ️ มีคนบันทึกการตั้งค่าจากเครื่องอื่น — กดบันทึกได้ตามปกติ ระบบจะรวมเฉพาะส่วนที่คุณแก้ ไม่ทับของอีกคน', 'success');
       return;
     }
     if (typeof initOdConfig === 'function') initOdConfig({
