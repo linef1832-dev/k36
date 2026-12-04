@@ -15,13 +15,17 @@
   const isPh = u => !u || !u.id || String(u.username || '').includes('ขาดคน');
   const M = { sups: {}, supKey: '', busy: false, seenKey: '', seen: new Map(), q: { timer: null, saving: false, dirty: false, logs: [], roster: null } };
 
+  window.rsMxSupsMap = function() { return M.supKey ? M.sups : null; };
   window.rsMxEnabled = function() { const c = ctx(); return !!(c && c.tab && c.tab.matrix); };
 
   // ---- เว็บรองหลายเว็บต่อคน (คีย์เดียวกับหน้าเก่า) ----
   async function loadSups(c, roster) {
-    if (M.supKey === c.supKey && M.sups) return M.sups;
+    if (M.supKey === c.supKey && M.sups) { if (window.RS) window.RS.sups = M.sups; return M.sups; }
+    // หน้าหลักดึงคีย์นี้มาพร้อม query เดียวแล้ว (core: S.sups) — ใช้ของนั้นก่อน
     let sups = {};
-    try {
+    const shared = (window.RS || {}).sups;
+    if (shared && typeof shared === 'object') sups = JSON.parse(JSON.stringify(shared));
+    else try {
       const { data } = await appDB.from('settings').select('value').eq('key', c.supKey).maybeSingle();
       if (data && data.value) sups = JSON.parse(data.value) || {};
     } catch (e) {}
@@ -33,6 +37,7 @@
       if (!sups[k].includes(x.secondary_team)) sups[k].push(x.secondary_team);
     }))));
     M.supKey = c.supKey; M.sups = sups;
+    if (window.RS) window.RS.sups = sups;   // ให้มุมมองอื่นเห็นชุดเดียวกัน
     return sups;
   }
   const supsOf = uid => (M.sups || {})[String(uid)] || [];
@@ -120,6 +125,7 @@
       M.sups[String(uid)] = mine;
     }
     if (!(M.sups[String(uid)] || []).length) delete M.sups[String(uid)];
+    if (window.RS) window.RS.sups = M.sups;
     const firstSup = (M.sups[String(uid)] || [])[0] || null;
     c.teams.forEach((t => (roster[t] || []).forEach((x => { if (x && String(x.id) === String(uid)) x.secondary_team = firstSup; }))));
     if (typeof window.rsSetSaved === 'function') window.rsSetSaved(roster);

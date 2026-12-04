@@ -134,6 +134,18 @@
     return m;
   }
   function useSecondary() { const t = currentTab(); return !!(t && t.secondary) && !useMulti(); }
+  // โชว์เว็บรองในตาราง: เปิดสวิตช์ "หน้าที่รอง" หรือเปิด "มุมมองตาราง" (ตารางติ๊ก S ได้ → ต้องเห็นในมุมมองอื่นด้วย)
+  function showSecondary() { const t = currentTab(); return useSecondary() || (!!(t && t.matrix) && !useMulti()); }
+  // เว็บรองทั้งหมดของคน (มุมมองตารางติ๊กได้หลายเว็บ) = คีย์ duty_multi_sup_* + secondary_team ในตารางเวร
+  function supsOfUser(roster, uid) {
+    const out = [];
+    const live = (typeof window.rsMxSupsMap === 'function' && window.rsMxSupsMap()) || S.sups || {};
+    (live[String(uid)] || []).forEach((w => { if (w && !out.includes(w)) out.push(w); }));
+    const e = userEntry(roster, uid);
+    if (e && e.secondary_team && !out.includes(e.secondary_team)) out.push(e.secondary_team);
+    return out.filter((w => teams().includes(w)));
+  }
+  window.rsSupsOfUser = function(uid) { return supsOfUser(current() || {}, uid); };
   function teamsOfUser(roster, uid) { return teams().filter((t => ((roster && roster[t]) || []).some((x => !isPh(x) && String(x.id) === String(uid))))); }
   function currentTab() { return (S.tabs || DEFAULT_TABS)[S.tabIdx] || (S.tabs || DEFAULT_TABS)[0]; }
   function normalizeTabs(raw) {
@@ -228,6 +240,7 @@
     for (let i = 1; i <= 30; i++) keys.push(`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`);
     if (typeof window.rsImpKeys === 'function') keys.push(...window.rsImpKeys());
     if (typeof window.rsSupKeys === 'function') keys.push(...window.rsSupKeys());
+    if (typeof window.dutyMultiSupKey === 'function') keys.push(window.dutyMultiSupKey(S.dept, S.date, S.shift));
     return keys;
   }
   async function fetchAll() {
@@ -342,6 +355,7 @@
     else if (gapRaw && typeof gapRaw === 'object' && gapRaw[S.dept] !== undefined) S.gap = parseInt(gapRaw[S.dept]);
     if (isNaN(S.gap) || S.gap < 0) S.gap = 3;
     S.quota = normalizeQuota(parse(row(quotaKey()), null));
+    try { const mk = typeof window.dutyMultiSupKey === 'function' ? window.dutyMultiSupKey(S.dept, S.date, S.shift) : ''; const mr = mk ? row(mk) : null; S.sups = mr && mr.value ? JSON.parse(mr.value) || {} : {}; } catch (e) { S.sups = {}; }
     const bwg = row('break_web_groups');
     if (bwg) { try { window._breakWebGroups = JSON.parse(bwg.value || '{}') || {}; } catch (e) {} }
   }
@@ -786,16 +800,20 @@
       if (admin && roster && spare.length && missing > 0) cells += `<span class="add" onclick="rosterAddTo('${t}')">+ เพิ่ม</span>`;
       if (!cells) cells = `<span class="dim">—</span>`;
       // คนจากเว็บอื่นที่มีหน้าที่รองเป็นเว็บนี้
+      // คนที่มีเว็บนี้เป็นเว็บรอง (รวมคนที่ยังไม่มีเว็บหลัก — ติ๊ก S ไว้ในมุมมองตาราง)
       const helpers = [];
-      T.forEach((t2 => { if (t2 === t) return; ((roster && roster[t2]) || []).forEach((u => { if (!isPh(u) && u.secondary_team === t) helpers.push(u); })); }));
+      const hseen = new Set();
+      const addHelper = u => { if (!u || isPh(u) || hseen.has(String(u.id))) return; if ((roster && (roster[t] || []).some((x => !isPh(x) && String(x.id) === String(u.id))))) return; if (!supsOfUser(roster, u.id).includes(t)) return; hseen.add(String(u.id)); helpers.push(u); };
+      T.forEach((t2 => { if (t2 === t) return; ((roster && roster[t2]) || []).forEach(addHelper); }));
+      (S.active || []).forEach(addHelper);
       let secLine = '';
-      if (useSecondary() && roster && (helpers.length || admin)) {
+      if (showSecondary() && roster && (helpers.length || admin)) {
         secLine = `<div class="sec"><span class="lb">รอง:</span>${helpers.map((u => `<span class="bd bd-sec${admin ? ' click' : ''}" title="เว็บหลัก ${esc(teamOfUser(roster, u.id) || '-')}"${admin ? ` onclick="rosterSetSecondary('${esc(String(u.id))}')"` : ''}>${esc(u.username)}</span>`)).join('') || '<span class="dim" style="font-size:11px">ยังไม่มีคนช่วย</span>'}</div>`;
       }
       const pct = qo.target ? Math.min(100, Math.round(real.length / qo.target * 100)) : 0;
       const warn = real.length < qo.min;
       const roomCell = RC ? `<td>${RM[t] ? `<span class="room"><span class="material-icons">headset_mic</span>${esc(RM[t])}</span>` : '<span class="dim">—</span>'}</td>` : '';
-      html += `<tr class="${mine ? 'me' : ''}"><td class="web">${t}<small>${real.length} คน${useSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td>${roomCell}<td><div class="names">${cells}</div>${secLine}${typeof window.rsSupRowHtml === 'function' ? window.rsSupRowHtml(t) : ''}</td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
+      html += `<tr class="${mine ? 'me' : ''}"><td class="web">${t}<small>${real.length} คน${showSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td>${roomCell}<td><div class="names">${cells}</div>${secLine}${typeof window.rsSupRowHtml === 'function' ? window.rsSupRowHtml(t) : ''}</td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
     }));
     html += '</tbody></table>';
     wrap.innerHTML = html;
@@ -805,6 +823,7 @@
   function renderPerson({ roster, admin, T, teamOf, away, match }) {
     const SPC = (() => { const t = currentTab(); return !!(t && t.special !== false); })();
     const SUPC = (() => { const t = currentTab(); return !!(t && t.support); })();
+    const SECC = showSecondary();
     const wrap = $('rosterTableWrap');
     const rows = [];
     const assignedBy = {};
@@ -849,7 +868,7 @@
         ${SPC ? `<td>${(typeof window.rsImpTagsOf === 'function' && window.rsImpTagsOf(u.username)) || '<span class="dim">—</span>'}</td>` : ''}
         ${SUPC ? `<td>${typeof window.rsSupCellOf === 'function' ? window.rsSupCellOf(u.id) : '—'}</td>` : ''}
         ${roomCell}
-        ${useSecondary() ? `<td>${(() => { if (!team) return '<span class="dim">—</span>'; const e = userEntry(roster, uid); const st = e && e.secondary_team; if (st) return `<span class="bd bd-sec${admin ? ' click' : ''}"${admin ? ` onclick="rosterSetSecondary('${esc(uid)}')"` : ''}>${esc(st)}</span>`; return admin ? `<span class="add" onclick="rosterSetSecondary('${esc(uid)}')">+ เลือก</span>` : '<span class="dim">—</span>'; })()}</td>` : ''}
+        ${SECC ? `<td>${(() => { const ws = supsOfUser(roster, uid); const canEd = admin && useSecondary(); if (!ws.length) return canEd ? `<span class="add" onclick="rosterSetSecondary('${esc(uid)}')">+ เลือก</span>` : '<span class="dim">—</span>'; return ws.map((w => `<span class="bd bd-sec${canEd ? ' click' : ''}"${canEd ? ` onclick="rosterSetSecondary('${esc(uid)}')"` : ''}>${esc(w)}</span>`)).join(' '); })()}</td>` : ''}
         <td>${isAway ? '<span class="dim">—</span>' : (breakChips(u.username) || '<span class="dim">ยังไม่ลง</span>')}</td>
         <td class="lastc">${last ? `<span class="lw">${esc(last.team)}</span><span class="lt${last.ago <= S.gap ? ' hot' : ''}">${esc(agoText(last.ago))}</span>` : '<span class="dim">—</span>'}</td>
       </tr>`);
@@ -857,11 +876,11 @@
     const RC = useRooms(), rcCol = RC ? '<col style="width:9%">' : '';
     const spCol = SPC ? '<col style="width:14%">' : '';
     const suCol = SUPC ? '<col style="width:13%">' : '';
-    const nameW = (useSecondary() ? 20 : 22) - (SPC ? 3 : 0) - (RC ? 2 : 0) - (SUPC ? 3 : 0);
-    const mainW = (useSecondary() ? 28 : 32) - (RC ? 7 : 0) - (SPC ? 11 : 0) - (SUPC ? 10 : 0);
-    const cg = useSecondary() ? `<col style="width:${nameW}%"><col style="width:7%"><col style="width:11%"><col style="width:${mainW}%">${spCol}${suCol}${rcCol}<col style="width:11%"><col style="width:12%"><col style="width:11%">` : `<col style="width:${nameW}%"><col style="width:8%"><col style="width:12%"><col style="width:${mainW}%">${spCol}${suCol}${rcCol}<col style="width:13%"><col style="width:13%">`;
-    const nCol = 6 + (useSecondary() ? 1 : 0) + (RC ? 1 : 0) + (SPC ? 1 : 0) + (SUPC ? 1 : 0);
-    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup>${cg}</colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>หน้าที่หลัก</th>${SPC ? '<th>หน้าที่พิเศษ</th>' : ''}${SUPC ? '<th>ซัพพอร์ต</th>' : ''}${RC ? '<th>ห้อง Discord</th>' : ''}${useSecondary() ? '<th>หน้าที่รอง</th>' : ''}<th>เวลาพัก</th><th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="${nCol}" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
+    const nameW = (SECC ? 20 : 22) - (SPC ? 3 : 0) - (RC ? 2 : 0) - (SUPC ? 3 : 0);
+    const mainW = (SECC ? 28 : 32) - (RC ? 7 : 0) - (SPC ? 11 : 0) - (SUPC ? 10 : 0);
+    const cg = SECC ? `<col style="width:${nameW}%"><col style="width:7%"><col style="width:11%"><col style="width:${mainW}%">${spCol}${suCol}${rcCol}<col style="width:11%"><col style="width:12%"><col style="width:11%">` : `<col style="width:${nameW}%"><col style="width:8%"><col style="width:12%"><col style="width:${mainW}%">${spCol}${suCol}${rcCol}<col style="width:13%"><col style="width:13%">`;
+    const nCol = 6 + (SECC ? 1 : 0) + (RC ? 1 : 0) + (SPC ? 1 : 0) + (SUPC ? 1 : 0);
+    wrap.innerHTML = `<table class="rs-table rs-person"><colgroup>${cg}</colgroup><thead><tr><th>พนักงาน</th><th>กะ</th><th>สถานะ</th><th>หน้าที่หลัก</th>${SPC ? '<th>หน้าที่พิเศษ</th>' : ''}${SUPC ? '<th>ซัพพอร์ต</th>' : ''}${RC ? '<th>ห้อง Discord</th>' : ''}${SECC ? '<th>หน้าที่รอง</th>' : ''}<th>เวลาพัก</th><th>ล่าสุด</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="${nCol}" class="rs-empty">ไม่พบรายการ</td></tr>`}</tbody></table>`;
     $('rosterAway').innerHTML = '';
   }
 
