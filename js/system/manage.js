@@ -906,6 +906,10 @@ window.renderUserTableDirectly = function() {
 .ud-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .ud-f{display:flex;flex-direction:column;gap:5px;font-size:11.5px;font-weight:700;color:var(--k-tx3);min-width:0}
 .ud-in:focus{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.14)}
+.ud-in.ud-dis{color:light-dark(#6d28d9,#c4b5fd);border-color:rgba(139,92,246,.45);background:rgba(139,92,246,.08)}
+.ud-in.ud-dis:focus{border-color:#8b5cf6;box-shadow:0 0 0 3px rgba(139,92,246,.18)}
+.ud-in.ud-tel{color:light-dark(#0369a1,#7dd3fc);border-color:rgba(56,189,248,.45);background:rgba(56,189,248,.08)}
+.ud-in.ud-tel:focus{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.18)}
 .ud-in.mono{font-family:ui-monospace,Menlo,monospace;font-weight:600;cursor:text}
 .ud-in{width:100%;height:38px;box-sizing:border-box;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2,#334155);background:var(--k-bg,#0f172a);color:var(--k-tx);font-size:13px;font-weight:700;outline:none;cursor:pointer}
 .ud-ro{display:flex;align-items:center;gap:8px;height:38px;box-sizing:border-box;padding:0 10px;border-radius:9px;border:1px dashed var(--k-line2,#334155);font-family:monospace;font-size:12.5px;color:var(--k-tx2);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -1003,8 +1007,8 @@ window.renderUserDetail = function() {
       <div class="ud-grid">
         <label class="ud-f">ชื่อพนักงาน<input class="ud-in" style="cursor:text" value="${esc(u.username || '')}" onchange="window.udSaveField('${ea(String(u.id))}', 'username', this)" onkeydown="if(event.key==='Enter')this.blur()"></label>
         <label class="ud-f">TAG<select class="ud-in" onchange="window.udSaveField('${ea(String(u.id))}', 'tag', this)">${tagOpts}</select></label>
-        <label class="ud-f">Discord ID<input class="ud-in mono" value="${esc(u.discord_id || '')}" placeholder="ยังไม่มี" onchange="window.udSaveField('${ea(String(u.id))}', 'discord_id', this)" onkeydown="if(event.key==='Enter')this.blur()"></label>
-        <label class="ud-f">Telegram<input class="ud-in mono" value="${esc(u.telegram_id || '')}" placeholder="ยังไม่มี" onchange="window.udSaveField('${ea(String(u.id))}', 'telegram_id', this)" onkeydown="if(event.key==='Enter')this.blur()"></label>
+        <label class="ud-f" style="color:light-dark(#6d28d9,#a78bfa)">Discord ID<input class="ud-in mono ud-dis" value="${esc(u.discord_id || '')}" placeholder="ยังไม่มี" onchange="window.udSaveField('${ea(String(u.id))}', 'discord_id', this)" onkeydown="if(event.key==='Enter')this.blur()"></label>
+        <label class="ud-f" style="color:light-dark(#0369a1,#38bdf8)">Telegram<input class="ud-in mono ud-tel" value="${esc(u.telegram_id || '')}" placeholder="ยังไม่มี" onchange="window.udSaveField('${ea(String(u.id))}', 'telegram_id', this)" onkeydown="if(event.key==='Enter')this.blur()"></label>
         <label class="ud-f">แผนก${depSel}</label>
         <div class="ud-f">ทีม${teamBtn}</div>
         <label class="ud-f">กะ${shSel}</label>
