@@ -148,6 +148,27 @@
     }));
     return out;
   }
+  // ---- สำหรับมุมมองตาราง (roster/matrix.js)
+  window.rsImpTaskList = function() { return I.loaded ? I.list.slice() : []; };
+  window.rsImpStateOf = function(task, username) { const t = teamOf(task); return t.main.includes(username) ? 'job' : t.support.includes(username) ? 'sup' : 'not'; };
+  window.rsImpCountOf = function(task) { const t = teamOf(task); return { main: t.main.length, support: t.support.length }; };
+  window.rsImpLockedOf = function(task, username) { const lk = normTeam(I.lock[task]); return !!(lk && (lk.main.includes(username) || lk.support.includes(username))); };
+  // ตั้งสถานะของคนในงานพิเศษ แล้วบันทึกทันที (ใช้จากมุมมองตาราง)
+  window.rsImpSetState = async function(task, username, state) {
+    if (denied() || !I.loaded || !I.list.includes(task)) return false;
+    const t = teamOf(task);
+    t.main = t.main.filter((n => n !== username));
+    t.support = t.support.filter((n => n !== username));
+    if (state === 'job') t.main.push(username); else if (state === 'sup') t.support.push(username);
+    const n = normTeam(t);
+    if (n) I.assign[task] = n; else delete I.assign[task];
+    const k = keys();
+    try {
+      await upsert([ { key: k.assign, value: JSON.stringify(I.assign) } ]);
+      await log(`ตาราง: ${username} งาน [${task}] → ${state === 'job' ? 'หลัก' : state === 'sup' ? 'ซัพ' : 'ไม่ทำ'}`);
+      return true;
+    } catch (e) { console.warn('[roster] matrix special save', e); return false; }
+  };
   window.rsImpTagsOf = function(username) {
     return tagsOf(username).map((x => `<span class="bd rsp-tag ${x.role}" title="${x.role === 'main' ? 'หลัก' : 'ซัพพอร์ต'}: ${esc(x.task)}${x.locked ? ' (ประจำ)' : ''}"><span class="material-icons">${x.role === 'main' ? 'star' : 'support_agent'}</span>${esc(x.task)}${x.locked ? '<i>🔒</i>' : ''}</span>`)).join('');
   };
