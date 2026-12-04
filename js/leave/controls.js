@@ -182,8 +182,45 @@ window._leaveRecheck = function(myId, uid, uname, dateStr, reason) {
   }));
 };
 
+// รหัสที่ตัวซิงก์ชีตดูแล — เดือนที่ตามชีต ห้ามแก้มือเฉพาะรหัสกลุ่มนี้
+window.LEAVE_SHEET_CODES = [ 'X', 'TX', 'KL', 'KP', 'X4', 'PN' ];
+
+window._leaveSheetBlocks = function(dateStr, action, targetUserId) {
+  const cfg = window._leaveSheetCfg;
+  if (!cfg || !cfg.url) return false;                      // เดือนนี้ไม่ได้ตามชีต
+  const codes = window.LEAVE_SHEET_CODES;
+  if (action === 'add') return codes.includes(window.activeLeaveType || 'X');
+  const rows = typeof allLeaveData !== 'undefined' ? allLeaveData : [];
+  const hit = rows.find((l => String(l.user_id) === String(targetUserId)
+    && String(l.leave_date || '').slice(0, 10) === String(dateStr).slice(0, 10)));
+  return !!hit && codes.includes(String(hit.reason || '').toUpperCase());
+};
+
+window.openLeaveSheetLink = function() {
+  const u = window._leaveSheetCfg && window._leaveSheetCfg.url;
+  if (u) window.open(u, '_blank', 'noopener');
+};
+
 window.toggleLeaveTable = async function(dateStr, action, targetUserId, targetUserName, targetUserShift) {
   const typeToSave = window.activeLeaveType || 'X';
+  if (window._leaveSheetBlocks(dateStr, action, targetUserId)) {
+    if (typeof renderLeaveTable === 'function') renderLeaveTable();
+    const r = await Swal.fire({
+      icon: 'info',
+      title: 'เดือนนี้ตามชีต',
+      html: '<div style="font-size:13px;line-height:1.75;color:#cbd5e1">แก้ที่ Google Sheet เท่านั้น ระบบจะตามให้เองภายใน 5 นาที'
+        + '<br><span style="color:#94a3b8;font-size:12px">กดลงตรงนี้จะถูกดึงกลับให้ตรงชีตอยู่ดี</span></div>',
+      background: '#0b1120',
+      showCancelButton: true,
+      confirmButtonText: 'เปิดชีต',
+      confirmButtonColor: '#16a34a',
+      cancelButtonText: 'ปิด',
+      cancelButtonColor: '#475569',
+      customClass: { popup: 'rounded-3xl border border-slate-700' }
+    });
+    if (r.isConfirmed) window.openLeaveSheetLink();
+    return;
+  }
   const _isSelf = typeof currentUser !== 'undefined' && currentUser && String(currentUser.id) === String(targetUserId);
   const _canMg = typeof window.leaveCanManage === 'function' && window.leaveCanManage(currentViewDept);
   if (!_canMg) {
@@ -948,10 +985,9 @@ window._leaveSheetParse = function(raw) {
 };
 
 window.refreshLeaveSheetBtn = async function() {
-  const b = document.getElementById('btnLeaveSheet');
-  if (!b) return;
-  if (!window.leaveCanManage || !window.leaveCanManage(typeof currentViewDept !== "undefined" ? currentViewDept : "")) { b.classList.add("hidden"); return; }
-  b.classList.remove('hidden');
+  const b = document.getElementById('btnLeaveSheet');       // หน้าอื่นที่โหลดสคริปต์ชุดนี้ (เช่น สลับกะ) ไม่มีปุ่มนี้
+  const bar = document.getElementById('leaveSheetBar');
+  if (!b && !bar) return;
   let raw = '';
   try {
     const { data } = await appDB.from('settings').select('value').eq('key', window._leaveSheetKey()).maybeSingle();
@@ -959,6 +995,10 @@ window.refreshLeaveSheetBtn = async function() {
   } catch (e) {}
   const cfg = window._leaveSheetParse(raw);
   window._leaveSheetCfg = cfg;
+  if (bar) bar.classList.toggle('hidden', !cfg.url);        // แถบเตือนขึ้นกับทุกคน
+  if (!b) return;
+  const canMg = typeof window.leaveCanManage === 'function' && window.leaveCanManage(typeof currentViewDept !== 'undefined' ? currentViewDept : '');
+  b.classList.toggle('hidden', !canMg);                     // ปุ่มวางลิงก์เฉพาะคนจัดการวันหยุด
   b.classList.toggle('off', !cfg.url);
   const t = document.getElementById('btnLeaveSheetTx');
   if (t) t.textContent = cfg.url ? 'ชีต ✓' : 'ยังไม่มีชีต';
