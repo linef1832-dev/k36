@@ -273,7 +273,7 @@
     return {
       teams: teams(), dept: S.dept, shift: S.shift, date: S.date,
       rosterKey: rosterKey(), supKey: typeof window.dutyMultiSupKey === 'function' ? window.dutyMultiSupKey(S.dept, S.date, S.shift) : '',
-      active: S.active || [], leaves: S.leaves, leaveByUser: S.leaveByUser || {}, shiftToday: S.shiftToday || {},
+      active: S.active || [], users: S.users || [], leaves: S.leaves, leaveByUser: S.leaveByUser || {}, shiftToday: S.shiftToday || {},
       saved: S.saved, draft: S.draft, breaks: S.breaks || {}, statusLabel: STATUS_LB,
       tab: currentTab(), admin: window.rosterIsAdmin(), me: me()
     };

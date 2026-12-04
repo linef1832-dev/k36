@@ -95,69 +95,52 @@ html:not(.dark) #rosterPage .bk{color:#b45309}
 .rs-clr.dis:hover{background:transparent}
 
 /* ---- มุมมองตาราง (matrix) ---- */
-#rosterPage .rs-mxtop{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--k-line)}
-#rosterPage .rs-mxlg{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:var(--k-mute)}
-#rosterPage .rs-mxlg .k{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:6px;font-size:10.5px;font-weight:900;margin-left:8px}
-#rosterPage .rs-mxlg .k:first-child{margin-left:0}
-#rosterPage .rs-mxlg .k .material-icons{font-size:13px}
-#rosterPage .rs-mxlg .k.job{background:rgba(34,197,94,.22);color:var(--k-green-tx);border:1px solid rgba(34,197,94,.55)}
-#rosterPage .rs-mxlg .k.sup{background:rgba(56,189,248,.2);color:#38bdf8;border:1px solid rgba(56,189,248,.55)}
-#rosterPage .rs-mxlg .k.not{background:transparent;border:1px dashed var(--k-line3)}
-#rosterPage .rs-mxsave{display:inline-flex;align-items:center;gap:4px;margin-left:auto;font-size:11px;font-weight:800;color:var(--k-mute);opacity:0;transition:opacity .2s}
+#rosterPage .rs-mxtop{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+#rosterPage .rs-mxlg{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;font-weight:700;color:var(--k-mute)}
+#rosterPage .rs-mxlg .k{display:inline-flex;align-items:center;justify-content:center;min-width:46px;padding:2px 8px;border-radius:7px;font-weight:900;font-size:11.5px}
+#rosterPage .rs-mxlg .k.job,#rosterPage .rs-mxc.job span{background:#16a34a;color:#fff}
+#rosterPage .rs-mxlg .k.sup,#rosterPage .rs-mxc.sup span{background:#fde68a;color:#78350f}
+#rosterPage .rs-mxlg .k.not,#rosterPage .rs-mxc.not span{background:#b91c1c;color:#fff}
+#rosterPage .rs-mxsave{display:inline-flex;align-items:center;gap:4px;margin-left:auto;font-size:11.5px;font-weight:800;color:var(--k-mute);opacity:0;transition:opacity .2s}
 #rosterPage .rs-mxsave .material-icons{font-size:14px}
 #rosterPage .rs-mxsave.on,#rosterPage .rs-mxsave.ok,#rosterPage .rs-mxsave.err{opacity:1}
 #rosterPage .rs-mxsave.on{color:#38bdf8}
 #rosterPage .rs-mxsave.ok{color:var(--k-green-tx)}
 #rosterPage .rs-mxsave.err{color:#ef4444}
-#rosterPage .rs-mxwrap{overflow:auto;max-height:calc(100vh - 250px)}
-#rosterPage .rs-mxt{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;font-size:12px}
-#rosterPage .rs-mxt th,#rosterPage .rs-mxt td{border-bottom:1px solid var(--k-line);padding:0 6px;height:36px;white-space:nowrap;background:var(--k-card)}
-/* หัวตาราง */
-#rosterPage .rs-mxh{position:sticky;top:0;z-index:3;background:var(--k-panel2);font-size:11px;font-weight:800;color:var(--k-tx2);text-align:center}
-#rosterPage .rs-mxh.grp{font-size:11.5px;color:var(--k-tx-strong);background:var(--k-sunk);letter-spacing:.02em}
-#rosterPage .rs-mxh.grp small{font-weight:600;color:var(--k-mute);margin-left:5px}
-#rosterPage .rs-mxh.grp.t{color:var(--k-gold-tx)}
-#rosterPage .rs-mxt thead tr:nth-child(2) .rs-mxh{top:36px;z-index:3}
-#rosterPage .rs-mxh.web{min-width:70px;color:var(--wc,#94a3b8);box-shadow:inset 0 -3px 0 var(--wc,#94a3b8)}
-#rosterPage .rs-mxh.task{min-width:70px;max-width:120px;color:var(--k-gold-tx)}
-#rosterPage .rs-mxh.task span{display:block;max-width:110px;overflow:hidden;text-overflow:ellipsis}
-/* คอลัมน์ตรึงซ้าย */
-#rosterPage .rs-mxt .f1{position:sticky;left:0;z-index:2;min-width:150px;text-align:left;padding-left:12px}
-#rosterPage .rs-mxt .f2{position:sticky;left:150px;z-index:2;min-width:54px;text-align:center}
-#rosterPage .rs-mxt .f3{position:sticky;left:204px;z-index:2;min-width:100px;border-right:2px solid var(--k-line3)}
-#rosterPage .rs-mxt thead .f1,#rosterPage .rs-mxt thead .f2,#rosterPage .rs-mxt thead .f3{z-index:4}
-#rosterPage .rs-mxn{font-weight:800;color:var(--k-tx-strong);font-size:12.5px}
-#rosterPage .rs-mxn em{font-style:normal;font-size:10px;color:var(--k-gold-tx);margin-left:3px}
-#rosterPage .rs-mxn small{font-size:10px;color:#ef4444;font-weight:700}
-#rosterPage .rs-mxb{font-size:10.5px;color:var(--k-mute);text-align:center}
-#rosterPage .rs-mxb span{display:inline-block;margin:0 2px;color:var(--k-tx2);font-weight:700}
-#rosterPage .rs-mxb.none{color:var(--k-mute2)}
-/* แถว: สลับสี + ไฮไลต์ทั้งแถวเมื่อชี้ */
-#rosterPage .rs-mxt tbody tr:nth-child(even) td{background:var(--k-sunk)}
-#rosterPage .rs-mxr:hover td{background:var(--k-btn-h)}
-#rosterPage .rs-mxr.lv .rs-mxn{opacity:.55}
-#rosterPage .rs-mxr.me .f1{box-shadow:inset 3px 0 0 var(--k-gold-tx)}
-/* ช่อง: ชิปกลางช่อง ไม่ถมทั้งช่อง */
-#rosterPage .rs-mxc{text-align:center;padding:0}
-#rosterPage .rs-mxc.alt{background-image:linear-gradient(rgba(148,163,184,.045),rgba(148,163,184,.045))}
-#rosterPage .rs-mxc.first{border-left:2px solid var(--k-line3)}
-#rosterPage .rs-mxc i{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;font-style:normal;font-size:11px;font-weight:900;border:1px dashed transparent}
-#rosterPage .rs-mxc.not i{border-color:var(--k-line2)}
-#rosterPage .rs-mxc .material-icons{font-size:15px}
-#rosterPage .rs-mxc.ed{cursor:pointer}
-#rosterPage .rs-mxc.ed:hover i{border-style:solid;border-color:var(--k-gold-tx);background:rgba(232,193,90,.12)}
-#rosterPage .rs-mxc.job i{background:rgba(34,197,94,.2);color:var(--k-green-tx);border:1px solid rgba(34,197,94,.55)}
-#rosterPage .rs-mxc.sup i{background:rgba(56,189,248,.18);color:#38bdf8;border:1px solid rgba(56,189,248,.55)}
-#rosterPage .rs-mxc.lk{cursor:not-allowed}
-#rosterPage .rs-mxc.lk i{opacity:.6}
-#rosterPage .rs-mxc.busy i{opacity:.35}
-/* แถวรวม */
-#rosterPage .rs-mxf td{position:sticky;bottom:0;z-index:2;background:var(--k-panel2);font-size:11px;font-weight:800;color:var(--k-tx2);text-align:center;border-top:1px solid var(--k-line3)}
-#rosterPage .rs-mxf td.first{border-left:2px solid var(--k-line3)}
-#rosterPage .rs-mxf .f1{text-align:left;z-index:3;color:var(--k-mute);font-size:10.5px}
-#rosterPage .rs-mxf b{color:var(--k-green-tx)}
-#rosterPage .rs-mxf small{color:#38bdf8;font-weight:800}
-#rosterPage .rs-mxh.task.first,#rosterPage .rs-mxh.grp.t.first{border-left:2px solid var(--k-line3)}
+#rosterPage .rs-mxwrap{overflow:auto;border:1px solid var(--k-line);border-radius:14px;background:var(--k-panel);max-height:70vh}
+#rosterPage .rs-mxt{border-collapse:separate;border-spacing:0;width:100%;min-width:max-content;font-size:12.5px}
+#rosterPage .rs-mxt th,#rosterPage .rs-mxt td{border-right:1px solid var(--k-line);border-bottom:1px solid var(--k-line);text-align:center;white-space:nowrap}
+#rosterPage .rs-mxh{position:sticky;top:0;z-index:3;background:var(--k-panel2);color:var(--k-tx-strong);font-weight:900;padding:8px 10px;font-size:12px}
+#rosterPage .rs-mxh.web{min-width:84px}
+#rosterPage .rs-mxt .f1{position:sticky;left:0;z-index:2;background:var(--k-panel2);text-align:left;min-width:150px}
+#rosterPage .rs-mxt .f2{position:sticky;left:150px;z-index:2;background:var(--k-panel2);min-width:54px}
+#rosterPage .rs-mxt .f3{position:sticky;left:204px;z-index:2;background:var(--k-panel2);min-width:96px}
+#rosterPage .rs-mxt thead .f1,#rosterPage .rs-mxt thead .f2,#rosterPage .rs-mxt thead .f3{z-index:5}
+#rosterPage .rs-mxn{font-weight:900;color:var(--k-tx-strong);padding:7px 10px}
+#rosterPage .rs-mxn em{font-style:normal;font-size:9.5px;font-weight:900;color:#1a1300;background:#E8C15A;border-radius:5px;padding:1px 5px;margin-left:4px;vertical-align:1px}
+#rosterPage .rs-mxn small{color:#f87171;font-weight:800;font-size:10.5px;margin-left:4px}
+#rosterPage .rs-mxb{padding:4px 6px;font-size:11.5px;font-weight:900}
+#rosterPage .rs-mxb span{display:block;font-weight:800;font-size:10.5px;color:#34d399;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.35);border-radius:6px;padding:1px 6px;margin:1px 0}
+#rosterPage .rs-mxb.none{color:var(--k-mute3)}
+#rosterPage .rs-mxc{padding:5px 6px;background:var(--k-panel)}
+#rosterPage .rs-mxc span{display:inline-flex;align-items:center;justify-content:center;min-width:62px;padding:3px 8px;border-radius:7px;font-weight:900;font-size:11.5px}
+#rosterPage .rs-mxc.not span{opacity:.72}
+#rosterPage .rs-mxc.ed{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
+#rosterPage .rs-mxc.ed:hover span{filter:brightness(1.15);box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+#rosterPage .rs-mxc.ed:active span{transform:scale(.94)}
+#rosterPage .rs-mxc.busy{opacity:.5;pointer-events:none}
+#rosterPage .rs-mxr:hover td{background:color-mix(in srgb,var(--k-panel) 70%,var(--k-btn-h))}
+#rosterPage .rs-mxr.me td{box-shadow:inset 0 1.5px 0 #E8C15A,inset 0 -1.5px 0 #E8C15A}
+#rosterPage .rs-mxr.me td:first-child{box-shadow:inset 0 1.5px 0 #E8C15A,inset 0 -1.5px 0 #E8C15A,inset 2px 0 0 #E8C15A}
+#rosterPage .rs-mxr.me .rs-mxn{color:var(--k-gold-tx)}
+#rosterPage .rs-mxr.lv .rs-mxn{color:#f87171}
+#rosterPage .rs-mxr.lv .rs-mxc span{opacity:.4}
+#rosterPage .rs-mxsep td{position:sticky;left:0;background:var(--k-sunk);text-align:left;padding:6px 12px;font-size:11.5px;font-weight:900;color:var(--k-mute);border-top:2px solid var(--k-line3)}
+#rosterPage .rs-mxsep .material-icons{font-size:14px;vertical-align:-3px;margin-right:5px}
+#rosterPage .rs-mxf td{position:sticky;bottom:0;z-index:3;background:var(--k-panel2);font-size:11.5px;color:var(--k-mute);padding:6px}
+#rosterPage .rs-mxf td b{color:#22c55e;font-size:13px}
+#rosterPage .rs-mxf td small{color:#f59e0b;font-weight:800}
+#rosterPage .rs-mxf .f1{text-align:left;font-weight:900;color:var(--k-tx2)}
 #rosterPage .rs-mxdraft{display:flex;align-items:center;gap:7px;padding:8px 12px;font-size:11.5px;font-weight:700;color:var(--k-gold-tx);background:rgba(232,193,90,.1);border-bottom:1px solid rgba(232,193,90,.35)}
 #rosterPage .rs-mxdraft .material-icons{font-size:16px}
 #rosterPage .rs-mxtop{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--k-line)}

@@ -14,13 +14,6 @@
   const ctx = () => (typeof window.rsCtx === 'function' ? window.rsCtx() : null);
   const isPh = u => !u || !u.id || String(u.username || '').includes('ขาดคน');
   // สีประจำเว็บ (คงที่ต่อชื่อเว็บ) ไว้ไล่คอลัมน์ให้แยกออกจากกัน
-  const WEB_HUE = {};
-  function hueOf(w) {
-    if (WEB_HUE[w] != null) return WEB_HUE[w];
-    let h = 0;
-    for (let i = 0; i < w.length; i++) h = (h * 31 + w.charCodeAt(i)) % 360;
-    return (WEB_HUE[w] = h);
-  }
   const M = { sups: {}, supKey: '', busy: false, seenKey: '', seen: new Map(), q: { timer: null, saving: false, dirty: false, logs: [], roster: null } };
 
   window.rsMxSupsMap = function() { return M.supKey ? M.sups : null; };
@@ -149,13 +142,11 @@
     const c = ctx();
     if (!c) return;
     const roster = c.saved || {};
-    const tasks = typeof window.rsImpTaskList === 'function' && c.tab && c.tab.special !== false ? window.rsImpTaskList() : [];
-    const rows = people(c).map((u => {
-      const cells = c.teams.map((w => ({ job: 'Job', sup: 'S', not: '' })[cellOf(roster, u, w)]));
-      const tcells = tasks.map((t => ({ job: 'Job', sup: 'S', not: '' })[typeof window.rsImpStateOf === 'function' ? window.rsImpStateOf(t, u.username) : 'not']));
-      return [ u.username, shiftShort(c, u), (window.rsBreaksOf ? window.rsBreaksOf(u.username) : []).join(' ') ].concat(cells, tcells).join('\t');
-    }));
-    const head = [ 'รายชื่อ', 'กะ', 'เวลาพัก' ].concat(c.teams, tasks).join('\t');
+    const sp = people(c);
+    const line = (u, away) => [ u.username + (away ? ' (' + ((c.statusLabel || {})[(c.leaveByUser || {})[String(u.id)]] || 'ไม่มา') + ')' : ''), shiftShort(c, u), (window.rsBreaksOf ? window.rsBreaksOf(u.username) : []).join(' ') ]
+      .concat(c.teams.map((w => ({ job: 'หลัก', sup: 'S', not: '' })[cellOf(roster, u, w)]))).join('\t');
+    const rows = sp.work.map((u => line(u, false))).concat(sp.off.map((u => line(u, true))));
+    const head = [ 'รายชื่อ', 'กะ', 'เวลาพัก' ].concat(c.teams).join('\t');
     const text = [ head ].concat(rows).join('\n');
     try { await navigator.clipboard.writeText(text); Swal().fire({ icon: 'success', title: 'คัดลอกแล้ว', text: 'วางในชีต/Excel ได้เลย', timer: 1200, showConfirmButton: false }); }
     catch (e) { Swal().fire({ icon: 'info', title: 'คัดลอกไม่ได้', html: '<textarea style="width:100%;height:160px;font-size:11px" readonly>' + esc(text) + '</textarea>' }); }
@@ -173,8 +164,18 @@
     (c.active || []).forEach(add);
     Object.values(roster).forEach((arr => (arr || []).forEach((x => { if (!isPh(x)) add(x); }))));
     M.seen.forEach((u => add(u)));
-    out.sort(((a, b) => String(shiftShort(c, a)).localeCompare(String(shiftShort(c, b))) || String(a.username).localeCompare(String(b.username))));
-    return out;
+    // คนที่ไม่มาทำงานวันนี้ (หยุด/ลา/สลับ) — แสดงไว้ล่างสุด ไม่ให้คลิก
+    const off = [];
+    (c.users || []).forEach((u => {
+      if (!u || !u.id || seen.has(String(u.id))) return;
+      if (!(c.leaves && c.leaves.has(String(u.id)))) return;
+      const sh = (c.shiftToday || {})[String(u.id)] || u.allowed_shift;
+      if (!(sh === c.shift || sh === 'all')) return;
+      seen.add(String(u.id)); off.push(u);
+    }));
+    const srt = (a, b) => String(shiftShort(c, a)).localeCompare(String(shiftShort(c, b))) || String(a.username).localeCompare(String(b.username));
+    out.sort(srt); off.sort(srt);
+    return { work: out, off: off };
   }
 
   // ---- วาดตาราง ----
@@ -183,40 +184,37 @@
     if (!c || !wrap) return;
     const roster = c.saved || {};
     await loadSups(c, roster);
-    const tasks = typeof window.rsImpTaskList === 'function' && c.tab && c.tab.special !== false ? window.rsImpTaskList() : [];
-    const list = people(c);
+    const split = people(c);
+    const list = split.work, off = split.off, all = list.concat(off);
     const canEdit = c.admin;
     const secOn = typeof window.rsSecOn !== 'function' || window.rsSecOn();
     const keepX = (wrap.querySelector('.rs-mxwrap') || {}).scrollLeft || 0;
-    const cell = (state, u, kind, key, locked, col) => `<td class="rs-mxc ${state}${canEdit && !locked ? ' ed' : ''}${locked ? ' lk' : ''}${col % 2 ? ' alt' : ''}" data-uid="${esc(String(u.id))}" data-name="${escA(u.username)}" data-kind="${kind}" data-key="${escA(key)}"${canEdit && !locked ? ' onclick="rsMxCycle(this)"' : ''} title="${esc(u.username)} · ${esc(key)}${locked ? ' (ล็อกประจำ)' : ''}"><i>${state === 'job' ? '<span class="material-icons">check</span>' : state === 'sup' ? 'S' : ''}</i></td>`;
-    const head1 = `<th rowspan="2" class="rs-mxh f1">รายชื่อ</th><th rowspan="2" class="rs-mxh f2">กะ</th><th rowspan="2" class="rs-mxh f3">เวลาพัก</th>`
-      + `<th colspan="${c.teams.length}" class="rs-mxh grp">เว็บที่ดูแล <small>${secOn ? '✓ = หลัก · S = รอง' : '✓ = หลัก'}</small></th>`
-      + (tasks.length ? `<th colspan="${tasks.length}" class="rs-mxh grp t first">หน้าที่พิเศษ</th>` : '');
-    const head2 = c.teams.map(((w, i) => `<th class="rs-mxh web${i % 2 ? ' alt' : ''}" style="--wc:hsl(${hueOf(w)} 70% 62%)">${esc(w)}</th>`)).join('')
-      + tasks.map(((t, i) => `<th class="rs-mxh task${i % 2 ? ' alt' : ''}${i === 0 ? ' first' : ''}" title="${esc(t)}"><span>${esc(t)}</span></th>`)).join('');
-    const rows = list.map((u => {
-      const away = c.leaves && c.leaves.has(String(u.id));
+    const NCOL = 3 + c.teams.length;
+    const cell = (state, u, key, ed) => `<td class="rs-mxc ${state}${ed ? ' ed' : ''}" data-uid="${esc(String(u.id))}" data-name="${escA(u.username)}" data-kind="web" data-key="${escA(key)}"${ed ? ' onclick="rsMxCycle(this)"' : ''} title="${esc(u.username)} · ${esc(key)}"><span>${state === 'job' ? '✓ หลัก' : state === 'sup' ? 'S' : '—'}</span></td>`;
+    const head = `<th class="rs-mxh f1">รายชื่อ</th><th class="rs-mxh f2">กะ</th><th class="rs-mxh f3">เวลาพัก</th>`
+      + c.teams.map((w => `<th class="rs-mxh web">${esc(w)}</th>`)).join('');
+    const rowOf = (u, away) => {
       const isMe = c.me && String(c.me.id) === String(u.id);
       const brk = (window.rsBreaksOf ? window.rsBreaksOf(u.username) : []);
+      const st = away ? ((c.statusLabel || {})[(c.leaveByUser || {})[String(u.id)]] || 'ไม่มา') : '';
       let r = `<tr class="rs-mxr${away ? ' lv' : ''}${isMe ? ' me' : ''}">`
-        + `<td class="rs-mxn f1">${esc(u.username)}${isMe ? ' <em>คุณ</em>' : ''}${away ? ` <small>(${esc((c.statusLabel || {})[(c.leaveByUser || {})[String(u.id)]] || 'ไม่มา')})</small>` : ''}</td>`
+        + `<td class="rs-mxn f1">${esc(u.username)}${isMe ? ' <em>คุณ</em>' : ''}${away ? ` <small>${esc(st)}</small>` : ''}</td>`
         + `<td class="rs-mxb f2">${esc(shiftShort(c, u))}</td>`
         + `<td class="rs-mxb f3${brk.length ? '' : ' none'}" title="${brk.length ? 'เวลาพัก: ' + esc(brk.join(', ')) : 'ยังไม่ได้ลงเวลาพัก'}">${brk.length ? brk.map((t => `<span>${esc(String(t).slice(0, 5))}</span>`)).join('') : '-'}</td>`;
-      r += c.teams.map(((w, i) => cell(cellOf(roster, u, w), u, 'web', w, false, i))).join('');
-      r += tasks.map(((t, i) => cell(typeof window.rsImpStateOf === 'function' ? window.rsImpStateOf(t, u.username) : 'not', u, 'task', t, typeof window.rsImpLockedOf === 'function' && window.rsImpLockedOf(t, u.username), i))).join('');
+      r += c.teams.map((w => cell(cellOf(roster, u, w), u, w, canEdit && !away))).join('');
       return r + '</tr>';
-    })).join('');
-    const sum = c.teams.map((w => ({ j: list.filter((u => cellOf(roster, u, w) === 'job')).length, s: list.filter((u => cellOf(roster, u, w) === 'sup')).length })));
-    const tsum = tasks.map((t => typeof window.rsImpCountOf === 'function' ? window.rsImpCountOf(t) : { main: 0, support: 0 }));
+    };
+    const rows = list.map((u => rowOf(u, false))).join('')
+      + (off.length ? `<tr class="rs-mxsep"><td colspan="${NCOL}"><span class="material-icons">event_busy</span>ไม่มาทำงานวันนี้ · ${off.length} คน</td></tr>` + off.map((u => rowOf(u, true))).join('') : '');
+    const sum = c.teams.map((w => ({ j: all.filter((u => cellOf(roster, u, w) === 'job')).length, s: all.filter((u => cellOf(roster, u, w) === 'sup')).length })));
     const foot = `<tr class="rs-mxf"><td class="f1">รวม หลัก / รอง</td><td class="f2"></td><td class="f3"></td>`
-      + sum.map(((x, i) => `<td class="${i % 2 ? 'alt' : ''}"><b>${x.j}</b><small>/${x.s}</small></td>`)).join('')
-      + tsum.map(((x, i) => `<td class="${i % 2 ? 'alt ' : ''}${i === 0 ? 'first' : ''}"><b>${x.main}</b><small>/${x.support}</small></td>`)).join('') + '</tr>';
+      + sum.map((x => `<td><b>${x.j}</b><small>/${x.s}</small></td>`)).join('') + '</tr>';
     wrap.innerHTML = `${c.draft ? '<div class="rs-mxdraft"><span class="material-icons">edit_note</span>ตารางนี้แสดงข้อมูลที่<b>บันทึกแล้ว</b> — มีร่างค้างอยู่ ให้กด "บันทึก" หรือ "ยกเลิก" ที่แถบด้านบนก่อน แล้วค่อยแก้ในมุมมองตาราง</div>' : ''}<div class="rs-mxtop">
-        <div class="rs-mxlg"><span class="k job"><span class="material-icons">check</span></span>หลัก${secOn ? '<span class="k sup">S</span>รอง/ซัพ' : ''}<span class="k not"></span>ไม่ทำ${canEdit ? ' · คลิกช่องเพื่อสลับ บันทึกทันที' : ''}</div>
+        <div class="rs-mxlg"><span class="k job">✓ หลัก</span>${secOn ? '<span class="k sup">S</span>รอง/ซัพ' : ''}<span class="k not">—</span>ไม่ทำ${canEdit ? ' · คลิกช่องเพื่อสลับ บันทึกทันที' : ''}</div>
         <span id="rsMxSave" class="rs-mxsave"></span>
         <button type="button" class="rs-btn sm" onclick="rsMxCopy()"><span class="material-icons">content_copy</span>คัดลอกตาราง</button>
       </div>
-      <div class="rs-mxwrap"><table class="rs-mxt"><thead><tr>${head1}</tr><tr>${head2}</tr></thead><tbody>${rows || `<tr><td colspan="${3 + c.teams.length + tasks.length}" class="rs-empty">ไม่มีพนักงานในกะนี้</td></tr>`}</tbody>${list.length ? `<tfoot>${foot}</tfoot>` : ''}</table></div>`;
+      <div class="rs-mxwrap"><table class="rs-mxt"><thead><tr>${head}</tr></thead><tbody>${rows || `<tr><td colspan="${NCOL}" class="rs-empty">ไม่มีพนักงานในกะนี้</td></tr>`}</tbody>${all.length ? `<tfoot>${foot}</tfoot>` : ''}</table></div>`;
     const w = wrap.querySelector('.rs-mxwrap');
     if (w && keepX) w.scrollLeft = keepX;
   };
