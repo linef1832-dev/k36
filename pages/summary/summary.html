@@ -59,6 +59,21 @@
 #summaryApp .sm-dwebs{font-size:11.5px;font-weight:700;color:var(--k-mute)}
 #summaryApp .sm-dcta{margin-left:auto;font-size:11.5px;font-weight:800;color:var(--c);display:flex;align-items:center;gap:4px;white-space:nowrap}
 #summaryApp .sm-dcta .material-icons{font-size:15px}
+#summaryApp .sm-upcol{display:flex;flex-direction:column}
+#summaryApp .sm-drop-big{flex:1;min-height:190px;flex-direction:column;justify-content:center;text-align:center;gap:6px;padding:20px 16px;border-width:2px;border-radius:16px}
+#summaryApp .sm-drop-big .sm-dic{width:54px;height:54px;border-radius:15px;margin-bottom:4px}
+#summaryApp .sm-drop-big .sm-dic .material-icons{font-size:30px}
+#summaryApp .sm-drop-big .sm-dname{font-size:16px}
+#summaryApp .sm-drop-big .sm-dwebs{font-size:12px}
+#summaryApp .sm-drop-big .sm-dcta{margin:8px 0 0;padding:7px 16px;border-radius:10px;font-size:13px;background:var(--c);color:#fff}
+#summaryApp .sm-drop-big .sm-dcta .material-icons{font-size:17px}
+#summaryApp .sm-dsys{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;margin-top:2px}
+#summaryApp .sm-dsys b{font-size:10.5px;font-weight:900;padding:1px 8px;border-radius:6px;color:var(--s);background:color-mix(in srgb,var(--s) 16%,transparent)}
+#summaryApp .sm-dsys i{font-style:normal;font-size:11px;font-weight:700;color:var(--k-mute);margin-left:2px}
+#summaryApp .sm-dsteps{display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;font-weight:700;color:var(--k-mute)}
+#summaryApp .sm-dsteps>span:not(.material-icons){display:inline-flex;align-items:center;gap:5px}
+#summaryApp .sm-dsteps b{width:17px;height:17px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;background:var(--k-panel2);color:var(--k-tx-strong);border:1px solid var(--k-line)}
+#summaryApp .sm-dsteps .material-icons{font-size:15px;opacity:.5}
 
 #summaryApp .sm-quick{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:11px}
 #summaryApp .sm-quick-l{font-size:11.5px;font-weight:800;color:var(--k-mute2);margin-right:2px}
@@ -218,16 +233,17 @@
                         <div class="sm-sub"><span class="material-icons">event_available</span>ยอดที่บันทึกไว้แล้ว <span class="sm-tip">· กดเลือกได้หลายวัน แล้วกด "ดูยอด"</span></div>
                         <div id="smDatePicker"><div class="sm-empty-s">กำลังโหลดวันที่…</div></div>
                     </div>
-                    <div>
-                        <div class="sm-sub"><span class="material-icons">upload_file</span>อัปโหลดไฟล์ Excel ใหม่</div>
-                        <div class="sm-ups">
-                            <label class="sm-drop sm-drop-all" style="--c:#a78bfa" ondragover="handleDragOverExcel(event)" ondragleave="handleDragLeaveExcel(event)" ondrop="handleDropExcel(event)">
-                                <span class="sm-dic pointer-events-none"><span class="material-icons">upload_file</span></span>
-                                <span class="pointer-events-none min-w-0"><span class="sm-dname block">อัปโหลดไฟล์ Excel/CSV</span><span class="sm-dwebs block">K36 · WG · TCG ปนกันได้ ระบบแยกให้เอง</span></span>
-                                <span class="sm-dcta pointer-events-none"><span class="material-icons">file_upload</span>เลือกไฟล์</span>
-                                <input type="file" accept=".xlsx, .csv" multiple class="hidden" onchange="processExcelUpload(event)">
-                            </label>
-                        </div>
+                    <div class="sm-upcol">
+                        <div class="sm-sub"><span class="material-icons">upload_file</span>อัปโหลดไฟล์ใหม่ <span class="sm-tip">· ยอดถอนจากหลังบ้าน เพื่อนับยอดรายคน</span></div>
+                        <label class="sm-drop sm-drop-all sm-drop-big" style="--c:#a78bfa" ondragover="handleDragOverExcel(event)" ondragleave="handleDragLeaveExcel(event)" ondrop="handleDropExcel(event)">
+                            <span class="sm-dic pointer-events-none"><span class="material-icons">cloud_upload</span></span>
+                            <span class="sm-dname pointer-events-none">ลากไฟล์มาวางตรงนี้</span>
+                            <span class="sm-dwebs pointer-events-none">หรือกดเพื่อเลือก · .xlsx / .csv · เลือกได้หลายไฟล์พร้อมกัน</span>
+                            <span class="sm-dsys pointer-events-none"><b style="--s:#60a5fa">K36</b><b style="--s:#34d399">WG</b><b style="--s:#f472b6">TCG</b><i>ปนกันได้ ระบบแยกเว็บให้เอง</i></span>
+                            <span class="sm-dcta pointer-events-none"><span class="material-icons">file_upload</span>เลือกไฟล์</span>
+                            <input type="file" accept=".xlsx, .csv" multiple class="hidden" onchange="processExcelUpload(event)">
+                        </label>
+                        <div class="sm-dsteps"><span><b>1</b>อัปไฟล์</span><span class="material-icons">chevron_right</span><span><b>2</b>ตรวจยอดด้านล่าง</span><span class="material-icons">chevron_right</span><span><b>3</b>กด "บันทึกยอดเข้าฐานข้อมูล"</span></div>
                     </div>
                 </div>
             </section>
