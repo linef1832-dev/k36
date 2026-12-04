@@ -1724,24 +1724,26 @@ window._renderMyTodayNow = async function() {
     steps.push({ iso: d, txt: `เริ่มเข้า${shortOf(to)}`, c: colorOf(to), ic: iconOf(to), start: true });
     const todayIdx = steps.findIndex((x => x.iso === dateVal));
     const tag = todayIdx >= 0 ? `วันนี้คือ${steps[todayIdx].rest ? 'วันหยุดพัก (สลับกะ)' : steps[todayIdx].start ? 'วันแรกของกะ' + shortOf(to) : 'วันสุดท้ายของกะ' + shortOf(from)}` : (d > dateVal ? `อีก ${Math.round((new Date(d) - new Date(dateVal)) / 864e5)} วัน` : (done ? 'สำเร็จแล้ว' : ''));
-    // กล่องต่อกันแนวนอนแบบเดิม: [คืนสุดท้าย · กะเดิม] → [หยุดพัก] → [วันแรก · กะใหม่]  (ขั้นที่เป็นวันนี้ขอบส้ม)
+    // แบบ "3 ขั้นแนวนอน": วงกลมเลข 1-2-(3) ต่อด้วยเส้น · ใต้วงกลม = ทำอะไร + วันที่ · ขั้นที่เป็นวันนี้มีวงส้ม · ขั้นที่ผ่านไปแล้วจางลง
     const n = steps.length;
-    const box = (x, i) => {
-      const first = i === 0, last = i === n - 1, today = x.iso === dateVal;
-      const label = x.rest ? 'หยุดพัก · สลับกะ' : x.start ? 'วันแรก · กะใหม่' : (fromNight ? 'คืนสุดท้าย · กะเดิม' : 'วันสุดท้าย · กะเดิม');
-      const chip = x.rest ? 'หยุด 1 วัน' : shortOf(x.start ? to : from);
-      const radius = first ? '10px 0 0 10px' : last ? '0 10px 10px 0' : '0';
-      return `<div style="padding:7px 11px;border-radius:${radius};background:${x.c}14;border:1px solid ${today ? '#fb923c' : x.c + '66'};${last ? '' : 'border-right:none;'}${today ? 'box-shadow:inset 0 0 0 1px #fb923c;' : ''}display:flex;flex-direction:column;gap:2px;min-width:${x.rest ? 120 : 150}px;position:relative${x.iso < dateVal && !today ? ';opacity:.6' : ''}">
-            ${last ? '' : '<span style="position:absolute;right:-11px;top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:50%;background:var(--k-card);border:2px solid #fb923c;display:flex;align-items:center;justify-content:center;z-index:1"><span class="material-icons" style="font-size:13px;color:#fb923c">arrow_forward</span></span>'}
-            <span style="font-size:9.5px;font-weight:800;color:${x.c};letter-spacing:.03em;white-space:nowrap">${label}</span>
-            <span style="display:flex;align-items:center;gap:7px;white-space:nowrap"><span style="font-size:14px;font-weight:900;color:var(--k-tx);line-height:1.1">${_mtEsc(fmtDM(x.iso))}</span><span style="font-size:10.5px;font-weight:800;color:#0f172a;background:${x.c};padding:1px 7px;border-radius:5px">${_mtEsc(chip)}</span></span>
+    const curIdx = todayIdx >= 0 ? todayIdx : steps.filter((x => x.iso < dateVal)).length;
+    const lbl = x => x.rest ? 'หยุดพัก 1 วัน' : x.start ? `เริ่มเข้า${shortOf(to)}วันแรก` : `ทำ${shortOf(from)}${fromNight ? 'คืน' : 'วัน'}สุดท้าย`;
+    const fmtShort = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); if (!m) return iso || '-'; const x = new Date(+m[1], +m[2] - 1, +m[3]); return `${[ 'อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส' ][x.getDay()]} ${x.getDate()} ${_MT_TH_MON[x.getMonth()]}`; };
+    const stepHtml = (x, i) => {
+      const today = x.iso === dateVal, past = x.iso < dateVal && !today;
+      const fg = x.rest ? '#0f172a' : '#fff';
+      return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;position:relative;z-index:1;min-width:0${past ? ';opacity:.5' : ''}">
+            <span style="width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:900;background:${x.c};color:${fg};border:3px solid var(--k-card);${today ? 'box-shadow:0 0 0 2px #fb923c;' : ''}">${past ? '<span class="material-icons" style="font-size:15px">check</span>' : i + 1}</span>
+            <span style="font-size:10.5px;font-weight:800;color:${today ? '#fb923c' : 'var(--k-mute)'};white-space:nowrap">${today ? 'วันนี้ · ' : ''}${_mtEsc(lbl(x))}</span>
+            <span style="font-size:14px;font-weight:900;color:var(--k-tx);white-space:nowrap">${_mtEsc(fmtShort(x.iso))}</span>
         </div>`;
     };
-    return `<div style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;margin:3px 0 8px">
-            <div style="display:inline-grid;grid-template-columns:repeat(${n},auto);position:relative;width:fit-content">
-                ${steps.map(box).join('')}
-            </div>
-            ${tag ? (todayIdx >= 0 ? `<span style="font-size:10.5px;font-weight:800;color:#0f172a;background:#fb923c;padding:3px 10px;border-radius:999px;white-space:nowrap">${_mtEsc(tag)}</span>` : `<span style="font-size:10.5px;font-weight:800;color:${done ? 'var(--k-green-tx)' : 'var(--k-mute)'};border:1px solid ${done ? 'rgba(34,197,94,.45)' : 'var(--k-line2)'};padding:2px 9px;border-radius:999px;white-space:nowrap">${_mtEsc(tag)}</span>`) : ''}
+    const line = `<span style="position:absolute;left:${50 / n}%;right:${50 / n}%;top:${15 + 12}px;height:3px;border-radius:2px;background:linear-gradient(90deg,${steps.map((x => x.c)).join(',')});opacity:.55"></span>`;
+    const head = `<span style="font-size:13px;font-weight:900;color:var(--k-tx)">สลับกะ: <span style="color:${colorOf(from)}">${_mtEsc(shortOf(from))}</span> → <span style="color:${colorOf(to)}">${_mtEsc(shortOf(to))}</span></span>`;
+    const badge = done ? `<span style="font-size:10.5px;font-weight:800;color:var(--k-green-tx);border:1px solid rgba(34,197,94,.45);padding:2px 9px;border-radius:999px;white-space:nowrap">สำเร็จแล้ว</span>` : todayIdx >= 0 ? `<span style="font-size:10.5px;font-weight:800;color:#0f172a;background:#fb923c;padding:2px 9px;border-radius:999px;white-space:nowrap">ตอนนี้อยู่ขั้นที่ ${todayIdx + 1}</span>` : d > dateVal ? `<span style="font-size:10.5px;font-weight:800;color:var(--k-mute);border:1px solid var(--k-line2);padding:2px 9px;border-radius:999px;white-space:nowrap">${_mtEsc(tag)}</span>` : '';
+    return `<div style="margin:4px 0 10px;max-width:520px">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">${head}<span style="margin-left:auto">${badge}</span></div>
+            <div style="position:relative;display:flex;padding:10px 6px 9px;border-radius:12px;border:1px solid var(--k-line);background:color-mix(in srgb,var(--k-panel2) 70%,transparent)">${line}${steps.map(stepHtml).join('')}</div>
         </div>`;
   };
   const swVal = mySwaps.length ? mySwaps.map(swapChip).join('') : 'ไม่มีการสลับกะ';
