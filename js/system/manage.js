@@ -798,6 +798,9 @@ window.renderUserTableDirectly = function() {
   }
   const deptDefs = window.getDepts();
   let html = '';
+  // แผงแก้ไขขวา: คนที่เลือกไม่อยู่ในหน้านี้ → เลือกคนแรกของหน้าแทน
+  if (!paginatedUsers.some((u => String(u.id) === String(window._udSelId)))) window._udSelId = paginatedUsers.length ? String(paginatedUsers[0].id) : null;
+  window._udCtl = {};
   paginatedUsers.forEach(((u, index) => {
     const displayIndex = startIndex + index + 1;
     const currentDep = window.normDept(u.department);
@@ -848,21 +851,142 @@ window.renderUserTableDirectly = function() {
       color: '#f472b6'
     } ];
     const ac = avatarColors[displayIndex % avatarColors.length];
-    const disBadge = `<span style="font-size:8.5px;font-weight:700;color:light-dark(#5704a9,#c084fc);background:var(--k-card);border:0.5px solid rgba(124,58,237,.35);padding:1px 5px;border-radius:3px;letter-spacing:.4px;flex-shrink:0;">DIS</span>`;
-    const telBadge = `<span style="font-size:8.5px;font-weight:700;color:light-dark(#0676a8,#38bdf8);background:var(--k-card);border:0.5px solid rgba(2,132,199,.35);padding:1px 5px;border-radius:3px;letter-spacing:.4px;flex-shrink:0;">TEL</span>`;
-    const discordChip = u.discord_id ? `<span style="display:inline-flex;align-items:center;gap:4px;">${disBadge}<span style="font-size:10px;color:var(--k-tx3);font-family:monospace;letter-spacing:.2px;" title="${u.discord_id}">${u.discord_id}</span></span>` : `<span style="display:inline-flex;align-items:center;gap:4px;">${disBadge}<span style="font-size:10px;color:var(--k-mute3);font-style:italic;">ยังไม่มี</span></span>`;
-    const telegramChip = u.telegram_id ? `<span style="display:inline-flex;align-items:center;gap:4px;">${telBadge}<span style="font-size:10px;color:var(--k-tx3);font-family:monospace;letter-spacing:.2px;" title="${u.telegram_id}">${u.telegram_id}</span></span>` : `<span style="display:inline-flex;align-items:center;gap:4px;">${telBadge}<span style="font-size:10px;color:var(--k-mute3);font-style:italic;">ยังไม่มี</span></span>`;
-    const idRow = `<div style="margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${discordChip}${telegramChip}</div>`;
-    html += `\n            <tr class="staff-row hover:bg-slate-700/30 transition duration-200">\n                <td class="p-3 text-center border-b border-slate-700/50"><input type="checkbox" class="user-check w-4 h-4 rounded border-slate-600 bg-slate-800 text-blue-500 focus:ring-blue-500 cursor-pointer" value="${u.id}"></td>\n                <td class="p-3 text-center border-b border-slate-700/50" style="font-size:12px;font-weight:800;color:var(--k-mute);font-variant-numeric:tabular-nums">${displayIndex}</td>\n                <td class="p-3 text-left border-b border-slate-700/50">\n                    <div style="display:flex;align-items:center;gap:10px;">\n                        <div style="width:34px;height:34px;border-radius:50%;background:${ac.bg};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:${ac.color};flex-shrink:0;letter-spacing:.5px;">${window.escapeHtml(u.username.substring(0, 2).toUpperCase())}</div>\n                        <div style="min-width:0;flex:1;">\n                            <div style="display:flex;align-items:center;gap:5px;">\n                                <span style="font-weight:500;color:var(--text-primary);font-size:13px;">${window.escapeHtml(u.username)}</span>${window.getTagBadge ? window.getTagBadge(u.tag, u.department) : ""}\n                                <button class="row-edit-btn" onclick="window.openEditUserModal(${u.id})" style="border:none;background:none;padding:3px;cursor:pointer;color:var(--k-mute3);line-height:1;border-radius:5px;opacity:0;transition:opacity .15s,color .15s,background .15s;display:inline-flex;align-items:center;justify-content:center;" title="แก้ไข" onmouseenter="this.style.color='#c084fc';this.style.background='rgba(192,132,252,.12)'" onmouseleave="this.style.color='#475569';this.style.background='none'"><span class="material-icons" style="font-size:14px;">edit</span></button>\n                                <button class="row-edit-btn" onclick="window.kickUserOut(${u.id}, '${window.escapeJsAttr(u.username)}')" style="border:none;background:none;padding:3px;cursor:pointer;color:var(--k-mute3);line-height:1;border-radius:5px;opacity:0;transition:opacity .15s,color .15s,background .15s;display:inline-flex;align-items:center;justify-content:center;" title="เตะออกจากระบบ (ต้องล็อกอินใหม่)" onmouseenter="this.style.color='#f87171';this.style.background='rgba(248,113,113,.12)'" onmouseleave="this.style.color='#475569';this.style.background='none'"><span class="material-icons" style="font-size:14px;">logout</span></button>\n                            </div>\n                            ${idRow}\n                        </div>\n                    </div>\n                </td>\n                <td class="p-3 text-center border-b border-slate-700/50">${depBadge}</td>\n                <td class="p-3 text-center border-b border-slate-700/50">${teamBadge}</td>\n                <td class="p-3 text-center border-b border-slate-700/50">${shiftSelect}</td>\n                <td class="p-3 text-center border-b border-slate-700/50 bg-black/10">${pinDisplay}</td>\n                <td class="p-3 text-center border-b border-slate-700/50">${typeBadge}</td> \n            </tr>`;
+    // แบบ 4: รายชื่อซ้าย (ชื่อ + แผนก·กะ·ทีม) / แผงแก้ไขขวา — ตัวควบคุมเดิมทั้งหมดย้ายไปอยู่ในแผงขวา (window.renderUserDetail)
+    const isSel = String(u.id) === String(window._udSelId);
+    const shLbl = u.allowed_shift === 'all' || !u.allowed_shift ? 'ทุกกะ' : window.shiftLabel(u.allowed_shift);
+    const subLine = `<span class="${currentDep === 'NEW' ? 'text-emerald-400' : window.deptTextClass(currentDep)}" style="font-weight:800">${window.escapeHtml(currentDep === 'NEW' ? 'NEW' : window.deptLabel(currentDep))}</span><span style="opacity:.5"> · </span><span class="${shiftColor}" style="font-weight:700">${window.escapeHtml(shLbl)}</span>${u.team ? `<span style="opacity:.5"> · </span><span style="color:var(--k-tx3)">${window.escapeHtml(u.team)}</span>` : ''}${u.has_pin ? '' : '<span style="opacity:.5"> · </span><span style="color:var(--k-mute3);font-style:italic">ยังไม่ตั้ง PIN</span>'}`;
+    html += `
+            <tr class="staff-row ud-row${isSel ? ' ud-sel' : ''}" data-uid="${window.escapeHtml(String(u.id))}" onclick="if(event.target.closest('input,button,select,a,label'))return;window.selectUserDetail('${window.escapeJsAttr(String(u.id))}')">
+                <td class="p-2 text-center"><input type="checkbox" class="user-check w-4 h-4 rounded border-slate-600 bg-slate-800 text-blue-500 focus:ring-blue-500 cursor-pointer" value="${u.id}"></td>
+                <td class="p-2 text-center" style="font-size:11.5px;font-weight:800;color:var(--k-mute);font-variant-numeric:tabular-nums">${displayIndex}</td>
+                <td class="p-2 text-left">
+                    <div style="display:flex;align-items:center;gap:10px;min-width:0">
+                        <div class="ud-av" style="background:${ac.bg};color:${ac.color}">${window.escapeHtml(u.username.substring(0, 2).toUpperCase())}</div>
+                        <div style="min-width:0;flex:1">
+                            <div style="display:flex;align-items:center;gap:5px;min-width:0"><span style="font-weight:800;color:var(--k-tx);font-size:13px;overflow:hidden;text-overflow:ellipsis">${window.escapeHtml(u.username)}</span>${window.getTagBadge ? window.getTagBadge(u.tag, u.department) : ''}</div>
+                            <div style="font-size:11px;margin-top:2px;overflow:hidden;text-overflow:ellipsis">${subLine}</div>
+                        </div>
+                        <span class="material-icons ud-chev">chevron_right</span>
+                    </div>
+                </td>
+            </tr>`;
+    window._udCtl[String(u.id)] = { depBadge: depBadge, teamBadge: teamBadge, shiftSelect: shiftSelect, typeBadge: typeBadge };
   }));
   if (paginatedUsers.length === 0) {
-    html = `<tr><td colspan="8" class="text-center p-10 text-gray-400">ไม่พบรายชื่อพนักงานตามเงื่อนไขที่ค้นหา</td></tr>`;
+    html = `<tr><td colspan="3" class="text-center p-10 text-gray-400">ไม่พบรายชื่อพนักงานตามเงื่อนไขที่ค้นหา</td></tr>`;
   }
   box.innerHTML = html;
+  window.renderUserDetail();
   const totalBadge = document.getElementById('userTotalBadge');
   if (totalBadge) totalBadge.textContent = totalUsers === GLOBAL_USER_LIST.length ? `${GLOBAL_USER_LIST.length} คน` : `พบ ${totalUsers} จาก ${GLOBAL_USER_LIST.length} คน`;
   window.renderPaginationControls(totalUsers, totalPages);
   if (typeof populateTeamSelects === 'function') populateTeamSelects();
+};
+
+// ===== แผงแก้ไขพนักงาน (ขวา) — ใช้ฟังก์ชันอัปเดตเดิมทั้งหมด =====
+(function udInjectCss() {
+  if (document.getElementById('udCss')) return;
+  const st = document.createElement('style');
+  st.id = 'udCss';
+  st.textContent = `.ud-split{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;padding:12px}
+.ud-left{flex:1 1 380px;min-width:0;max-width:520px;border:1px solid rgba(148,163,184,.16);border-radius:12px;overflow:hidden}
+.ud-left #userPaginationControls{padding:10px 12px;gap:8px;border-top:1px solid rgba(148,163,184,.12);font-size:12px}
+.ud-panel{flex:999 1 440px;min-width:0;position:sticky;top:10px}
+.ud-list td{border-bottom:1px solid rgba(148,163,184,.1)}
+.ud-row{cursor:pointer;transition:background .15s}
+.ud-row:hover{background:rgba(148,163,184,.08)}
+.ud-row.ud-sel{background:rgba(56,189,248,.13)}
+.ud-row.ud-sel td:first-child{box-shadow:inset 3px 0 0 #38bdf8}
+.ud-av{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;flex-shrink:0;letter-spacing:.5px}
+.ud-chev{font-size:18px!important;color:var(--k-mute3);opacity:0;transition:opacity .15s,transform .15s}
+.ud-row:hover .ud-chev,.ud-row.ud-sel .ud-chev{opacity:1}
+.ud-row.ud-sel .ud-chev{color:#38bdf8;transform:translateX(2px)}
+.ud-card{border:1px solid rgba(148,163,184,.18);border-radius:14px;background:color-mix(in srgb,var(--k-panel2) 55%,transparent);padding:18px 20px;display:flex;flex-direction:column;gap:16px}
+.ud-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:560px){.ud-grid{grid-template-columns:minmax(0,1fr)}}
+.ud-f{display:flex;flex-direction:column;gap:5px;font-size:11.5px;font-weight:700;color:var(--k-tx3);min-width:0}
+.ud-in{width:100%;height:38px;box-sizing:border-box;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2,#334155);background:var(--k-bg,#0f172a);color:var(--k-tx);font-size:13px;font-weight:700;outline:none;cursor:pointer}
+.ud-ro{display:flex;align-items:center;gap:8px;height:38px;box-sizing:border-box;padding:0 10px;border-radius:9px;border:1px dashed var(--k-line2,#334155);font-family:monospace;font-size:12.5px;color:var(--k-tx2);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ud-seg{display:flex;height:38px;border-radius:9px;border:1px solid var(--k-line2,#334155);overflow:hidden}
+.ud-seg button{flex:1;border:none;background:transparent;color:var(--k-tx3);font-size:12.5px;font-weight:800;cursor:pointer}
+.ud-seg button.on{background:rgba(56,189,248,.16);color:light-dark(#0369a1,#7dd3fc)}
+.ud-btn{height:36px;padding:0 13px;border-radius:9px;border:1px solid var(--k-line2,#334155);background:var(--k-card,#1e293b);color:var(--k-tx);font-size:12.5px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:filter .15s,border-color .15s}
+.ud-btn:hover{filter:brightness(1.15);border-color:#64748b}
+.ud-btn .material-icons{font-size:16px}
+.ud-btn.danger{color:light-dark(#b91c1c,#fca5a5);border-color:rgba(248,113,113,.4);background:rgba(248,113,113,.08)}
+.ud-btn.warn{color:light-dark(#b45309,#fbbf24);border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.08)}`;
+  document.head.appendChild(st);
+})();
+
+window._udRefreshSoon = function() { setTimeout((() => window.renderUserTableDirectly()), 0); };
+
+window.selectUserDetail = function(id) {
+  window._udSelId = String(id);
+  document.querySelectorAll('#userTableBody .ud-row').forEach((tr => tr.classList.toggle('ud-sel', tr.getAttribute('data-uid') === String(id))));
+  window.renderUserDetail();
+};
+
+window.udDeleteOne = function(id) {
+  // ใช้ระบบลบเดิม (ยืนยัน + log) โดยติกเฉพาะคนนี้
+  document.querySelectorAll('.user-check').forEach((cb => cb.checked = String(cb.value) === String(id)));
+  if (typeof deleteSelectedUsers === 'function') deleteSelectedUsers();
+};
+
+window.renderUserDetail = function() {
+  const box = document.getElementById('userDetailPanel');
+  if (!box) return;
+  const esc = window.escapeHtml, ea = window.escapeJsAttr;
+  const u = (typeof GLOBAL_USER_LIST !== 'undefined' ? GLOBAL_USER_LIST : []).find((x => String(x.id) === String(window._udSelId)));
+  if (!u) {
+    box.innerHTML = `<div class="ud-card" style="align-items:center;justify-content:center;min-height:200px;color:var(--k-mute);font-size:13px"><span class="material-icons" style="font-size:30px;opacity:.5">person_search</span>เลือกพนักงานทางซ้ายเพื่อแก้ไข</div>`;
+    return;
+  }
+  const dep = window.normDept(u.department);
+  let depSel = `<select class="ud-in ${dep === 'NEW' ? 'text-emerald-400' : window.deptTextClass(dep)}" onchange="updateUserDepartment(${u.id}, this.value);window._udRefreshSoon()">`;
+  if (dep === 'NEW') depSel += `<option value="NEW" selected>NEW</option>`;
+  window.getDepts().forEach((dd => { depSel += `<option value="${esc(dd.id)}" ${dep === dd.id ? 'selected' : ''}>${esc(dd.label)}</option>`; }));
+  if (!window.isDeptId(dep) && dep !== 'NEW') depSel += `<option value="${esc(dep)}" selected>${esc(dep)} (ไม่ใช้แล้ว)</option>`;
+  depSel += `</select>`;
+  const shCls = window.isShiftId(u.allowed_shift) ? window.shiftTextClass(u.allowed_shift).replace('-500', '-400') : 'text-gray-400';
+  let shSel = `<select class="ud-in ${shCls}" onchange="updateUserShift(this, ${u.id}, this.value);window._udRefreshSoon()">`;
+  [ 'all', ...window.getShiftIds('users') ].forEach((opt => { shSel += `<option value="${esc(opt)}" ${u.allowed_shift === opt ? 'selected' : ''}>${opt === 'all' ? 'all (ทุกกะ)' : esc(window.shiftLabel(opt))}</option>`; }));
+  if (u.allowed_shift && u.allowed_shift !== 'all' && !window.getShiftIds('users').includes(u.allowed_shift)) shSel += `<option value="${esc(u.allowed_shift)}" selected>${esc(window.shiftLabel(u.allowed_shift))} (ไม่ใช้แล้ว)</option>`;
+  shSel += `</select>`;
+  const teamBtn = `<button type="button" class="ud-in" style="text-align:left;display:flex;align-items:center;justify-content:space-between" onclick="updateUserTeam('${ea(String(u.id))}', '${ea(u.team || '')}')"><span>${esc(u.team || '- ไม่สังกัดทีม -')}</span><span class="material-icons" style="font-size:16px;opacity:.6">edit</span></button>`;
+  const ct = u.check_type || 'team';
+  const seg = `<div class="ud-seg"><button type="button" class="${ct === 'team' ? 'on' : ''}" ${ct === 'team' ? 'disabled' : `onclick="Promise.resolve(updateCheckType(this, ${u.id}, '${ct}')).then(()=>window.renderUserTableDirectly())"`}>เน้นทีม</button><button type="button" class="${ct === 'shift' ? 'on' : ''}" ${ct === 'shift' ? 'disabled' : `onclick="Promise.resolve(updateCheckType(this, ${u.id}, '${ct}')).then(()=>window.renderUserTableDirectly())"`}>เน้นกะ</button></div>`;
+  const ro = (v, c) => v ? `<div class="ud-ro" title="${esc(v)}">${esc(v)}<span class="material-icons" style="font-size:14px;margin-left:auto;cursor:pointer;opacity:.7;color:${c}" title="ก็อป" onclick="navigator.clipboard&&navigator.clipboard.writeText('${ea(String(v))}');Swal.fire({toast:true,position:'top-end',icon:'success',title:'ก็อปแล้ว',showConfirmButton:false,timer:1200})">content_copy</span></div>` : `<div class="ud-ro" style="font-family:inherit;font-style:italic;color:var(--k-mute3)">ยังไม่มี</div>`;
+  const shLbl = u.allowed_shift === 'all' || !u.allowed_shift ? 'ทุกกะ' : window.shiftLabel(u.allowed_shift);
+  box.innerHTML = `<div class="ud-card">
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+        <div class="ud-av" style="width:52px;height:52px;font-size:16px;background:rgba(56,189,248,.14);color:light-dark(#0369a1,#7dd3fc)">${esc(String(u.username || '?').substring(0, 2).toUpperCase())}</div>
+        <div style="min-width:0;flex:1">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span style="font-size:19px;font-weight:900;color:var(--k-tx)">${esc(u.username)}</span>${window.getTagBadge ? window.getTagBadge(u.tag, u.department) : ''}</div>
+          <div style="font-size:12px;color:var(--k-tx3);margin-top:2px">${esc(dep === 'NEW' ? 'NEW' : window.deptLabel(dep))} · ${esc(shLbl)} · ${ct === 'shift' ? 'เน้นกะ' : 'เน้นทีม'}${u.team ? ' · ' + esc(u.team) : ''}</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="ud-btn" onclick="window.openEditUserModal(${u.id})"><span class="material-icons">edit</span>แก้ไขข้อมูล</button>
+          <button type="button" class="ud-btn" onclick="window.kickUserOut(${u.id}, '${ea(u.username)}')" title="เตะออกจากระบบ (ต้องล็อกอินใหม่)"><span class="material-icons">logout</span>เตะออกจากระบบ</button>
+        </div>
+      </div>
+      <div class="ud-grid">
+        <label class="ud-f">Discord ID${ro(u.discord_id, '#a78bfa')}</label>
+        <label class="ud-f">Telegram${ro(u.telegram_id, '#38bdf8')}</label>
+        <label class="ud-f">แผนก${depSel}</label>
+        <div class="ud-f">ทีม${teamBtn}</div>
+        <label class="ud-f">กะ${shSel}</label>
+        <div class="ud-f">ระบบเช็ค${seg}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:10px;background:rgba(15,23,42,.35);border:1px solid var(--k-line2,#334155)">
+        <span style="font-size:12px;font-weight:700;color:var(--k-tx3)">รหัส PIN</span>
+        ${u.has_pin ? `<span style="font-family:monospace;color:var(--k-gold-tx,#fbbf24);letter-spacing:3px;font-size:15px;font-weight:800">••••••</span><span style="font-size:11px;color:var(--k-mute)">ตั้งแล้ว</span>` : `<span style="font-size:12px;font-style:italic;color:var(--k-mute3)">ยังไม่ตั้ง</span>`}
+        <button type="button" class="ud-btn warn" style="margin-left:auto;height:32px" onclick="resetUserPin(${u.id}, '${ea(u.username)}')"><span class="material-icons">lock_reset</span>${u.has_pin ? 'ล้าง PIN ให้ตั้งใหม่' : 'รีเซ็ต PIN'}</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <button type="button" class="ud-btn danger" onclick="window.udDeleteOne('${ea(String(u.id))}')"><span class="material-icons">delete</span>ลบพนักงาน</button>
+        <span style="margin-left:auto;font-size:11px;color:var(--k-mute)">แผนก / กะ / ทีม / ระบบเช็ค บันทึกทันทีเมื่อเปลี่ยน</span>
+      </div>
+    </div>`;
 };
 
 window.renderPaginationControls = function(totalUsers, totalPages) {

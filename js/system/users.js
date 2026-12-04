@@ -11,7 +11,7 @@ window.sysRequireAdmin = function() {
 
 let userCurrentPage = 1;
 
-let userRowsPerPage = 5;
+let userRowsPerPage = 10;
 
 let allowedViewMonth = '';
 
