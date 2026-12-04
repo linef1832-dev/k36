@@ -182,8 +182,45 @@ window._leaveRecheck = function(myId, uid, uname, dateStr, reason) {
   }));
 };
 
+// รหัสที่ตัวซิงก์ชีตดูแล — เดือนที่ตามชีต ห้ามแก้มือเฉพาะรหัสกลุ่มนี้
+window.LEAVE_SHEET_CODES = [ 'X', 'TX', 'KL', 'KP', 'X4', 'PN' ];
+
+window._leaveSheetBlocks = function(dateStr, action, targetUserId) {
+  const cfg = window._leaveSheetCfg;
+  if (!cfg || !cfg.url) return false;                      // เดือนนี้ไม่ได้ตามชีต
+  const codes = window.LEAVE_SHEET_CODES;
+  if (action === 'add') return codes.includes(window.activeLeaveType || 'X');
+  const rows = typeof allLeaveData !== 'undefined' ? allLeaveData : [];
+  const hit = rows.find((l => String(l.user_id) === String(targetUserId)
+    && String(l.leave_date || '').slice(0, 10) === String(dateStr).slice(0, 10)));
+  return !!hit && codes.includes(String(hit.reason || '').toUpperCase());
+};
+
+window.openLeaveSheetLink = function() {
+  const u = window._leaveSheetCfg && window._leaveSheetCfg.url;
+  if (u) window.open(u, '_blank', 'noopener');
+};
+
 window.toggleLeaveTable = async function(dateStr, action, targetUserId, targetUserName, targetUserShift) {
   const typeToSave = window.activeLeaveType || 'X';
+  if (window._leaveSheetBlocks(dateStr, action, targetUserId)) {
+    if (typeof renderLeaveTable === 'function') renderLeaveTable();
+    const r = await Swal.fire({
+      icon: 'info',
+      title: 'เดือนนี้ตามชีต',
+      html: '<div style="font-size:13px;line-height:1.75;color:#cbd5e1">แก้ที่ Google Sheet เท่านั้น ระบบจะตามให้เองภายใน 5 นาที'
+        + '<br><span style="color:#94a3b8;font-size:12px">กดลงตรงนี้จะถูกดึงกลับให้ตรงชีตอยู่ดี</span></div>',
+      background: '#0b1120',
+      showCancelButton: true,
+      confirmButtonText: 'เปิดชีต',
+      confirmButtonColor: '#16a34a',
+      cancelButtonText: 'ปิด',
+      cancelButtonColor: '#475569',
+      customClass: { popup: 'rounded-3xl border border-slate-700' }
+    });
+    if (r.isConfirmed) window.openLeaveSheetLink();
+    return;
+  }
   const _isSelf = typeof currentUser !== 'undefined' && currentUser && String(currentUser.id) === String(targetUserId);
   const _canMg = typeof window.leaveCanManage === 'function' && window.leaveCanManage(currentViewDept);
   if (!_canMg) {
@@ -941,16 +978,16 @@ window._leaveSheetMonthTx = function() {
 // ปุ่มบนแถบเครื่องมือ: เขียวคือเดือนนี้มีลิงก์แล้ว เทาคือยังไม่มี
 window._leaveSheetParse = function(raw) {
   const v = String(raw || '').trim();
-  if (!v) return { url: '', addOnly: false };
-  if (v[0] === '{') { try { const o = JSON.parse(v); return { url: String(o.url || ''), addOnly: !!o.add_only }; } catch (e) { return { url: '', addOnly: false }; } }
-  return { url: v, addOnly: false };
+  if (!v) return { url: '' };
+  // เผื่อค่าเก่าที่เคยเก็บเป็น JSON — อ่านเอาเฉพาะลิงก์
+  if (v[0] === '{') { try { return { url: String(JSON.parse(v).url || '') }; } catch (e) { return { url: '' }; } }
+  return { url: v };
 };
 
 window.refreshLeaveSheetBtn = async function() {
-  const b = document.getElementById('btnLeaveSheet');
-  if (!b) return;
-  if (!window.leaveCanManage || !window.leaveCanManage(typeof currentViewDept !== "undefined" ? currentViewDept : "")) { b.classList.add("hidden"); return; }
-  b.classList.remove('hidden');
+  const b = document.getElementById('btnLeaveSheet');       // หน้าอื่นที่โหลดสคริปต์ชุดนี้ (เช่น สลับกะ) ไม่มีปุ่มนี้
+  const bar = document.getElementById('leaveSheetBar');
+  if (!b && !bar) return;
   let raw = '';
   try {
     const { data } = await appDB.from('settings').select('value').eq('key', window._leaveSheetKey()).maybeSingle();
@@ -958,9 +995,13 @@ window.refreshLeaveSheetBtn = async function() {
   } catch (e) {}
   const cfg = window._leaveSheetParse(raw);
   window._leaveSheetCfg = cfg;
+  if (bar) bar.classList.toggle('hidden', !cfg.url);        // แถบเตือนขึ้นกับทุกคน
+  if (!b) return;
+  const canMg = typeof window.leaveCanManage === 'function' && window.leaveCanManage(typeof currentViewDept !== 'undefined' ? currentViewDept : '');
+  b.classList.toggle('hidden', !canMg);                     // ปุ่มวางลิงก์เฉพาะคนจัดการวันหยุด
   b.classList.toggle('off', !cfg.url);
   const t = document.getElementById('btnLeaveSheetTx');
-  if (t) t.textContent = cfg.url ? (cfg.addOnly ? 'ชีต (เติมอย่างเดียว)' : 'ชีต ✓') : 'ยังไม่มีชีต';
+  if (t) t.textContent = cfg.url ? 'ชีต ✓' : 'ยังไม่มีชีต';
 };
 
 window.openLeaveSheetModal = async function() {
@@ -977,13 +1018,11 @@ window.openLeaveSheetModal = async function() {
     title: `ลิงก์ชีตวันหยุด เดือน ${mtx}`,
     html: `<div style="text-align:left;font-size:12.5px;line-height:1.7;color:#94a3b8">`
       + `วางลิงก์ Google Sheet ของเดือนนี้ ระบบจะตามชีตให้เองทุก 5 นาที<br>`
-      + `<b style="color:#e2e8f0">ชีตต้องเปิดให้ "ใครมีลิงก์ก็ดูได้"</b> และชื่อแท็บต้องเป็นเดือน ${mtx}<br>`
+      + `<b style="color:#e2e8f0">วางเมื่อชีตเดือนนี้กรอกครบแล้วเท่านั้น</b> — อะไรที่ชีตไม่มี ระบบจะลบออกจาก K36<br>`
+      + `ชีตต้องเปิดให้ "ใครมีลิงก์ก็ดูได้" และชื่อแท็บต้องเป็นเดือน ${mtx}<br>`
       + `<span style="color:#64748b">ระบบดูเฉพาะรหัส X · TX · KL · KP · X4 · PN — รหัสอื่นไม่แตะ</span></div>`
       + `<input id="lvSheetUrl" class="swal2-input" style="font-size:12px" placeholder="https://docs.google.com/spreadsheets/d/..." value="${window.escapeHtml ? window.escapeHtml(url || '') : (url || '')}">`
-      + `<label style="display:flex;align-items:flex-start;gap:9px;text-align:left;margin:10px 2px 0;cursor:pointer">`
-      + `<input type="checkbox" id="lvSheetAddOnly" ${cfg.addOnly ? 'checked' : ''} style="width:17px;height:17px;flex:none;margin-top:2px;accent-color:#16a34a;cursor:pointer">`
-      + `<span style="font-size:12.5px;color:#e2e8f0;line-height:1.6"><b>เติมอย่างเดียว ไม่ลบ</b>`
-      + `<br><span style="font-size:11.5px;color:#94a3b8">เติมของที่ชีตมีแต่ระบบไม่มี และแก้รหัสที่ต่างกัน แต่ไม่ลบอะไรออกจากระบบ<br>ใช้ตอนชีตเดือนนั้นยังกรอกไม่ครบ · กรอกครบแล้วค่อยเอาติ๊กออก</span></span></label>`,
+,
     background: '#0b1120',
     showCancelButton: true,
     confirmButtonText: 'บันทึก',
@@ -998,14 +1037,13 @@ window.openLeaveSheetModal = async function() {
       const v = String((document.getElementById('lvSheetUrl') || {}).value || '').trim();
       if (!v) return Swal.showValidationMessage('ยังไม่ได้วางลิงก์');
       if (!/\/spreadsheets\/d\/[A-Za-z0-9_-]{20,}/.test(v)) return Swal.showValidationMessage('ไม่ใช่ลิงก์ Google Sheet');
-      const ao = !!(document.getElementById('lvSheetAddOnly') || {}).checked;
-      return ao ? JSON.stringify({ url: v, add_only: true }) : v;
+      return v;
     }
   });
   if (r.isDenied) {
     try {
       await appDB.from('settings').delete().eq('key', key);
-      window._leaveSheetCfg = { url: '', addOnly: false };
+      window._leaveSheetCfg = { url: '' };
       await window.refreshLeaveSheetBtn();
       Swal.fire({ icon: 'success', title: 'ลบลิงก์แล้ว', text: `เดือน ${mtx} จะไม่ซิงก์กับชีตอีก`, timer: 1600, showConfirmButton: false });
     } catch (e) { Swal.fire('ลบไม่สำเร็จ', e.message || String(e), 'error'); }
@@ -1018,7 +1056,6 @@ window.openLeaveSheetModal = async function() {
     window._leaveSheetCfg = window._leaveSheetParse(r.value);
     if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
     await window.refreshLeaveSheetBtn();
-    Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', timer: 2000, showConfirmButton: false,
-      text: window._leaveSheetCfg.addOnly ? 'ระบบจะเติมตามชีตภายใน 5 นาที (ไม่ลบอะไร)' : 'ระบบจะเริ่มตามชีตภายใน 5 นาที' });
+    Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', text: 'ระบบจะเริ่มตามชีตภายใน 5 นาที', timer: 1800, showConfirmButton: false });
   } catch (e) { Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
 };

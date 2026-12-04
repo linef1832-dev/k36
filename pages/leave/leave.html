@@ -1,5 +1,15 @@
 <div id="leaveApp" class="fade-in flex flex-col h-full relative overflow-hidden" style="height:calc(100vh - 2rem)">
 <style>
+    .lv-sheetbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:0 0 8px;padding:8px 14px;border-radius:12px;
+        background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.32);color:#86efac;font-size:12.5px}
+    .lv-sheetbar>.material-icons{font-size:18px}
+    .lv-sheetbar b{font-weight:900;color:#bbf7d0}
+    .lv-sheetbar-tx{color:#94a3b8;flex:1;min-width:200px}
+    .lv-sheetbar-btn{display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:9px;font-size:12px;font-weight:800;
+        background:rgba(34,197,94,.18);border:1px solid rgba(34,197,94,.45);color:#86efac}
+    .lv-sheetbar-btn:hover{background:rgba(34,197,94,.3)}
+    .lv-sheetbar-btn .material-icons{font-size:14px}
+
     .lv-btn-sheet{background:rgba(34,197,94,.14);color:#22c55e;border:1px solid rgba(34,197,94,.4)}
     .lv-btn-sheet:hover{background:rgba(34,197,94,.24)}
     .lv-btn-sheet.off{background:rgba(148,163,184,.12);color:#94a3b8;border-color:rgba(148,163,184,.35)}
@@ -315,6 +325,13 @@
         </div>
     </div>
     
+    <div id="leaveSheetBar" class="hidden lv-sheetbar">
+        <span class="material-icons">cloud_sync</span>
+        <b>เดือนนี้ตามชีต</b>
+        <span class="lv-sheetbar-tx">วันหยุดของเดือนนี้ยึดตาม Google Sheet — แก้ที่ชีตเท่านั้น ระบบตามให้เองภายใน 5 นาที</span>
+        <button type="button" onclick="openLeaveSheetLink()" class="lv-sheetbar-btn"><span class="material-icons">open_in_new</span>เปิดชีต</button>
+    </div>
+
     <div id="leaveManagerControls" class="hidden lv-collapsed custom-scrollbar lv2">
         <div class="lv2-head">
             <div class="lv2-hl">
