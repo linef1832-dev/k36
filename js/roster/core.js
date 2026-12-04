@@ -805,7 +805,7 @@
       awayBox.innerHTML = '';
       return;
     }
-    if (S.view === 'matrix' && typeof window.rsMxRender === 'function' && typeof window.rsMxEnabled === 'function' && window.rsMxEnabled()) { window.rsMxRender(wrap); awayBox.innerHTML = ''; return; }
+    if (S.view === 'matrix' && typeof window.rsMxRender === 'function' && typeof window.rsMxEnabled === 'function' && window.rsMxEnabled()) { window.rsMxRender(wrap); renderAway(away, admin, match); return; }
     if (S.view === 'person') renderPerson({ roster, admin, T, teamOf, away, match });
     else renderWeb({ roster, admin, T, spare, away, match });
   }
