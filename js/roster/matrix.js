@@ -142,10 +142,8 @@
     const c = ctx();
     if (!c) return;
     const roster = c.saved || {};
-    const sp = people(c);
-    const line = (u, away) => [ u.username + (away ? ' (' + ((c.statusLabel || {})[(c.leaveByUser || {})[String(u.id)]] || 'ไม่มา') + ')' : ''), shiftShort(c, u), (window.rsBreaksOf ? window.rsBreaksOf(u.username) : []).join(' ') ]
-      .concat(c.teams.map((w => ({ job: 'หลัก', sup: 'S', not: '' })[cellOf(roster, u, w)]))).join('\t');
-    const rows = sp.work.map((u => line(u, false))).concat(sp.off.map((u => line(u, true))));
+    const rows = people(c).map((u => [ u.username, shiftShort(c, u), (window.rsBreaksOf ? window.rsBreaksOf(u.username) : []).join(' ') ]
+      .concat(c.teams.map((w => ({ job: 'หลัก', sup: 'S', not: '' })[cellOf(roster, u, w)]))).join('\t')));
     const head = [ 'รายชื่อ', 'กะ', 'เวลาพัก' ].concat(c.teams).join('\t');
     const text = [ head ].concat(rows).join('\n');
     try { await navigator.clipboard.writeText(text); Swal().fire({ icon: 'success', title: 'คัดลอกแล้ว', text: 'วางในชีต/Excel ได้เลย', timer: 1200, showConfirmButton: false }); }
@@ -164,18 +162,8 @@
     (c.active || []).forEach(add);
     Object.values(roster).forEach((arr => (arr || []).forEach((x => { if (!isPh(x)) add(x); }))));
     M.seen.forEach((u => add(u)));
-    // คนที่ไม่มาทำงานวันนี้ (หยุด/ลา/สลับ) — แสดงไว้ล่างสุด ไม่ให้คลิก
-    const off = [];
-    (c.users || []).forEach((u => {
-      if (!u || !u.id || seen.has(String(u.id))) return;
-      if (!(c.leaves && c.leaves.has(String(u.id)))) return;
-      const sh = (c.shiftToday || {})[String(u.id)] || u.allowed_shift;
-      if (!(sh === c.shift || sh === 'all')) return;
-      seen.add(String(u.id)); off.push(u);
-    }));
-    const srt = (a, b) => String(shiftShort(c, a)).localeCompare(String(shiftShort(c, b))) || String(a.username).localeCompare(String(b.username));
-    out.sort(srt); off.sort(srt);
-    return { work: out, off: off };
+    out.sort(((a, b) => String(shiftShort(c, a)).localeCompare(String(shiftShort(c, b))) || String(a.username).localeCompare(String(b.username))));
+    return out;
   }
 
   // ---- วาดตาราง ----
@@ -184,8 +172,7 @@
     if (!c || !wrap) return;
     const roster = c.saved || {};
     await loadSups(c, roster);
-    const split = people(c);
-    const list = split.work, off = split.off, all = list.concat(off);
+    const list = people(c), all = list;
     const canEdit = c.admin;
     const secOn = typeof window.rsSecOn !== 'function' || window.rsSecOn();
     const keepX = (wrap.querySelector('.rs-mxwrap') || {}).scrollLeft || 0;
@@ -197,15 +184,15 @@
       const isMe = c.me && String(c.me.id) === String(u.id);
       const brk = (window.rsBreaksOf ? window.rsBreaksOf(u.username) : []);
       const st = away ? ((c.statusLabel || {})[(c.leaveByUser || {})[String(u.id)]] || 'ไม่มา') : '';
+      const nmClick = canEdit ? ` onclick="${away ? 'rosterReturn' : 'rosterMarkAbsent'}('${escA(String(u.id))}')" title="${away ? 'กดเพื่อเปลี่ยนสถานะเป็น มาทำงาน' : 'กดเพื่อเปลี่ยนสถานะ (หยุด / ลา / สลับ)'}"` : '';
       let r = `<tr class="rs-mxr${away ? ' lv' : ''}${isMe ? ' me' : ''}">`
-        + `<td class="rs-mxn f1">${esc(u.username)}${isMe ? ' <em>คุณ</em>' : ''}${away ? ` <small>${esc(st)}</small>` : ''}</td>`
+        + `<td class="rs-mxn f1${canEdit ? ' can' : ''}"${nmClick}>${esc(u.username)}${isMe ? ' <em>คุณ</em>' : ''}${away ? ` <small>${esc(st)}</small>` : ''}</td>`
         + `<td class="rs-mxb f2">${esc(shiftShort(c, u))}</td>`
         + `<td class="rs-mxb f3${brk.length ? '' : ' none'}" title="${brk.length ? 'เวลาพัก: ' + esc(brk.join(', ')) : 'ยังไม่ได้ลงเวลาพัก'}">${brk.length ? brk.map((t => `<span>${esc(String(t).slice(0, 5))}</span>`)).join('') : '-'}</td>`;
       r += c.teams.map((w => cell(cellOf(roster, u, w), u, w, canEdit && !away))).join('');
       return r + '</tr>';
     };
-    const rows = list.map((u => rowOf(u, false))).join('')
-      + (off.length ? `<tr class="rs-mxsep"><td colspan="${NCOL}"><span class="material-icons">event_busy</span>ไม่มาทำงานวันนี้ · ${off.length} คน</td></tr>` + off.map((u => rowOf(u, true))).join('') : '');
+    const rows = list.map((u => rowOf(u, false))).join('');
     const sum = c.teams.map((w => ({ j: all.filter((u => cellOf(roster, u, w) === 'job')).length, s: all.filter((u => cellOf(roster, u, w) === 'sup')).length })));
     const foot = `<tr class="rs-mxf"><td class="f1">รวม หลัก / รอง</td><td class="f2"></td><td class="f3"></td>`
       + sum.map((x => `<td><b>${x.j}</b><small>/${x.s}</small></td>`)).join('') + '</tr>';
