@@ -203,6 +203,11 @@ window.openLeaveSheetLink = function() {
 
 window.toggleLeaveTable = async function(dateStr, action, targetUserId, targetUserName, targetUserShift) {
   const typeToSave = window.activeLeaveType || 'X';
+  // เพิ่งเปิดหน้า สถานะชีตอาจยังโหลดไม่เสร็จ — รอให้รู้ก่อนว่าเดือนนี้ตามชีตไหม
+  // ไม่งั้นกดเร็ว ๆ จะลงได้แล้วโดนตัวซิงก์ดึงกลับทีหลัง
+  if (window._leaveSheetCfg === undefined && typeof window.refreshLeaveSheetBtn === 'function') {
+    try { await window.refreshLeaveSheetBtn(); } catch (e) {}
+  }
   if (window._leaveSheetBlocks(dateStr, action, targetUserId)) {
     if (typeof renderLeaveTable === 'function') renderLeaveTable();
     const r = await Swal.fire({
