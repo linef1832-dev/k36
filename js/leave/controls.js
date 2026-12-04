@@ -9,7 +9,7 @@ window.updateMonthPicker = function() {
   const m = String(currentCalendarDate.getMonth() + 1).padStart(2, '0');
   if (document.getElementById('viewMonthPicker')) document.getElementById('viewMonthPicker').value = `${y}-${m}`;
   window.updateThaiMonthDisplay();
-  window._leaveSheetUrl = undefined;
+  window._leaveSheetCfg = undefined;
   if (typeof window.refreshLeaveSheetBtn === 'function') window.refreshLeaveSheetBtn();
 };
 
@@ -939,36 +939,51 @@ window._leaveSheetMonthTx = function() {
 };
 
 // ปุ่มบนแถบเครื่องมือ: เขียวคือเดือนนี้มีลิงก์แล้ว เทาคือยังไม่มี
+window._leaveSheetParse = function(raw) {
+  const v = String(raw || '').trim();
+  if (!v) return { url: '', addOnly: false };
+  if (v[0] === '{') { try { const o = JSON.parse(v); return { url: String(o.url || ''), addOnly: !!o.add_only }; } catch (e) { return { url: '', addOnly: false }; } }
+  return { url: v, addOnly: false };
+};
+
 window.refreshLeaveSheetBtn = async function() {
   const b = document.getElementById('btnLeaveSheet');
   if (!b) return;
   if (!window.leaveCanManage || !window.leaveCanManage(typeof currentViewDept !== "undefined" ? currentViewDept : "")) { b.classList.add("hidden"); return; }
   b.classList.remove('hidden');
-  let url = '';
+  let raw = '';
   try {
     const { data } = await appDB.from('settings').select('value').eq('key', window._leaveSheetKey()).maybeSingle();
-    url = data && data.value || '';
+    raw = data && data.value || '';
   } catch (e) {}
-  window._leaveSheetUrl = url;
-  b.classList.toggle('off', !url);
+  const cfg = window._leaveSheetParse(raw);
+  window._leaveSheetCfg = cfg;
+  b.classList.toggle('off', !cfg.url);
   const t = document.getElementById('btnLeaveSheetTx');
-  if (t) t.textContent = url ? 'ชีต ✓' : 'ยังไม่มีชีต';
+  if (t) t.textContent = cfg.url ? (cfg.addOnly ? 'ชีต (เติมอย่างเดียว)' : 'ชีต ✓') : 'ยังไม่มีชีต';
 };
 
 window.openLeaveSheetModal = async function() {
   if (!(typeof window.leaveCanManage === 'function' && window.leaveCanManage(typeof currentViewDept !== 'undefined' ? currentViewDept : ''))) return;
   const key = window._leaveSheetKey(), mtx = window._leaveSheetMonthTx();
-  let url = window._leaveSheetUrl;
-  if (url === undefined) {
-    try { const { data } = await appDB.from('settings').select('value').eq('key', key).maybeSingle(); url = data && data.value || ''; } catch (e) { url = ''; }
+  let cfg = window._leaveSheetCfg;
+  if (cfg === undefined) {
+    let raw = '';
+    try { const { data } = await appDB.from('settings').select('value').eq('key', key).maybeSingle(); raw = data && data.value || ''; } catch (e) {}
+    cfg = window._leaveSheetParse(raw);
   }
+  const url = cfg.url;
   const r = await Swal.fire({
     title: `ลิงก์ชีตวันหยุด เดือน ${mtx}`,
     html: `<div style="text-align:left;font-size:12.5px;line-height:1.7;color:#94a3b8">`
       + `วางลิงก์ Google Sheet ของเดือนนี้ ระบบจะตามชีตให้เองทุก 5 นาที<br>`
       + `<b style="color:#e2e8f0">ชีตต้องเปิดให้ "ใครมีลิงก์ก็ดูได้"</b> และชื่อแท็บต้องเป็นเดือน ${mtx}<br>`
       + `<span style="color:#64748b">ระบบดูเฉพาะรหัส X · TX · KL · KP · X4 · PN — รหัสอื่นไม่แตะ</span></div>`
-      + `<input id="lvSheetUrl" class="swal2-input" style="font-size:12px" placeholder="https://docs.google.com/spreadsheets/d/..." value="${window.escapeHtml ? window.escapeHtml(url || '') : (url || '')}">`,
+      + `<input id="lvSheetUrl" class="swal2-input" style="font-size:12px" placeholder="https://docs.google.com/spreadsheets/d/..." value="${window.escapeHtml ? window.escapeHtml(url || '') : (url || '')}">`
+      + `<label style="display:flex;align-items:flex-start;gap:9px;text-align:left;margin:10px 2px 0;cursor:pointer">`
+      + `<input type="checkbox" id="lvSheetAddOnly" ${cfg.addOnly ? 'checked' : ''} style="width:17px;height:17px;flex:none;margin-top:2px;accent-color:#16a34a;cursor:pointer">`
+      + `<span style="font-size:12.5px;color:#e2e8f0;line-height:1.6"><b>เติมอย่างเดียว ไม่ลบ</b>`
+      + `<br><span style="font-size:11.5px;color:#94a3b8">เติมของที่ชีตมีแต่ระบบไม่มี และแก้รหัสที่ต่างกัน แต่ไม่ลบอะไรออกจากระบบ<br>ใช้ตอนชีตเดือนนั้นยังกรอกไม่ครบ · กรอกครบแล้วค่อยเอาติ๊กออก</span></span></label>`,
     background: '#0b1120',
     showCancelButton: true,
     confirmButtonText: 'บันทึก',
@@ -983,13 +998,14 @@ window.openLeaveSheetModal = async function() {
       const v = String((document.getElementById('lvSheetUrl') || {}).value || '').trim();
       if (!v) return Swal.showValidationMessage('ยังไม่ได้วางลิงก์');
       if (!/\/spreadsheets\/d\/[A-Za-z0-9_-]{20,}/.test(v)) return Swal.showValidationMessage('ไม่ใช่ลิงก์ Google Sheet');
-      return v;
+      const ao = !!(document.getElementById('lvSheetAddOnly') || {}).checked;
+      return ao ? JSON.stringify({ url: v, add_only: true }) : v;
     }
   });
   if (r.isDenied) {
     try {
       await appDB.from('settings').delete().eq('key', key);
-      window._leaveSheetUrl = '';
+      window._leaveSheetCfg = { url: '', addOnly: false };
       await window.refreshLeaveSheetBtn();
       Swal.fire({ icon: 'success', title: 'ลบลิงก์แล้ว', text: `เดือน ${mtx} จะไม่ซิงก์กับชีตอีก`, timer: 1600, showConfirmButton: false });
     } catch (e) { Swal.fire('ลบไม่สำเร็จ', e.message || String(e), 'error'); }
@@ -999,9 +1015,10 @@ window.openLeaveSheetModal = async function() {
   try {
     const { error } = await appDB.from('settings').upsert([ { key: key, value: r.value } ]);
     if (error) throw error;
-    window._leaveSheetUrl = r.value;
+    window._leaveSheetCfg = window._leaveSheetParse(r.value);
     if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
     await window.refreshLeaveSheetBtn();
-    Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', text: 'ระบบจะเริ่มตามชีตภายใน 5 นาที', timer: 1800, showConfirmButton: false });
+    Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', timer: 2000, showConfirmButton: false,
+      text: window._leaveSheetCfg.addOnly ? 'ระบบจะเติมตามชีตภายใน 5 นาที (ไม่ลบอะไร)' : 'ระบบจะเริ่มตามชีตภายใน 5 นาที' });
   } catch (e) { Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
 };
