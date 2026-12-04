@@ -104,6 +104,9 @@
   // คีย์ประวัติย้อนหลัง (ไว้เลี่ยงซ้ำ) ดึงมาพร้อม query หลักเลย → ตอนสุ่มไม่ต้องรอ DB
   const histKeys = () => { const k = keys(), n = Math.min(30, gapDays()), out = []; for (let i = 1; i <= n; i++) out.push(`duty_important_assign_${k.dept}_${addDays(k.date, -i)}_${k.shift}`); return out; };
   window.rsImpKeys = function() { const k = keys(); return k.dept && k.shift && k.date ? [ k.list, k.cfg, k.assign, k.lock, ...histKeys() ] : []; };
+  window.rsImpCountAll = function() { let n = 0; Object.keys(I.assign || {}).forEach((t => { const x = normTeam(I.assign[t]) || { main: [], support: [] }; n += x.main.length + x.support.length; })); return n; };
+  // ล้างหน้าที่พิเศษของวัน/กะนี้ทั้งหมด (รวมที่ล็อก) — ใช้จากปุ่ม "ล้าง" ของตาราง ไม่ถาม ไม่วาดซ้ำ
+  window.rsImpClearQuiet = async function() { const k = keys(); if (!k.dept || !k.shift || !k.date) return []; I.assign = {}; I.lock = {}; return [ k.assign, k.lock ]; };
   window.rsImpApply = function(data) {
     const k = keys();
     I.key = k.assign; I.loaded = false;

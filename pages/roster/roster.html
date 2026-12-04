@@ -83,6 +83,17 @@ html:not(.dark) #rosterPage .bk{color:#b45309}
 #rosterPage .room{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:800;background:rgba(34,197,94,.14);color:var(--k-green-tx);vertical-align:middle;white-space:nowrap}
 #rosterPage .room .material-icons{font-size:12px}
 .rsx-ta{display:block;width:100%;margin-top:8px;background:var(--k-panel2);color:var(--k-tx-strong);border:1px solid var(--k-line2);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.6;outline:none;resize:vertical;font-family:inherit}
+/* ---- กล่องเลือกว่าจะล้างอะไร ---- */
+.rs-clrbox{display:flex;flex-direction:column;gap:6px;text-align:left;border:1px solid var(--k-line2);border-radius:12px;padding:6px;background:var(--k-sunk)}
+.rs-clr{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;cursor:pointer;transition:background .12s}
+.rs-clr:hover{background:var(--k-btn-h)}
+.rs-clr input{width:17px;height:17px;flex:none;accent-color:#ef4444;cursor:pointer}
+.rs-clr .material-icons{font-size:18px;color:var(--k-mute)}
+.rs-clr b{flex:1;font-size:13.5px;font-weight:700;color:var(--k-tx-strong)}
+.rs-clr em{font-style:normal;font-size:11.5px;font-weight:700;color:var(--k-mute)}
+.rs-clr.dis{opacity:.45;cursor:default}
+.rs-clr.dis:hover{background:transparent}
+
 /* ---- มุมมองตาราง (matrix) ---- */
 #rosterPage .rs-mxtop{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--k-line)}
 #rosterPage .rs-mxlg{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:var(--k-mute)}

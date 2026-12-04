@@ -88,6 +88,7 @@
 
   // ---- โหลดจากแถว settings ที่หน้าหลักดึงมาให้ (fetchAll) ----
   window.rsSupKeys = function() { const k = key(); return k ? [ k ] : []; };
+  window.rsSupCountAll = function() { try { return Object.keys(D.data || {}).length; } catch (e) { return 0; } };
   window.rsSupApply = function(rows) {
     const k = key();
     D.key = k; D.data = {};
