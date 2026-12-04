@@ -1,5 +1,9 @@
 <div id="leaveApp" class="fade-in flex flex-col h-full relative overflow-hidden" style="height:calc(100vh - 2rem)">
 <style>
+    .lv-btn-sheet{background:rgba(34,197,94,.14);color:#22c55e;border:1px solid rgba(34,197,94,.4)}
+    .lv-btn-sheet:hover{background:rgba(34,197,94,.24)}
+    .lv-btn-sheet.off{background:rgba(148,163,184,.12);color:#94a3b8;border-color:rgba(148,163,184,.35)}
+
 
 #leaveApp{
     background:linear-gradient(180deg,var(--k-sunk) 0%,var(--k-panel2) 100%);
@@ -304,6 +308,9 @@
             </button>
             <button onclick="openHistoryModal()" class="lv-btn lv-btn-history">
                 <span class="material-icons">history</span> ประวัติ
+            </button>
+            <button id="btnLeaveSheet" onclick="openLeaveSheetModal()" class="hidden lv-btn lv-btn-sheet" title="ลิงก์ชีตวันหยุดของเดือนนี้ — ระบบจะซิงก์ตามชีตให้เอง">
+                <span class="material-icons">link</span> <span id="btnLeaveSheetTx">ชีต</span>
             </button>
         </div>
     </div>
