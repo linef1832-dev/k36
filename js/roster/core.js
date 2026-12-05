@@ -856,8 +856,9 @@
       const missing = roster ? Math.max(phCount, qo.min - real.length, 0) : qo.target;
       const mine = real.some(isMe);
       let cells = real.map((u => nameBadge(u, t, admin, { dim: q && !match(u), held: useMulti() ? (S._held || {})[String(u.id)] : 0 }))).join('');
-      for (let i = 0; i < missing; i++) cells += `<span class="bd bd-no miss">ขาด</span>`;
-      if (admin && roster && spare.length && missing > 0) cells += `<span class="add" onclick="rosterAddTo('${t}')">+ เพิ่ม</span>`;
+      const canFill = admin && roster;
+      for (let i = 0; i < missing; i++) cells += `<span class="bd bd-no miss${canFill ? ' click' : ''}"${canFill ? ` onclick="rosterAddTo('${t}')" title="กดเพื่อเพิ่มคนเข้า ${esc(t)}"` : ''}>ขาด</span>`;
+      if (canFill && spare.length && missing > 0) cells += `<span class="add" onclick="rosterAddTo('${t}')">+ เพิ่ม</span>`;
       if (!cells) cells = `<span class="dim">—</span>`;
       // คนจากเว็บอื่นที่มีหน้าที่รองเป็นเว็บนี้
       // คนที่มีเว็บนี้เป็นเว็บรอง (รวมคนที่ยังไม่มีเว็บหลัก — ติ๊ก S ไว้ในมุมมองตาราง)
@@ -2450,7 +2451,13 @@
     const inThis = new Set((roster[team] || []).filter((x => !isPh(x))).map((x => String(x.id))));
     const gmates = new Set; if (useGroupCover()) { const g = groupOf(team); if (g) g.forEach((w => { if (w !== team) (roster[w] || []).forEach((x => { if (!isPh(x)) gmates.add(String(x.id)); })); })); }
     const spare = useMulti() ? S.active.filter((u => !inThis.has(String(u.id)))) : S.active.filter((u => !inThis.has(String(u.id)) && (!assigned.has(String(u.id)) || gmates.has(String(u.id)))));
-    if (!spare.length) return Swal.fire(useMulti() ? 'ทุกคนอยู่ในเว็บนี้แล้ว' : 'ไม่มีคนที่ยังไม่ได้ลงเว็บ', useGroupCover() ? 'เลือกได้เฉพาะคนที่ยังว่าง หรือคนที่อยู่เว็บอื่นในห้องเดียวกัน' : '', 'info');
+    if (!spare.length) {
+      const why = useMulti() ? 'ทุกคนอยู่ในเว็บนี้แล้ว'
+        : useGroupCover() && !groupOf(team) ? `${team} ไม่ได้อยู่ห้องดิสร่วมกับเว็บไหน จึงไม่มีเพื่อนร่วมห้องมาช่วยได้`
+        : useGroupCover() ? 'เพื่อนร่วมห้องอยู่ในเว็บนี้หมดแล้ว และไม่มีคนที่ยังไม่มีเว็บ'
+        : 'ทุกคนถูกจัดลงเว็บหมดแล้ว';
+      return Swal.fire('ไม่มีคนให้เพิ่ม', `${why} — ย้ายคนจากเว็บอื่นแทนได้`, 'info');
+    }
     const opts = spare.map((u => {
       const ok = canDo(u.id, team);
       const ago = daysAgo(u.id, team);
@@ -2459,7 +2466,8 @@
     })).join('');
     const r = await Swal.fire({
       title: `<div style="font-size:15px;font-weight:900">เพิ่มคนเข้า ${team}</div>`,
-      html: `<div style="display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;padding:4px 2px">${opts}</div>`,
+      html: `<div style="font-size:11.5px;font-weight:700;color:var(--k-mute);text-align:left;margin:-6px 2px 8px;line-height:1.6">${useGroupCover() && groupOf(team) ? 'เลือกได้เฉพาะเพื่อนร่วมห้องดิสเดียวกัน (' + esc(groupOf(team).filter((w => w !== team)).join(' · ')) + ') และคนที่ยังไม่มีเว็บ' : useGroupCover() ? `${esc(team)} ไม่ได้อยู่ห้องร่วมกับเว็บไหน — เลือกได้เฉพาะคนที่ยังไม่มีเว็บ` : 'เลือกได้เฉพาะคนที่ยังไม่มีเว็บ'}</div>`
+        + `<div style="display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;padding:4px 2px">${opts}</div>`,
       background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'ปิด', cancelButtonColor: '#475569',
       customClass: { popup: 'rounded-3xl border border-slate-700' },
       didOpen: (el) => { el.querySelectorAll('.rs-pick').forEach((b => b.addEventListener('click', (() => Swal.close({ isConfirmed: true, value: b.dataset.u }))))); }
