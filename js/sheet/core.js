@@ -40,11 +40,9 @@ window.initSheetRealtime = function() {
         const typing = a && a.closest && a.closest('#sheetApp') && /INPUT|SELECT|TEXTAREA/.test(a.tagName);
         if (sig() !== before && !typing && typeof initCalculator === 'function') initCalculator();
       }), 350);
-    })).on('postgres_changes', {
-      event: '*',
-      schema: 'public',
-      table: 'settings'
-    }, (payload => {
+    })).subscribe();
+    // เนื้อหาหน้าข้อความ: ฟังเฉพาะ sheet_note_<id> ของชีตที่มีอยู่ (เดิมฟัง settings ทั้งตารางค้างตลอดจนปิดแท็บ)
+    window.k36SettingsSub('sheet', (() => (window.GLOBAL_SHEETS || []).map((x => `sheet_note_${x.id}`))), (payload => {
       // เนื้อหาหน้าข้อความ (sheet_note_<id>) เปลี่ยนจากคนอื่น → ถ้ากำลังเปิดหน้านั้นอยู่และไม่ได้แก้ไขอยู่ ให้โหลดใหม่ทันที
       const key = payload.new && payload.new.key || payload.old && payload.old.key || '';
       if (!key.startsWith('sheet_note_')) return;
@@ -57,7 +55,7 @@ window.initSheetRealtime = function() {
         if (typeof window.renderNoteTable === 'function') window.renderNoteTable();
         if (window.Swal) Swal.mixin({ toast: true, position: 'bottom-end', showConfirmButton: false, timer: 1800 }).fire({ icon: 'info', title: 'หน้านี้ถูกอัปเดตจากคนอื่น — แสดงเวอร์ชันล่าสุดแล้ว' });
       }
-    })).subscribe();
+    }));
   } catch (e) {
     console.warn('Sheet realtime ใช้ไม่ได้:', e.message);
   }
@@ -87,6 +85,7 @@ async function _fetchSheetsCore(force) {
     if (typeof renderAdminSheetList === 'function') renderAdminSheetList();
     renderRecentTabs();
     if (typeof window.initSheetRealtime === 'function') window.initSheetRealtime();
+    if (window.k36SettingsSubRefresh) window.k36SettingsSubRefresh('sheet');
   } catch (err) {
     console.error('Fetch Sheets Error:', err);
   }

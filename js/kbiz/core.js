@@ -290,7 +290,8 @@ window.subscribeKbizChanges = function() {
   window._kbizRtSub = appDB.channel('kbiz-updates').on('postgres_changes', {
     event: '*',
     schema: 'public',
-    table: 'settings'
+    table: 'settings',
+    filter: 'key=in.(' + KEYS.join(',') + ')'
   }, (function(payload) {
     if (window._currentPageName !== 'kbiz') return;
     var key = payload.new && payload.new.key || payload.old && payload.old.key;

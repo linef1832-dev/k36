@@ -476,20 +476,122 @@ window.shiftsChanged = function(opts) {
   else if (pg === 'users') call('renderUserTableDirectly');
   window.dispatchEvent(new CustomEvent('k36:shifts-changed'));
 };
-// realtime: กะเปลี่ยนจากเครื่องอื่น
+// ================================================================
+// realtime ตาราง settings แบบกรอง key (ลด Realtime Messages)
+// เดิมทุกหน้าฟัง settings ทั้งตาราง → heartbeat ของบอท (vps_stats, botlink_status ฯลฯ) ถูกส่งไปทุกแท็บของทุกคน
+// ตอนนี้ Supabase ส่งมาเฉพาะแถวที่ key อยู่ในรายการ (filter key=in.(...)) · INSERT/UPDATE กรองที่เซิร์ฟเวอร์
+// DELETE กรองฝั่งเซิร์ฟเวอร์ไม่ได้ → ฟังแยก แล้วกรองในเครื่อง (ลบ settings เกิดน้อยมาก)
+// keysFn() คืนรายการ key · รายการเปลี่ยน (ข้ามวัน / กะ / แผนก / วันที่ที่เลือก) → ต่อช่องใหม่เอง
+//   เช็คทุก 2 นาที + ตอนกลับมาที่แท็บ + เรียก k36SettingsSubRefresh(name) ได้เอง
+// opts.page = true → ผูกกับหน้า (ปิดเองตอนออกจากหน้า)
+// ================================================================
+window._k36SetSubs = window._k36SetSubs || {};
+window._k36SetKeyOk = k => typeof k === 'string' && k.length > 0 && !/[,()"\\\s]/.test(k);
+window._k36SetKeys = function(fn) {
+  try { return [ ...new Set((fn() || []).filter(window._k36SetKeyOk)) ].sort(); } catch (e) { console.warn('[settings rt] keys', e); return null; }
+};
+window.k36SettingsSub = function(name, keysFn, handler, opts) {
+  opts = opts || {};
+  if (!window.appDB || typeof appDB.channel !== 'function') return null;
+  const prev = window._k36SetSubs[name];
+  if (prev && prev.ch) {
+    try { appDB.removeChannel(prev.ch); } catch (e) {}
+    if (window._pageSubscriptions) window._pageSubscriptions.delete(prev.ch);
+  }
+  const keys = window._k36SetKeys(keysFn) || (prev ? prev.keys : []);
+  const sub = { name: name, keysFn: keysFn, handler: handler, opts: opts, keys: keys, sig: keys.join('\u0001'), ch: null };
+  window._k36SetSubs[name] = sub;
+  if (!keys.length) return sub;
+  const set = new Set(keys);
+  const run = payload => { try { handler(payload); } catch (e) { console.warn('[settings rt]', name, e); } };
+  let ch = appDB.channel('k36set-' + name + '-' + Date.now().toString(36));
+  if (opts._fallback) {
+    // สำรอง: ช่องแบบกรองเชื่อมไม่ได้ → ฟังทั้งตารางแบบเดิม แล้วกรองในเครื่อง (รอบเช็คถัดไปจะลองแบบกรองใหม่)
+    sub.fallback = true;
+    sub.ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, (payload => {
+      const k = payload && (payload.new && payload.new.key || payload.old && payload.old.key);
+      if (k && !set.has(k)) return;
+      run(payload);
+    })).subscribe();
+    if (opts.page && typeof window.registerPageSubscription === 'function') window.registerPageSubscription(sub.ch);
+    return sub;
+  }
+  for (let i = 0; i < keys.length; i += 90) {
+    const filter = 'key=in.(' + keys.slice(i, i + 90).join(',') + ')';
+    ch = ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'settings', filter: filter }, run)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'settings', filter: filter }, run);
+  }
+  ch = ch.on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'settings' }, (payload => {
+    const k = payload && payload.old && payload.old.key;
+    if (k && !set.has(k)) return;
+    run(payload);
+  }));
+  sub.ch = ch.subscribe(((status, err) => {
+    if (status === 'SUBSCRIBED') { console.log('[settings rt] ' + name + ': ฟังเฉพาะ ' + keys.length + ' key'); return; }
+    if (status !== 'CHANNEL_ERROR' || window._k36SetSubs[name] !== sub) return;
+    console.warn('[settings rt] ' + name + ': ช่องแบบกรองเชื่อมไม่ได้ → ใช้แบบเดิมชั่วคราว', err && err.message || err || '');
+    window.k36SettingsSub(name, keysFn, handler, Object.assign({}, opts, { _fallback: true }));
+  }));
+  if (opts.page && typeof window.registerPageSubscription === 'function') window.registerPageSubscription(sub.ch);
+  return sub;
+};
+window.k36SettingsSubRefresh = function(name) {
+  Object.keys(window._k36SetSubs).forEach((n => {
+    const sub = window._k36SetSubs[n];
+    if (!sub || name && n !== name) return;
+    // ช่องของหน้า: ออกจากหน้าแล้ว (ถูกปิดไปแล้ว) → ลืมไป ไม่ต่อใหม่
+    if (sub.opts.page && !(sub.ch && window._pageSubscriptions && window._pageSubscriptions.has(sub.ch))) {
+      delete window._k36SetSubs[n];
+      return;
+    }
+    const keys = window._k36SetKeys(sub.keysFn);
+    if (sub.fallback) return window.k36SettingsSub(n, sub.keysFn, sub.handler, Object.assign({}, sub.opts, { _fallback: false }));
+    if (keys && keys.join('\u0001') !== sub.sig) window.k36SettingsSub(n, sub.keysFn, sub.handler, sub.opts);
+  }));
+};
+if (!window._k36SetSubTimer) {
+  window._k36SetSubTimer = setInterval((() => { if (!document.hidden) window.k36SettingsSubRefresh(); }), 2 * 60 * 1e3);
+  document.addEventListener('visibilitychange', (() => { if (!document.hidden) window.k36SettingsSubRefresh(); }));
+  window.addEventListener('k36:shifts-changed', (() => window.k36SettingsSubRefresh()));
+  window.addEventListener('k36:teams-changed', (() => window.k36SettingsSubRefresh()));
+}
+
+// realtime: กะ / เว็บ / แผนก เปลี่ยนจากเครื่องอื่น (ทุกหน้า) — ฟังเฉพาะ key เหล่านี้
 window._shiftRtSub = null;
+window._globalSettingsKeys = function() {
+  const S = typeof SETTINGS !== 'undefined' && SETTINGS ? SETTINGS : {};
+  if (!window.SHIFT_DEFS) window.loadShiftDefs();
+  const sufs = new Set((window.SHIFT_DEFS || []).map((s => window.shiftSuffix(s.id))));
+  Object.keys(S).forEach((k => {
+    if (k.startsWith('open_time_')) sufs.add(k.slice(10)); else if (k.startsWith('close_time_')) sufs.add(k.slice(11));
+  }));
+  return [ 'departments', 'team_list', 'shifts', ...[ ...sufs ].flatMap((s => [ `open_time_${s}`, `close_time_${s}` ])) ];
+};
+// กะใหม่: เวลาเข้า-เลิกของกะนั้นอาจถูกบันทึกก่อน key "shifts" → ตอนนั้นยังไม่อยู่ในรายการฟัง · ดึงมาเองครั้งเดียว
+window._reloadShiftTimes = async function() {
+  try {
+    const { data } = await appDB.from('settings').select('key, value').or('key.like.open_time_*,key.like.close_time_*');
+    if (data && typeof SETTINGS !== 'undefined') data.forEach((r => { SETTINGS[r.key] = r.value; }));
+  } catch (e) {}
+};
 window.subscribeShiftChanges = function() {
   if (!window.appDB || window._shiftRtSub) return;
   try {
-    window._shiftRtSub = appDB.channel('shift-defs').on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, (payload => {
+    window._shiftRtSub = window.k36SettingsSub('global', window._globalSettingsKeys, (payload => {
       const key = payload.new && payload.new.key || payload.old && payload.old.key || '';
       if (key === 'departments') { if (typeof SETTINGS !== 'undefined') { if (payload.new) SETTINGS[key] = payload.new.value; else delete SETTINGS[key]; } if (window._dl && window._dl.dirty) return; return window.deptsChanged(); }
       if (key === 'team_list') { if (typeof SETTINGS !== 'undefined') { if (payload.new) SETTINGS[key] = payload.new.value; else delete SETTINGS[key]; } if (window._tl && window._tl.dirty) return; return window.teamsChanged(); }
       if (key !== 'shifts' && !key.startsWith('open_time_') && !key.startsWith('close_time_')) return;
       if (typeof SETTINGS !== 'undefined') { if (payload.new) SETTINGS[key] = payload.new.value; else delete SETTINGS[key]; }
       if (window._shiftRtT) clearTimeout(window._shiftRtT);
-      window._shiftRtT = setTimeout((() => { window._shiftRtT = null; if (window._sm && window._sm.dirty) return window.shiftsChanged({ skipPanel: true }); window.shiftsChanged(); }), 300);
-    })).subscribe();
+      const _isShifts = key === 'shifts';
+      window._shiftRtT = setTimeout((async () => {
+        window._shiftRtT = null;
+        if (_isShifts) await window._reloadShiftTimes();
+        if (window._sm && window._sm.dirty) return window.shiftsChanged({ skipPanel: true });
+        window.shiftsChanged();
+      }), 300);
+    }));
   } catch (e) { console.warn('subscribeShiftChanges', e); }
 };
 

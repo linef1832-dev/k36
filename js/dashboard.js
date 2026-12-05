@@ -977,6 +977,30 @@ if (!window._dashVisBound) {
   }));
 }
 
+// key ใน settings ที่หน้าลงเวลาพักใช้ — realtime ส่งมาเฉพาะ key เหล่านี้ (ดู k36SettingsSub ใน global.js)
+// ต้องตรงกับ handler ด้านล่าง + _renderMyTodayNow (เวรของวันที่ดู/เมื่อวาน/พรุ่งนี้ ของแผนกตัวเอง)
+window._dashSettingsKeys = function() {
+  const fmt = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  const add = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return fmt(d); };
+  const isDate = x => /^\d{4}-\d{2}-\d{2}$/.test(x || '');
+  const today = window.k36WorkDate();
+  const dEl = document.getElementById('wDate');
+  const base = [ today, dEl && dEl.value, window._myTodayDate ].filter(isDate);
+  const dates = [ ...new Set(base.flatMap((d => [ add(d, -1), d, add(d, 1) ]))) ];
+  if (!window.SHIFT_DEFS) window.loadShiftDefs();
+  const shifts = (window.SHIFT_DEFS || []).map((s => s.id));
+  const me = window.currentUser || {};
+  const depts = window.k36DutyDepts(me);
+  const keys = [ 'head_contacts', 'roster_special_mytoday', 'break_min_remain', 'break_gap_min', 'daily_limit', 'custom_time_slots', 'quota_depts' ];
+  shifts.forEach((s => { const suf = window.shiftSuffix(s); keys.push(`open_time_${suf}`, `close_time_${suf}`, `quota_total_${suf}`); }));
+  depts.forEach((dp => shifts.forEach((s => {
+    keys.push(`duty_important_permanent_lock_${dp}_${s}`, `duty_important_tasks_list_${dp}_${s}`, `duty_important_task_cfg_${dp}_${s}`);
+    dates.forEach((d => keys.push(`duty_roster_${dp}_${d}_${s}`, `duty_rooms_${dp}_${d}_${s}`, `duty_support_${dp}_${d}_${s}`, `duty_important_assign_${dp}_${d}_${s}`)));
+  }))));
+  if (window.deptMode(window.normDept(me.department)) === 'od') dates.forEach((d => shifts.forEach((s => keys.push(`duty_od_rooms_${d}_${s}`)))));
+  return keys;
+};
+
 window.subscribeDashboardChanges = function() {
   if (dashboardSubscription) {
     try {
@@ -984,11 +1008,7 @@ window.subscribeDashboardChanges = function() {
     } catch (e) {}
     dashboardSubscription = null;
   }
-  dashboardSubscription = appDB.channel('dashboard-schedules').on('postgres_changes', {
-    event: '*',
-    schema: 'public',
-    table: 'settings'
-  }, (payload => {
+  window.k36SettingsSub('dash', window._dashSettingsKeys, (payload => {
     const key = payload.new && payload.new.key || payload.old && payload.old.key || '';
     if (!key) return;
     if (key === 'head_contacts' || key.startsWith('open_time_') || key.startsWith('close_time_')) {
@@ -1034,7 +1054,8 @@ window.subscribeDashboardChanges = function() {
       if (typeof window.refreshTimeSlots === 'function') window.refreshTimeSlots();
       if (window._lastSummaryData && typeof updateTableSummary === 'function') updateTableSummary(window._lastSummaryData);
     }
-  })).on('postgres_changes', {
+  }), { page: true });
+  dashboardSubscription = appDB.channel('dashboard-schedules').on('postgres_changes', {
     event: '*',
     schema: 'public',
     table: 'schedules'
@@ -1445,6 +1466,7 @@ window._rtIsMine = function(row) {
 
 window.myTodaySetDate = function(v) {
   window._myTodayDate = v || window.k36WorkDate();
+  if (window.k36SettingsSubRefresh) window.k36SettingsSubRefresh('dash');
   if (typeof window.renderMyToday === 'function') window.renderMyToday();
 };
 

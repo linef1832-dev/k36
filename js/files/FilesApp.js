@@ -22,7 +22,8 @@ window.initFilesApp = async function() {
     const ch = appDB.channel('files_realtime_' + Date.now()).on('postgres_changes', {
       event: '*',
       schema: 'public',
-      table: 'settings'
+      table: 'settings',
+      filter: 'key=in.(app_files_data,app_files_downloads)'
     }, payload => {
       const k = payload.new && payload.new.key || payload.old && payload.old.key;
       if (k !== 'app_files_data' && k !== 'app_files_downloads') return;

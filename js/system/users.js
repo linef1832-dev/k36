@@ -166,6 +166,7 @@ window.refreshCurrentUserFromDB = async function() {
 };
 
 function handleDateChange() {
+  if (window.k36SettingsSubRefresh) window.k36SettingsSubRefresh('dash');
   const _dd = document.getElementById('displayDate');
   if (_dd) _dd.innerText = new Date(document.getElementById('wDate').value).toLocaleDateString('th-TH');
   refreshTimeSlots();

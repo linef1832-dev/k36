@@ -735,6 +735,12 @@ function subscribeLeaveChanges() {
   if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(leaveSubscription);
 }
 
+// key ที่หน้าวันหยุดใช้ (ชุดเดียวกับ loadLeaveSettings) — realtime ส่งมาเฉพาะ key เหล่านี้
+window._leaveSettingsKeys = function() {
+  const suffixes = [ 'limit', 'is_open', 'lock_start', 'lock_end', ...window.getShiftIds().flatMap((id => [ window.lvStartKey(id), window.lvEndKey(id), window.lvQuotaKey(id) ])) ];
+  return [ ...new Set(window.leaveAllDepts()) ].flatMap((d => suffixes.map((x => `${d}_${x}`))));
+};
+
 function subscribeSettingsChanges() {
   if (settingsSubscription) appDB.removeChannel(settingsSubscription);
   settingsSubscription = appDB.channel('settings-updates-' + Date.now().toString(36)).on('broadcast', {
@@ -745,11 +751,9 @@ function subscribeSettingsChanges() {
       await loadLeaveSettings();
       flashRealtimeDot();
     }
-  })).on('postgres_changes', {
-    event: '*',
-    schema: 'public',
-    table: 'settings'
-  }, (async payload => {
+  })).subscribe();
+  if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(settingsSubscription);
+  window.k36SettingsSub('leave', window._leaveSettingsKeys, (async payload => {
     if (payload.new && payload.new.key && (payload.new.key.includes('_is_open') || payload.new.key.includes('_quota') || payload.new.key.includes('_limit') || payload.new.key.includes('time_') || payload.new.key.includes('lock_') || payload.new.key.includes('_start') || payload.new.key.includes('_end'))) {
       const leaveAppEl = document.getElementById('leaveApp');
       if (leaveAppEl && !leaveAppEl.classList.contains('hidden')) {
@@ -757,8 +761,7 @@ function subscribeSettingsChanges() {
         flashRealtimeDot();
       }
     }
-  })).subscribe();
-  if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(settingsSubscription);
+  }), { page: true });
 }
 
 function flashRealtimeDot() {
