@@ -1122,7 +1122,7 @@
           <div class="ic"><span class="material-icons">meeting_room</span></div>
           <div class="bd">
             <div class="ttl">เว็บที่ขาด ให้คนในกลุ่มเดียวกัน (ห้องดิสเดียวกัน) ดูแทน</div>
-            <div class="desc">แจกคนละ 1 เว็บก่อน เว็บไหนยังไม่มีคน → ใส่คนที่อยู่เว็บอื่นในห้องเดียวกันให้ · ขั้นต่ำนับต่อห้อง · กลุ่มเว็บตาม ตั้งค่าระบบ → เพดานพักต่อเว็บ → กลุ่มเว็บร่วม</div>
+            <div class="desc">เว็บที่ไม่ได้อยู่ห้องไหนเลย ได้ขั้นต่ำก่อน → ที่เหลือแจกคนละ 1 เว็บ → เว็บในห้องที่ยังไม่ถึงขั้นต่ำ ดึงเพื่อนร่วมห้องมาช่วย · ขั้นต่ำนับต่อห้อง · กลุ่มเว็บตาม ตั้งค่าระบบ → เพดานพักต่อเว็บ → กลุ่มเว็บร่วม</div>
             <div class="ex" id="rsxGroupEx">${t.groupCover ? 'เปิดอยู่' : (t.secondary || t.multi ? 'ปิดอยู่ เพราะเปิด "หน้าที่รอง" หรือ "1 คนหลายเว็บ" — เปิดได้ทีละอย่าง' : 'เปิดแล้ว "หน้าที่รอง" และ "1 คนหลายเว็บ" จะถูกปิดอัตโนมัติ')}</div>
           </div>
           <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxGroupCover" ${t.groupCover ? 'checked' : ''}><i></i></label></div>
@@ -1587,6 +1587,15 @@
     const reps = new Set(gsC.map((g => g[0])));
     const inGC = new Set(gsC.flat());
     const T1 = useGroupCover() ? [ ...T.filter((t => reps.has(t) || !inGC.has(t))), ...T.filter((t => inGC.has(t) && !reps.has(t))) ] : T;
+    // รอบ 0 (เฉพาะโหมดกลุ่ม): เว็บที่ไม่ได้อยู่กลุ่มไหนเลย ให้ถึงขั้นต่ำก่อน
+    // เพราะเว็บในกลุ่มขาดคนได้ เดี๋ยวดึงเพื่อนร่วมห้องมาช่วยทีหลัง
+    // แต่เว็บเดี่ยวไม่มีใครช่วยได้ ขาดแล้วขาดเลย
+    if (useGroupCover()) {
+      for (const t of T) {
+        if (inGC.has(t)) continue;
+        while (left > 0 && want[t] < S.quota[t].min) { want[t]++; left--; }
+      }
+    }
     // รอบ 1: ขั้นต่ำ ไล่ทีละ 1 วนรอบ เพื่อให้ทุกเว็บได้บ้างแม้คนน้อย
     let progress = true;
     while (left > 0 && progress) {
