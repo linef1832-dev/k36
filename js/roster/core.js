@@ -166,8 +166,23 @@
     const mates = partnersOf(uid);
     if (!mates.size) return false;
     const id = String(uid);
-    return coupleScope(team, gs).some((w => ((roster && roster[w]) || []).some((x =>
-      !isPh(x) && x.id && String(x.id) !== id && mates.has(String(x.id))))));
+    const scope = coupleScope(team, gs);
+    if (scope.some((w => ((roster && roster[w]) || []).some((x =>
+      !isPh(x) && x.id && String(x.id) !== id && mates.has(String(x.id))))))) return true;
+    // คู่ของเขาอยู่แท็บผู้สอน/แท็บพี่น้อง ในเว็บเดียวกันหรือห้องเดียวกัน
+    return !!coupleSibHit(team, uid, gs);
+  }
+
+  // คู่ที่อยู่แท็บพี่น้องและชนกับเว็บนี้ → คืนข้อมูลไว้ขึ้นป้าย
+  function coupleSibHit(team, uid, gs) {
+    const mates = partnersOf(uid);
+    if (!mates.size) return null;
+    const scope = coupleScope(team, gs);
+    for (const m of mates) {
+      const at = (S.sibAt || {})[m];
+      if (at && scope.indexOf(at.web) >= 0) return at;
+    }
+    return null;
   }
   // คัดคนที่ไม่ชนคู่ไว้ก่อน · ถ้าคัดแล้วไม่เหลือใครเลย ยอมให้ชน (แล้วไปขึ้นป้ายแดงแทน)
   function coupleFirst(list, team, roster, gs) {
@@ -184,11 +199,13 @@
       const scope = coupleScope(t, gs);
       const ids = [];
       scope.forEach((w => ((roster[w] || []).forEach((x => { if (!isPh(x) && x.id) ids.push(String(x.id)); })))));
+      // คนในแท็บพี่น้อง (ผู้สอน ฯลฯ) ที่อยู่เว็บในขอบเขตเดียวกัน นับด้วย
+      Object.keys(S.sibAt || {}).forEach((uid => { if (scope.indexOf(S.sibAt[uid].web) >= 0) ids.push(String(uid)); }));
       (roster[t] || []).forEach((x => {
         if (isPh(x) || !x.id) return;
         const mates = partnersOf(x.id);
         if (!mates.size) return;
-        if (ids.some((id => mates.has(id)))) out.add(t + '|' + String(x.id));
+        if (ids.some((id => id !== String(x.id) && mates.has(id)))) out.add(t + '|' + String(x.id));
       }));
     }));
     return out;
@@ -246,6 +263,15 @@
   // settings.duty_web_lock_<dept>_<shift> = { "<เว็บ>": { "<uid>": { until: "YYYY-MM-DD"|null } } }
   // ไม่ผูกกับวัน เป็นค่าตั้งของทั้งกะ · until = วันสุดท้ายที่ยังล็อก (null = ไม่มีกำหนด)
   // หมดอายุแล้วถือว่าไม่มีล็อก และจะถูกล้างทิ้งตอนบันทึกครั้งถัดไป
+  // แผนกอื่นในตระกูลเดียวกัน (เช่น AM กับผู้สอนของ AM) — คนละแท็บแต่ลงเว็บชุดเดียวกัน
+  // กฎคู่แฟนต้องข้ามแท็บด้วย เพราะผู้สอนกับพนักงานเป็นแฟนกันก็ห้ามอยู่เว็บเดียวกัน
+  function siblingDepts() {
+    if (typeof window.getDepts !== 'function' || typeof window.deptSameFamily !== 'function') return [];
+    try {
+      return window.getDepts().map((d => d.id)).filter((id => id !== S.dept && window.deptSameFamily(id, S.dept)));
+    } catch (e) { return []; }
+  }
+  function sibRosterKey(dept) { return `duty_roster_${dept}_${S.date}_${S.shift}`; }
   function webLockKey() { return `duty_web_lock_${S.dept}_${S.shift}`; }
   function normWebLock(raw) {
     const out = {};
@@ -461,6 +487,7 @@
   // ---- โหลดทุกอย่างของ แผนก/วัน/กะ ใน 1 รอบ (4 query ยิงพร้อมกัน) แล้วค่อย apply
   function settingsKeysNow() {
     const keys = [ rosterKey(), quotaKey(), 'duty_access_matrix', 'duty_rotation_gap', roomKey(), 'break_web_groups', 'duty_couples', webLockKey() ];
+    siblingDepts().forEach((d => keys.push(sibRosterKey(d))));
     for (let i = 1; i <= 30; i++) keys.push(`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`);
     if (typeof window.rsImpKeys === 'function') keys.push(...window.rsImpKeys());
     if (typeof window.rsSupKeys === 'function') keys.push(...window.rsSupKeys());
@@ -573,6 +600,19 @@
     S.access = parse(row('duty_access_matrix'), {});
     S.couples = normCouples(parse(row('duty_couples'), []));
     S.wlock = normWebLock(parse(row(webLockKey()), {}));
+    // ใครอยู่เว็บไหนในแท็บผู้สอน/แท็บพี่น้อง ของวันและกะเดียวกัน → { uid: {web, dept, name} }
+    S.sibAt = {};
+    siblingDepts().forEach((d => {
+      const r = parse(row(sibRosterKey(d)), null);
+      if (!r || typeof r !== 'object') return;
+      Object.keys(r).forEach((w => {
+        if (w.charAt(0) === '_' || !Array.isArray(r[w])) return;
+        r[w].forEach((x => {
+          if (!x || !x.id || x.username === PH) return;
+          S.sibAt[String(x.id)] = { web: w, dept: d, name: x.username || '' };
+        }));
+      }));
+    }));
     S.saved = dedupeRoster(parse(row(rosterKey()), null));
     S.rooms = parse(row(roomKey()), {}) || {};
     const gapRaw = parse(row('duty_rotation_gap'), null);
@@ -1002,9 +1042,11 @@
     const rep = team && ago !== Infinity && ago <= S.gap;
     const clash = !!(team && u.id && S._clash && S._clash.has(team + '|' + String(u.id)));
     const cls = 'bd ' + (isMe(u) ? 'bd-me' : 'bd-ok') + (rep ? ' recent' : '') + (clash ? ' clash' : '') + (admin && !opts.noClick ? ' click' : '') + (opts.dim ? ' dimmed' : '');
-    const mates = clash ? [ ...partnersOf(u.id) ].map((id => window.rsCoupleNameOf(id))).filter(Boolean).join(', ') : '';
+    const sib = clash && team ? coupleSibHit(team, u.id) : null;
+    const mates = clash ? [ ...partnersOf(u.id) ].map((id => window.rsCoupleNameOf(id) || (S.sibAt[id] || {}).name)).filter(Boolean).join(', ') : '';
     const tip = clash
-      ? `อยู่กับคู่ของตัวเอง${mates ? ' (' + mates + ')' : ''} — คนไม่พอให้แยก ย้ายเองได้`
+      ? (sib ? `คู่ของเขา (${sib.name || mates}) อยู่ ${sib.web} ในแท็บ ${sib.dept} — ย้ายคนใดคนหนึ่ง`
+             : `อยู่กับคู่ของตัวเอง${mates ? ' (' + mates + ')' : ''} — คนไม่พอให้แยก ย้ายเองได้`)
       : (rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${S.gap} วัน)` : (ago === Infinity ? `ไม่เคยทำ ${team}` : `ทำ ${team} ล่าสุด ${agoText(ago)}`));
     const click = admin && !opts.noClick ? ` onclick="rosterMove('${esc(String(u.id))}','${team || ''}')"` : '';
     const style = opts.dim ? ' style="opacity:.35"' : '';
