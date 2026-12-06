@@ -209,6 +209,9 @@
         const t = key.slice(0, cut), uid = key.slice(cut + 1);
         const mine = (result[t] || []).find((x => !isPh(x) && String(x.id) === uid && !x.group_cover));
         if (!mine) continue;
+        // รวมทางสลับที่ "ลดจุดชนได้" ไว้ก่อน แล้วค่อยเลือกทางที่กระทบการวนเว็บน้อยสุด
+        // (ไม่ใช่เจอทางแรกแล้วเอาเลย ไม่งั้นแก้คู่ได้แต่ไปทำให้คนซ้ำเว็บเดิม)
+        const moves = [];
         for (const w of T) {
           if (w === t) continue;
           for (const other of (result[w] || [])) {
@@ -217,10 +220,21 @@
             const i = result[t].indexOf(mine), j = result[w].indexOf(other);
             if (i < 0 || j < 0) continue;
             result[t][i] = other; result[w][j] = mine;
-            if (coupleClashSet(result).size < before.size) { fixed++; done = true; break; }
+            const left = coupleClashSet(result).size;
             result[t][i] = mine; result[w][j] = other;
+            if (left >= before.size) continue;
+            const a1 = daysAgo(mine.id, w), a2 = daysAgo(other.id, t);
+            const bad = (a1 !== Infinity && a1 <= S.gap ? 1 : 0) + (a2 !== Infinity && a2 <= S.gap ? 1 : 0);
+            moves.push({ i: i, j: j, w: w, other: other, left: left, bad: bad,
+              far: (a1 === Infinity ? 1e9 : a1) + (a2 === Infinity ? 1e9 : a2) });
           }
-          if (done) break;
+        }
+        if (moves.length) {
+          // จุดชนเหลือน้อยสุดก่อน → ติดกฎเว้นซ้ำน้อยสุด → ห่างจากครั้งล่าสุดมากสุด
+          moves.sort(((x, y) => x.left - y.left || x.bad - y.bad || y.far - x.far));
+          const m = moves[0];
+          result[t][m.i] = m.other; result[m.w][m.j] = mine;
+          fixed++; done = true;
         }
         if (done) break;
       }
