@@ -312,7 +312,10 @@
       return new Date(y, m - 1, dd).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
     } catch (e) { return String(d); }
   }
-  window.rsCoupleNameOf = function(uid) { const u = (S.users || []).find((x => String(x.id) === String(uid))); return u ? u.username : ''; };
+  window.rsCoupleNameOf = function(uid) {
+    const u = (S.allUsers || S.users || []).find((x => String(x.id) === String(uid)));
+    return u ? u.username : '';
+  };
   // ขั้นต่ำรวม: โหมดกลุ่ม = ต่อกลุ่ม (คนเดียวดูทั้งห้อง) + เว็บเดี่ยวตามปกติ
   function minTotalNow() {
     const T = teams();
@@ -2853,22 +2856,27 @@
   // เก็บเป็นคู่ ไม่ใช่ช่องในแต่ละคน เพราะคู่เป็นของสองคนพร้อมกัน ใส่ข้างเดียวกฎจะไม่ทำงาน
   window.rsCouplesEdit = async function() {
     if (!window.rosterIsAdmin()) return false;
-    const users = (S.users || []).slice().sort(((a, b) => String(a.username).localeCompare(String(b.username), 'th')));
+    // ต้องใช้รายชื่อทุกแผนก ไม่ใช่เฉพาะแท็บที่เปิดอยู่ ไม่งั้นจับคู่ผู้สอนกับพนักงานไม่ได้
+    const users = (S.allUsers || S.users || []).slice()
+      .sort(((a, b) => String(a.username).localeCompare(String(b.username), 'th')));
+    const deptOf = u => { const d = window.normDept(u && u.department); return typeof window.leaveDeptLabel === 'function' ? (window.leaveDeptLabel(d) || d) : d; };
     const nameOf = id => { const u = users.find((x => String(x.id) === String(id))); return u ? u.username : '(ไม่พบชื่อ · id ' + id + ')'; };
+    const fullOf = id => { const u = users.find((x => String(x.id) === String(id))); return u ? `${u.username} · ${deptOf(u)}` : nameOf(id); };
     let draft = (S.couples || []).map((p => p.slice()));
     const opts = sel => '<option value="">— เลือกชื่อ —</option>' + users.map((u =>
-      `<option value="${esc(String(u.id))}"${String(sel) === String(u.id) ? ' selected' : ''}>${esc(u.username)}</option>`)).join('');
+      `<option value="${esc(String(u.id))}"${String(sel) === String(u.id) ? ' selected' : ''}>${esc(u.username)} · ${esc(deptOf(u))}</option>`)).join('');
     const listHtml = () => draft.length
       ? draft.map(((p, i) => `<div style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-panel2)">
           <span class="material-icons" style="font-size:15px;color:#f472b6">favorite</span>
-          <span style="flex:1;font-size:12.5px;font-weight:800;color:var(--k-tx-strong)">${esc(nameOf(p[0]))} &nbsp;—&nbsp; ${esc(nameOf(p[1]))}</span>
+          <span style="flex:1;font-size:12.5px;font-weight:800;color:var(--k-tx-strong)">${esc(fullOf(p[0]))} &nbsp;—&nbsp; ${esc(fullOf(p[1]))}</span>
           <button type="button" data-del="${i}" style="padding:3px 10px;border-radius:8px;border:1px solid rgba(239,68,68,.45);background:rgba(239,68,68,.14);color:#fca5a5;font-size:11px;font-weight:800;cursor:pointer">ลบ</button>
         </div>`)).join('')
       : '<div style="padding:14px;text-align:center;font-size:12px;color:var(--k-mute)">ยังไม่มีคู่ในรายการ</div>';
     const r = await Swal.fire({
       title: '<div style="font-size:15px;font-weight:900">รายชื่อคู่ที่ห้ามอยู่ด้วยกัน</div>',
       html: `<div style="text-align:left;font-size:11.5px;font-weight:700;color:var(--k-mute);margin:-4px 2px 10px;line-height:1.65">
-          ใช้ร่วมทุกแผนกทุกกะ · เปิดใช้จริงเป็นรายแท็บด้วยสวิตช์ "ห้ามคู่แฟนอยู่เว็บเดียวกัน"<br>
+          เลือกได้ทุกแผนก จับคู่ผู้สอนกับพนักงานได้ · ใช้ร่วมทุกแผนกทุกกะ<br>
+          เปิดใช้จริงเป็นรายแท็บด้วยสวิตช์ "ห้ามคู่แฟนอยู่เว็บเดียวกัน" · กฎดูเฉพาะคนที่อยู่วันและกะเดียวกัน<br>
           ลบคนออกจากระบบแล้วคู่นั้นจะขึ้นว่าไม่พบชื่อ ลบคู่นั้นทิ้งได้เลย</div>
         <div style="display:flex;gap:6px;align-items:center;margin-bottom:10px">
           <select id="rsCpA" class="swal2-select" style="flex:1;margin:0;font-size:12px">${opts()}</select>
