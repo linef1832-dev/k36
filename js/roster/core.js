@@ -207,7 +207,7 @@
       for (const key of before) {
         const cut = key.lastIndexOf('|');
         const t = key.slice(0, cut), uid = key.slice(cut + 1);
-        const mine = (result[t] || []).find((x => !isPh(x) && String(x.id) === uid && !x.group_cover));
+        const mine = (result[t] || []).find((x => !isPh(x) && String(x.id) === uid && !x.group_cover && !x.web_lock));
         if (!mine) continue;
         // รวมทางสลับที่ "ลดจุดชนได้" ไว้ก่อน แล้วค่อยเลือกทางที่กระทบการวนเว็บน้อยสุด
         // (ไม่ใช่เจอทางแรกแล้วเอาเลย ไม่งั้นแก้คู่ได้แต่ไปทำให้คนซ้ำเว็บเดิม)
@@ -215,7 +215,7 @@
         for (const w of T) {
           if (w === t) continue;
           for (const other of (result[w] || [])) {
-            if (isPh(other) || !other.id || other.group_cover) continue;
+            if (isPh(other) || !other.id || other.group_cover || other.web_lock) continue;
             if (!canDo(mine.id, w) || !canDo(other.id, t)) continue;
             const i = result[t].indexOf(mine), j = result[w].indexOf(other);
             if (i < 0 || j < 0) continue;
@@ -241,6 +241,49 @@
       if (!done) break;
     }
     return fixed;
+  }
+  // ---------------------------------------------------------------- ล็อกคนไว้เว็บ
+  // settings.duty_web_lock_<dept>_<shift> = { "<เว็บ>": { "<uid>": { until: "YYYY-MM-DD"|null } } }
+  // ไม่ผูกกับวัน เป็นค่าตั้งของทั้งกะ · until = วันสุดท้ายที่ยังล็อก (null = ไม่มีกำหนด)
+  // หมดอายุแล้วถือว่าไม่มีล็อก และจะถูกล้างทิ้งตอนบันทึกครั้งถัดไป
+  function webLockKey() { return `duty_web_lock_${S.dept}_${S.shift}`; }
+  function normWebLock(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    Object.keys(raw).forEach((w => {
+      const m = raw[w];
+      if (!m || typeof m !== 'object') return;
+      const box = {};
+      Object.keys(m).forEach((uid => {
+        const v = m[uid] || {};
+        const until = typeof v === 'string' ? v : (v.until || null);
+        box[String(uid)] = { until: until && /^\d{4}-\d{2}-\d{2}$/.test(until) ? until : null, by: v.by || '', at: v.at || '' };
+      }));
+      if (Object.keys(box).length) out[w] = box;
+    }));
+    return out;
+  }
+  function lockAlive(e) { return !!e && (!e.until || e.until >= S.date); }
+  // เว็บที่คนนี้ถูกล็อกไว้ (ยังไม่หมดอายุ) · ไม่มีคืนค่าว่าง
+  function lockedWebOf(uid) {
+    const id = String(uid), L = S.wlock || {};
+    return Object.keys(L).find((w => lockAlive(L[w][id]))) || '';
+  }
+  function lockedIn(web) {
+    const box = (S.wlock || {})[web] || {};
+    return Object.keys(box).filter((id => lockAlive(box[id])));
+  }
+  function lockNote(uid) {
+    const w = lockedWebOf(uid);
+    if (!w) return '';
+    const e = (S.wlock[w] || {})[String(uid)];
+    return e && e.until ? `ล็อกไว้ ${w} ถึง ${thDate(e.until)}` : `ล็อกไว้ ${w} ไม่มีกำหนด`;
+  }
+  function thDate(d) {
+    try {
+      const [ y, m, dd ] = String(d).split('-').map(Number);
+      return new Date(y, m - 1, dd).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+    } catch (e) { return String(d); }
   }
   window.rsCoupleNameOf = function(uid) { const u = (S.users || []).find((x => String(x.id) === String(uid))); return u ? u.username : ''; };
   // ขั้นต่ำรวม: โหมดกลุ่ม = ต่อกลุ่ม (คนเดียวดูทั้งห้อง) + เว็บเดี่ยวตามปกติ
@@ -417,7 +460,7 @@
 
   // ---- โหลดทุกอย่างของ แผนก/วัน/กะ ใน 1 รอบ (4 query ยิงพร้อมกัน) แล้วค่อย apply
   function settingsKeysNow() {
-    const keys = [ rosterKey(), quotaKey(), 'duty_access_matrix', 'duty_rotation_gap', roomKey(), 'break_web_groups', 'duty_couples' ];
+    const keys = [ rosterKey(), quotaKey(), 'duty_access_matrix', 'duty_rotation_gap', roomKey(), 'break_web_groups', 'duty_couples', webLockKey() ];
     for (let i = 1; i <= 30; i++) keys.push(`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`);
     if (typeof window.rsImpKeys === 'function') keys.push(...window.rsImpKeys());
     if (typeof window.rsSupKeys === 'function') keys.push(...window.rsSupKeys());
@@ -529,6 +572,7 @@
     const parse = (r, fb) => { try { return r && r.value ? JSON.parse(r.value) : fb; } catch (e) { return fb; } };
     S.access = parse(row('duty_access_matrix'), {});
     S.couples = normCouples(parse(row('duty_couples'), []));
+    S.wlock = normWebLock(parse(row(webLockKey()), {}));
     S.saved = dedupeRoster(parse(row(rosterKey()), null));
     S.rooms = parse(row(roomKey()), {}) || {};
     const gapRaw = parse(row('duty_rotation_gap'), null);
@@ -968,7 +1012,8 @@
     const bk = opts.noBreak ? '' : breakChips(u.username, 'in');
     const sup = typeof window.rsSupTagsOf === 'function' && !opts.noSup ? window.rsSupTagsOf(u.id) : '';
     const warn = clash ? '<em class="xw" title="อยู่กับคู่ของตัวเอง">คู่</em>' : '';
-    return `<span class="${cls}" data-tip="${esc(tip)}"${click}${style}>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}${warn}${held}${bk}${sup}</span>`;
+    const lk = team && u.id && lockedWebOf(u.id) === team ? `<em class="xl" title="${esc(lockNote(u.id))}">🔒</em>` : '';
+    return `<span class="${cls}" data-tip="${esc(tip)}"${click}${style}>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}${lk}${warn}${held}${bk}${sup}</span>`;
   }
 
   function renderWeb({ roster, admin, T, spare, away, match }) {
@@ -1002,7 +1047,11 @@
       const pct = qo.target ? Math.min(100, Math.round(real.length / qo.target * 100)) : 0;
       const warn = real.length < qo.min;
       const roomCell = RC ? `<td>${RM[t] ? `<span class="room"><span class="material-icons">headset_mic</span>${esc(RM[t])}</span>` : '<span class="dim">—</span>'}</td>` : '';
-      html += `<tr class="${mine ? 'me' : ''}"><td class="web">${t}<small>${real.length} คน${showSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td>${roomCell}<td><div class="names">${cells}</div>${secLine}${typeof window.rsSupRowHtml === 'function' ? window.rsSupRowHtml(t) : ''}</td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
+      const lkN = lockedIn(t).length;
+      const webCell = admin
+        ? `<td class="web click" onclick="rosterWebLock('${esc(t)}')" title="กดเพื่อล็อกคนไว้เว็บนี้">${esc(t)}${lkN ? ` <span class="lkn">🔒${lkN}</span>` : ''}<small>${real.length} คน${showSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td>`
+        : `<td class="web">${esc(t)}${lkN ? ` <span class="lkn">🔒${lkN}</span>` : ''}<small>${real.length} คน${showSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td>`;
+      html += `<tr class="${mine ? 'me' : ''}">${webCell}${roomCell}<td><div class="names">${cells}</div>${secLine}${typeof window.rsSupRowHtml === 'function' ? window.rsSupRowHtml(t) : ''}</td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
     }));
     html += '</tbody></table>';
     wrap.innerHTML = html;
@@ -1806,6 +1855,21 @@
       }))));
       pool = pool.filter((u => !used.has(String(u.id))));
     }
+    // คนที่ถูกล็อกไว้เว็บไหน วางก่อนใครเลย แล้วตัดออกจากกองที่เหลือ
+    // ล็อกชนะทุกกฎ ทั้งเว้นซ้ำและกฎคู่ เพราะคนสั่งตั้งใจให้เขาอยู่เว็บนั้น
+    let lockN = 0;
+    T.forEach((t => {
+      lockedIn(t).forEach((uid => {
+        if (used.has(uid)) return;
+        const live = pool.find((x => String(x.id) === uid));
+        if (!live) return;
+        result[t].push({ id: live.id, username: live.username, secondary_team: null, assigned_by: me() && me().username || '', web_lock: true });
+        used.add(uid);
+        pool = pool.filter((x => String(x.id) !== uid));
+        lockN++;
+      }));
+    }));
+
     const { want } = computeCounts(S.active.length);
     // เรียงเว็บจากที่ "คนมีสิทธิ์น้อยสุด" ก่อน (ยากสุดก่อน)
     const order = T.slice().sort(((a, b) => {
@@ -1944,6 +2008,7 @@
         stat.noAccess = Math.max(0, stat.noAccess - 1);
       }
     }
+    stat.locked = lockN;
     stat.coupleFixed = coupleRepair(result);
     stat.coupleClash = coupleOn() ? coupleClashSet(result).size : 0;
     return { roster: result, stat: stat, spare: pool.length };
@@ -2638,6 +2703,106 @@
     if (phIdx >= 0) d[team][phIdx] = entry; else d[team].push(entry);
     d._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';
     render();
+  };
+
+  // ---------------------------------------------------------------- ล็อกคนไว้เว็บ (modal)
+  window.rosterWebLock = async function(team) {
+    if (!window.rosterIsAdmin()) return;
+    const box = Object.assign({}, (S.wlock || {})[team] || {});
+    // รายชื่อ: คนที่มาทำงานวันนี้ + คนที่ถูกล็อกไว้แล้ว (เผื่อวันนี้เขาหยุด จะได้ยังเห็นและปลดได้)
+    const pool = S.active.slice();
+    Object.keys(box).forEach((id => { if (!pool.some((u => String(u.id) === id))) { const u = findUser(id); if (u) pool.push(u); } }));
+    pool.sort(((a, b) => String(a.username).localeCompare(String(b.username), 'th')));
+    let draft = {};
+    Object.keys(box).forEach((id => { if (lockAlive(box[id])) draft[id] = { until: box[id].until || null }; }));
+    const days = () => { const el = document.getElementById('rsLkDays'); return Math.max(0, Math.min(365, parseInt(el && el.value, 10) || 0)); };
+    const untilOf = n => { if (!n) return null; const d = new Date(S.date + 'T00:00:00'); d.setDate(d.getDate() + n - 1); return d.toISOString().slice(0, 10); };
+    const rowsHtml = () => pool.map((u => {
+      const id = String(u.id);
+      const on = !!draft[id];
+      const other = !on ? lockedWebOf(id) : '';
+      const ok = canDo(u.id, team);
+      const note = other && other !== team ? `<span style="color:#fbbf24">ล็อกอยู่ที่ ${esc(other)}</span>`
+        : !ok ? '<span style="color:var(--k-mute)">ไม่มีสิทธิ์เว็บนี้</span>'
+        : on ? `<span style="color:#86efac">${draft[id].until ? 'ถึง ' + esc(thDate(draft[id].until)) : 'ไม่มีกำหนด'}</span>`
+        : '';
+      return `<label style="display:flex;align-items:center;gap:9px;padding:7px 11px;border-radius:10px;border:1px solid ${on ? 'rgba(99,102,241,.5)' : 'var(--k-line2)'};background:${on ? 'rgba(99,102,241,.12)' : 'var(--k-panel2)'};cursor:pointer">
+        <input type="checkbox" data-lk="${esc(id)}" ${on ? 'checked' : ''} style="width:16px;height:16px;cursor:pointer">
+        <span style="flex:1;font-size:12.5px;font-weight:800;color:var(--k-tx-strong)">${esc(u.username)}</span>
+        <span style="font-size:11px;font-weight:700">${note}</span></label>`;
+    })).join('');
+    const r = await Swal.fire({
+      title: `<div style="font-size:15px;font-weight:900">ล็อกคนไว้เว็บ ${esc(team)}</div>`,
+      html: `<div style="text-align:left;font-size:11.5px;font-weight:700;color:var(--k-mute);margin:-4px 2px 9px;line-height:1.65">
+          คนที่ล็อกไว้จะได้เว็บนี้ทุกครั้งที่กดสุ่ม ไม่สนกฎเว้นซ้ำและกฎคู่แฟน<br>
+          ล็อกผูกกับแผนกและกะ ไม่ผูกกับวัน · หมดวันแล้วปลดเอง</div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;padding:9px 11px;border-radius:10px;background:var(--k-sunk);border:1px solid var(--k-line2)">
+          <span style="font-size:12px;font-weight:800;color:var(--k-tx2)">ล็อกไว้</span>
+          <input id="rsLkDays" type="number" min="0" max="365" value="7" style="width:76px;padding:5px 8px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-panel2);color:var(--k-tx-strong);font-size:12.5px;font-weight:800;text-align:center">
+          <span style="font-size:12px;font-weight:800;color:var(--k-tx2)">วัน</span>
+          <span id="rsLkUntil" style="flex:1;font-size:11.5px;font-weight:700;color:var(--k-mute)"></span>
+        </div>
+        <div id="rsLkList" style="display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow-y:auto">${rowsHtml()}</div>`,
+      width: 560, background: '#0b1120',
+      showCancelButton: true, confirmButtonText: 'บันทึกล็อก', cancelButtonText: 'ปิด',
+      confirmButtonColor: '#4f46e5', cancelButtonColor: '#475569',
+      customClass: { popup: 'rounded-3xl border border-slate-700' },
+      didOpen: (el) => {
+        const upd = () => {
+          const n = days();
+          el.querySelector('#rsLkUntil').textContent = n ? `ถึง ${thDate(untilOf(n))} (รวมวันนี้)` : 'ไม่มีกำหนด — ล็อกจนกว่าจะปลดเอง';
+        };
+        upd();
+        el.querySelector('#rsLkDays').addEventListener('input', upd);
+        el.addEventListener('change', (ev => {
+          const cb = ev.target.closest('input[data-lk]');
+          if (!cb) return;
+          const id = cb.dataset.lk;
+          if (cb.checked) {
+            if (!canDo(id, team)) { cb.checked = false; return Swal.showValidationMessage('คนนี้ไม่มีสิทธิ์เว็บนี้ ไปเปิดสิทธิ์ก่อน'); }
+            Swal.resetValidationMessage();
+            draft[id] = { until: untilOf(days()) };
+          } else delete draft[id];
+          el.querySelector('#rsLkList').innerHTML = rowsHtml();
+        }));
+      },
+      preConfirm: () => ({ days: days(), ids: Object.keys(draft) })
+    });
+    if (!r || !r.isConfirmed) return;
+    const until = untilOf(r.value.days);
+    const who = me() && me().username || '';
+    const now = new Date().toISOString();
+    // เขียนทับเฉพาะเว็บนี้ · คนที่ติ๊กใหม่ให้ถอนล็อกจากเว็บอื่นก่อน (คนเดียวล็อกได้เว็บเดียว)
+    const L = {};
+    Object.keys(S.wlock || {}).forEach((w => {
+      const keep = {};
+      Object.keys(S.wlock[w]).forEach((id => {
+        if (w === team) return;
+        if (r.value.ids.includes(id)) return;
+        if (!lockAlive(S.wlock[w][id])) return;
+        keep[id] = S.wlock[w][id];
+      }));
+      if (Object.keys(keep).length) L[w] = keep;
+    }));
+    if (r.value.ids.length) {
+      L[team] = {};
+      r.value.ids.forEach((id => {
+        const old = (S.wlock[team] || {})[id];
+        L[team][id] = { until: until, by: old && old.by || who, at: old && old.at || now };
+      }));
+    }
+    try {
+      const { error } = await appDB.from('settings').upsert([ { key: webLockKey(), value: JSON.stringify(L) } ]);
+      if (error) throw error;
+      S.wlock = normWebLock(L);
+      try {
+        const nm = r.value.ids.map((id => window.rsCoupleNameOf(id) || id)).join(', ');
+        await appDB.from('system_logs').insert([ { action_type: 'ล็อกอยู่ต่อ', performed_by: who,
+          target_details: `${S.dept} ${S.shift} — ${team}: ${r.value.ids.length ? nm : 'ปลดล็อกทั้งหมด'}${r.value.ids.length ? ' · ' + (until ? 'ถึง ' + until : 'ไม่มีกำหนด') : ''}` } ]);
+      } catch (e) {}
+      render();
+      Swal.fire({ icon: 'success', title: 'บันทึกล็อกแล้ว', text: r.value.ids.length ? `${r.value.ids.length} คนจะอยู่ ${team} ${until ? 'ถึง ' + thDate(until) : 'จนกว่าจะปลด'}` : `ปลดล็อก ${team} หมดแล้ว`, timer: 2200, showConfirmButton: false });
+    } catch (e) { Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
   };
 
   // ---------------------------------------------------------------- รายชื่อคู่ (modal)
