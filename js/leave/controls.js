@@ -1037,6 +1037,8 @@ window._leaveSheetStatusHtml = async function() {
   if (st.skip) {
     let w = '';
     if (st.why && st.why.length) w = `<br><span style="color:#94a3b8;font-size:11.5px">${st.why.map((x => esc(x))).join('<br>')}</span>`;
+    // ชื่อแท็บที่อ่านเจอ — ช่วยหาสาเหตุเวลาด่านตรวจเดือนหรือการหาแท็บไม่ผ่าน
+    if (st.tabs && st.tabs.length) w += `<br><span style="color:#94a3b8;font-size:11.5px">แท็บที่อ่านได้: ${esc(st.tabs.join(' · '))}</span>`;
     return botHtml + box('#ef4444', `<b style="color:#fca5a5">ซิงก์ไม่สำเร็จ</b> · ${esc(st.at || '')}<br>${esc(st.skip)}${w}`);
   }
   let t = `<b style="color:#86efac">ซิงก์ล่าสุด ${esc(st.at || '')}</b>`
