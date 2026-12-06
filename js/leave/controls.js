@@ -954,26 +954,29 @@ window._leaveSheetMonthTx = function(d) {
   return `${th[x.getMonth()]} ${x.getFullYear() + 543}`;
 };
 
-// วางลิงก์ล่วงหน้าได้กี่วันก่อนวันที่ 1 ของเดือนนั้น (settings.leave_sheet_early_days)
-// 0 = วันที่ 1 เป็นต้นไปเท่านั้น ซึ่งเป็นค่าที่ปลอดภัยที่สุด เพราะวันที่ 1 ชีตนิ่งแล้ว
-// ตั้งมากกว่า 0 ได้ถ้ารู้ว่าชีตเดือนใหม่เสร็จก่อน · ค่ากลาง ใช้ร่วมทุกแผนก
-window._leaveSheetEarlyDays = 0;
+// เปิดให้วางลิงก์ของเดือนนั้นตั้งแต่วันที่เท่าไรของเดือนก่อนหน้า
+// (settings.leave_sheet_open_day) · 0 = ไม่เปิดล่วงหน้า วางได้ตั้งแต่วันที่ 1 ของเดือนนั้นเอง
+// เช่น 25 = ลิงก์เดือนมกรา วางได้ตั้งแต่ 25 ธันวา · ค่ากลาง ใช้ร่วมทุกแผนก
+window._leaveSheetOpenDay = 0;
 window._leaveSheetLoadEarly = async function(fresh) {
-  if (!fresh && window._leaveSheetEarlyLoaded) return window._leaveSheetEarlyDays;
+  if (!fresh && window._leaveSheetEarlyLoaded) return window._leaveSheetOpenDay;
   try {
-    const { data } = await appDB.from('settings').select('value').eq('key', 'leave_sheet_early_days').maybeSingle();
+    const { data } = await appDB.from('settings').select('value').eq('key', 'leave_sheet_open_day').maybeSingle();
     const n = parseInt(data && data.value, 10);
-    window._leaveSheetEarlyDays = (isFinite(n) && n >= 0 && n <= 28) ? n : 0;
+    window._leaveSheetOpenDay = (isFinite(n) && n >= 1 && n <= 31) ? n : 0;
   } catch (e) {}
   window._leaveSheetEarlyLoaded = true;
-  return window._leaveSheetEarlyDays;
+  return window._leaveSheetOpenDay;
 };
 
 // วันแรกที่วางลิงก์ของเดือนนั้นได้
 window._leaveSheetOpenFrom = function(d) {
   const x = d || (typeof currentCalendarDate !== 'undefined' ? currentCalendarDate : new Date);
-  return new Date(new Date(x.getFullYear(), x.getMonth(), 1).getTime()
-    - (window._leaveSheetEarlyDays || 0) * 864e5);
+  const day = window._leaveSheetOpenDay || 0;
+  if (!day) return new Date(x.getFullYear(), x.getMonth(), 1);
+  // ตั้งวันที่ 31 แต่เดือนก่อนมี 30 วัน → เอาวันสุดท้ายของเดือนก่อนแทน
+  const prevLast = new Date(x.getFullYear(), x.getMonth(), 0).getDate();
+  return new Date(x.getFullYear(), x.getMonth() - 1, Math.min(day, prevLast));
 };
 
 // ยังไม่ถึงวันเปิดให้วาง = ชีตอาจยังกรอกไม่เสร็จ หรือยังเป็นข้อมูลเดือนเก่าที่ก๊อปมา
@@ -1081,7 +1084,7 @@ window.openLeaveSheetModal = async function() {
         + `วางได้ตั้งแต่ <b style="color:var(--k-tx-strong,#e2e8f0)">${fromTx}</b> เป็นต้นไป`
         + '<br><span style="color:#94a3b8;font-size:12px">กันไว้เพราะชีตเดือนใหม่มักก๊อปจากเดือนเก่าแล้วค่อยล้าง '
         + 'ถ้าผูกตอนยังไม่ล้าง ระบบจะเอาวันหยุดเดือนเก่ามาใส่เดือนใหม่ทั้งก้อน'
-        + '<br>ปรับจำนวนวันได้ที่ปุ่มชีตของเดือนปัจจุบัน</span></div>',
+        + '<br>ปรับวันที่เปิดได้ที่ปุ่มชีตของเดือนปัจจุบัน</span></div>',
       background: 'var(--k-bg-1, #0b1120)',
       confirmButtonText: 'เข้าใจแล้ว',
       confirmButtonColor: '#475569',
@@ -1098,7 +1101,7 @@ window.openLeaveSheetModal = async function() {
   }
   const url = cfg.url;
   const hook = await window._leaveSheetHook(true);
-  const early = window._leaveSheetEarlyDays || 0;
+  const early = window._leaveSheetOpenDay || 0;
   const stHtml = await window._leaveSheetStatusHtml();
   window._leaveSheetLiveBox();                        // กล่องสถานะอัปเดตเองขณะเปิดป๊อปอัปค้างไว้
   const r = await Swal.fire({
@@ -1115,10 +1118,10 @@ window.openLeaveSheetModal = async function() {
       + `ที่ script.google.com → Deploy → New deployment → Web app · Execute as: Me · Who has access: Anyone → คัดลอก URL ที่ลงท้าย /exec</div>`
       + `<input id="lvSheetHook" class="swal2-input" style="font-size:11.5px;margin-left:0;width:100%" placeholder="https://script.google.com/macros/s/.../exec" value="${window.escapeHtml ? window.escapeHtml(hook || '') : (hook || '')}">`
       + `<div style="font-size:11.5px;line-height:1.7;color:#64748b;margin-top:9px">`
-      + `<b style="color:#94a3b8">วางลิงก์ล่วงหน้าได้กี่วันก่อนวันที่ 1</b><br>`
-      + `0 = วางได้ตั้งแต่วันที่ 1 เท่านั้น ปลอดภัยที่สุด เพราะวันที่ 1 ชีตนิ่งแล้ว<br>`
-      + `ตั้งมากกว่า 0 เมื่อชีตเดือนใหม่เสร็จก่อนสิ้นเดือน เช่น 7 = วางได้ตั้งแต่วันที่ 25 ของเดือนก่อน</div>`
-      + `<input id="lvSheetEarly" type="number" min="0" max="28" class="swal2-input" style="font-size:12px;margin-left:0;width:110px" value="${early}">`
+      + `<b style="color:#94a3b8">เปิดให้วางลิงก์เดือนถัดไป ตั้งแต่วันที่</b> (ของเดือนก่อนหน้า)<br>`
+      + `เช่นใส่ 25 → ลิงก์เดือนมกรา วางได้ตั้งแต่ 25 ธันวา<br>`
+      + `ใส่ 0 = ไม่เปิดล่วงหน้า วางได้ตั้งแต่วันที่ 1 ของเดือนนั้นเอง (ปลอดภัยที่สุด)</div>`
+      + `<input id="lvSheetEarly" type="number" min="0" max="31" class="swal2-input" style="font-size:12px;margin-left:0;width:110px" value="${early}">`
       + `</details>`
       + `<div class="lv-sheet-live">${stHtml}</div>`,
     background: 'var(--k-bg-1, #0b1120)',
@@ -1141,7 +1144,7 @@ window.openLeaveSheetModal = async function() {
         return Swal.showValidationMessage('URL ปลุกต้องเป็นของ script.google.com และลงท้าย /exec');
       }
       const e = parseInt((document.getElementById('lvSheetEarly') || {}).value, 10);
-      if (!isFinite(e) || e < 0 || e > 28) return Swal.showValidationMessage('จำนวนวันล่วงหน้าต้องเป็น 0 ถึง 28');
+      if (!isFinite(e) || e < 0 || e > 31) return Swal.showValidationMessage('วันที่ต้องเป็น 0 ถึง 31');
       return { url: v, hook: h, early: e };
     }
   });
@@ -1165,12 +1168,12 @@ window.openLeaveSheetModal = async function() {
     const rows = [ { key: key, value: r.value.url } ];
     if (changed) rows.push({ key: window._leaveSheetStatusKey(), value: JSON.stringify({ at: '', skip: 'กำลังตรวจลิงก์ — รอสักครู่' }) });
     if (r.value.hook !== hook) rows.push({ key: 'leave_sheet_hook', value: r.value.hook });
-    if (r.value.early !== early) rows.push({ key: 'leave_sheet_early_days', value: String(r.value.early) });
+    if (r.value.early !== early) rows.push({ key: 'leave_sheet_open_day', value: String(r.value.early) });
     const { error } = await appDB.from('settings').upsert(rows);
     if (error) throw error;
     window._leaveSheetCfg = window._leaveSheetParse(r.value.url);
     window._leaveSheetHookUrl = r.value.hook;
-    window._leaveSheetEarlyDays = r.value.early;
+    window._leaveSheetOpenDay = r.value.early;
     if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
     const woke = await window._leaveSheetPing();
     await window.refreshLeaveSheetBtn();
