@@ -765,6 +765,7 @@ window.toggleLeaveStatus = async function(isChecked) {
 };
 
 window.logLeaveAction = async function(action, userId, username, dateStr) {
+  window._leaveSheetMarkDirty(dateStr);
   try {
     if (typeof appDB !== 'undefined') {
       await appDB.from('leave_logs').insert({
@@ -984,18 +985,36 @@ window.refreshLeaveSheetBtn = async function() {
   } catch (e) {}
   const cfg = window._leaveSheetParse(raw);
   window._leaveSheetCfg = cfg;
-  if (bar) bar.classList.toggle('hidden', !cfg.url);        // แถบบอกทุกคนว่าเดือนนี้ตามชีต
+  // เดือนนี้ตามชีตอยู่ แต่สคริปต์เงียบไปนาน → เตือนว่าซิงก์ค้าง
+  const beat = cfg.url ? await window._leaveSheetBeatStale() : { stale: false };
+  window._leaveSheetBeat = beat;
+  if (bar) {
+    bar.classList.toggle('hidden', !cfg.url);              // แถบบอกทุกคนว่าเดือนนี้ตามชีต
+    bar.classList.toggle('stale', !!beat.stale);
+    const tx = bar.querySelector('.lv-sheetbar-tx');
+    const ic = bar.querySelector('.material-icons');
+    if (ic) ic.textContent = beat.stale ? 'sync_problem' : 'cloud_sync';
+    const ttl = bar.querySelector('b');
+    if (ttl) ttl.textContent = beat.stale ? 'ซิงก์ค้าง' : 'เดือนนี้ตามชีต';
+    if (tx) {
+      tx.textContent = beat.stale
+        ? `ตัวซิงก์ไม่ตอบสนอง${beat.at ? ' · เคาะล่าสุด ' + beat.at : ' · ไม่เคยเคาะเลย'} — ชีตกับตารางนี้อาจไม่ตรงกันอยู่`
+        : 'วันหยุดของเดือนนี้ยึดตาม Google Sheet — แก้ที่ชีตแล้วระบบตามให้เองในไม่กี่วินาที · แก้ในนี้จะถูกดึงกลับให้ตรงชีต';
+    }
+  }
   if (!b) return;
   const canMg = typeof window.leaveCanManage === 'function'
     && window.leaveCanManage(typeof currentViewDept !== 'undefined' ? currentViewDept : '');
   b.classList.toggle('hidden', !canMg);                     // ปุ่มวางลิงก์เฉพาะคนจัดการวันหยุด
   b.classList.toggle('off', !cfg.url);
+  b.classList.toggle('stale', !!(cfg.url && beat.stale));
   const t = document.getElementById('btnLeaveSheetTx');
-  if (t) t.textContent = cfg.url ? 'ชีต ✓' : (window._leaveSheetTooEarly() ? 'ชีต (รอวันที่ 1)' : 'ยังไม่มีชีต');
+  if (t) t.textContent = cfg.url ? (beat.stale ? 'ชีต ⚠' : 'ชีต ✓') : (window._leaveSheetTooEarly() ? 'ชีต (รอวันที่ 1)' : 'ยังไม่มีชีต');
 };
 
 // ผลรอบล่าสุดที่สคริปต์เขียนไว้
 window._leaveSheetStatusHtml = async function() {
+  const beat = window._leaveSheetBeat || await window._leaveSheetBeatStale();
   let st = null;
   try {
     const { data } = await appDB.from('settings').select('value').eq('key', window._leaveSheetStatusKey()).maybeSingle();
@@ -1003,19 +1022,24 @@ window._leaveSheetStatusHtml = async function() {
   } catch (e) {}
   const esc = v => window.escapeHtml ? window.escapeHtml(String(v)) : String(v);
   const box = (c, t) => `<div style="margin-top:10px;padding:8px 11px;border-radius:10px;font-size:12px;line-height:1.7;text-align:left;background:${c}1a;border:1px solid ${c}55;color:var(--k-tx2)">${t}</div>`;
+  const beatBox = beat.stale
+    ? box('#f59e0b', '<b style="color:#fde68a">ตัวซิงก์ไม่ตอบสนอง</b>'
+        + `<br><span style="color:#94a3b8">${beat.at ? 'เคาะล่าสุด ' + esc(beat.at) + ' (' + esc(beat.mins) + ' นาทีมาแล้ว)' : 'ไม่เคยเคาะเลย — อาจยังไม่ได้ติดตั้ง'}`
+        + ' · ไปดูที่ script.google.com ว่าตัวตั้งเวลายังอยู่ไหม แล้วรัน installOnce อีกครั้ง</span>')
+    : '';
   if (!st) {
-    return box('#64748b', '<b style="color:#94a3b8">ยังไม่เคยตรวจเดือนนี้</b>'
+    return beatBox + box('#64748b', '<b style="color:#94a3b8">ยังไม่เคยตรวจเดือนนี้</b>'
       + '<br><span style="color:#94a3b8">วางลิงก์แล้วรอราว 1 นาที ผลจะขึ้นตรงนี้</span>');
   }
   if (st.skip) {
-    return box('#ef4444', `<b style="color:#fca5a5">ไม่ซิงก์ให้</b> · ${esc(st.at || '')}<br>${esc(st.skip)}`);
+    return beatBox + box('#ef4444', `<b style="color:#fca5a5">ไม่ซิงก์ให้</b> · ${esc(st.at || '')}<br>${esc(st.skip)}`);
   }
   let t = `<b style="color:#86efac">ซิงก์ล่าสุด ${esc(st.at || '')}</b>`
     + `<br>เพิ่ม ${st.add || 0} · แก้ ${st.edit || 0} · ลบ ${st.del || 0} · ตรงกันแล้ว ${st.people || 0} คน`;
   if (st.tabs && st.tabs.length) t += `<br><span style="color:#94a3b8">แท็บที่อ่าน: ${esc(st.tabs.join(' · '))}</span>`;
   if (st.blank) t += `<br><span style="color:#94a3b8">แถวในชีตยังว่าง ${st.blank} คน — ไม่ลบวันหยุดของเขา</span>`;
   if (st.missing) t += `<br><span style="color:#fbbf24">หาชื่อใน K36 ไม่เจอ ${st.missing} คน${st.missing_names && st.missing_names.length ? ': ' + esc(st.missing_names.join(', ')) : ''}</span>`;
-  return box('#22c55e', t);
+  return beatBox + box('#22c55e', t);
 };
 
 window.openLeaveSheetModal = async function() {
@@ -1102,4 +1126,35 @@ window.openLeaveSheetModal = async function() {
       timer: 2600, showConfirmButton: false
     });
   } catch (e) { Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
+};
+
+// เดือนนั้นตามชีตอยู่ไหม แล้วมีคนแก้วันหยุดด้วยมือ → ปั๊มธงให้สคริปต์รู้
+// สคริปต์อ่าน settings ทุกรอบอยู่แล้ว (ถูกมาก) เห็นธงเปลี่ยนก็ตรวจเต็มรอบนั้นเลย
+// ไม่ต้องรอรอบตรวจประจำชั่วโมง → ของที่แก้มือถูกดึงกลับให้ตรงชีตในไม่เกินหนึ่งรอบ
+window._leaveSheetMarkDirty = async function(dateStr) {
+  try {
+    const d = new Date(String(dateStr || '').slice(0, 10));
+    if (isNaN(d)) return;
+    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const link = typeof window.getSettingCached === 'function'
+      ? await window.getSettingCached('leave_sheet_' + ym)
+      : null;
+    if (!link) return;                                  // เดือนนั้นไม่ได้ตามชีต ไม่ต้องปั๊ม
+    await appDB.from('settings').upsert([ { key: 'leave_sheet_dirty_' + ym, value: new Date().toISOString() } ]);
+  } catch (e) {}                                        // ปั๊มไม่ได้ก็ไม่เป็นไร รอบตรวจประจำชั่วโมงยังเก็บตก
+};
+
+// สคริปต์เคาะบอกว่ายังเดินอยู่ทุก 10 นาที (settings.leave_sheet_beat)
+// เงียบไปนานกว่านี้แปลว่ามันไม่ได้รันเลย ซึ่งเป็นกรณีที่ไม่มีเมลเตือน
+// (ตัวตั้งเวลาถูกลบ บัญชีถูกถอนสิทธิ์ ฯลฯ) → ขึ้นเตือนในหน้าเอง
+window.LEAVE_SHEET_STALE_MIN = 25;
+window._leaveSheetBeatStale = async function() {
+  try {
+    const { data } = await appDB.from('settings').select('value').eq('key', 'leave_sheet_beat').maybeSingle();
+    if (!data || !data.value) return { stale: true, at: '' };
+    const ts = new Date(data.value);
+    if (isNaN(ts)) return { stale: true, at: '' };
+    const mins = (Date.now() - ts.getTime()) / 60000;
+    return { stale: mins > window.LEAVE_SHEET_STALE_MIN, at: ts.toLocaleString('th-TH', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }), mins: Math.round(mins) };
+  } catch (e) { return { stale: false, at: '' }; }
 };
