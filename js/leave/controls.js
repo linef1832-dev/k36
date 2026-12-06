@@ -1073,6 +1073,7 @@ window.openLeaveSheetModal = async function() {
   const url = cfg.url;
   const hook = await window._leaveSheetHook(true);
   const stHtml = await window._leaveSheetStatusHtml();
+  window._leaveSheetLiveBox();                        // กล่องสถานะอัปเดตเองขณะเปิดป๊อปอัปค้างไว้
   const r = await Swal.fire({
     title: `ลิงก์ชีตวันหยุด ${mtx}`,
     html: `<div style="text-align:left;font-size:12.5px;line-height:1.7;color:var(--k-tx2)">`
@@ -1087,7 +1088,7 @@ window.openLeaveSheetModal = async function() {
       + `ที่ script.google.com → Deploy → New deployment → Web app · Execute as: Me · Who has access: Anyone → คัดลอก URL ที่ลงท้าย /exec</div>`
       + `<input id="lvSheetHook" class="swal2-input" style="font-size:11.5px;margin-left:0;width:100%" placeholder="https://script.google.com/macros/s/.../exec" value="${window.escapeHtml ? window.escapeHtml(hook || '') : (hook || '')}">`
       + `</details>`
-      + stHtml,
+      + `<div class="lv-sheet-live">${stHtml}</div>`,
     background: 'var(--k-bg-1, #0b1120)',
     showCancelButton: true,
     confirmButtonText: 'บันทึก',
@@ -1110,6 +1111,7 @@ window.openLeaveSheetModal = async function() {
       return { url: v, hook: h };
     }
   });
+  window._leaveSheetLiveStop();
   if (r.isDenied) {
     try {
       await appDB.from('settings').delete().eq('key', key);
@@ -1123,10 +1125,11 @@ window.openLeaveSheetModal = async function() {
   if (!r.isConfirmed) return;
   try {
     // ล้างสถานะเก่าก่อน ไม่ให้ผลของลิงก์เดิมค้างอยู่จนเข้าใจผิด
-    const rows = [
-      { key: key, value: r.value.url },
-      { key: window._leaveSheetStatusKey(), value: JSON.stringify({ at: '', skip: 'กำลังตรวจลิงก์ — รอสักครู่' }) }
-    ];
+    // ล้างสถานะเก่าเฉพาะตอนลิงก์เปลี่ยนจริง — ถ้าลิงก์เดิม สคริปต์จะไม่ตรวจซ้ำ
+    // (มันเห็นว่าไม่มีอะไรใหม่) คำว่า "กำลังตรวจ" ก็จะค้างทั้งที่ของเดิมถูกต้องอยู่แล้ว
+    const changed = r.value.url !== url;
+    const rows = [ { key: key, value: r.value.url } ];
+    if (changed) rows.push({ key: window._leaveSheetStatusKey(), value: JSON.stringify({ at: '', skip: 'กำลังตรวจลิงก์ — รอสักครู่' }) });
     if (r.value.hook !== hook) rows.push({ key: 'leave_sheet_hook', value: r.value.hook });
     const { error } = await appDB.from('settings').upsert(rows);
     if (error) throw error;
@@ -1135,6 +1138,7 @@ window.openLeaveSheetModal = async function() {
     if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
     const woke = await window._leaveSheetPing();
     await window.refreshLeaveSheetBtn();
+    if (changed) window._leaveSheetWatch();           // ตามผลให้เอง ไม่ต้องรอ realtime ไม่ต้อง F5
     Swal.fire({
       icon: 'success', title: 'บันทึกแล้ว',
       text: woke
@@ -1200,4 +1204,50 @@ window._leaveSheetPing = async function() {
     await fetch(u, { method: 'GET', mode: 'no-cors', cache: 'no-store', keepalive: true });
     return true;
   } catch (e) { return false; }
+};
+
+// ───── ตามผลซิงก์ให้เอง ไม่ต้องรอ realtime ไม่ต้องกด F5 ─────
+// realtime ของ settings เช็กรายการคีย์ใหม่ทุก 2 นาที จังหวะไม่พอดีก็ต้องรอ
+// หลังบันทึกลิงก์ เราจึงไล่ถามเองสั้น ๆ จนกว่าสถานะจะเปลี่ยน หรือครบเวลา
+window._leaveSheetWatch = function(sec) {
+  clearInterval(window._leaveSheetWatchT);
+  const until = Date.now() + (sec || 90) * 1000;
+  const key = window._leaveSheetStatusKey();
+  let seen = null;
+  window._leaveSheetWatchT = setInterval((async () => {
+    if (Date.now() > until) { clearInterval(window._leaveSheetWatchT); return; }
+    let cur = null;
+    try {
+      const { data } = await appDB.from('settings').select('value').eq('key', key).maybeSingle();
+      cur = data && data.value || '';
+    } catch (e) { return; }
+    if (seen === null) { seen = cur; return; }
+    if (cur === seen) return;
+    clearInterval(window._leaveSheetWatchT);
+    await window.refreshLeaveSheetBtn();
+  }), 3000);
+};
+
+// กล่องสถานะในป๊อปอัปอ่านครั้งเดียวตอนเปิด เปิดค้างไว้จะไม่เปลี่ยนตาม
+// ตัวนี้คอยเขียนทับกล่องนั้นให้ ตราบใดที่ป๊อปอัปยังเปิดอยู่
+window._leaveSheetLiveBox = function() {
+  clearInterval(window._leaveSheetBoxT);
+  let last = '';
+  window._leaveSheetBoxT = setInterval((async () => {
+    const pop = document.querySelector('.swal2-popup');
+    const anchor = document.getElementById('lvSheetUrl');
+    if (!pop || !anchor) { window._leaveSheetLiveStop(); return; }
+    const box = pop.querySelector('.lv-sheet-live');
+    if (!box) return;
+    let html = '';
+    window._leaveSheetBeat = null;                   // อ่านรอยเคาะใหม่ด้วย กล่องเหลืองจะได้หายเองเมื่อสคริปต์กลับมา
+    try { html = await window._leaveSheetStatusHtml(); } catch (e) { return; }
+    if (html === last) return;
+    last = html;
+    box.innerHTML = html;
+  }), 3000);
+};
+window._leaveSheetLiveStop = function() {
+  clearInterval(window._leaveSheetBoxT);
+  window._leaveSheetBoxT = null;
 };
