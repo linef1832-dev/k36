@@ -9,8 +9,6 @@ window.updateMonthPicker = function() {
   const m = String(currentCalendarDate.getMonth() + 1).padStart(2, '0');
   if (document.getElementById('viewMonthPicker')) document.getElementById('viewMonthPicker').value = `${y}-${m}`;
   window.updateThaiMonthDisplay();
-  window._leaveSheetCfg = undefined;
-  if (typeof window.refreshLeaveSheetBtn === 'function') window.refreshLeaveSheetBtn();
 };
 
 window.jumpToMonth = function() {
@@ -182,50 +180,8 @@ window._leaveRecheck = function(myId, uid, uname, dateStr, reason) {
   }));
 };
 
-// รหัสที่ตัวซิงก์ชีตดูแล — เดือนที่ตามชีต ห้ามแก้มือเฉพาะรหัสกลุ่มนี้
-window.LEAVE_SHEET_CODES = [ 'X', 'TX', 'KL', 'KP', 'X4', 'PN' ];
-
-window._leaveSheetBlocks = function(dateStr, action, targetUserId) {
-  const cfg = window._leaveSheetCfg;
-  if (!cfg || !cfg.url) return false;                      // เดือนนี้ไม่ได้ตามชีต
-  const codes = window.LEAVE_SHEET_CODES;
-  if (action === 'add') return codes.includes(window.activeLeaveType || 'X');
-  const rows = typeof allLeaveData !== 'undefined' ? allLeaveData : [];
-  const hit = rows.find((l => String(l.user_id) === String(targetUserId)
-    && String(l.leave_date || '').slice(0, 10) === String(dateStr).slice(0, 10)));
-  return !!hit && codes.includes(String(hit.reason || '').toUpperCase());
-};
-
-window.openLeaveSheetLink = function() {
-  const u = window._leaveSheetCfg && window._leaveSheetCfg.url;
-  if (u) window.open(u, '_blank', 'noopener');
-};
-
 window.toggleLeaveTable = async function(dateStr, action, targetUserId, targetUserName, targetUserShift) {
   const typeToSave = window.activeLeaveType || 'X';
-  // เพิ่งเปิดหน้า สถานะชีตอาจยังโหลดไม่เสร็จ — รอให้รู้ก่อนว่าเดือนนี้ตามชีตไหม
-  // ไม่งั้นกดเร็ว ๆ จะลงได้แล้วโดนตัวซิงก์ดึงกลับทีหลัง
-  if (window._leaveSheetCfg === undefined && typeof window.refreshLeaveSheetBtn === 'function') {
-    try { await window.refreshLeaveSheetBtn(); } catch (e) {}
-  }
-  if (window._leaveSheetBlocks(dateStr, action, targetUserId)) {
-    if (typeof renderLeaveTable === 'function') renderLeaveTable();
-    const r = await Swal.fire({
-      icon: 'info',
-      title: 'เดือนนี้ตามชีต',
-      html: '<div style="font-size:13px;line-height:1.75;color:#cbd5e1">แก้ที่ Google Sheet เท่านั้น ระบบจะตามให้เองภายใน 5 นาที'
-        + '<br><span style="color:#94a3b8;font-size:12px">กดลงตรงนี้จะถูกดึงกลับให้ตรงชีตอยู่ดี</span></div>',
-      background: '#0b1120',
-      showCancelButton: true,
-      confirmButtonText: 'เปิดชีต',
-      confirmButtonColor: '#16a34a',
-      cancelButtonText: 'ปิด',
-      cancelButtonColor: '#475569',
-      customClass: { popup: 'rounded-3xl border border-slate-700' }
-    });
-    if (r.isConfirmed) window.openLeaveSheetLink();
-    return;
-  }
   const _isSelf = typeof currentUser !== 'undefined' && currentUser && String(currentUser.id) === String(targetUserId);
   const _canMg = typeof window.leaveCanManage === 'function' && window.leaveCanManage(currentViewDept);
   if (!_canMg) {
@@ -964,141 +920,4 @@ window.subscribeScheduledTasksChanges = function() {
     }), 1200);
   })).subscribe();
   if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(window.scheduledTasksSubscription);
-};
-
-
-// ===================== ลิงก์ชีตวันหยุดรายเดือน =====================
-// ชีตเป็นต้นทางจริง · botlink ดึงชีตทุก 5 นาทีแล้วแก้ตารางใน K36 ให้ตรงเอง
-// หน้านี้มีหน้าที่เดียว: เก็บลิงก์ของเดือนนั้นไว้ให้บอทใช้ (settings.leave_sheet_YYYY-MM)
-window._leaveSheetKey = function(d) {
-  const x = d || (typeof currentCalendarDate !== 'undefined' ? currentCalendarDate : new Date);
-  return `leave_sheet_${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`;
-};
-
-window._leaveSheetMonthTx = function() {
-  const x = typeof currentCalendarDate !== 'undefined' ? currentCalendarDate : new Date;
-  return `${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`;
-};
-
-// ปุ่มบนแถบเครื่องมือ: เขียวคือเดือนนี้มีลิงก์แล้ว เทาคือยังไม่มี
-window._leaveSheetParse = function(raw) {
-  const v = String(raw || '').trim();
-  if (!v) return { url: '' };
-  // เผื่อค่าเก่าที่เคยเก็บเป็น JSON — อ่านเอาเฉพาะลิงก์
-  if (v[0] === '{') { try { return { url: String(JSON.parse(v).url || '') }; } catch (e) { return { url: '' }; } }
-  return { url: v };
-};
-
-window.refreshLeaveSheetBtn = async function() {
-  const b = document.getElementById('btnLeaveSheet');       // หน้าอื่นที่โหลดสคริปต์ชุดนี้ (เช่น สลับกะ) ไม่มีปุ่มนี้
-  const bar = document.getElementById('leaveSheetBar');
-  if (!b && !bar) return;
-  let raw = '';
-  try {
-    const { data } = await appDB.from('settings').select('value').eq('key', window._leaveSheetKey()).maybeSingle();
-    raw = data && data.value || '';
-  } catch (e) {}
-  const cfg = window._leaveSheetParse(raw);
-  window._leaveSheetCfg = cfg;
-  if (bar) bar.classList.toggle('hidden', !cfg.url);        // แถบเตือนขึ้นกับทุกคน
-  if (!b) return;
-  const canMg = typeof window.leaveCanManage === 'function' && window.leaveCanManage(typeof currentViewDept !== 'undefined' ? currentViewDept : '');
-  b.classList.toggle('hidden', !canMg);                     // ปุ่มวางลิงก์เฉพาะคนจัดการวันหยุด
-  b.classList.toggle('off', !cfg.url);
-  const t = document.getElementById('btnLeaveSheetTx');
-  if (t) t.textContent = cfg.url ? 'ชีต ✓' : 'ยังไม่มีชีต';
-};
-
-// สถานะรอบซิงก์ล่าสุดที่บอทเขียนไว้ (settings.leave_sheet_status_YYYY-MM)
-window._leaveSheetStatusHtml = async function() {
-  let st = null, bot = null;
-  const key = 'leave_sheet_status_' + window._leaveSheetKey().slice('leave_sheet_'.length);
-  try {
-    const { data } = await appDB.from('settings').select('key, value').in('key', [ key, 'botlink_status' ]);
-    (data || []).forEach((r => {
-      try { const v = JSON.parse(r.value); if (r.key === key) st = v; else bot = v; } catch (e) {}
-    }));
-  } catch (e) {}
-  const esc = v => window.escapeHtml ? window.escapeHtml(String(v)) : String(v);
-  const box = (c, t) => `<div style="margin-top:10px;padding:8px 11px;border-radius:10px;font-size:12px;line-height:1.7;text-align:left;background:${c}1a;border:1px solid ${c}55;color:#cbd5e1">${t}</div>`;
-  // สถานะบอท — ถ้าบอทไม่ขยับ ปัญหาไม่ได้อยู่ที่ชีตหรือลิงก์
-  let botHtml = '';
-  if (bot) {
-    const hhmm = v => { try { return new Date(v).toLocaleString('th-TH', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return String(v || ''); } };
-    const up = bot.updated ? (Date.now() - new Date(bot.updated).getTime()) / 60000 : 999;
-    const live = bot.online && up < 10;
-    botHtml = box(live ? '#22c55e' : '#ef4444',
-      `<b style="color:${live ? '#86efac' : '#fca5a5'}">บอท: ${live ? 'ออนไลน์' : 'ไม่ตอบสนอง'}</b>`
-      + `<br><span style="color:#94a3b8">อัปเดตล่าสุด ${esc(hhmm(bot.updated))} · เริ่มทำงาน ${esc(hhmm(bot.started))}${bot.build ? ' · รุ่น ' + esc(bot.build) : ''}</span>`);
-  } else {
-    botHtml = box('#ef4444', '<b style="color:#fca5a5">ไม่เจอสถานะบอท</b><br><span style="color:#94a3b8">บอทอาจไม่ได้รันอยู่</span>');
-  }
-  if (!st) return botHtml + box('#64748b', '<b style="color:#94a3b8">ยังไม่เคยซิงก์</b><br><span style="color:#94a3b8">บอทลองทุก 5 นาที · ถ้าเกิน 10 นาทีแล้วยังขึ้นแบบนี้ แปลว่าบอทยังไม่ได้รันโค้ดซิงก์</span>');
-  if (st.skip) {
-    let w = '';
-    if (st.why && st.why.length) w = `<br><span style="color:#94a3b8;font-size:11.5px">${st.why.map((x => esc(x))).join('<br>')}</span>`;
-    return botHtml + box('#ef4444', `<b style="color:#fca5a5">ซิงก์ไม่สำเร็จ</b> · ${esc(st.at || '')}<br>${esc(st.skip)}${w}`);
-  }
-  let t = `<b style="color:#86efac">ซิงก์ล่าสุด ${esc(st.at || '')}</b>`
-    + `<br>เพิ่ม ${st.add || 0} · แก้ ${st.edit || 0} · ลบ ${st.del || 0} · ตรงกันแล้ว ${st.people || 0} คน`;
-  if (st.tabs && st.tabs.length) t += `<br><span style="color:#94a3b8">แท็บที่อ่าน: ${esc(st.tabs.join(' · '))}</span>`;
-  if (st.missing) t += `<br><span style="color:#fbbf24">หาชื่อใน K36 ไม่เจอ ${st.missing} คน${st.missing_names && st.missing_names.length ? ': ' + esc(st.missing_names.join(', ')) : ''}</span>`;
-  return botHtml + box('#22c55e', t);
-};
-
-window.openLeaveSheetModal = async function() {
-  if (!(typeof window.leaveCanManage === 'function' && window.leaveCanManage(typeof currentViewDept !== 'undefined' ? currentViewDept : ''))) return;
-  const key = window._leaveSheetKey(), mtx = window._leaveSheetMonthTx();
-  let cfg = window._leaveSheetCfg;
-  if (cfg === undefined) {
-    let raw = '';
-    try { const { data } = await appDB.from('settings').select('value').eq('key', key).maybeSingle(); raw = data && data.value || ''; } catch (e) {}
-    cfg = window._leaveSheetParse(raw);
-  }
-  const url = cfg.url;
-  const stHtml = await window._leaveSheetStatusHtml();
-  const r = await Swal.fire({
-    title: `ลิงก์ชีตวันหยุด เดือน ${mtx}`,
-    html: `<div style="text-align:left;font-size:12.5px;line-height:1.7;color:#94a3b8">`
-      + `วางลิงก์ Google Sheet ของเดือนนี้ ระบบจะตามชีตให้เองทุก 5 นาที<br>`
-      + `<b style="color:#e2e8f0">วางเมื่อชีตเดือนนี้กรอกครบแล้วเท่านั้น</b> — อะไรที่ชีตไม่มี ระบบจะลบออกจาก K36<br>`
-      + `ชีตต้องเปิดให้ "ใครมีลิงก์ก็ดูได้" และชื่อแท็บต้องเป็นเดือน ${mtx}<br>`
-      + `<span style="color:#64748b">ระบบดูเฉพาะรหัส X · TX · KL · KP · X4 · PN — รหัสอื่นไม่แตะ</span></div>`
-      + `<input id="lvSheetUrl" class="swal2-input" style="font-size:12px" placeholder="https://docs.google.com/spreadsheets/d/..." value="${window.escapeHtml ? window.escapeHtml(url || '') : (url || '')}">`
-      + stHtml,
-    background: '#0b1120',
-    showCancelButton: true,
-    confirmButtonText: 'บันทึก',
-    confirmButtonColor: '#16a34a',
-    cancelButtonText: 'ปิด',
-    cancelButtonColor: '#475569',
-    showDenyButton: !!url,
-    denyButtonText: 'ลบลิงก์',
-    denyButtonColor: '#b91c1c',
-    customClass: { popup: 'rounded-3xl border border-slate-700' },
-    preConfirm: () => {
-      const v = String((document.getElementById('lvSheetUrl') || {}).value || '').trim();
-      if (!v) return Swal.showValidationMessage('ยังไม่ได้วางลิงก์');
-      if (!/\/spreadsheets\/d\/[A-Za-z0-9_-]{20,}/.test(v)) return Swal.showValidationMessage('ไม่ใช่ลิงก์ Google Sheet');
-      return v;
-    }
-  });
-  if (r.isDenied) {
-    try {
-      await appDB.from('settings').delete().eq('key', key);
-      window._leaveSheetCfg = { url: '' };
-      await window.refreshLeaveSheetBtn();
-      Swal.fire({ icon: 'success', title: 'ลบลิงก์แล้ว', text: `เดือน ${mtx} จะไม่ซิงก์กับชีตอีก`, timer: 1600, showConfirmButton: false });
-    } catch (e) { Swal.fire('ลบไม่สำเร็จ', e.message || String(e), 'error'); }
-    return;
-  }
-  if (!r.isConfirmed) return;
-  try {
-    const { error } = await appDB.from('settings').upsert([ { key: key, value: r.value } ]);
-    if (error) throw error;
-    window._leaveSheetCfg = window._leaveSheetParse(r.value);
-    if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
-    await window.refreshLeaveSheetBtn();
-    Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', text: 'ระบบจะเริ่มตามชีตภายใน 5 นาที', timer: 1800, showConfirmButton: false });
-  } catch (e) { Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
 };
