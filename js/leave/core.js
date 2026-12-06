@@ -202,6 +202,8 @@ window.switchDept = function(dept) {
   if (saveLabel) saveLabel.innerText = displayDeptName;
   let colorClass = dept === 'SPECIAL' ? 'bg-amber-500' : window.deptIsTrainer(dept) ? 'bg-indigo-600' : window.deptMode(dept) === 'od' ? 'bg-fuchsia-600' : 'bg-rose-600';
   if (label) label.className = `text-[10px] ${colorClass} px-2 rounded shadow transition-colors duration-300`;
+  // สิทธิ์วางลิงก์ชีตขึ้นกับแผนกที่ดู → ปุ่มต้องตามไปด้วย
+  if (typeof window.refreshLeaveSheetBtn === 'function') window.refreshLeaveSheetBtn();
   const btnManage = document.getElementById('btnManageNewStaff');
   if (btnManage) btnManage.classList.toggle('hidden', dept !== 'SPECIAL');
   const canManageThisDept = window.leaveCanManage(dept);
@@ -738,7 +740,10 @@ function subscribeLeaveChanges() {
 // key ที่หน้าวันหยุดใช้ (ชุดเดียวกับ loadLeaveSettings) — realtime ส่งมาเฉพาะ key เหล่านี้
 window._leaveSettingsKeys = function() {
   const suffixes = [ 'limit', 'is_open', 'lock_start', 'lock_end', ...window.getShiftIds().flatMap((id => [ window.lvStartKey(id), window.lvEndKey(id), window.lvQuotaKey(id) ])) ];
-  return [ ...new Set(window.leaveAllDepts()) ].flatMap((d => suffixes.map((x => `${d}_${x}`))));
+  const out = [ ...new Set(window.leaveAllDepts()) ].flatMap((d => suffixes.map((x => `${d}_${x}`))));
+  // ลิงก์ชีตกับผลซิงก์ของเดือนที่กำลังดู — Apps Script เขียนผลมาแล้วหน้าจอขึ้นเอง
+  if (typeof window._leaveSheetKey === 'function') out.push(window._leaveSheetKey(), window._leaveSheetStatusKey());
+  return out;
 };
 
 function subscribeSettingsChanges() {
@@ -754,6 +759,12 @@ function subscribeSettingsChanges() {
   })).subscribe();
   if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(settingsSubscription);
   window.k36SettingsSub('leave', window._leaveSettingsKeys, (async payload => {
+    const k = payload.new && payload.new.key || payload.old && payload.old.key || '';
+    if (k.indexOf('leave_sheet_') === 0) {
+      if (typeof window.refreshLeaveSheetBtn === 'function') await window.refreshLeaveSheetBtn();
+      flashRealtimeDot();
+      return;
+    }
     if (payload.new && payload.new.key && (payload.new.key.includes('_is_open') || payload.new.key.includes('_quota') || payload.new.key.includes('_limit') || payload.new.key.includes('time_') || payload.new.key.includes('lock_') || payload.new.key.includes('_start') || payload.new.key.includes('_end'))) {
       const leaveAppEl = document.getElementById('leaveApp');
       if (leaveAppEl && !leaveAppEl.classList.contains('hidden')) {
