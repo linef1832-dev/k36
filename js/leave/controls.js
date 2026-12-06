@@ -1071,6 +1071,7 @@ window.openLeaveSheetModal = async function() {
     cfg = window._leaveSheetParse(raw);
   }
   const url = cfg.url;
+  const hook = await window._leaveSheetHook(true);
   const stHtml = await window._leaveSheetStatusHtml();
   const r = await Swal.fire({
     title: `ลิงก์ชีตวันหยุด ${mtx}`,
@@ -1080,6 +1081,12 @@ window.openLeaveSheetModal = async function() {
       + `ชีตต้องเปิดให้ "ใครมีลิงก์ก็ดูได้"<br>`
       + `<span style="color:#64748b">ระบบดูเฉพาะรหัส ${window.LEAVE_SHEET_CODES.join(' · ')} — รหัสอื่นไม่แตะ</span></div>`
       + `<input id="lvSheetUrl" class="swal2-input" style="font-size:12px" placeholder="https://docs.google.com/spreadsheets/d/..." value="${window.escapeHtml ? window.escapeHtml(url || '') : (url || '')}">`
+      + `<details style="text-align:left;margin-top:6px"><summary style="cursor:pointer;font-size:12px;color:#94a3b8">URL ปลุกสคริปต์ (วางครั้งเดียว ใช้ร่วมทุกเดือน)</summary>`
+      + `<div style="font-size:11.5px;line-height:1.7;color:#64748b;margin-top:5px">`
+      + `ไม่วางก็ได้ ระบบยังตามชีตให้เองไม่เกิน 1 นาที · วางแล้วจะเหลือระดับวินาที<br>`
+      + `ที่ script.google.com → Deploy → New deployment → Web app · Execute as: Me · Who has access: Anyone → คัดลอก URL ที่ลงท้าย /exec</div>`
+      + `<input id="lvSheetHook" class="swal2-input" style="font-size:11.5px;margin-left:0;width:100%" placeholder="https://script.google.com/macros/s/.../exec" value="${window.escapeHtml ? window.escapeHtml(hook || '') : (hook || '')}">`
+      + `</details>`
       + stHtml,
     background: 'var(--k-bg-1, #0b1120)',
     showCancelButton: true,
@@ -1096,7 +1103,11 @@ window.openLeaveSheetModal = async function() {
       if (!v) return Swal.showValidationMessage('ยังไม่ได้วางลิงก์');
       if (!/\/spreadsheets\/d\/[A-Za-z0-9_-]{20,}/.test(v)) return Swal.showValidationMessage('ไม่ใช่ลิงก์ Google Sheet');
       if (window._leaveSheetTooEarly()) return Swal.showValidationMessage(`วางได้ตั้งแต่วันที่ 1 ของเดือน ${mtx}`);
-      return v;
+      const h = String((document.getElementById('lvSheetHook') || {}).value || '').trim();
+      if (h && !/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec/.test(h)) {
+        return Swal.showValidationMessage('URL ปลุกต้องเป็นของ script.google.com และลงท้าย /exec');
+      }
+      return { url: v, hook: h };
     }
   });
   if (r.isDenied) {
@@ -1112,17 +1123,23 @@ window.openLeaveSheetModal = async function() {
   if (!r.isConfirmed) return;
   try {
     // ล้างสถานะเก่าก่อน ไม่ให้ผลของลิงก์เดิมค้างอยู่จนเข้าใจผิด
-    const { error } = await appDB.from('settings').upsert([
-      { key: key, value: r.value },
-      { key: window._leaveSheetStatusKey(), value: JSON.stringify({ at: '', skip: 'กำลังตรวจลิงก์ — รอราว 1 นาที' }) }
-    ]);
+    const rows = [
+      { key: key, value: r.value.url },
+      { key: window._leaveSheetStatusKey(), value: JSON.stringify({ at: '', skip: 'กำลังตรวจลิงก์ — รอสักครู่' }) }
+    ];
+    if (r.value.hook !== hook) rows.push({ key: 'leave_sheet_hook', value: r.value.hook });
+    const { error } = await appDB.from('settings').upsert(rows);
     if (error) throw error;
-    window._leaveSheetCfg = window._leaveSheetParse(r.value);
+    window._leaveSheetCfg = window._leaveSheetParse(r.value.url);
+    window._leaveSheetHookUrl = r.value.hook;
     if (typeof window.clearSettingCache === 'function') window.clearSettingCache();
+    const woke = await window._leaveSheetPing();
     await window.refreshLeaveSheetBtn();
     Swal.fire({
       icon: 'success', title: 'บันทึกแล้ว',
-      text: 'ระบบจะตรวจว่าลิงก์เป็นชีตของเดือนนี้จริงไหม ผลขึ้นในปุ่มชีตภายใน 1 นาที',
+      text: woke
+        ? 'ปลุกสคริปต์ให้ตรวจแล้ว ผลขึ้นในปุ่มชีตในไม่กี่วินาที'
+        : 'ระบบจะตรวจว่าลิงก์เป็นชีตของเดือนนี้จริงไหม ผลขึ้นในปุ่มชีตภายใน 1 นาที',
       timer: 2600, showConfirmButton: false
     });
   } catch (e) { Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
@@ -1141,7 +1158,8 @@ window._leaveSheetMarkDirty = async function(dateStr) {
       : null;
     if (!link) return;                                  // เดือนนั้นไม่ได้ตามชีต ไม่ต้องปั๊ม
     await appDB.from('settings').upsert([ { key: 'leave_sheet_dirty_' + ym, value: new Date().toISOString() } ]);
-  } catch (e) {}                                        // ปั๊มไม่ได้ก็ไม่เป็นไร รอบตรวจประจำชั่วโมงยังเก็บตก
+    window._leaveSheetPing();                           // ปลุกให้ตรวจเดี๋ยวนี้ ไม่รอรอบ (ไม่รอผล)
+  } catch (e) {}                                        // ปั๊มไม่ได้ก็ไม่เป็นไร รอบสำรองยังเก็บตก
 };
 
 // สคริปต์เคาะบอกว่ายังเดินอยู่ทุก 10 นาที (settings.leave_sheet_beat)
@@ -1157,4 +1175,29 @@ window._leaveSheetBeatStale = async function() {
     const mins = (Date.now() - ts.getTime()) / 60000;
     return { stale: mins > window.LEAVE_SHEET_STALE_MIN, at: ts.toLocaleString('th-TH', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }), mins: Math.round(mins) };
   } catch (e) { return { stale: false, at: '' }; }
+};
+
+// URL ปลุกสคริปต์ (settings.leave_sheet_hook) — วางครั้งเดียว ใช้ร่วมทุกเดือน
+window._leaveSheetHook = async function(fresh) {
+  if (!fresh && window._leaveSheetHookUrl !== undefined) return window._leaveSheetHookUrl;
+  let v = '';
+  try {
+    const { data } = await appDB.from('settings').select('value').eq('key', 'leave_sheet_hook').maybeSingle();
+    v = String(data && data.value || '').trim();
+  } catch (e) {}
+  window._leaveSheetHookUrl = v;
+  return v;
+};
+
+// ปลุกสคริปต์ให้ตรวจเดี๋ยวนี้ ไม่ต้องรอรอบ
+// ยิงแบบไม่สนคำตอบ (no-cors) เพราะ Apps Script ไม่ได้ตั้ง CORS ให้อ่านคำตอบข้ามโดเมน
+// ผลที่ต้องการไม่ได้อยู่ในคำตอบ แต่อยู่ที่สคริปต์เขียนสถานะกลับมาแล้ว realtime ดันขึ้นหน้าจอ
+// ยิงไม่ถึงก็ไม่พัง รอบสำรองของสคริปต์ยังเก็บตกให้เหมือนเดิม
+window._leaveSheetPing = async function() {
+  try {
+    const u = await window._leaveSheetHook();
+    if (!u) return false;
+    await fetch(u, { method: 'GET', mode: 'no-cors', cache: 'no-store', keepalive: true });
+    return true;
+  } catch (e) { return false; }
 };
