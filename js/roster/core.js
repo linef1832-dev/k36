@@ -1894,24 +1894,33 @@
     return out;
     }
 
-    // แบ่ง n คนตามสัดส่วน · ทุกเว็บที่ใช้งานต้องได้อย่างน้อย 1 · เศษให้เว็บที่เสียเปรียบสุดก่อน
+    // แบ่ง n คนตามสัดส่วน — หารตามสัดส่วนเต็มจำนวนก่อน แล้วค่อยยกเว็บที่ได้ 0 ให้เป็น 1
+  // (ถ้าให้ทุกเว็บ 1 ก่อนแล้วค่อยหารที่เหลือ เว็บใหญ่จะโดนบีบ เช่น ควรได้ 4.5 แต่ได้ 3)
   function splitByShare(n, share, list) {
     const out = {};
     list.forEach((w => { out[w] = 0; }));
     if (!list.length || n <= 0) return out;
-    const floor1 = Math.min(list.length, n);
-    list.slice(0, floor1).forEach((w => { out[w] = 1; }));
-    let left = n - floor1;
     const tot = list.reduce(((a2, w) => a2 + (share[w] || 0)), 0) || 1;
-    const exact = {}, rema = [];
-    list.forEach((w => { exact[w] = left * (share[w] || 0) / tot; const f = Math.floor(exact[w]); out[w] += f; rema.push({ w: w, r: exact[w] - f }); }));
-    let used = list.reduce(((a2, w) => a2 + out[w]), 0);
-    rema.sort(((x, y) => y.r - x.r));
+    const rema = [];
+    let used = 0;
+    list.forEach((w => {
+      const exact = n * (share[w] || 0) / tot;
+      const f = Math.floor(exact);
+      out[w] = f; used += f;
+      rema.push({ w: w, r: exact - f, s: share[w] || 0 });
+    }));
+    // เศษ: ให้เว็บที่เศษเยอะสุดก่อน เท่ากันให้เว็บที่สัดส่วนใหญ่กว่า
+    rema.sort(((x, y) => (y.r - x.r) || (y.s - x.s)));
     let i = 0;
     while (used < n && rema.length) { out[rema[i % rema.length].w]++; used++; i++; }
+    // ทุกเว็บต้องมีอย่างน้อย 1 — ดึงจากเว็บที่มีมากสุดมาเติม (ถ้าคนพอ)
+    const need = list.filter((w => out[w] === 0));
+    need.forEach((w => {
+      const big = list.filter((v => out[v] > 1)).sort(((a2, b2) => out[b2] - out[a2]))[0];
+      if (big) { out[big]--; out[w] = 1; }
+    }));
     return out;
-    }
-
+  }
 
   // คำนวณจำนวนคนต่อเว็บของวันนี้แล้วบันทึก — ใช้จากปุ่มในหน้าหลักตอนคนเกิน/คนขาด
   window.rosterAutoQuota = async function(opts) {
@@ -2264,22 +2273,29 @@
   // จำนวนคนจริงของเว็บตอนนี้
   function gbCount(t) { return ((GB.roster || {})[t] || []).filter((x => !isPh(x))).length; }
 
-  // เพิ่มคนให้เว็บ t 1 คน — ดึงจากเว็บที่คนล้นที่สุดเทียบกับที่ควรได้
-  function gbPlus(t) {
+  // เว็บที่หัวหน้าปรับเองแล้ว = ล็อกไว้ ห้ามไปดึงคนออก/ยัดคนเข้า
+  // ไม่งั้นพอตั้ง Jun88 = 10 แล้วไปกด + ที่เว็บอื่น มันจะวนกลับมาดึงจาก Jun88 อีก
+  function gbPool(t, dir) {
     const T = teams();
-    const donors = T.filter((v => v !== t && gbCount(v) > 1))
-      .sort(((a, b) => (gbCount(b) - (GB.want[b] || 0)) - (gbCount(a) - (GB.want[a] || 0))));
-    for (const v of donors) if (gbMove(v, t)) { GB.want[t] = gbCount(t); GB.want[v] = gbCount(v); return true; }
+    const can = v => v !== t && (dir > 0 ? gbCount(v) > 1 : true);
+    // ล้นสุดเทียบกับที่ควรได้ก่อน (ตอนให้คน) · ขาดสุดก่อน (ตอนรับคน)
+    const score = v => dir > 0 ? gbCount(v) - (GB.want[v] || 0) : (GB.want[v] || 0) - gbCount(v);
+    const sortBy = (a, b) => score(b) - score(a);
+    const free = T.filter((v => can(v) && !GB.touched[v])).sort(sortBy);
+    const rest = T.filter((v => can(v) && GB.touched[v])).sort(sortBy);
+    return free.concat(rest);   // เว็บที่ยังไม่ถูกปรับมาก่อน แตะเว็บที่ล็อกไว้เป็นทางเลือกสุดท้าย
+  }
+
+  // เพิ่มคนให้เว็บ t 1 คน — ดึงจากเว็บที่คนล้นที่สุดและยังไม่ถูกล็อก
+  function gbPlus(t) {
+    for (const v of gbPool(t, 1)) if (gbMove(v, t)) { GB.touched[t] = 1; GB.want[t] = gbCount(t); return true; }
     return false;
   }
 
-  // ลดคนของเว็บ t 1 คน — ส่งไปเว็บที่ขาดที่สุดและเขาทำได้
+  // ลดคนของเว็บ t 1 คน — ส่งไปเว็บที่ขาดที่สุดและยังไม่ถูกล็อก
   function gbMinus(t) {
     if (gbCount(t) <= 1) return false;
-    const T = teams();
-    const recv = T.filter((v => v !== t))
-      .sort(((a, b) => ((GB.want[a] || 0) - gbCount(a)) - ((GB.want[b] || 0) - gbCount(b))));
-    for (const v of recv) if (gbMove(t, v)) { GB.want[t] = gbCount(t); GB.want[v] = gbCount(v); return true; }
+    for (const v of gbPool(t, -1)) if (gbMove(t, v)) { GB.touched[t] = 1; GB.want[t] = gbCount(t); return true; }
     return false;
   }
 
@@ -2294,6 +2310,7 @@
     teams().forEach((t => { S.quota[t] = { min: Math.max(1, GB.want[t] || 1), target: Math.max(1, GB.want[t] || 1) }; }));
     const r = buildRoster(false);
     GB.roster = r.roster; GB.stat = r.stat; GB.spare = r.spare;
+    GB.touched = {};
     teams().forEach((t => { GB.want[t] = gbCount(t); }));
     gbDraw();
   };
@@ -2315,7 +2332,7 @@
           const list = (d[t] || []).filter((x => !isPh(x)));
           const ph = (d[t] || []).length - list.length;
           return `<div class="gb-row">
-            <div class="gb-w">${esc(t)}</div>
+            <div class="gb-w">${esc(t)}${GB.touched[t] ? '<em class="gb-pin" title="คุณปรับเว็บนี้เอง — จะไม่ไปดึงคนออกจากเว็บนี้">ล็อก</em>' : ''}</div>
             <div class="gb-q"><button type="button" onclick="_gbStep('${esc(t)}',-1)">−</button><b>${list.length}</b><button type="button" onclick="_gbStep('${esc(t)}',1)">+</button></div>
             <div class="gb-names">${list.map((u => `<span class="gb-n${clash.has(t + '|' + String(u.id)) ? ' clash' : ''}">${esc(u.username)}</span>`)).join('')
               || '<span class="gb-none">ยังไม่มีคน</span>'}${ph ? `<span class="gb-ph">ขาด ${ph}</span>` : ''}</div>
@@ -2324,7 +2341,7 @@
       </div>
       ${GB.spare ? `<div class="gb-warn">มี ${GB.spare} คนยังไม่ได้ลงเว็บ — กด + ให้เว็บที่อยากเพิ่ม</div>` : ''}
       ${GB.stat && GB.stat.coupleClash ? `<div class="gb-warn">คู่อยู่ด้วยกัน ${GB.stat.coupleClash / 2} คู่ (คนไม่พอให้แยก) — ชื่อสีแดง</div>` : ''}
-      <div class="gb-note" id="gbNote">กด + − เพื่อปรับจำนวน · สลับชื่อเฉพาะเว็บที่กระทบ · เสร็จแล้วกดบันทึก</div>`;
+      <div class="gb-note" id="gbNote">กด + − เพื่อปรับจำนวน · เว็บที่ปรับแล้วติดป้าย "ล็อก" จะไม่ถูกดึงคนออก · กดสุ่มใหม่เพื่อล้างล็อก</div>`;
   }
 
   async function genPickBox() {
@@ -2391,7 +2408,7 @@
     // ยกเลิก = ร่างยังอยู่บนจอ แถบด้านบนจะโผล่ให้กดยืนยันทีหลัง
     if (S.draft) {
       const genSum = S.draft._summary || '';
-      GB = { roster: S.draft, stat: stat, spare: spare, want: {}, from: auto ? auto.from : 0 };
+      GB = { roster: S.draft, stat: stat, spare: spare, want: {}, touched: {}, from: auto ? auto.from : 0 };
       teams().forEach((t => { GB.want[t] = gbCount(t); }));
       const go = await genPickBox();
       GB = null;
