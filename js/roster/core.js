@@ -2350,28 +2350,20 @@
     gbDraw();
   };
 
-  // ขั้นที่ 1: ปรับ "จำนวนที่อยากได้" อย่างเดียว ยังไม่มีรายชื่อ
-  // คนมีเท่าเดิม → เพิ่มเว็บหนึ่ง ต้องไปหยิบจากอีกเว็บ (เว็บที่ล้นเกินส่วนแบ่งก่อน · เว็บที่ปรับเองไว้ทีหลังสุด)
+  // ขั้นที่ 1: ปรับ "จำนวนที่อยากได้" ของเว็บนั้นเว็บเดียว ไม่ไปหยิบ/ยัดให้เว็บอื่น
+  // รวมแล้วต้องเท่ากับคนที่มาวันนี้ ถึงจะกด "สุ่มรายชื่อ" ได้
+  function gbWantTotal() { return teams().reduce(((a, t) => a + (GB.want[t] || 0)), 0); }
+  function gbNeed() { return Math.max((S.active || []).length, teams().length); }   // เว็บละ 1 คนเป็นอย่างน้อย
+  function gbReady() { return useMulti() || GB.step !== 1 || gbWantTotal() === gbNeed(); }
+
   window._gbWant = function(t, d) {
     if (!GB || GB.step !== 1) return;
-    const T = teams(), cur = GB.want[t] || 0;
-    const over = v => (GB.want[v] || 0) - (GB.base[v] || 0);
-    const pri = (a, b) => (GB.touched[a] ? 1 : 0) - (GB.touched[b] ? 1 : 0);
+    const cur = GB.want[t] || 0;
     if (d > 0) {
       if (cur >= gbElig(t)) return gbNote(`มีคนที่ทำ ${t} ได้แค่ ${gbElig(t)} คน ตั้งมากกว่านี้จะเหลือเป็นช่องว่าง "ขาด"`);
-      if (!useMulti()) {
-        const donor = T.filter((v => v !== t && (GB.want[v] || 0) > 1)).sort(((a, b) => pri(a, b) || over(b) - over(a)))[0];
-        if (!donor) return gbNote('เว็บอื่นเหลือเว็บละ 1 คนแล้ว เพิ่มให้เว็บนี้อีกไม่ได้');
-        GB.want[donor] = (GB.want[donor] || 0) - 1;
-      }
       GB.want[t] = cur + 1;
     } else {
       if (cur <= 1) return gbNote(`${t} เหลือ 1 คนแล้ว ลดอีกไม่ได้`);
-      if (!useMulti()) {
-        const recv = T.filter((v => v !== t && (GB.want[v] || 0) < gbElig(v))).sort(((a, b) => pri(a, b) || over(a) - over(b)))[0];
-        if (!recv) return gbNote('ไม่มีเว็บไหนรับคนเพิ่มได้แล้ว (ติดสิทธิ์เว็บ)');
-        GB.want[recv] = (GB.want[recv] || 0) + 1;
-      }
       GB.want[t] = cur - 1;
     }
     GB.touched[t] = 1; GB.msg = '';
@@ -2454,7 +2446,8 @@
     const box = document.getElementById('gbBox');
     if (!box || !GB) return;
     const T = teams(), st1 = GB.step === 1, d = GB.roster || {};
-    const tot = st1 ? T.reduce(((a, t) => a + (GB.want[t] || 0)), 0) : T.reduce(((a, t) => a + gbCount(t)), 0);
+    const tot = st1 ? gbWantTotal() : T.reduce(((a, t) => a + gbCount(t)), 0);
+    const need = gbNeed(), diff = tot - need, ready = gbReady();
     const clash = (!st1 && coupleOn()) ? coupleClashSet(d) : new Set();
     const placed = new Set();
     if (!st1) T.forEach((t => (d[t] || []).forEach((x => { if (!isPh(x) && x.id) placed.add(String(x.id)); }))));
@@ -2467,7 +2460,7 @@
         ? `<span class="gb-elig">มีคนที่ทำเว็บนี้ได้ ${gbElig(t)} คน</span>`
         : (list.map((u => `<span class="gb-n${clash.has(t + '|' + String(u.id)) ? ' clash' : ''}" draggable="true" data-uid="${esc(String(u.id))}" data-from="${esc(t)}" onclick="_gbName('${esc(String(u.id))}','${esc(t)}')" title="จิ้มเพื่อย้าย หรือลากไปวางเว็บอื่น">${esc(u.username)}</span>`)).join('') || '<span class="gb-none">ยังไม่มีคน</span>');
       return `<div class="gb-row"${st1 ? '' : ` data-drop="${esc(t)}"`}>
-            <div class="gb-w">${esc(t)}${GB.touched[t] ? '<em class="gb-pin" title="คุณปรับเว็บนี้เอง — จะไม่ไปดึงคนออกจากเว็บนี้">ล็อก</em>' : ''}</div>
+            <div class="gb-w">${esc(t)}${GB.touched[t] ? (st1 ? '<em class="gb-pin" title="คุณปรับเว็บนี้เอง">ปรับเอง</em>' : '<em class="gb-pin" title="คุณปรับเว็บนี้เอง — จะไม่ไปดึงคนออกจากเว็บนี้">ล็อก</em>') : ''}</div>
             <div class="gb-q"><button type="button" onclick="_gbStep('${esc(t)}',-1)">−</button><b>${n}</b><button type="button" onclick="_gbStep('${esc(t)}',1)">+</button></div>
             <div class="gb-names">${cells}${ph ? `<span class="gb-ph">ขาด ${ph}</span>` : ''}</div>
           </div>`;
@@ -2491,19 +2484,33 @@
     box.innerHTML = `
       <div class="gb-top">
         <span>คนมาวันนี้ <b>${S.active.length}</b> คน</span>
-        <span class="gb-sum${useMulti() || tot === S.active.length ? '' : ' warn'}">${useMulti() ? `ช่องทั้งหมด ${tot} ช่อง` : `${st1 ? 'ตั้งไว้' : 'ลงเว็บแล้ว'} ${tot}/${S.active.length}`}</span>
+        <span class="gb-sum${useMulti() || (st1 ? ready : tot === S.active.length) ? '' : ' warn'}">${useMulti() ? `ช่องทั้งหมด ${tot} ช่อง` : st1 ? `ตั้งไว้ ${tot}/${need}` : `ลงเว็บแล้ว ${tot}/${S.active.length}`}</span>
         ${GB.from ? `<span class="gb-src">คำนวณจากตารางจริง ${GB.from} วันหลังสุด</span>` : '<span class="gb-src">ยังไม่มีตารางย้อนหลัง — แบ่งเท่า ๆ กัน</span>'}
       </div>
       ${pick}
       <div class="gb-rows">${rows}</div>
-      ${st1 && !useMulti() && tot > S.active.length ? `<div class="gb-warn">ตั้งไว้รวม ${tot} คน แต่วันนี้มีคนมา ${S.active.length} คน — เว็บละ 1 คนเป็นอย่างน้อย เลยจะเหลือช่องว่าง ${tot - S.active.length} ช่อง (ปิดเว็บที่ไม่ใช้ได้ที่ปุ่ม "เว็บที่ใช้")</div>` : ''}
+      ${st1 && !useMulti() && !ready ? `<div class="gb-warn">${diff > 0
+        ? `ตั้งไว้เกินมา <b>${diff} คน</b> — ลดเว็บไหนก็ได้อีก ${diff} คน ถึงจะกด "สุ่มรายชื่อ" ได้`
+        : `ยังขาดอีก <b>${-diff} คน</b> — เพิ่มให้เว็บไหนก็ได้อีก ${-diff} คน ถึงจะกด "สุ่มรายชื่อ" ได้`}</div>` : ''}
+      ${st1 && !useMulti() && ready && need > S.active.length ? `<div class="gb-warn">วันนี้มีคนมา ${S.active.length} คน แต่เปิดใช้ ${T.length} เว็บ (เว็บละ 1 คนเป็นอย่างน้อย) — จะเหลือช่องว่าง ${need - S.active.length} ช่อง · ปิดเว็บที่ไม่ใช้ได้ที่ปุ่ม "เว็บที่ใช้"</div>` : ''}
       ${!st1 && spare.length ? `<div class="gb-warn">${spare.length} คนยังไม่ได้ลงเว็บ: ${spare.slice(0, 8).map((u => `<span class="gb-n free" draggable="true" data-uid="${esc(String(u.id))}" data-from="" onclick="_gbName('${esc(String(u.id))}','')">${esc(u.username)}</span>`)).join('')}${spare.length > 8 ? ' …' : ''} — ลากไปวางเว็บที่ต้องการได้</div>` : ''}
       ${!st1 && GB.stat && GB.stat.coupleClash ? `<div class="gb-warn">คู่อยู่ด้วยกัน ${GB.stat.coupleClash / 2} คู่ (คนไม่พอให้แยก) — ชื่อสีแดง</div>` : ''}
       ${st1 ? '' : `<div class="gb-zones"><div class="gb-zone" data-drop="__off__"><span class="material-icons">logout</span>ลากมาที่นี่ = เอาออกจากเว็บ</div><div class="gb-zone away" data-drop="__away__"><span class="material-icons">event_busy</span>ลากมาที่นี่ = วันนี้ไม่มาทำงาน</div></div>`}
       <div class="gb-note" id="gbNote">${esc(GB.msg || (st1
-        ? 'กด + − ตั้งจำนวนคนที่ต้องการต่อเว็บก่อน แล้วค่อยกด "สุ่มรายชื่อ"'
+        ? 'กด + − ตั้งจำนวนคนที่ต้องการต่อเว็บ (ปรับเว็บไหนก็ขยับแค่เว็บนั้น) · รวมให้เท่ากับคนที่มาแล้วกด "สุ่มรายชื่อ"'
         : 'จิ้มชื่อเพื่อย้าย หรือลากชื่อไปวางเว็บอื่น · ลากลงแถบล่างเพื่อเอาออก/เปลี่ยนเป็นไม่มาทำงาน'))}</div>
       ${st1 ? '' : '<div class="gb-back"><button type="button" onclick="_gbBack()">← กลับไปแก้จำนวนคน</button></div>'}`;
+    box.dataset.ready = ready ? '1' : '0';
+    // ตั้งจำนวนไม่ครบ = กด "สุ่มรายชื่อ" ไม่ได้
+    try {
+      const b = (typeof Swal !== 'undefined' && Swal.getConfirmButton) ? Swal.getConfirmButton() : null;
+      if (b) {
+        b.disabled = !ready;
+        b.style.opacity = ready ? '' : '.45';
+        b.style.cursor = ready ? '' : 'not-allowed';
+        b.title = ready ? '' : `ตั้งจำนวนให้รวมเท่ากับ ${gbNeed()} คนก่อน`;
+      }
+    } catch (e) {}
   }
 
   // สร้างบรรทัดสรุปของร่าง (โชว์เหนือตาราง)
@@ -2581,7 +2588,10 @@
       return await genPickBox();
     }
     if (r.isDenied) { await gbRoll(); return await genPickBox(); }
-    if (r.isConfirmed && GB.step === 1) { await gbRoll(); return await genPickBox(); }
+    if (r.isConfirmed && GB.step === 1) {
+      if (!gbReady()) { GB.msg = `ตั้งจำนวนให้รวมเท่ากับ ${gbNeed()} คนก่อน (ตอนนี้ ${gbWantTotal()} คน)`; return await genPickBox(); }
+      await gbRoll(); return await genPickBox();
+    }
     return !!r.isConfirmed;
   }
 
@@ -2616,9 +2626,9 @@
     }
     GB = { step: 1, roster: null, stat: null, spare: 0, want: {}, base: {}, touched: {}, pick: null, act: null, msg: '', from: auto ? auto.from : 0 };
     T.forEach((t => { const n = Math.max(1, ((S.quota[t] || {}).target) || 1); GB.want[t] = n; GB.base[t] = n; }));
-    const go = await genPickBox();
-    const made = !!(GB && GB.roster);
-    GB = null;
+    let go = false, made = false;
+    try { go = await genPickBox(); made = !!(GB && GB.roster); }
+    finally { GB = null; }   // พังกลางทางก็ต้องปลดล็อก ไม่งั้น autosave ถูกปิดค้างทั้งหน้า
     if (go && made && S.draft) {
       // ไม่เขียนทับค่ากลางของทั้งกะ — ตัวเลขที่ปรับเป็นของวันนั้นเท่านั้น
       T.forEach((t => { const n = (S.draft[t] || []).filter((x => !isPh(x))).length; S.quota[t] = { min: Math.max(1, n), target: Math.max(1, n) }; }));
@@ -2912,6 +2922,24 @@
     if (btn) { btn.disabled = clash.length > 0; btn.style.opacity = clash.length ? .45 : 1; }
   }
 
+  let BFX_HARD = false;
+
+  // บันทึกไม่ผ่านเพราะเวลาพักชน — ห้ามปล่อยเงียบ ไม่งั้นหน้าจอโชว์ของที่ยังไม่ได้บันทึก
+  // (เคยกดยกเลิกกล่องเวลาพักแล้วเงียบไปเฉย ๆ พอโหลดใหม่ของที่ย้ายก็เด้งกลับที่เดิม)
+  async function saveStopped(lines) {
+    const hard = BFX_HARD; BFX_HARD = false;
+    setSaveMark('dirty');
+    const r = await Swal.fire({
+      icon: 'warning', title: 'ยังไม่ได้บันทึก — เวลาพักยังชนอยู่',
+      html: `<div style="text-align:left;font-size:12.5px;line-height:1.8;color:var(--k-tx2)">สิ่งที่เพิ่งแก้ <b style="color:var(--k-amber-tx)">ยังไม่ได้บันทึกลงระบบ</b> ถ้ารีเฟรชหน้าจะกลับไปเป็นของเดิม${hard ? '<br>ตอนนี้ไม่มีรอบพักว่างให้ย้ายเลย ต้องย้ายเวลาพักของคนอื่นในเว็บนั้นก่อน' : ''}<div style="margin-top:7px;color:var(--k-tx3)">${(lines || []).slice(0, 8).map((x => '• ' + esc(x))).join('<br>')}</div></div>`,
+      showCancelButton: true,
+      confirmButtonText: 'เก็บไว้ก่อน เดี๋ยวไปแก้เวลาพัก', cancelButtonText: 'คืนค่าเดิม (ยกเลิกที่เพิ่งแก้)',
+      confirmButtonColor: '#b8901f', cancelButtonColor: '#475569'
+    });
+    if (r && r.isConfirmed) return;        // เก็บร่างไว้ · มีป้าย "ยังไม่ได้บันทึก" ค้างให้เห็นตลอด
+    S.draft = null; setSaveMark('none'); render();   // คืนค่าเดิม ให้หน้าจอตรงกับที่บันทึกไว้จริง
+  }
+
   async function openBreakFixBox(clean, pm, lines) {
     BFX = {
       clean: clean, pm: pm, pending: {}, who: '', row: null,
@@ -2919,11 +2947,7 @@
       cov: typeof window.buildCoverageMap === 'function'
         ? window.buildCoverageMap(clean, window.normDept ? window.normDept(S.dept) : S.dept, S.shift) : null
     };
-    if (!bfxClashes().length) {
-      await Swal.fire({ icon: 'error', title: 'บันทึกไม่ได้ — เวลาพักเกินโควตาตามหน้าที่ใหม่',
-        html: `<div style="text-align:left;font-size:13px;line-height:1.8">${(lines || []).slice(0, 12).map((x => '• ' + esc(x))).join('<br>')}</div>` });
-      return false;
-    }
+    if (!bfxClashes().length) { BFX_HARD = true; return false; }   // ไม่มีรอบไหนย้ายได้เลย
     const res = await Swal.fire({
       title: 'เวลาพักชนกัน — เลือกเวลาใหม่ให้ได้เลย', width: 660,
       html: '<div id="bfxBox" class="bfx"></div>',
@@ -3080,7 +3104,7 @@
     teams().forEach((t => {
       clean[t] = (S.draft[t] || []).map((u => isPh(u) ? { username: PH, id: null, secondary_team: null } : Object.assign({ id: u.id, username: u.username, secondary_team: u.secondary_team || null, assigned_by: u.assigned_by || (me() && me().username) || '' }, u.group_cover ? { group_cover: true } : {})));
     }));
-    if (opts.confirm && !await saveConfirmBox(clean)) return;   // สรุปให้ดูก่อนว่าจะเปลี่ยนอะไรบ้าง
+    if (opts.confirm && !await saveConfirmBox(clean)) { setSaveMark('dirty'); return; }   // สรุปให้ดูก่อนว่าจะเปลี่ยนอะไรบ้าง
     // เช็คว่าตารางใหม่ทำให้ "คู่หลัก–รองพักพร้อมกัน" ไหม (ดึงเวลาพักสดก่อนเช็กทุกครั้ง)
     // วนได้หลายรอบ เพราะหัวหน้าย้ายเวลาพักเสร็จแล้วต้องตรวจซ้ำด้วยข้อมูลสด
     for (let _pass = 0; _pass < 6; _pass++) {
@@ -3130,7 +3154,7 @@
           // เดิมเป็นทางตัน ต้องไปบอกพนักงานให้ลงใหม่เอง
           // ตอนนี้ให้หัวหน้าเลือกเวลาใหม่ให้ได้เลย โดยคิดรอบที่ว่างจาก "ตารางใหม่" ที่กำลังจะบันทึก
           const moved = await openBreakFixBox(clean, pm, lines);
-          if (!moved) return;
+          if (!moved) { await saveStopped(lines); return; }
           _recheck = true;   // ย้ายแล้ว วนกลับไปตรวจใหม่ด้วยข้อมูลสด
         }
       }
@@ -3351,9 +3375,11 @@
     const el = $('rosterSaveMark');
     if (!el) return;
     const t = new Date(), hh = String(t.getHours()).padStart(2, '0'), mm = String(t.getMinutes()).padStart(2, '0');
-    el.classList.remove('hidden', 'saving', 'err');
+    el.classList.remove('hidden', 'saving', 'err', 'dirty');
+    if (state === 'none') { el.classList.add('hidden'); el.innerHTML = ''; return; }
     if (state === 'saving') { el.classList.add('saving'); el.innerHTML = '<span class="material-icons">sync</span>กำลังบันทึก…'; }
     else if (state === 'err') { el.classList.add('err'); el.innerHTML = '<span class="material-icons">error_outline</span>บันทึกไม่สำเร็จ'; }
+    else if (state === 'dirty') { el.classList.add('dirty'); el.innerHTML = '<span class="material-icons">report_problem</span>ยังไม่ได้บันทึก — รีเฟรชแล้วจะหาย'; }
     else el.innerHTML = `<span class="material-icons">cloud_done</span>บันทึกแล้ว ${hh}:${mm}`;
   }
 
