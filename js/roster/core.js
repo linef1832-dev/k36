@@ -164,12 +164,14 @@
   // ห้อง Discord ที่แท็บนี้จัดเว็บลงห้องเอง (ตั้งค่า → ห้อง Discord) → กลุ่มเว็บที่อยู่ห้องเดียวกัน
   // ตารางที่บันทึกแล้ว = ห้องที่บันทึกไว้ · ร่าง/ระหว่างสุ่ม = คำนวณจากจำนวนคนต่อเว็บ (สูตรเดียวกับตอนบันทึก)
   // ใช้กับกฎคู่แฟน: คู่แฟนอยู่คนละเว็บ แต่เว็บรวมอยู่ห้องเดียวกัน ก็ถือว่าชน
-  const ROOM_COUPLE_DEPTS = [ 'AM' ];   // แผนกที่กฎคู่แฟนดูห้อง Discord ด้วย (แผนกอื่น = เว็บเดียวกัน/กลุ่มเว็บร่วมเท่านั้น)
+  const ROOM_COUPLE_DEPTS = [ 'AM', 'AMQL' ];   // แผนกที่กฎคู่แฟนดูห้อง Discord ด้วย (แผนกอื่น = เว็บเดียวกัน/กลุ่มเว็บร่วมเท่านั้น)
+  // ห้องที่ตั้งเองเก็บตามตระกูลแผนก — ผู้สอน AM (AMQL) นั่งห้อง Discord เดียวกับ AM จึงใช้ห้องชุดของ AM
+  const coupleRoomDept = dept => (typeof window.deptFamily === 'function' ? window.deptFamily(dept) : dept) || dept;
   function roomGroupsOf(roster) {
     if (!ROOM_COUPLE_DEPTS.includes(S.dept) || !roster) return [];
-    const T0 = teams();
     // ตั้งห้องเองไว้ (ตั้งค่า → ห้อง Discord → ห้องสำหรับกฎคู่แฟน) = ใช้อันนี้ ไม่ต้องเปิดจัดห้องอัตโนมัติ
-    if ((S.coupleRooms || []).length) return S.coupleRooms.map((g => g.filter((w => T0.includes(w))))).filter((g => g.length > 1));
+    // ไม่ตัดเว็บที่แท็บนี้ไม่ได้แสดงทิ้ง — คู่ที่อยู่อีกแท็บ (AM ↔ ผู้สอน AM) อาจนั่งเว็บนั้นในห้องเดียวกัน
+    if ((S.coupleRooms || []).length) return S.coupleRooms.filter((g => g.length > 1));
     if (!useRooms()) return [];
     const rm = (roster === S.saved && !S.draft && S.rooms && Object.keys(S.rooms).length) ? S.rooms : assignRooms(roster, roomNames());
     const byRoom = {};
@@ -658,7 +660,7 @@
     if (workdayMode() && gw && typeof gw === 'object') Object.keys(gw).forEach((w => { const v = parseInt(gw[w]); if (!isNaN(v) && v >= 0) S.gapWeb[w] = Math.min(30, v); }));
     // ห้อง Discord ที่ตั้งเองสำหรับกฎคู่แฟน (ตั้งค่า → ห้อง Discord) ของแผนก/กะนี้
     S.coupleRooms = [];
-    { const cr = parse(row('duty_couple_rooms'), {}); const g = cr && cr[S.dept] && cr[S.dept][S.shift];
+    { const cr = parse(row('duty_couple_rooms'), {}); const rd = coupleRoomDept(S.dept); const g = cr && cr[rd] && cr[rd][S.shift];
       if (Array.isArray(g)) S.coupleRooms = g.filter((x => Array.isArray(x))).map((x => x.map(String))); }
     S.quota = normalizeQuota(parse(row(quotaKey()), null));
     try { const mk = typeof window.dutyMultiSupKey === 'function' ? window.dutyMultiSupKey(S.dept, S.date, S.shift) : ''; const mr = mk ? row(mk) : null; S.sups = mr && mr.value ? JSON.parse(mr.value) || {} : {}; } catch (e) { S.sups = {}; }
@@ -1624,6 +1626,12 @@
     const crList = () => { const d = D.coupleRooms[D.cfg] = D.coupleRooms[D.cfg] || {}; return (d[D.crShift] = Array.isArray(d[D.crShift]) ? d[D.crShift] : []); };
     const coupleRoomsHtml = () => {
       if (!ROOM_COUPLE_DEPTS.includes(D.cfg)) return '';
+      const rd = coupleRoomDept(D.cfg);
+      if (rd !== D.cfg) return `<div class="card">
+          <div class="ic"><span class="material-icons">favorite</span></div>
+          <div class="bd"><div class="ttl">ห้อง Discord สำหรับกฎคู่แฟน</div>
+            <div class="desc">แท็บนี้ใช้ห้องชุดเดียวกับแท็บ ${esc(rd)} (นั่งห้อง Discord เดียวกัน) — ตั้ง/แก้ห้องได้ที่แท็บ ${esc(rd)} · คู่แฟนข้ามแท็บจะไม่ถูกจัดให้อยู่ห้องเดียวกัน</div></div>
+        </div>`;
       const cw = webs.filter((w => !hideOf(D.cfg).includes(w)));
       const rooms = crList();
       const where = {}; rooms.forEach(((g, i) => g.forEach((w => { where[w] = i; }))));
