@@ -2549,6 +2549,78 @@
     return true;
   }
 
+  // ───── กล่องสรุปก่อนบันทึก — เทียบร่างกับตารางที่บันทึกไว้ ─────
+  function saveDiff(clean) {
+    const webOf = ro => {
+      const m = {};
+      teams().forEach((t => (ro && ro[t] || []).forEach((u => {
+        if (isPh(u) || !u.username) return;
+        const k = u.username;
+        m[k] = m[k] || { main: [], sec: null };
+        if (m[k].main.indexOf(t) < 0) m[k].main.push(t);
+        if (u.secondary_team) m[k].sec = u.secondary_team;
+      }))));
+      return m;
+    };
+    const A = webOf(S.saved), B = webOf(clean);
+    const names = [ ...new Set(Object.keys(A).concat(Object.keys(B))) ].sort();
+    const moved = [], added = [], gone = [], secCh = [];
+    names.forEach((n => {
+      const a = A[n], b = B[n];
+      const am = a ? a.main.join(' + ') : '', bm = b ? b.main.join(' + ') : '';
+      if (!a && b) added.push({ n: n, to: bm });
+      else if (a && !b) gone.push({ n: n, from: am });
+      else if (am !== bm) moved.push({ n: n, from: am, to: bm });
+      if (a && b && (a.sec || '') !== (b.sec || '')) secCh.push({ n: n, from: a.sec || '—', to: b.sec || '—' });
+    }));
+    const over = [], short = [];
+    teams().forEach((t => {
+      const n = (clean[t] || []).filter((u => !isPh(u))).length;
+      const q = S.quota[t] || {};
+      const ph = (clean[t] || []).filter(isPh).length;
+      if (q.target && n > q.target) over.push(`${t} ${n}/${q.target}`);
+      if (ph) short.push(`${t} ขาด ${ph}`);
+    }));
+    return { moved: moved, added: added, gone: gone, secCh: secCh, over: over, short: short,
+      total: moved.length + added.length + gone.length + secCh.length };
+  }
+
+  async function saveConfirmBox(clean) {
+    const d = saveDiff(clean);
+    const first = !S.saved || !teams().some((t => (S.saved[t] || []).some((u => !isPh(u)))));
+    const row = (label, color, list, fn) => list.length
+      ? `<div class="sfc-h" style="color:${color}">${label} <b>${list.length}</b> คน</div>
+         <div class="sfc-list">${list.map(fn).join('')}</div>` : '';
+    const arrow = (a, b) => `<span class="sfc-a">${esc(a || '—')}</span><span class="sfc-ar">→</span><span class="sfc-b">${esc(b || '—')}</span>`;
+    const body = first
+      ? `<div class="sfc-h" style="color:var(--k-green-tx)">จัดเวรใหม่ทั้งหมด <b>${teams().reduce(((s2, t) => s2 + (clean[t] || []).filter((u => !isPh(u))).length), 0)}</b> คน</div>`
+      : d.total === 0
+        ? `<div class="sfc-none">ไม่มีอะไรเปลี่ยนจากที่บันทึกไว้</div>`
+        : row('ย้ายเว็บ', 'var(--k-tx)', d.moved, (x => `<div class="sfc-r"><b>${esc(x.n)}</b>${arrow(x.from, x.to)}</div>`))
+          + row('เพิ่มเข้าเวร', 'var(--k-green-tx)', d.added, (x => `<div class="sfc-r"><b>${esc(x.n)}</b>${arrow('', x.to)}</div>`))
+          + row('เอาออกจากเวร', 'var(--k-red-tx)', d.gone, (x => `<div class="sfc-r"><b>${esc(x.n)}</b>${arrow(x.from, '')}</div>`))
+          + row('หน้าที่รองเปลี่ยน', 'var(--k-tx2)', d.secCh, (x => `<div class="sfc-r"><b>${esc(x.n)}</b>${arrow(x.from, x.to)}</div>`));
+    const warn = (d.over.length ? `<div class="sfc-w">เว็บที่เกินจำนวนที่ตั้งไว้: ${esc(d.over.join(' · '))}</div>` : '')
+      + (d.short.length ? `<div class="sfc-w">ยังขาดคน: ${esc(d.short.join(' · '))}</div>` : '');
+    const after = [];
+    if (useRooms()) after.push('แบ่งห้อง Discord');
+    const tb = currentTab();
+    if (tb && tb.special !== false && tb.specialAuto !== false) after.push('เติมหน้าที่พิเศษที่ขาด');
+    if (typeof window.rsSupAfterRosterSave === 'function') after.push('จัดช่วงซัพพอร์ตข้ามเว็บ');
+    const r = await Swal.fire({
+      title: 'ยืนยันบันทึกตาราง', width: 560,
+      html: `<div class="sfc">
+        <div class="sfc-top">${esc(fmtDate(S.date))} · ${esc(S.shift)} · ${esc(S.dept)}</div>
+        ${body}${warn}
+        ${after.length ? `<div class="sfc-after">หลังบันทึกจะจัดต่อให้: ${esc(after.join(' · '))}</div>` : ''}
+        <div class="sfc-after">ตารางเดิมถูกสำรองไว้ กู้คืนได้จากปุ่ม "กู้คืนหน้าที่"</div>
+      </div>`,
+      showCancelButton: true, confirmButtonText: 'บันทึกเลย', cancelButtonText: 'กลับไปแก้',
+      confirmButtonColor: '#16a34a', focusConfirm: true
+    });
+    return r.isConfirmed;
+  }
+
   window.rosterSaveDraft = async function() {
     if (!S.draft || !window.rosterIsAdmin()) return;
     const key = rosterKey();
@@ -2557,6 +2629,7 @@
     teams().forEach((t => {
       clean[t] = (S.draft[t] || []).map((u => isPh(u) ? { username: PH, id: null, secondary_team: null } : Object.assign({ id: u.id, username: u.username, secondary_team: u.secondary_team || null, assigned_by: u.assigned_by || (me() && me().username) || '' }, u.group_cover ? { group_cover: true } : {})));
     }));
+    if (!await saveConfirmBox(clean)) return;   // สรุปให้ดูก่อนว่าจะเปลี่ยนอะไรบ้าง
     // เช็คว่าตารางใหม่ทำให้ "คู่หลัก–รองพักพร้อมกัน" ไหม (ดึงเวลาพักสดก่อนเช็กทุกครั้ง)
     // วนได้หลายรอบ เพราะหัวหน้าย้ายเวลาพักเสร็จแล้วต้องตรวจซ้ำด้วยข้อมูลสด
     for (let _pass = 0; _pass < 6; _pass++) {
