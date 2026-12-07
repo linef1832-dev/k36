@@ -1868,6 +1868,21 @@
     return { want: want, spare: left };
   }
 
+  // เทียบสองคนว่าใครควรได้เว็บนี้ก่อนในแง่การวนเว็บ — ติดกฎเว้นซ้ำไว้ท้ายสุด
+  // จากนั้นห่างจากครั้งล่าสุดนานสุดก่อน (ไม่เคยทำเลย = ดีที่สุด)
+  // แยกออกมาเพราะมีหลายรอบที่ต้องเลือกคน ไม่ใช่แค่รอบแจกหลัก
+  function rotCmp(team) {
+    return (ia, ib) => {
+      const a = daysAgo(ia, team), b = daysAgo(ib, team);
+      const aBad = (a !== Infinity && a <= S.gap) ? 1 : 0, bBad = (b !== Infinity && b <= S.gap) ? 1 : 0;
+      if (aBad !== bBad) return aBad - bBad;
+      if (a === b) return 0;
+      if (a === Infinity) return -1;
+      if (b === Infinity) return 1;
+      return b - a;
+    };
+  }
+
   function pickFor(team, candidates) {
     const scored = candidates.map((u => ({
       u: u,
@@ -1888,6 +1903,59 @@
       return Math.random() - .5;
     }));
     return scored[0] ? scored[0].u : null;
+  }
+
+  // ───── รอบซ่อมการวนเว็บ (ท้ายสุด) ─────
+  // การแจกคนทำทีละเว็บ เว็บแรก ๆ ได้เลือกก่อน เว็บท้าย ๆ จึงอาจเหลือแต่คนที่เพิ่งทำ
+  // รอบนี้มองทั้งตารางแล้วสลับคู่ที่สลับแล้ว "คนติดเว้นซ้ำน้อยลงจริง" เท่านั้น
+  // ไม่ย้ายคนที่ถูกล็อก · ไม่ย้ายเข้าเว็บที่ไม่มีสิทธิ์ · ห้ามทำให้คู่แฟนชนกันมากขึ้น
+  function rotRepair(result) {
+    if (!S.gap) return 0;
+    const T = teams();
+    const bad = (uid, t) => { const a = daysAgo(uid, t); return (a !== Infinity && a <= S.gap) ? 1 : 0; };
+    const inWeb = (t, uid) => (result[t] || []).some((x => !isPh(x) && x.id && String(x.id) === String(uid)));
+    let fixed = 0;
+    for (let round = 0; round < 4; round++) {
+      let moved = false;
+      for (const t of T) {
+        const rt = result[t] || [];
+        for (let i = 0; i < rt.length; i++) {
+          const x = rt[i];
+          if (isPh(x) || !x.id || lockedWebOf(x.id) === t) continue;
+          if (!bad(x.id, t)) continue;                       // คนนี้ไม่ติดอะไร ไม่ต้องยุ่ง
+          let done = false;
+          for (const v of T) {
+            if (v === t || done) continue;
+            const rv = result[v] || [];
+            for (let j = 0; j < rv.length; j++) {
+              const y = rv[j];
+              if (isPh(y) || !y.id || lockedWebOf(y.id) === v) continue;
+              if (String(y.id) === String(x.id)) continue;
+              if (!canDo(x.id, v) || !canDo(y.id, t)) continue;   // ต้องมีสิทธิ์จริงทั้งคู่
+              if (inWeb(v, x.id) || inWeb(t, y.id)) continue;     // กันคนซ้ำเว็บเดียวกัน
+              const before = bad(x.id, t) + bad(y.id, v);
+              const after = bad(x.id, v) + bad(y.id, t);
+              if (after >= before) continue;                       // ต้องดีขึ้นจริงเท่านั้น
+              const clashBefore = coupleOn() ? coupleClashSet(result).size : 0;
+              const sx = { id: x.id, username: x.username, secondary_team: x.secondary_team || null };
+              const sy = { id: y.id, username: y.username, secondary_team: y.secondary_team || null };
+              x.id = sy.id; x.username = sy.username; x.secondary_team = sy.secondary_team;
+              y.id = sx.id; y.username = sx.username; y.secondary_team = sx.secondary_team;
+              x.group_cover = false; y.group_cover = false; x._new = true; y._new = true;
+              const clashAfter = coupleOn() ? coupleClashSet(result).size : 0;
+              if (clashAfter > clashBefore) {                       // คู่แฟนแย่ลง — ย้อนกลับ
+                x.id = sx.id; x.username = sx.username; x.secondary_team = sx.secondary_team;
+                y.id = sy.id; y.username = sy.username; y.secondary_team = sy.secondary_team;
+                continue;
+              }
+              fixed++; moved = true; done = true; break;
+            }
+          }
+        }
+      }
+      if (!moved) break;
+    }
+    return fixed;
   }
 
   function buildRoster(keepExisting) {
@@ -1968,8 +2036,12 @@
             if (direct.length) { endWeb = cur; endUser = pickFor(cur, direct); break; }
             for (const v of order) {
               if (v in prev) continue;
-              const q = result[v].find((x => !isPh(x) && x.id && canDo(x.id, cur) && !coupleBlocked(result, cur, x.id, CG)))
-                || result[v].find((x => !isPh(x) && x.id && canDo(x.id, cur)));
+              // เดิมใช้ find() คือหยิบคนแรกที่เจอ ไม่สนว่าเพิ่งทำเว็บนี้เมื่อวานหรือเปล่า
+              // ทำให้คนที่ทำเมื่อวานถูกดึงกลับมาทั้งที่มีคนทำไป 3 วันแล้วยืนอยู่ข้าง ๆ
+              const movable = result[v].filter((x => !isPh(x) && x.id && canDo(x.id, cur)));
+              if (!movable.length) continue;
+              const free = movable.filter((x => !coupleBlocked(result, cur, x.id, CG)));
+              const q = pickFor(cur, free.length ? free : movable);
               if (!q) continue;
               prev[v] = { from: cur, user: q };
               queue.push(v);
@@ -2031,7 +2103,9 @@
           if (!cands.length) break;
           const okc = cands.filter((c => !coupleBlocked(result, t, c.id, CG)));
           if (okc.length) cands.length = 0, Array.prototype.push.apply(cands, okc);
-          cands.sort(((a, b) => heldOf(a.id) - heldOf(b.id) || (daysAgo(b.id, t) === Infinity ? 1 : daysAgo(b.id, t)) - (daysAgo(a.id, t) === Infinity ? 1e9 : daysAgo(a.id, t))));
+          // เดิมตัวเทียบนี้มองคนที่ "ไม่เคยทำเว็บนี้" คนละค่ากันแล้วแต่ว่าอยู่ซ้ายหรือขวา (1 กับ 1e9)
+          // และไม่สนกฎเว้นซ้ำเลย · เปลี่ยนมาใช้ตัวเทียบกลางตัวเดียวกับรอบอื่น
+          cands.sort(((a, b) => heldOf(a.id) - heldOf(b.id) || rotCmp(t)(a.id, b.id) || Math.random() - .5));
           const c = cands[0];
           const slot = result[t].findIndex(isPh);
           const entry = { id: c.id, username: c.username, secondary_team: null, assigned_by: me() && me().username || '', group_cover: true, _new: true };
@@ -2063,6 +2137,7 @@
     }
     stat.locked = lockN;
     stat.coupleFixed = coupleRepair(result);
+    stat.rotFixed = rotRepair(result);
     stat.coupleClash = coupleOn() ? coupleClashSet(result).size : 0;
     return { roster: result, stat: stat, spare: pool.length };
   }
@@ -2094,6 +2169,17 @@
     if (stat.noAccess) parts.push(`<span style="color:var(--k-red-tx)">ขาด ${stat.noAccess} ช่อง (ไม่มีคนมีสิทธิ์)</span>`);
     if (spare) parts.push(`<span style="color:var(--k-amber-tx)">${spare} คนยังไม่ได้ลงเว็บ (ทุกเว็บที่เขาทำได้เต็ม "สูงสุด" แล้ว)</span>`);
     if (noAccess.length) parts.push(`<span title="${esc(noAccess.map((u => u.username)).join(', '))}">${noAccess.length} คนไม่มีสิทธิ์เว็บใดเลย</span>`);
+    // คนที่ต้องยอมให้ทำเว็บเดิมซ้ำทั้งที่ยังไม่พ้นกำหนดเว้นซ้ำ — บอกไว้จะได้ไม่งงว่าทำไมมีจุดส้ม
+    let rep = 0;
+    teams().forEach((t => (roster[t] || []).forEach((x => {
+      if (isPh(x) || !x.id) return;
+      if (lockedWebOf(x.id) === t) return;   // ถูกล็อกไว้เว็บนี้ = ตั้งใจให้ซ้ำ ไม่ใช่คนไม่พอ
+      const a2 = daysAgo(x.id, t);
+      if (a2 !== Infinity && a2 <= S.gap) rep++;
+    }))));
+    if (rep && S.gap) {
+      parts.push(`<span style="color:#fbbf24" title="คนที่ยังไม่พ้นกำหนดเว้นซ้ำ ${S.gap} วัน แต่ไม่มีคนอื่นให้เลือกแล้ว">ต้องยอมให้ซ้ำ ${rep} คน (คนที่ยังไม่ติดเว้นซ้ำมีไม่พอ)</span>`);
+    }
     if (stat.coupleClash) parts.push(`<span style="color:var(--k-red-tx)">คู่อยู่ด้วยกัน ${stat.coupleClash / 2} คู่ (คนไม่พอให้แยก) — ดูป้ายแดงในตาราง</span>`);
     roster._summary = parts.join(' · ');
     S.draft = roster;
