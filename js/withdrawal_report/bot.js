@@ -171,7 +171,12 @@ window.helpGetChatId = function() {
   });
 };
 
+window._caseCanExport = function() {
+  return typeof window.hasUserPerm === 'function' && window.hasUserPerm('withdrawal_report_export');
+};
+
 window.exportCaseExcel = async function() {
+  if (!window._caseCanExport()) return Swal.fire('ไม่มีสิทธิ์', 'คุณไม่มีสิทธิ์โหลด Excel หน้านี้', 'warning');
   if (!_caseData.length) return Swal.fire('แจ้งเตือน', 'ไม่มีข้อมูล', 'warning');
   // ใช้ xlsx-js-style (เหมือน SheetJS แต่ใส่สี/ตัวหนาได้) · โหลดไม่ได้ → ใช้ SheetJS ธรรมดา (ไม่มีสี)
   if (!window._xlsxStyled) {

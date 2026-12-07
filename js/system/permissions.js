@@ -243,6 +243,10 @@ const PERM_GROUPS = [ {
     id: 'withdrawal_report_bot',
     name: 'ดูแท็บ บอท (ตั้งค่า)',
     isSub: true
+  }, {
+    id: 'withdrawal_report_export',
+    name: 'โหลด Excel',
+    isSub: true
   } ]
 }, {
   id: 'page_swap',

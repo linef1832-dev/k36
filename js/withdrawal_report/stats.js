@@ -23,6 +23,8 @@ window.initWithdrawalReport = async function() {
   _caseType = (document.getElementById('caseTypeFilter') || {}).value || 'ALL';
   _myCaseOnly = false;
   _casePicked = false;
+  const xb = document.getElementById('caseExcelBtn');
+  if (xb) xb.style.display = typeof window._caseCanExport === 'function' && window._caseCanExport() ? '' : 'none';
   _setDefaultDate();
   _bindCaseDatePicker();
   const firstTab = [ 'stats', 'summary', 'log', 'settings' ].find(_canViewTab) || 'stats';
