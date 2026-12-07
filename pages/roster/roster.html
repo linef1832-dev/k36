@@ -796,4 +796,31 @@ body.rs-dragging #rosterPage .rs-dropaway { display: flex }
 </style>
 <style>
 .gb .gb-pin { display: inline-block; margin-left: 5px; font-style: normal; font-size: 9.5px; font-weight: 900; padding: 1px 5px; border-radius: 5px; background: rgba(59,130,246,.18); border: 1px solid rgba(96,165,250,.5); color: #93c5fd; vertical-align: middle }
+.gb .gb-elig { font-size: 11px; color: var(--k-tx3); font-weight: 700 }
+.gb .gb-n[draggable="true"] { cursor: grab; user-select: none }
+.gb .gb-n[draggable="true"]:hover { filter: brightness(1.25) }
+.gb .gb-n.gb-drag { opacity: .4 }
+.gb .gb-n.free { background: rgba(251,191,36,.14); border-color: rgba(251,191,36,.45); color: var(--k-amber-tx); margin: 0 3px }
+.gb .gb-row[data-drop].gb-hot, .gb .gb-zone.gb-hot { outline: 2px dashed var(--k-gold-tx); outline-offset: 1px; background: rgba(184,144,31,.12) }
+.gb .gb-zones { display: flex; gap: 8px; margin-top: 9px }
+.gb .gb-zone { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px; border-radius: 10px; border: 1px dashed var(--k-line2); background: var(--k-panel2); font-size: 11.5px; font-weight: 800; color: var(--k-tx3) }
+.gb .gb-zone .material-icons { font-size: 15px }
+.gb .gb-zone.away { border-color: rgba(239,68,68,.4); color: var(--k-red-tx) }
+.gb .gb-back { margin-top: 8px }
+.gb .gb-back button { border: 1px solid var(--k-line2); background: var(--k-panel2); color: var(--k-tx2); font-size: 11.5px; font-weight: 800; padding: 5px 10px; border-radius: 8px; cursor: pointer }
+.gb .gb-back button:hover { background: var(--k-btn-h); color: var(--k-tx) }
+.gb .gb-pick { margin-bottom: 9px; padding: 9px 10px; border: 1px solid var(--k-gold-line, rgba(184,144,31,.5)); border-radius: 11px; background: rgba(184,144,31,.08) }
+.gb .gb-pk-h { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--k-tx2) }
+.gb .gb-pk-h b { font-size: 13.5px; color: var(--k-tx-strong) }
+.gb .gb-pk-h .gb-x { margin-left: auto; border: 0; background: transparent; color: var(--k-mute); font-size: 14px; cursor: pointer }
+.gb .gb-pk-g { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px }
+.gb .gb-pk-b { font-size: 11.5px; font-weight: 800; padding: 4px 9px; border-radius: 8px; border: 1px solid var(--k-line2); background: var(--k-panel2); color: var(--k-tx); cursor: pointer }
+.gb .gb-pk-b:hover { background: var(--k-btn-h) }
+.gb .gb-pk-b em { font-style: normal; font-size: 9.5px; margin-left: 4px; color: var(--k-mute) }
+.gb .gb-pk-b.here { border-color: rgba(34,197,94,.5); color: var(--k-green-tx) }
+.gb .gb-pk-b.no { opacity: .45; cursor: not-allowed }
+.gb .gb-pk-f { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
+.gb .gb-pk-o { font-size: 11.5px; font-weight: 800; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--k-line2); background: var(--k-panel2); color: var(--k-tx2); cursor: pointer }
+.gb .gb-pk-o:hover { background: var(--k-btn-h); color: var(--k-tx) }
+.gb .gb-pk-o.danger { border-color: rgba(239,68,68,.45); color: var(--k-red-tx) }
 </style>
