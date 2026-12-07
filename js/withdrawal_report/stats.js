@@ -109,7 +109,7 @@ const _TAB_COLORS = {
 function _applyCaseTabVis() {
   [ 'stats', 'summary', 'log', 'settings' ].forEach(t => {
     const btn = document.getElementById(`tab-${t}`);
-    if (btn) btn.style.display = _canViewTab(t) ? '' : 'none';
+    if (btn) btn.classList.toggle('wr-hide', !_canViewTab(t));
   });
 }
 
@@ -134,7 +134,7 @@ window.switchCaseTab = function(tab) {
     if (btn) {
       const canView = _canViewTab(t);
       btn.classList.toggle('wr-on', t === tab);
-      btn.style.display = canView ? '' : 'none';
+      btn.classList.toggle('wr-hide', !canView);
     }
   }));
   const fb = document.getElementById('caseFilterBar');
