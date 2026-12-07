@@ -769,8 +769,8 @@
   window.rosterSwitchTab = async function(i) {
     const tabs = S.tabs || DEFAULT_TABS;
     if (!tabs[i] || i === S.tabIdx) return;
-    if (S.draft) {
-      const ok = await Swal.fire({ icon: 'question', title: 'มีตารางที่ยังไม่ได้บันทึก', text: 'สลับแท็บแล้ว draft จะหาย ไปต่อไหม?', showCancelButton: true, confirmButtonText: 'ไปต่อ', cancelButtonText: 'อยู่ก่อน', confirmButtonColor: '#b8901f' });
+    if (S.draft && S.draft._summary) {
+      const ok = await Swal.fire({ icon: 'question', title: 'มีร่างที่ยังไม่ได้ยืนยัน', text: 'สลับแท็บแล้วร่างจะหาย ไปต่อไหม?', showCancelButton: true, confirmButtonText: 'ไปต่อ', cancelButtonText: 'อยู่ก่อน', confirmButtonColor: '#b8901f' });
       if (!ok.isConfirmed) return;
     }
     S.tabIdx = i;
@@ -1007,8 +1007,9 @@
     if (typeof window.rsSupRender === 'function') window.rsSupRender();
 
     // ---- draft bar
+    // แถบร่างโชว์เฉพาะร่างที่ยังรอยืนยัน (ตอนนี้เหลือแค่ตอนกดจัดหน้าที่หลักแล้วยกเลิกกล่องสรุป)
     const db = $('rosterDraftBar');
-    db.classList.toggle('hidden', !S.draft);
+    db.classList.toggle('hidden', !(S.draft && S.draft._summary));
     if (S.draft && S.draft._summary) $('rosterDraftText').innerHTML = S.draft._summary;
     const gl = $('rosterGenLabel');
     if (gl) gl.textContent = 'จัดหน้าที่หลัก';
@@ -1064,7 +1065,50 @@
     const sup = typeof window.rsSupTagsOf === 'function' && !opts.noSup ? window.rsSupTagsOf(u.id) : '';
     const warn = clash ? '<em class="xw" title="อยู่กับคู่ของตัวเอง">คู่</em>' : '';
     const lk = team && u.id && lockedWebOf(u.id) === team ? `<em class="xl" title="${esc(lockNote(u.id))}">🔒</em>` : '';
-    return `<span class="${cls}" data-tip="${esc(tip)}"${click}${style}>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}${lk}${warn}${held}${bk}${sup}</span>`;
+    const drag = admin && !opts.noClick && u.id ? ` draggable="true" data-uid="${esc(String(u.id))}" data-from="${esc(team || '')}"` : '';
+    return `<span class="${cls}" data-tip="${esc(tip)}"${click}${style}${drag}>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}${lk}${warn}${held}${bk}${sup}</span>`;
+  }
+
+  // ───── ลากชื่อพนักงานไปวางที่เว็บ / ที่จุดเปลี่ยนสถานะ ─────
+  // ผูกครั้งเดียวที่ตัวตาราง แล้วอ่าน data-uid / data-drop เอา จะได้ไม่ต้องผูกใหม่ทุกครั้งที่วาดตาราง
+  function bindDrag() {
+    const wrap = $('rosterTableWrap');
+    if (!wrap || wrap._dragBound) return;
+    wrap._dragBound = true;
+    let dragUid = null, dragFrom = '';
+    const clearHot = () => wrap.querySelectorAll('.drophot').forEach((e => e.classList.remove('drophot')));
+    wrap.addEventListener('dragstart', (e => {
+      const el = e.target.closest && e.target.closest('[data-uid]');
+      if (!el) return;
+      dragUid = el.dataset.uid; dragFrom = el.dataset.from || '';
+      el.classList.add('dragging');
+      document.body.classList.add('rs-dragging');
+      try { e.dataTransfer.setData('text/plain', dragUid); e.dataTransfer.effectAllowed = 'move'; } catch (err) {}
+    }));
+    wrap.addEventListener('dragend', (() => {
+      wrap.querySelectorAll('.dragging').forEach((e => e.classList.remove('dragging')));
+      document.body.classList.remove('rs-dragging');
+      clearHot();
+      dragUid = null;
+    }));
+    wrap.addEventListener('dragover', (e => {
+      if (!dragUid) return;
+      const row = e.target.closest && e.target.closest('[data-drop]');
+      if (!row) return;
+      e.preventDefault();
+      if (!row.classList.contains('drophot')) { clearHot(); row.classList.add('drophot'); }
+    }));
+    wrap.addEventListener('drop', (e => {
+      const row = e.target.closest && e.target.closest('[data-drop]');
+      if (!row || !dragUid) return;
+      e.preventDefault();
+      const to = row.dataset.drop, uid = dragUid, from = dragFrom;
+      clearHot();
+      dragUid = null;
+      document.body.classList.remove('rs-dragging');
+      if (to === '__away__') window.rosterPickStatus(uid);
+      else if (to !== from) window.rosterMove(uid, from, { dropTo: to });
+    }));
   }
 
   function renderWeb({ roster, admin, T, spare, away, match }) {
@@ -1102,10 +1146,13 @@
       const webCell = admin
         ? `<td class="web click" onclick="rosterWebLock('${esc(t)}')" title="กดเพื่อล็อกคนไว้เว็บนี้">${esc(t)}${lkN ? ` <span class="lkn">🔒${lkN}</span>` : ''}<small>${real.length} คน${showSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td>`
         : `<td class="web">${esc(t)}${lkN ? ` <span class="lkn">🔒${lkN}</span>` : ''}<small>${real.length} คน${showSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td>`;
-      html += `<tr class="${mine ? 'me' : ''}">${webCell}${roomCell}<td><div class="names">${cells}</div>${secLine}${typeof window.rsSupRowHtml === 'function' ? window.rsSupRowHtml(t) : ''}</td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
+      html += `<tr class="${mine ? 'me' : ''}" data-drop="${esc(t)}">${webCell}${roomCell}<td><div class="names">${cells}</div>${secLine}${typeof window.rsSupRowHtml === 'function' ? window.rsSupRowHtml(t) : ''}</td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
     }));
     html += '</tbody></table>';
+    // แถบรับสำหรับเปลี่ยนสถานะ — ลากชื่อมาวางแล้วเลือกว่าหยุด/ลา/ขาด
+    if (admin) html += `<div class="rs-dropaway" data-drop="__away__"><span class="material-icons">event_busy</span>ลากชื่อมาวางที่นี่เพื่อเปลี่ยนสถานะ (หยุด · ลา · ขาดงาน)</div>`;
     wrap.innerHTML = html;
+    bindDrag();
     renderAway(away, admin, match);
   }
 
@@ -2191,6 +2238,13 @@
       try { await window.rsImpRandom({ fresh: false, silent: true }); } catch (e) { console.warn('[roster] special on generate', e); }
       render();
     }
+    // จัดเสร็จ → เด้งกล่องสรุปให้ยืนยันเลย ไม่ต้องไปตามกดปุ่มบันทึก
+    // ยกเลิก = ร่างยังอยู่บนจอ แถบด้านบนจะโผล่ให้กดยืนยันทีหลัง
+    if (S.draft) {
+      const genSum = S.draft._summary || '';   // ผลการจัด (ขาดกี่ช่อง ซ้ำกี่คน คู่ชนกี่คู่) ต้องไม่หาย
+      await window.rosterSaveDraft({ confirm: true });
+      if (S.draft) { S.draft._summary = '<b>ร่างยังไม่ได้ยืนยัน</b> — ตรวจแล้วกด "ยืนยัน" หรือสุ่มใหม่' + (genSum ? ' · ' + genSum : ''); render(); }
+    }
   };
 
   window.rosterDiscardDraft = function() { S.draft = null; render(); };
@@ -2261,8 +2315,7 @@
     if (!useSecondary()) return Swal.fire('แท็บนี้ปิดหน้าที่รองอยู่', 'เปิดได้ที่ ตั้งค่า → ตัวเลือกการสุ่ม → ใช้หน้าที่รอง', 'info');
     const u = findUser(uid);
     if (!u) return;
-    if (S.draft && !S.saved) return Swal.fire('ยังไม่ได้บันทึกตาราง', 'กด "บันทึก" ที่แถบด้านบนก่อน แล้วค่อยตั้งหน้าที่รอง (หน้าที่รองบันทึกทันทีทุกครั้ง)', 'info');
-    if (S.draft) return Swal.fire('มีร่างที่ยังไม่ได้บันทึก', 'กด "บันทึก" หรือ "ยกเลิก" ที่แถบด้านบนก่อน แล้วค่อยตั้งหน้าที่รอง', 'info');
+    if (S.draft && S.draft._summary) return Swal.fire('ยังมีร่างรอยืนยัน', 'กดยืนยันหรือยกเลิกร่างที่แถบด้านบนก่อน แล้วค่อยตั้งหน้าที่รอง', 'info');
     const ro = S.saved || {};
     const multi = secMultiOn();
     const mains = teamsOfUser(ro, uid);
@@ -2330,16 +2383,28 @@
     const rows = bfxRows(), bySlot = {};
     rows.forEach((r => { if (r.staff_name && r.time_slot) (bySlot[r.time_slot] = bySlot[r.time_slot] || []).push({ staff_name: r.staff_name }); }));
     const seen = {}, out = [];
+    const cv = BFX.cov;
     Object.keys(bySlot).sort().forEach((sl => {
       bySlot[sl].forEach((b => {
+        // ชั้นที่ 1 โควตาแยกบทบาท (หลักเทียบหลัก / รองเทียบรอง)
         const pr = window.checkPairRule(b.staff_name, BFX.pm, bySlot[sl]);
-        if (pr.ok) return;
         pr.problems.forEach((pb => {
           const k = sl + '|' + pb.team + '|' + pb.kind;
           if (seen[k]) return;
           seen[k] = 1;
           out.push({ slot: sl, team: pb.team, kind: pb.kind, cap: pb.cap, names: pb.names.concat([ b.staff_name ]).sort() });
         }));
+        // ชั้นที่ 2 โควตารวมทั้งเว็บ (หลัก+รอง ต้องเหลือคนเฝ้าพอ) — ต้องเห็นด้วย ไม่งั้นกล่องจะกลายเป็นทางตัน
+        if (cv && typeof window.checkCoverage === 'function') {
+          window.checkCoverage(b.staff_name, cv, bySlot[sl]).problems.forEach((pb => {
+            const k = sl + '|' + pb.team + '|cover';
+            if (seen[k]) return;
+            seen[k] = 1;
+            const mine = cv.combinedOf[b.staff_name] || [];
+            const mates = bySlot[sl].map((x => x.staff_name)).filter((n => n && (cv.combinedOf[n] || []).some((w => mine.indexOf(w) >= 0))));
+            out.push({ slot: sl, team: pb.team, kind: 'cover', cap: pb.cap, names: [ ...new Set(mates) ].sort() });
+          }));
+        }
       }));
     }));
     return out;
@@ -2425,7 +2490,7 @@
     })).filter(Boolean);
 
     box.innerHTML = `
-      ${clash.length ? clash.map((c => `<div class="bfx-warn">⚠️ <b>${esc(c.slot)}</b> — ${c.kind === 'primary' ? 'หลัก' : 'รอง'}ของ <b>${esc(c.team)}</b> พักพร้อมกันได้ ${c.cap} แต่มี ${c.names.length} (${esc(c.names.join(', '))})</div>`)).join('')
+      ${clash.length ? clash.map((c => `<div class="bfx-warn">⚠️ <b>${esc(c.slot)}</b> — ${c.kind === 'primary' ? 'หลัก' : c.kind === 'cover' ? 'คนเฝ้า' : 'รอง'}ของ <b>${esc(c.team)}</b> พักพร้อมกันได้ ${c.cap} แต่มี ${c.names.length} (${esc(c.names.join(', '))})</div>`)).join('')
         : '<div class="bfx-ok">✅ ไม่มีรอบไหนชนแล้ว — กดยืนยันได้เลย</div>'}
 
       <div class="bfx-lb">เลือกคนที่จะย้าย</div>
@@ -2621,7 +2686,10 @@
     return r.isConfirmed;
   }
 
-  window.rosterSaveDraft = async function() {
+  // opts.silent = บันทึกเงียบ ไม่เด้งอะไร (ใช้ตอนย้ายคนเอง)
+  // opts.confirm = เด้งกล่องสรุปก่อน (ใช้ตอนกดจัดหน้าที่หลัก)
+  window.rosterSaveDraft = async function(opts) {
+    opts = opts || {};
     if (!S.draft || !window.rosterIsAdmin()) return;
     const key = rosterKey();
     const clean = {};
@@ -2629,7 +2697,7 @@
     teams().forEach((t => {
       clean[t] = (S.draft[t] || []).map((u => isPh(u) ? { username: PH, id: null, secondary_team: null } : Object.assign({ id: u.id, username: u.username, secondary_team: u.secondary_team || null, assigned_by: u.assigned_by || (me() && me().username) || '' }, u.group_cover ? { group_cover: true } : {})));
     }));
-    if (!await saveConfirmBox(clean)) return;   // สรุปให้ดูก่อนว่าจะเปลี่ยนอะไรบ้าง
+    if (opts.confirm && !await saveConfirmBox(clean)) return;   // สรุปให้ดูก่อนว่าจะเปลี่ยนอะไรบ้าง
     // เช็คว่าตารางใหม่ทำให้ "คู่หลัก–รองพักพร้อมกัน" ไหม (ดึงเวลาพักสดก่อนเช็กทุกครั้ง)
     // วนได้หลายรอบ เพราะหัวหน้าย้ายเวลาพักเสร็จแล้วต้องตรวจซ้ำด้วยข้อมูลสด
     for (let _pass = 0; _pass < 6; _pass++) {
@@ -2644,12 +2712,26 @@
       } catch (e) { breaks = S.breaks || {}; }
       if (typeof window.buildPairMap === 'function' && Object.keys(breaks).length) {
         const pm = window.buildPairMap(clean);
+        // กฎรวมทั้งเว็บ (หลัก+รองรวมกัน ต้องเหลือคนเฝ้าพอ) — เดิมด่านนี้ไม่ได้เช็ก
+        // ทำให้หลวมกว่าหน้าจองของพนักงานซึ่งเช็กทั้งสองชั้น
+        const cvm = typeof window.buildCoverageMap === 'function'
+          ? window.buildCoverageMap(clean, window.normDept ? window.normDept(S.dept) : S.dept, S.shift) : null;
         const bySlot = {};
         Object.entries(breaks).forEach((([n, slots]) => slots.forEach((sl => (bySlot[sl] = bySlot[sl] || []).push({ staff_name: n })))));
         const seen = new Set, lines = [];
         Object.keys(bySlot).sort().forEach((sl => {
           const list = bySlot[sl];
           list.forEach((b => {
+            if (cvm && typeof window.checkCoverage === 'function') {
+              const cv = window.checkCoverage(b.staff_name, cvm, list);
+              cv.problems.forEach((pb => {
+                const k = `${sl}|${pb.team}|cover`;
+                if (seen.has(k)) return;
+                seen.add(k);
+                const mates = list.map((x => x.staff_name)).filter((n => n && (cvm.combinedOf[n] || []).some((w => (cvm.combinedOf[b.staff_name] || []).indexOf(w) >= 0))));
+                lines.push(`${sl} — ${pb.team} พักพร้อมกัน ${pb.used + 1} คน เกินโควตา ${pb.cap} (${[ ...new Set(mates) ].sort().join(', ')})`);
+              }));
+            }
             const pr = window.checkPairRule(b.staff_name, pm, list);
             if (pr.ok) return;
             pr.problems.forEach((pb => {
@@ -2672,10 +2754,22 @@
     } catch (e) { console.warn('[roster] pair check', e); }
     if (!_recheck) break;
     }
-    Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    if (opts.silent) setSaveMark('saving');
+    else Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     try {
       if (S.saved) {
-        try { await appDB.from('settings').upsert([ { key: `backup_${key}`, value: JSON.stringify(S.saved) } ]); } catch (e) {}
+        // บันทึกบ่อยขึ้น (อัตโนมัติ) → เก็บย้อนหลัง 10 ขั้น ไม่ใช่ทับขั้นเดียว
+        try {
+          const hk = `backup_hist_${key}`;
+          let hist = [];
+          try { const { data } = await appDB.from('settings').select('value').eq('key', hk).maybeSingle(); hist = data && data.value ? JSON.parse(data.value) : []; } catch (e) {}
+          if (!Array.isArray(hist)) hist = [];
+          hist.push({ at: new Date().toISOString(), by: me() && me().username || '', roster: S.saved });
+          await appDB.from('settings').upsert([
+            { key: `backup_${key}`, value: JSON.stringify(S.saved) },
+            { key: hk, value: JSON.stringify(hist.slice(-10)) }
+          ]);
+        } catch (e) {}
       }
       const supMap = syncSupsOnSave(clean);
       const supKey = window.rsSupKeyNow();
@@ -2722,19 +2816,29 @@
       // ซัพพอร์ตข้ามเว็บ: คนในเว็บเปลี่ยน → จัดช่วงช่วยใหม่ให้ทุกคู่ (ไม่ลบ) แล้วบอกว่าเปลี่ยนอะไร
       let supMsg = '';
       if (typeof window.rsSupAfterRosterSave === 'function') { try { supMsg = await window.rsSupAfterRosterSave(clean); } catch (e) { console.warn('[roster] support after save', e); } }
-      if (supMsg) Swal.fire({ icon: 'info', title: 'บันทึกแล้ว · จัดช่วงซัพพอร์ตใหม่ให้ตามเวรใหม่', html: `<div style="text-align:left;font-size:12.5px;line-height:1.7">${supMsg}</div>${impMsg ? `<div style="margin-top:8px;color:var(--k-mute);font-size:12px">${esc(impMsg)}</div>` : ''}`, confirmButtonText: 'ตกลง' });
+      if (opts.silent) setSaveMark('ok');
+      else if (supMsg) Swal.fire({ icon: 'info', title: 'บันทึกแล้ว · จัดช่วงซัพพอร์ตใหม่ให้ตามเวรใหม่', html: `<div style="text-align:left;font-size:12.5px;line-height:1.7">${supMsg}</div>${impMsg ? `<div style="margin-top:8px;color:var(--k-mute);font-size:12px">${esc(impMsg)}</div>` : ''}`, confirmButtonText: 'ตกลง' });
       else Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', text: impMsg, timer: impMsg ? 2200 : 1100, showConfirmButton: false });
       S.cache = {}; await window.rosterReload();
+      if (opts.silent) setSaveMark('ok');   // rosterReload วาดใหม่ทับข้อความ ต้องเขียนกลับ
     } catch (e) {
-      Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error');
+      setSaveMark('err');
+      Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error');   // พังต้องบอกเสมอ ถึงจะโหมดเงียบ
     }
+  };
+
+  // สั่งบันทึกเงียบ — ใช้แทนการตั้ง _summary = "แก้ไขแล้ว ยังไม่ได้บันทึก" ทุกจุด
+  window.rosterAutoSave = function() {
+    if (!S.draft || !window.rosterIsAdmin()) return;
+    setSaveMark('saving');
+    return window.rosterSaveDraft({ silent: true });
   };
 
   // ---- ล้าง: เลือกได้ว่าจะล้างอะไรบ้าง (ทุกอย่างสำรองไว้ก่อน กู้คืนได้) ----
   window.rosterClear = async function() {
     if (!window.rosterIsAdmin()) return;
     if (S.draft && !S.saved) { S.draft = null; render(); return; }
-    if (S.draft) { const c0 = await Swal.fire({ icon: 'question', title: 'ทิ้งร่างที่ยังไม่ได้บันทึก?', text: 'กดต่อเพื่อเลือกว่าจะล้างอะไรบ้าง', showCancelButton: true, confirmButtonText: 'ต่อไป', cancelButtonText: 'ยกเลิก' }); if (!c0.isConfirmed) return; S.draft = null; }
+    if (S.draft && S.draft._summary) { const c0 = await Swal.fire({ icon: 'question', title: 'ทิ้งร่างที่ยังไม่ได้ยืนยัน?', text: 'กดต่อเพื่อเลือกว่าจะล้างอะไรบ้าง', showCancelButton: true, confirmButtonText: 'ต่อไป', cancelButtonText: 'ยกเลิก' }); if (!c0.isConfirmed) return; S.draft = null; }
     const T = teams(), ro = S.saved || {};
     const nMain = T.reduce(((a2, t) => a2 + (ro[t] || []).filter((x => x && !isPh(x))).length), 0);
     const nSec = Object.keys(supMapNow()).length;
@@ -2836,7 +2940,7 @@
       const c = {};
       teams().forEach((t => { c[t] = (src[t] || []).map((u => Object.assign({}, u))); }));
       c._key = rosterKey();
-      c._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';
+      c._summary = ''; window.rosterAutoSave();
       S.draft = c;
     }
     return S.draft;
@@ -2858,6 +2962,17 @@
     const tag = o.cur ? '<span class="tag">อยู่ตรงนี้</span>' : (o.sec ? '<span class="tag sec">รองตอนนี้</span>' : '');
     return `<button type="button" data-t="${esc(t)}" class="rs-pick rs-card${dis ? ' dis' : ''}${o.cur ? ' cur' : ''}${full && !dis ? ' full' : ''}" ${dis ? 'disabled' : ''}><div class="top"><b>${esc(t)}</b>${tag}</div><div class="sub">${sub}</div>${who}</button>`;
   }
+  // ข้อความสถานะการบันทึกในแถบหัวตาราง — นิ่ง ๆ ไม่เด้งใส่หน้า
+  function setSaveMark(state) {
+    const el = $('rosterSaveMark');
+    if (!el) return;
+    const t = new Date(), hh = String(t.getHours()).padStart(2, '0'), mm = String(t.getMinutes()).padStart(2, '0');
+    el.classList.remove('hidden', 'saving', 'err');
+    if (state === 'saving') { el.classList.add('saving'); el.innerHTML = '<span class="material-icons">sync</span>กำลังบันทึก…'; }
+    else if (state === 'err') { el.classList.add('err'); el.innerHTML = '<span class="material-icons">error_outline</span>บันทึกไม่สำเร็จ'; }
+    else el.innerHTML = `<span class="material-icons">cloud_done</span>บันทึกแล้ว ${hh}:${mm}`;
+  }
+
   const PICK_CSS = 'rs-pickgrid';
 
   async function pickTeamPopup(u, fromTeam, opts) {
@@ -2887,12 +3002,17 @@
     return r.value;
   }
 
-  window.rosterMove = async function(uid, fromTeam) {
+  // opts.dropTo = ลากมาวางที่เว็บนี้ → ข้ามขั้นเลือกเว็บ ไปถามเลยว่าจะให้เป็นหลักหรือรอง
+  window.rosterMove = async function(uid, fromTeam, opts) {
+    opts = opts || {};
     if (!window.rosterIsAdmin()) return;
     const u = findUser(uid);
     if (!u) return;
     const T = teams();
-    const to = await pickTeamPopup(u, fromTeam, { allowAbsent: true, allowUnassign: true });
+    if (opts.dropTo && !canDo(uid, opts.dropTo)) {
+      return Swal.fire('ไม่มีสิทธิ์เว็บนี้', `${u.username} ยังไม่ได้เปิดสิทธิ์ ${opts.dropTo} — เปิดที่ปุ่ม "สิทธิ์เว็บ" ก่อน`, 'warning');
+    }
+    const to = opts.dropTo || await pickTeamPopup(u, fromTeam, { allowAbsent: true, allowUnassign: true });
     if (to === '__absent__') return window.rosterMarkAbsent(uid);
     if (to === '__unassign__' && fromTeam) {
       // เอาออกจากเว็บเฉย ๆ: ยังอยู่ในรายชื่อ "ยังไม่ได้ลง" กดเลือกเว็บใหม่ทีหลังได้
@@ -2900,12 +3020,26 @@
       if (useMulti()) d[fromTeam] = (d[fromTeam] || []).filter((x => String(x.id) !== String(uid)));
       else T.forEach((t => { d[t] = (d[t] || []).filter((x => String(x.id) !== String(uid))); }));
       (d._moves = d._moves || []).push(`${u.username}: ${fromTeam} → เอาออก`);
-      d._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';
+      d._summary = ''; window.rosterAutoSave();
       render();
       return;
     }
     if (!to || to === fromTeam) return;
     if (to && !canDo(uid, to)) return;
+    // ยังไม่มีเว็บหลัก + เปิดหน้าที่รองไว้ → ถามด้วยว่าจะให้เป็นหลักหรือรอง
+    if (!fromTeam && useSecondary()) {
+      const r0 = await Swal.fire({
+        title: `<div style="font-size:15px;font-weight:900">${esc(u.username)} → ${esc(to)}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">จะให้เป็นอะไร</div>`,
+        html: [ { v: 'main', ic: 'military_tech', t: `หน้าที่หลักที่ ${esc(to)}`, d: 'เป็นคนประจำเว็บนี้' },
+                { v: 'sec', ic: 'support_agent', t: `หน้าที่รองที่ ${esc(to)}`, d: 'ไปช่วยเว็บนี้ ยังไม่มีเว็บหลัก' } ]
+          .map((o => `<button type="button" data-v="${o.v}" class="rs-pick rs-card" style="width:100%;margin-top:8px"><div class="top"><span class="material-icons" style="font-size:16px;color:var(--k-gold-tx)">${o.ic}</span><b>${o.t}</b></div><div class="sub" style="color:var(--k-mute)">${o.d}</div></button>`)).join(''),
+        background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'ยกเลิก', cancelButtonColor: '#475569',
+        customClass: { popup: 'rounded-3xl border border-slate-700' },
+        didOpen: (el) => { el.querySelectorAll('.rs-pick').forEach((b => b.addEventListener('click', (() => Swal.close({ isConfirmed: true, value: b.dataset.v }))))); }
+      });
+      if (!r0 || !r0.isConfirmed || !r0.value) return;
+      if (r0.value === 'sec') { if (typeof window.rsSetSecTeam === 'function') return window.rsSetSecTeam(uid, to); return window.rosterSetSecondary(String(uid)); }
+    }
     // มีเว็บอยู่แล้ว → ถามว่าจะ "ย้าย" หรือ "เพิ่ม" (1 คนหลายเว็บ) หรือ "ตั้งเป็นรอง" (หน้าที่รอง)
     if (fromTeam) {
       const opts = [ { v: 'move', ic: 'swap_horiz', t: `ย้ายไป ${esc(to)}`, d: `ออกจาก ${esc(fromTeam)}` } ];
@@ -2927,7 +3061,7 @@
           const entry = { id: u.id, username: u.username, secondary_team: null, assigned_by: me() && me().username || '', _new: true };
           if (phIdx >= 0) d[to][phIdx] = entry; else (d[to] = d[to] || []).push(entry);
           (d._moves = d._moves || []).push(`${u.username}: เพิ่ม ${to} (ยังอยู่ ${fromTeam})`);
-          d._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';
+          d._summary = ''; window.rosterAutoSave();
           render();
           return;
         }
@@ -2937,7 +3071,7 @@
           if (!e) return;
           e.secondary_team = to;
           (d._moves = d._moves || []).push(`${u.username}: รอง → ${to}`);
-          d._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';
+          d._summary = ''; window.rosterAutoSave();
           render();
           return;
         }
@@ -2959,7 +3093,7 @@
       const entry = { id: u.id, username: u.username, secondary_team: prevSec, assigned_by: me() && me().username || '', _new: true };
       if (phIdx >= 0) d[to][phIdx] = entry; else d[to].push(entry);
     }
-    d._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';
+    d._summary = ''; window.rosterAutoSave();
     render();
   };
 
@@ -3044,7 +3178,7 @@
       const entry = { id: u.id, username: u.username, secondary_team: null, assigned_by: me() && me().username || '', _new: true };
       const phIdx = (d[toTeam] || []).findIndex(isPh);
       if (phIdx >= 0) d[toTeam][phIdx] = entry; else (d[toTeam] = d[toTeam] || []).push(entry);
-      d._summary = `<b>${esc(u.username)} → มาทำงาน ลง ${esc(toTeam)}</b> (${note}) — กด "บันทึก" เพื่อยืนยันตาราง`;
+      d._summary = ''; window.rosterAutoSave();
       render();
     } else {
       render();
@@ -3053,6 +3187,8 @@
   };
 
   // ---------------------------------------------------------------- เปลี่ยนสถานะเป็น ไม่มาวันนี้ (บันทึกสถานะในตารางวันหยุด + เอาออกจากเวร)
+  window.rosterPickStatus = function(uid) { return window.rosterMarkAbsent(uid); };   // ลากมาวางที่แถบเปลี่ยนสถานะ
+
   window.rosterMarkAbsent = async function(uid) {
     if (!window.rosterIsAdmin()) return;
     const u = findUser(uid);
@@ -3064,7 +3200,7 @@
     const btns = TYPES.map((([code, lb, col]) => `<button type="button" data-c="${code}" class="rs-pick" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-panel2);color:var(--k-tx-strong);font-weight:800;font-size:13px;cursor:pointer"><span style="min-width:34px;text-align:center;padding:2px 6px;border-radius:6px;background:${col};color:#fff;font-size:11px;font-weight:900">${code}</span>${lb}</button>`)).join('');
     const r = await Swal.fire({
       title: `<div style="font-size:15px;font-weight:900">เปลี่ยนสถานะ ${esc(u.username)} วันนี้เป็น</div>`,
-      html: `<div style="font-size:11.5px;color:var(--k-mute);text-align:left;margin-bottom:8px">${esc(fmtDate(S.date))} — สถานะนี้จะไปแสดงในตารางวันหยุด/ลางานด้วย และชื่อจะถูกเอาออกจากเวร (ตารางเวรยังไม่บันทึกจนกว่าจะกด "บันทึก")</div><div style="display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;padding:2px">${btns}</div>`,
+      html: `<div style="font-size:11.5px;color:var(--k-mute);text-align:left;margin-bottom:8px">${esc(fmtDate(S.date))} — สถานะนี้จะไปแสดงในตารางวันหยุด/ลางานด้วย และชื่อจะถูกเอาออกจากเวร (บันทึกให้อัตโนมัติ)</div><div style="display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;padding:2px">${btns}</div>`,
       background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: 'ยกเลิก', cancelButtonColor: '#475569',
       customClass: { popup: 'rounded-3xl border border-slate-700' },
       didOpen: (el) => { el.querySelectorAll('.rs-pick').forEach((b => b.addEventListener('click', (() => Swal.close({ isConfirmed: true, value: b.dataset.c }))))); }
@@ -3115,7 +3251,7 @@
     const GROUP = { X: 'off', X4: 'leave', KL: 'leave', PN: 'leave', TX: 'swapday', XX: 'shift', KP: 'absent' };
     S.leaveStat = S.leaveStat || { off: 0, leave: 0, swapday: 0, shift: 0, absent: 0, other: 0 };
     S.leaveStat[GROUP[code] || 'other']++;
-    if (d) d._summary = `<b>${esc(u.username)} → ${esc(STATUS_LB[code] || code)}</b> เอาออกจากเวรในร่างแล้ว — ย้ายคนจากเว็บอื่นมาแทน หรือสุ่มใหม่ แล้วกด "บันทึก"`;
+    if (d) { d._summary = ''; window.rosterAutoSave(); }
     Swal.fire({ icon: 'success', title: 'เปลี่ยนสถานะแล้ว', text: `${u.username} → ${STATUS_LB[code] || code}${savedNow ? ' · เอาออกจากตารางเวรแล้ว' : ''}`, timer: 1500, showConfirmButton: false });
     render();
   };
@@ -3163,7 +3299,7 @@
     const entry = { id: u.id, username: u.username, secondary_team: null, assigned_by: me() && me().username || '', _new: true };
     if (gmates.has(String(u.id))) entry.group_cover = true;
     if (phIdx >= 0) d[team][phIdx] = entry; else d[team].push(entry);
-    d._summary = '<b>แก้ไขแล้ว ยังไม่ได้บันทึก</b>';
+    d._summary = ''; window.rosterAutoSave();
     render();
   };
 
