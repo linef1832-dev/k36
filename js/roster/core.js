@@ -1905,6 +1905,59 @@
     return scored[0] ? scored[0].u : null;
   }
 
+  // ───── รอบซ่อมการวนเว็บ (ท้ายสุด) ─────
+  // การแจกคนทำทีละเว็บ เว็บแรก ๆ ได้เลือกก่อน เว็บท้าย ๆ จึงอาจเหลือแต่คนที่เพิ่งทำ
+  // รอบนี้มองทั้งตารางแล้วสลับคู่ที่สลับแล้ว "คนติดเว้นซ้ำน้อยลงจริง" เท่านั้น
+  // ไม่ย้ายคนที่ถูกล็อก · ไม่ย้ายเข้าเว็บที่ไม่มีสิทธิ์ · ห้ามทำให้คู่แฟนชนกันมากขึ้น
+  function rotRepair(result) {
+    if (!S.gap) return 0;
+    const T = teams();
+    const bad = (uid, t) => { const a = daysAgo(uid, t); return (a !== Infinity && a <= S.gap) ? 1 : 0; };
+    const inWeb = (t, uid) => (result[t] || []).some((x => !isPh(x) && x.id && String(x.id) === String(uid)));
+    let fixed = 0;
+    for (let round = 0; round < 4; round++) {
+      let moved = false;
+      for (const t of T) {
+        const rt = result[t] || [];
+        for (let i = 0; i < rt.length; i++) {
+          const x = rt[i];
+          if (isPh(x) || !x.id || lockedWebOf(x.id) === t) continue;
+          if (!bad(x.id, t)) continue;                       // คนนี้ไม่ติดอะไร ไม่ต้องยุ่ง
+          let done = false;
+          for (const v of T) {
+            if (v === t || done) continue;
+            const rv = result[v] || [];
+            for (let j = 0; j < rv.length; j++) {
+              const y = rv[j];
+              if (isPh(y) || !y.id || lockedWebOf(y.id) === v) continue;
+              if (String(y.id) === String(x.id)) continue;
+              if (!canDo(x.id, v) || !canDo(y.id, t)) continue;   // ต้องมีสิทธิ์จริงทั้งคู่
+              if (inWeb(v, x.id) || inWeb(t, y.id)) continue;     // กันคนซ้ำเว็บเดียวกัน
+              const before = bad(x.id, t) + bad(y.id, v);
+              const after = bad(x.id, v) + bad(y.id, t);
+              if (after >= before) continue;                       // ต้องดีขึ้นจริงเท่านั้น
+              const clashBefore = coupleOn() ? coupleClashSet(result).size : 0;
+              const sx = { id: x.id, username: x.username, secondary_team: x.secondary_team || null };
+              const sy = { id: y.id, username: y.username, secondary_team: y.secondary_team || null };
+              x.id = sy.id; x.username = sy.username; x.secondary_team = sy.secondary_team;
+              y.id = sx.id; y.username = sx.username; y.secondary_team = sx.secondary_team;
+              x.group_cover = false; y.group_cover = false; x._new = true; y._new = true;
+              const clashAfter = coupleOn() ? coupleClashSet(result).size : 0;
+              if (clashAfter > clashBefore) {                       // คู่แฟนแย่ลง — ย้อนกลับ
+                x.id = sx.id; x.username = sx.username; x.secondary_team = sx.secondary_team;
+                y.id = sy.id; y.username = sy.username; y.secondary_team = sy.secondary_team;
+                continue;
+              }
+              fixed++; moved = true; done = true; break;
+            }
+          }
+        }
+      }
+      if (!moved) break;
+    }
+    return fixed;
+  }
+
   function buildRoster(keepExisting) {
     const T = teams();
     const CG = coupleOn() ? coupleGroups() : [];   // กลุ่มห้องดิส คิดครั้งเดียวต่อการสุ่ม
@@ -2084,6 +2137,7 @@
     }
     stat.locked = lockN;
     stat.coupleFixed = coupleRepair(result);
+    stat.rotFixed = rotRepair(result);
     stat.coupleClash = coupleOn() ? coupleClashSet(result).size : 0;
     return { roster: result, stat: stat, spare: pool.length };
   }
@@ -2119,6 +2173,7 @@
     let rep = 0;
     teams().forEach((t => (roster[t] || []).forEach((x => {
       if (isPh(x) || !x.id) return;
+      if (lockedWebOf(x.id) === t) return;   // ถูกล็อกไว้เว็บนี้ = ตั้งใจให้ซ้ำ ไม่ใช่คนไม่พอ
       const a2 = daysAgo(x.id, t);
       if (a2 !== Infinity && a2 <= S.gap) rep++;
     }))));
