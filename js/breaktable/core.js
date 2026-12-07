@@ -30,6 +30,40 @@
   let _rows = [];
   let _lastDate = null;
   let _sub = null;
+  // เว็บปัจจุบันจากตารางจัดหน้าที่ (ไม่ใช่เว็บที่ติดมากับรายการตอนกดลงเวลา)
+  // เพราะหัวหน้าสลับเว็บทีหลังได้ รายการเก่าจะค้างเว็บเดิมไว้
+  let _duty = {};
+  const _nm = v => String(v == null ? '' : v).trim().toLowerCase();
+  async function loadDuty(d) {
+    _duty = {};
+    if (typeof appDB === 'undefined') return;
+    try {
+      const { data } = await appDB.from('settings').select('key, value').like('key', `duty_roster_%_${d}_%`);
+      (data || []).forEach((row => {
+        const parts = String(row.key).split('_');
+        if (parts.length < 5) return;
+        const shift = parts[parts.length - 1];
+        let roster;
+        try { roster = typeof row.value === 'string' ? JSON.parse(row.value) : row.value; } catch (e) { return; }
+        Object.keys(roster || {}).forEach((team => {
+          if (!Array.isArray(roster[team])) return;
+          roster[team].forEach((u => {
+            const n = u && u.username;
+            if (!n || String(n).includes('ขาดคน')) return;
+            [ _nm(n) + '|' + shift, _nm(n) ].forEach((k => {
+              if (!_duty[k]) _duty[k] = [];
+              if (_duty[k].indexOf(team) < 0) _duty[k].push(team);
+            }));
+          }));
+        }));
+      }));
+    } catch (e) { console.warn('[breaktable] โหลดตารางจัดหน้าที่ไม่ได้', e); }
+  }
+  // เว็บที่จะโชว์ = เว็บปัจจุบัน · ไม่อยู่ในตารางวันนั้นค่อยใช้เว็บที่ลงไว้
+  const teamOf = r => {
+    const hit = _duty[_nm(r.staff_name) + '|' + r.shift_name] || _duty[_nm(r.staff_name)];
+    return hit && hit.length ? hit.join(' / ') : (r.team || '-');
+  };
   const $ = id => document.getElementById(id);
   const dateVal = () => $('wDate') && $('wDate').value || iso(new Date);
   function slotList(shiftFilter, deptFilter) {
@@ -59,12 +93,15 @@
   }
   function filtered() {
     const dept = $('btDept').value, team = $('btTeam').value, shift = $('btShift').value, q = ($('btSearch').value || '').trim().toLowerCase();
-    return _rows.filter((r => (dept === 'all' || window.normDept(r.department) === dept) && (team === 'all' || r.team === team) && (shift === 'all' || r.shift_name === shift) && (!q || String(r.staff_name || '').toLowerCase().includes(q))));
+    return _rows.filter((r => (dept === 'all' || window.normDept(r.department) === dept) && (team === 'all' || teamOf(r).split(' / ').indexOf(team) >= 0) && (shift === 'all' || r.shift_name === shift) && (!q || String(r.staff_name || '').toLowerCase().includes(q))));
   }
   async function load(force) {
     const d = dateVal();
     if (!force && _lastDate === d) return;
-    const {data: data, error: error} = await appDB.from('schedules').select('id, work_date, staff_name, team, shift_name, time_slot, department, created_at').eq('work_date', d);
+    const [ { data: data, error: error } ] = await Promise.all([
+      appDB.from('schedules').select('id, work_date, staff_name, team, shift_name, time_slot, department, created_at').eq('work_date', d),
+      loadDuty(d)
+    ]);
     if (error) {
       console.error(error);
       if (_lastDate !== d) _rows = [];
@@ -345,7 +382,7 @@
         slot: r.time_slot || '-',
         name: r.staff_name || '-',
         dept: window.normDept(r.department),
-        team: r.team || '-',
+        team: teamOf(r),
         shift: r.shift_name || '-',
         at: fmtFull(r.created_at),
         wd: r.work_date || d
@@ -391,7 +428,7 @@
     const isBoss = canPerm('schedule_delete_any');
     const me = (window.currentUser || {}).username;
     let chipKey = 'all';
-    const keyOf = r => `${window.deptLabel(r.department)} / ${r.team || '-'}`;
+    const keyOf = r => `${window.deptLabel(r.department)} / ${teamOf(r)}`;
     window._btCurrentSlot = slot;
     const render = () => {
       const all = filtered().filter((r => r.time_slot === slot)).sort(((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))));
@@ -403,7 +440,7 @@
       const chips = `<span class="bt-chip ${chipKey === 'all' ? 'on' : ''}" data-k="all">ทั้งหมด <b>${all.length}</b></span>` + Object.keys(counts).sort().map((k => `<span class="bt-chip ${chipKey === k ? 'on' : ''}" data-k="${esc(k)}">${esc(k)} <b>${counts[k]}</b></span>`)).join('');
       const rows = list.map((r => {
         const canDel = isBoss || r.staff_name === me;
-        return `<div class="bt-row" data-id="${r.id}">\n                    <div style="display:flex;align-items:center;gap:10px;min-width:0">${avatar(r.staff_name, 32)}<b style="color:var(--k-tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.staff_name)}</b></div>\n                    <div><span class="bt-tag">${esc(window.deptLabel(r.department))}</span></div>\n                    <div><span class="bt-tag">${esc(r.team || '-')}</span></div>\n                    <div style="color:var(--k-tx2);font-size:12px"><b style="background:var(--k-btn-h);padding:1px 6px;border-radius:5px;margin-right:4px">${SHIFT_CODE[r.shift_name] || '-'}</b>${esc(r.shift_name || '-')}</div>\n                    <div style="text-align:right"><div style="color:var(--k-tx);font-weight:700;font-family:monospace;display:flex;align-items:center;justify-content:flex-end;gap:4px"><span class="material-icons" style="font-size:14px;color:var(--k-tx3)">schedule</span>${fmtTime(r.created_at)}</div><div class="bt-toggle" style="font-size:11px;color:var(--k-tx3);cursor:pointer;user-select:none">▸ รายละเอียดรายการ</div></div>\n                    <div style="text-align:center">${canDel ? `<button onclick="event.stopPropagation();btDel(${r.id},'${esc(r.shift_name)}')" title="ลบรายการนี้" style="border:none;background:rgba(239,68,68,.12);color:var(--k-red-tx);width:30px;height:30px;border-radius:8px;cursor:pointer"><span class="material-icons" style="font-size:16px">delete</span></button>` : ''}</div>\n                    <div class="bt-det">ลงเมื่อ <b style="color:var(--k-tx)">${fmtFull(r.created_at)}</b> · ลงโดย <b style="color:var(--k-tx)">${esc(r.staff_name)}</b> · วันทำงาน ${esc(r.work_date)} · รหัสรายการ #${r.id}</div>\n                </div>`;
+        return `<div class="bt-row" data-id="${r.id}">\n                    <div style="display:flex;align-items:center;gap:10px;min-width:0">${avatar(r.staff_name, 32)}<b style="color:var(--k-tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.staff_name)}</b></div>\n                    <div><span class="bt-tag">${esc(window.deptLabel(r.department))}</span></div>\n                    <div><span class="bt-tag">${esc(teamOf(r))}</span></div>\n                    <div style="color:var(--k-tx2);font-size:12px"><b style="background:var(--k-btn-h);padding:1px 6px;border-radius:5px;margin-right:4px">${SHIFT_CODE[r.shift_name] || '-'}</b>${esc(r.shift_name || '-')}</div>\n                    <div style="text-align:right"><div style="color:var(--k-tx);font-weight:700;font-family:monospace;display:flex;align-items:center;justify-content:flex-end;gap:4px"><span class="material-icons" style="font-size:14px;color:var(--k-tx3)">schedule</span>${fmtTime(r.created_at)}</div><div class="bt-toggle" style="font-size:11px;color:var(--k-tx3);cursor:pointer;user-select:none">▸ รายละเอียดรายการ</div></div>\n                    <div style="text-align:center">${canDel ? `<button onclick="event.stopPropagation();btDel(${r.id},'${esc(r.shift_name)}')" title="ลบรายการนี้" style="border:none;background:rgba(239,68,68,.12);color:var(--k-red-tx);width:30px;height:30px;border-radius:8px;cursor:pointer"><span class="material-icons" style="font-size:16px">delete</span></button>` : ''}</div>\n                    <div class="bt-det">ลงเมื่อ <b style="color:var(--k-tx)">${fmtFull(r.created_at)}</b> · ลงโดย <b style="color:var(--k-tx)">${esc(r.staff_name)}</b> · วันทำงาน ${esc(r.work_date)} · รหัสรายการ #${r.id}</div>\n                </div>`;
       })).join('') || `<div style="padding:30px;text-align:center;color:var(--k-mute);font-size:13px">ไม่มีรายชื่อ</div>`;
       const box = document.getElementById('btSlotBox');
       if (!box) return;
@@ -524,6 +561,20 @@
         window._btStale = true;
         return;
       }
+      clearTimeout(timer);
+      timer = setTimeout((async () => {
+        await btRender(true);
+        if (Swal.isVisible() && window._btRerenderSlot) window._btRerenderSlot();
+      }), 300);
+    })).on('postgres_changes', {
+      event: '*',
+      schema: 'public',
+      table: 'settings'
+    }, (payload => {
+      // หัวหน้าสลับเว็บในหน้าจัดหน้าที่ → ตารางจัดหน้าที่ของวันนั้นถูกเขียนใหม่ → ป้ายเว็บต้องตามทันที
+      const k = payload && (payload.new && payload.new.key || payload.old && payload.old.key) || '';
+      if (k.indexOf('duty_roster_') !== 0 || k.indexOf('_' + dateVal() + '_') < 0) return;
+      if (document.hidden) { window._btStale = true; return; }
       clearTimeout(timer);
       timer = setTimeout((async () => {
         await btRender(true);
