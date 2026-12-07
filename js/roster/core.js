@@ -243,7 +243,7 @@
             result[t][i] = mine; result[w][j] = other;
             if (left >= before.size) continue;
             const a1 = daysAgo(mine.id, w), a2 = daysAgo(other.id, t);
-            const bad = (a1 !== Infinity && a1 <= S.gap ? 1 : 0) + (a2 !== Infinity && a2 <= S.gap ? 1 : 0);
+            const bad = (a1 !== Infinity && a1 <= gapFor(w) ? 1 : 0) + (a2 !== Infinity && a2 <= gapFor(t) ? 1 : 0);
             moves.push({ i: i, j: j, w: w, other: other, left: left, bad: bad,
               far: (a1 === Infinity ? 1e9 : a1) + (a2 === Infinity ? 1e9 : a2) });
           }
@@ -629,6 +629,10 @@
     if (typeof gapRaw === 'number') S.gap = gapRaw;
     else if (gapRaw && typeof gapRaw === 'object' && gapRaw[S.dept] !== undefined) S.gap = parseInt(gapRaw[S.dept]);
     if (isNaN(S.gap) || S.gap < 0) S.gap = 3;
+    // เว้นซ้ำแยกรายเว็บ (ตั้งค่า → ตัวเลือกการสุ่ม) เก็บใน duty_rotation_gap._web[แผนก][เว็บ] — เว็บที่ไม่ได้ตั้ง = ใช้ค่ารวม S.gap
+    S.gapWeb = {};
+    const gw = gapRaw && typeof gapRaw === 'object' && gapRaw._web && gapRaw._web[S.dept];
+    if (workdayMode() && gw && typeof gw === 'object') Object.keys(gw).forEach((w => { const v = parseInt(gw[w]); if (!isNaN(v) && v >= 0) S.gapWeb[w] = Math.min(30, v); }));
     S.quota = normalizeQuota(parse(row(quotaKey()), null));
     try { const mk = typeof window.dutyMultiSupKey === 'function' ? window.dutyMultiSupKey(S.dept, S.date, S.shift) : ''; const mr = mk ? row(mk) : null; S.sups = mr && mr.value ? JSON.parse(mr.value) || {} : {}; } catch (e) { S.sups = {}; }
     const bwg = row('break_web_groups');
@@ -648,7 +652,16 @@
     return out;
   }
 
+  // แผนกที่นับเว้นซ้ำเป็น "วันทำงาน" + ตั้งเว้นซ้ำแยกรายเว็บได้ (แผนกอื่นใช้แบบเดิม: วันตามปฏิทิน ค่าเดียวทุกเว็บ)
+  const WORKDAY_DEPTS = [ 'AM' ];
+  const workdayMode = dept => WORKDAY_DEPTS.includes(dept || S.dept);
+
   function applyRotation(data) {
+    return workdayMode() ? applyRotationWorkday(data) : applyRotationCalendar(data);
+  }
+
+  // แบบเดิม (วันตามปฏิทิน) — ใช้กับทุกแผนกที่ไม่อยู่ใน WORKDAY_DEPTS
+  function applyRotationCalendar(data) {
     const lookback = Math.min(30, Math.max(10, teams().length + 4, S.gap + 2));
     const ago = {};
     for (let i = 1; i <= lookback; i++) ago[`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`] = i;
@@ -673,6 +686,41 @@
     } catch (e) { console.warn('[roster] rotation', e); }
     S.rotation = { lastSeen: lastSeen, counts: counts, found: found, lookback: lookback };
   }
+
+  // AM: นับ "ห่างจากครั้งล่าสุด" เป็นรอบที่คนนั้นมาทำงานจริง ไม่ใช่วันตามปฏิทิน
+  // วันหยุด/ลา/วันที่ไม่มีชื่อในตาราง ไม่นับ → กลับมาจากหยุดแล้วยังติดเว้นซ้ำต่อจากเดิม ไม่ได้เว็บเดิมทันที
+  // lastSeen[uid][เว็บ] = 1 คือรอบทำงานล่าสุดของเขา, 2 = รอบก่อนนั้น ...
+  function applyRotationWorkday(data) {
+    const lookback = 30;   // settingsKeysNow โหลดย้อนหลัง 30 วันไว้แล้ว
+    const ago = {};
+    for (let i = 1; i <= lookback; i++) ago[`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`] = i;
+    const lastSeen = {}, counts = {}, worked = {};
+    let found = 0;
+    try {
+      const days = (data || []).filter((r => ago[r.key])).map((r => { try { return { i: ago[r.key], ro: JSON.parse(r.value) }; } catch (e) { return null; } }))
+        .filter((d => d && d.ro && typeof d.ro === 'object')).sort(((a, b) => a.i - b.i));   // ใหม่ → เก่า
+      days.forEach((d => {
+        found++;
+        const day = {};   // uid → [เว็บที่ทำวันนั้น]
+        Object.entries(d.ro).forEach((([team, list]) => {
+          if (team.charAt(0) === '_' || !Array.isArray(list)) return;
+          list.forEach((u => {
+            if (isPh(u) || !u || u.id == null) return;
+            const uid = String(u.id);
+            (day[uid] = day[uid] || []).push(team);   // นับเฉพาะเว็บหลัก — ไปช่วยเป็นหน้าที่รองไม่นับว่าทำเว็บนั้น
+            counts[uid] = counts[uid] || {};
+            counts[uid][team] = (counts[uid][team] || 0) + 1;
+          }));
+        }));
+        Object.keys(day).forEach((uid => {
+          const n = worked[uid] = (worked[uid] || 0) + 1;   // วันนี้เป็นรอบทำงานที่ n นับย้อนจากล่าสุด
+          lastSeen[uid] = lastSeen[uid] || {};
+          day[uid].forEach((t => { if (lastSeen[uid][t] === undefined) lastSeen[uid][t] = n; }));
+        }));
+      }));
+    } catch (e) { console.warn('[roster] rotation', e); }
+    S.rotation = { lastSeen: lastSeen, counts: counts, found: found, lookback: lookback };
+  }
   async function loadRotation() {
     const hit = S.cache && S.cache[rosterKey()];
     if (hit) return applyRotation(hit.raw.rows);
@@ -683,6 +731,11 @@
     const m = S.rotation && S.rotation.lastSeen[String(uid)];
     return !m || m[team] === undefined ? Infinity : m[team];
   };
+  // เว้นซ้ำของเว็บนี้ (ตั้งแยกรายเว็บได้ ไม่ตั้ง = ค่ารวมของแท็บ)
+  const gapFor = team => (S.gapWeb && S.gapWeb[team] !== undefined ? S.gapWeb[team] : S.gap);
+  const maxGap = () => Math.max(S.gap || 0, ...Object.values(S.gapWeb || {}));
+  // ยังไม่พ้นกำหนดเว้นซ้ำของเว็บนี้
+  const isRep = (uid, team) => { const a = daysAgo(uid, team); return a !== Infinity && a <= gapFor(team); };
   const timesOn = (uid, team) => (S.rotation && S.rotation.counts[String(uid)] && S.rotation.counts[String(uid)][team]) || 0;
   const canDo = (uid, team) => (S.access[String(uid)] || []).includes(team);
 
@@ -926,7 +979,8 @@
     Object.entries(m).forEach((([t, ago]) => { if (!best || ago < best.ago) best = { team: t, ago: ago }; }));
     return best;
   }
-  const agoText = ago => ago === 1 ? 'เมื่อวาน' : `${ago} วันก่อน`;
+  // ago นับเป็นรอบที่มาทำงาน (วันหยุด/ลาไม่นับ)
+  const agoText = ago => workdayMode() ? (ago === 1 ? 'วันทำงานล่าสุด' : `${ago} วันทำงานก่อน`) : (ago === 1 ? 'เมื่อวาน' : `${ago} วันก่อน`);
 
   function render() {
     // ออกจากหน้านี้ไประหว่างรอโหลด (showPage เปลี่ยน DOM แล้ว) → ไม่มีที่ให้วาด
@@ -1039,7 +1093,7 @@
   function nameBadge(u, team, admin, opts) {
     opts = opts || {};
     const ago = team ? daysAgo(u.id, team) : Infinity;
-    const rep = team && ago !== Infinity && ago <= S.gap;
+    const rep = team && ago !== Infinity && ago <= gapFor(team);
     const clash = !!(team && u.id && S._clash && S._clash.has(team + '|' + String(u.id)));
     const cls = 'bd ' + (isMe(u) ? 'bd-me' : 'bd-ok') + (rep ? ' recent' : '') + (clash ? ' clash' : '') + (admin && !opts.noClick ? ' click' : '') + (opts.dim ? ' dimmed' : '');
     const sib = clash && team ? coupleSibHit(team, u.id) : null;
@@ -1047,7 +1101,7 @@
     const tip = clash
       ? (sib ? `คู่ของเขา (${sib.name || mates}) อยู่ ${sib.web} ในแท็บ ${sib.dept} — ย้ายคนใดคนหนึ่ง`
              : `อยู่กับคู่ของตัวเอง${mates ? ' (' + mates + ')' : ''} — คนไม่พอให้แยก ย้ายเองได้`)
-      : (rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${S.gap} วัน)` : (ago === Infinity ? `ไม่เคยทำ ${team}` : `ทำ ${team} ล่าสุด ${agoText(ago)}`));
+      : (rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${gapFor(team)} ${workdayMode() ? "วันทำงาน" : "วัน"})` : (ago === Infinity ? `ไม่เคยทำ ${team}` : `ทำ ${team} ล่าสุด ${agoText(ago)}`));
     const click = admin && !opts.noClick ? ` onclick="rosterMove('${esc(String(u.id))}','${team || ''}')"` : '';
     const style = opts.dim ? ' style="opacity:.35"' : '';
     const held = !u.group_cover && opts.held && opts.held > 1 ? `<em class="xn">×${opts.held}</em>` : '';
@@ -1178,8 +1232,8 @@
       } else if (team) {
         const mates = (roster[team] || []).filter((x => !isPh(x) && String(x.id) !== uid)).map((x => x.username));
         const ago = daysAgo(uid, team);
-        const rep = ago !== Infinity && ago <= S.gap;
-        job = `<span class="bd bd-web${rep ? ' recent' : ''}${admin ? ' click' : ''}" data-tip="${esc(rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${S.gap} วัน)` : (ago === Infinity ? `ไม่เคยทำ ${team}` : `ทำ ${team} ล่าสุด ${agoText(ago)}`))}"${admin ? ` onclick="rosterMove('${esc(uid)}','${team}')"` : ''}>${esc(team)}</span>`;
+        const rep = ago !== Infinity && ago <= gapFor(team);
+        job = `<span class="bd bd-web${rep ? ' recent' : ''}${admin ? ' click' : ''}" data-tip="${esc(rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${gapFor(team)} ${workdayMode() ? "วันทำงาน" : "วัน"})` : (ago === Infinity ? `ไม่เคยทำ ${team}` : `ทำ ${team} ล่าสุด ${agoText(ago)}`))}"${admin ? ` onclick="rosterMove('${esc(uid)}','${team}')"` : ''}>${esc(team)}</span>`;
       } else if (!isAway && admin && roster) {
         job = `<span class="add" onclick="rosterMove('${esc(uid)}','')">+ เลือกเว็บ</span>`;
       }
@@ -1200,7 +1254,7 @@
         ${roomCell}
         ${SECC ? `<td>${(() => { const ws = supsOfUser(roster, uid); const canEd = admin && useSecondary(); if (!ws.length) return canEd ? `<span class="add" onclick="rosterSetSecondary('${esc(uid)}')">+ เลือก</span>` : '<span class="dim">—</span>'; return ws.map((w => `<span class="bd bd-sec${canEd ? ' click' : ''}"${canEd ? ` onclick="rosterSetSecondary('${esc(uid)}')"` : ''}>${esc(w)}</span>`)).join(' '); })()}</td>` : ''}
         <td>${isAway ? '<span class="dim">—</span>' : (breakChips(u.username) || '<span class="dim">ยังไม่ลง</span>')}</td>
-        <td class="lastc">${last ? `<span class="lw">${esc(last.team)}</span><span class="lt${last.ago <= S.gap ? ' hot' : ''}">${esc(agoText(last.ago))}</span>` : '<span class="dim">—</span>'}</td>
+        <td class="lastc">${last ? `<span class="lw">${esc(last.team)}</span><span class="lt${last.ago <= gapFor(last.team) ? ' hot' : ''}">${esc(agoText(last.ago))}</span>` : '<span class="dim">—</span>'}</td>
       </tr>`);
     }));
     const RC = useRooms(), rcCol = RC ? '<col style="width:9%">' : '';
@@ -1347,17 +1401,34 @@
     const rulesHtml = () => {
       const t = tabOf(D.cfg) || {};
       const g = gapOf(D.cfg);
-      const ex = g > 0 ? `ทำ ${esc(webs[0] || 'เว็บ A')} วันนี้ → กลับไปทำ ${esc(webs[0] || 'เว็บ A')} ได้อีกครั้งเร็วสุด ${esc(fmtDate(addDays(S.date, g + 1)))}` : 'ไม่เว้น — วันพรุ่งนี้ทำเว็บเดิมซ้ำได้';
+      const wd = workdayMode(D.cfg);
+      const ex = !wd ? (g > 0 ? `ทำ ${esc(webs[0] || 'เว็บ A')} วันนี้ → กลับไปทำ ${esc(webs[0] || 'เว็บ A')} ได้อีกครั้งเร็วสุด ${esc(fmtDate(addDays(S.date, g + 1)))}` : 'ไม่เว้น — วันพรุ่งนี้ทำเว็บเดิมซ้ำได้') : g > 0 ? `ทำ ${esc(webs[0] || 'เว็บ A')} วันนี้ → ต้องไปทำเว็บอื่นอีก ${g} วันทำงาน ถึงจะสุ่มกลับมา ${esc(webs[0] || 'เว็บ A')} ได้ · วันหยุด/ลาไม่นับ กลับมาแล้วนับต่อจากเดิม` : 'ไม่เว้น — วันทำงานถัดไปทำเว็บเดิมซ้ำได้';
+      const wg = (D.gapCfg._web && D.gapCfg._web[D.cfg]) || {};
+      const cfgWebs = webs.filter((w => !hideOf(D.cfg).includes(w)));
+      const webGapRows = cfgWebs.map((w => {
+        const v = wg[w] === undefined ? '' : String(wg[w]);
+        const opts = [ `<option value=""${v === '' ? ' selected' : ''}>ตามค่ารวม (${g})</option>` ]
+          .concat(Array.from({ length: 31 }, ((_, n) => `<option value="${n}"${v === String(n) ? ' selected' : ''}>${n === 0 ? '0 — ซ้ำได้' : n === 30 ? '30 — เลี่ยงมากสุด' : n}</option>`)));
+        return `<label style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed rgba(148,163,184,.15)"><b style="font-size:12.5px">${esc(w)}</b><select data-wgap="${esc(w)}" style="background:#0f172a;color:inherit;border:1px solid #334155;border-radius:8px;padding:3px 6px;font-size:12px">${opts.join('')}</select></label>`;
+      })).join('');
       return `<div class="rsx-cards">
         <div class="card">
           <div class="ic"><span class="material-icons">event_repeat</span></div>
           <div class="bd">
             <div class="ttl">เว้นซ้ำเว็บ</div>
-            <div class="desc">ทำเว็บไหนแล้ว ต้องเว้นกี่วันถึงจะสุ่มกลับไปเว็บนั้นได้อีก · 0 = ไม่เว้น</div>
+            <div class="desc">${wd ? 'ทำเว็บไหนแล้ว ต้องเว้นกี่วันทำงานถึงจะสุ่มกลับไปเว็บนั้นได้อีก · นับเฉพาะวันที่มาทำงาน · 0 = ไม่เว้น' : 'ทำเว็บไหนแล้ว ต้องเว้นกี่วันถึงจะสุ่มกลับไปเว็บนั้นได้อีก · 0 = ไม่เว้น'}</div>
             <div class="ex" id="rsxGapEx">${ex}</div>
           </div>
           <div class="ctl"><span class="q"><button type="button" data-gap="-1">−</button><b id="rsxGapV">${g}</b><button type="button" data-gap="1">+</button></span><span class="unit">วัน</span><input type="hidden" id="rsxGap" value="${g}"></div>
         </div>
+        ${wd ? `<div class="card">
+          <div class="ic"><span class="material-icons">tune</span></div>
+          <div class="bd" style="flex:1">
+            <div class="ttl">เว้นซ้ำแยกรายเว็บ</div>
+            <div class="desc">ตั้งเว็บที่ไม่อยากให้ซ้ำเลย เช่น Jun88 = 30 แล้วตั้งค่ารวมด้านบนเป็น 0 ให้เว็บอื่นซ้ำได้ · เว็บที่เว้นมากกว่าได้เลือกคนก่อน</div>
+            <div style="margin-top:6px">${webGapRows || '<span class="dim">ยังไม่มีเว็บ</span>'}</div>
+          </div>
+        </div>` : ''}
         <div class="card${t.groupCover ? ' off' : ''}" id="rsxSecCard">
           <div class="ic"><span class="material-icons">group_add</span></div>
           <div class="bd">
@@ -1656,7 +1727,7 @@
           const sg = ev.target.closest('button[data-spgap]');
           if (sg) { const tt = tabOf(D.cfg); if (!tt) return; const R = normSpecialRules(tt.specialRules); const cur = R.gap === null ? gapOf(D.cfg) : R.gap; R.gap = Math.max(0, Math.min(30, cur + (+sg.dataset.spgap))); tt.specialRules = R; collectGap(); el.querySelector('#rsxSpecialBox').innerHTML = specialHtml(); return; }
           const gb = ev.target.closest('button[data-gap]');
-          if (gb) { const h = el.querySelector('#rsxGap'); const v = Math.max(0, Math.min(30, (parseInt(h.value) || 0) + (+gb.dataset.d))); h.value = v; D.gapCfg[D.cfg] = v; el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
+          if (gb) { const h = el.querySelector('#rsxGap'); const v = Math.max(0, Math.min(30, (parseInt(h.value) || 0) + (+gb.dataset.gap || 0))); h.value = v; D.gapCfg[D.cfg] = v; el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
         }));
         el.addEventListener('change', (ev => {
           if (ev.target.matches('select[data-f=dept]')) { collectTabs(); D.tabs.forEach((t => ensureQuota(t.dept))); repaintCfg(); return; }
@@ -1666,6 +1737,13 @@
           if (ev.target.matches('#rsxUseSec')) { const tt = tabOf(D.cfg); if (ev.target.checked) { const gc0 = el.querySelector('#rsxGroupCover'); if (gc0) gc0.checked = false; if (tt) tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxMulti')) { const tt = tabOf(D.cfg); if (ev.target.checked) { const gc0 = el.querySelector('#rsxGroupCover'); if (gc0) gc0.checked = false; if (tt) tt.groupCover = false; } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
           if (ev.target.matches('#rsxGroupCover')) { const tt = tabOf(D.cfg); if (ev.target.checked) { const s0 = el.querySelector('#rsxUseSec'), m0 = el.querySelector('#rsxMulti'), sm0 = el.querySelector('#rsxSecMulti'); if (s0) s0.checked = false; if (m0) m0.checked = false; if (sm0) sm0.checked = false; if (tt) { tt.secondary = false; tt.multi = false; tt.secMulti = false; } } collectGap(); el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
+          if (ev.target.matches('select[data-wgap]')) {
+            const w = ev.target.dataset.wgap, v = ev.target.value;
+            const all = D.gapCfg._web = (D.gapCfg._web && typeof D.gapCfg._web === 'object') ? D.gapCfg._web : {};
+            const mine = all[D.cfg] = all[D.cfg] || {};
+            if (v === '') delete mine[w]; else mine[w] = Math.max(0, Math.min(30, parseInt(v) || 0));
+            return;
+          }
           if (ev.target.matches('input[data-view]')) { collectGap(); el.querySelector('#rsxViewsBox').innerHTML = viewsHtml(); return; }
           if (ev.target.matches('#rsxRooms')) { collectGap(); el.querySelector('#rsxRoomsBox').innerHTML = roomsHtml(); return; }
           if (ev.target.matches('#rsxSupport, input[data-suprule]')) { collectGap(); el.querySelector('#rsxSupportBox').innerHTML = supportHtml(); return; }
@@ -1982,7 +2060,8 @@
   function rotCmp(team) {
     return (ia, ib) => {
       const a = daysAgo(ia, team), b = daysAgo(ib, team);
-      const aBad = (a !== Infinity && a <= S.gap) ? 1 : 0, bBad = (b !== Infinity && b <= S.gap) ? 1 : 0;
+      const g = gapFor(team);
+      const aBad = (a !== Infinity && a <= g) ? 1 : 0, bBad = (b !== Infinity && b <= g) ? 1 : 0;
       if (aBad !== bBad) return aBad - bBad;
       if (a === b) return 0;
       if (a === Infinity) return -1;
@@ -1999,7 +2078,8 @@
       flex: (S.access[String(u.id)] || []).length
     })));
     scored.sort(((a, b) => {
-      const aBad = a.ago <= S.gap ? 1 : 0, bBad = b.ago <= S.gap ? 1 : 0;
+      const g = gapFor(team);
+      const aBad = a.ago <= g ? 1 : 0, bBad = b.ago <= g ? 1 : 0;
       if (aBad !== bBad) return aBad - bBad;              // คนที่ไม่ติดกฎห้ามซ้ำก่อน
       if (a.ago !== b.ago) {                               // ห่างจากครั้งล่าสุดนานสุดก่อน
         if (a.ago === Infinity) return -1;
@@ -2018,9 +2098,9 @@
   // รอบนี้มองทั้งตารางแล้วสลับคู่ที่สลับแล้ว "คนติดเว้นซ้ำน้อยลงจริง" เท่านั้น
   // ไม่ย้ายคนที่ถูกล็อก · ไม่ย้ายเข้าเว็บที่ไม่มีสิทธิ์ · ห้ามทำให้คู่แฟนชนกันมากขึ้น
   function rotRepair(result) {
-    if (!S.gap) return 0;
+    if (!maxGap()) return 0;
     const T = teams();
-    const bad = (uid, t) => { const a = daysAgo(uid, t); return (a !== Infinity && a <= S.gap) ? 1 : 0; };
+    const bad = (uid, t) => (isRep(uid, t) ? 1 : 0);
     const inWeb = (t, uid) => (result[t] || []).some((x => !isPh(x) && x.id && String(x.id) === String(uid)));
     let fixed = 0;
     for (let round = 0; round < 4; round++) {
@@ -2101,7 +2181,10 @@
 
     const { want } = computeCounts(S.active.length);
     // เรียงเว็บจากที่ "คนมีสิทธิ์น้อยสุด" ก่อน (ยากสุดก่อน)
+    // เว็บที่ตั้งเว้นซ้ำไว้มากกว่า (เช่น Jun88) ได้เลือกคนก่อนทุกรอบ จะได้คนที่ห่างจากเว็บนั้นนานสุด
     const order = T.slice().sort(((a, b) => {
+      const ga = gapFor(a), gb = gapFor(b);
+      if (ga !== gb) return gb - ga;
       const ea = pool.filter((u => canDo(u.id, a))).length, eb = pool.filter((u => canDo(u.id, b))).length;
       return ea - eb;
     }));
@@ -2122,7 +2205,7 @@
         }
         const u = pickFor(t, cands);
         const ago = daysAgo(u.id, t);
-        if (ago === Infinity) stat.fresh++; else if (ago > S.gap) stat.rotated++; else stat.repeated++;
+        if (ago === Infinity) stat.fresh++; else if (ago > gapFor(t)) stat.rotated++; else stat.repeated++;
         result[t].push({ id: u.id, username: u.username, secondary_team: null, assigned_by: me() && me().username || '', _new: true });
         pool = pool.filter((x => String(x.id) !== String(u.id)));
         progress = true;
@@ -2186,7 +2269,7 @@
         if (!cands.length) continue;
         const u = pickFor(t, cands);
         const ago = daysAgo(u.id, t);
-        if (ago === Infinity) stat.fresh++; else if (ago > S.gap) stat.rotated++; else stat.repeated++;
+        if (ago === Infinity) stat.fresh++; else if (ago > gapFor(t)) stat.rotated++; else stat.repeated++;
         result[t].push({ id: u.id, username: u.username, secondary_team: null, assigned_by: me() && me().username || '', _new: true });
         pool = pool.filter((x => String(x.id) !== String(u.id)));
         moved = true;
@@ -2528,9 +2611,9 @@
       if (isPh(x) || !x.id) return;
       if (lockedWebOf(x.id) === t) return;   // ถูกล็อกไว้เว็บนี้ = ตั้งใจให้ซ้ำ ไม่ใช่คนไม่พอ
       const a2 = daysAgo(x.id, t);
-      if (a2 !== Infinity && a2 <= S.gap) rep++;
+      if (a2 !== Infinity && a2 <= gapFor(t)) rep++;
     }))));
-    if (rep && S.gap) parts.push(`<span style="color:#fbbf24" title="คนที่ยังไม่พ้นกำหนดเว้นซ้ำ ${S.gap} วัน แต่ไม่มีคนอื่นให้เลือกแล้ว">ต้องยอมให้ซ้ำ ${rep} คน (คนที่ยังไม่ติดเว้นซ้ำมีไม่พอ)</span>`);
+    if (rep && maxGap()) parts.push(`<span style="color:#fbbf24" title="คนที่ยังไม่พ้นกำหนดเว้นซ้ำ (นับวันทำงาน) แต่ไม่มีคนอื่นให้เลือกแล้ว">ต้องยอมให้ซ้ำ ${rep} คน (คนที่ยังไม่ติดเว้นซ้ำมีไม่พอ)</span>`);
     if (stat.coupleClash) parts.push(`<span style="color:var(--k-red-tx)">คู่อยู่ด้วยกัน ${stat.coupleClash / 2} คู่ (คนไม่พอให้แยก) — ดูป้ายแดงในตาราง</span>`);
     return parts.join(' · ');
   }
@@ -2662,7 +2745,7 @@
       if (!mine.length) return false;
       return (roster[t] || []).some((u => !isPh(u) && ((S.breaks || {})[u.username] || []).some((sl => mine.includes(sl)))));
     };
-    const ok = (p, t) => !p.mains.includes(t) && hasPrimary(t) && canDo(p.u.id, t) && !(daysAgo(p.u.id, t) <= S.gap) && !breakClash(p, t);
+    const ok = (p, t) => !p.mains.includes(t) && hasPrimary(t) && canDo(p.u.id, t) && !isRep(p.u.id, t) && !breakClash(p, t);
     const flex = p => (S.access[String(p.u.id)] || []).length;
     const stat = { phase1: 0, phase2: 0, none: [] };
     // รอบ 1
@@ -3364,7 +3447,7 @@
     const full = o.max > 0 && o.count >= o.max;
     let sub = '';
     if (dis) sub = '<span class="x">ไม่มีสิทธิ์</span>';
-    else if (o.ago !== Infinity && o.ago <= S.gap) sub = `<span class="x">เพิ่งทำ ${agoText(o.ago)}</span>`;
+    else if (o.ago !== Infinity && o.ago <= gapFor(t)) sub = `<span class="x">เพิ่งทำ ${agoText(o.ago)}</span>`;
     else if (o.max > 0) sub = full ? `<span class="f">${o.count}/${o.max} เต็ม</span>` : `<span class="g">${o.count}/${o.max} ว่าง ${o.max - o.count}</span>`;
     const who = o.names && o.names.length ? `<div class="who">${o.names.map(esc).join(' · ')}</div>` : '';
     const tag = o.cur ? '<span class="tag">อยู่ตรงนี้</span>' : (o.sec ? '<span class="tag sec">รองตอนนี้</span>' : '');
@@ -3689,7 +3772,7 @@
       const cl = coupleBlocked(roster, team, u.id, CGa);
       const note = (cl ? '<span style="color:#fca5a5;font-weight:800">คู่อยู่ตรงนี้แล้ว</span> · ' : '')
         + (gmates.has(String(u.id)) ? 'ร่วมห้อง · ' : '')
-        + (!ok ? 'ไม่มีสิทธิ์' : (ago !== Infinity && ago <= S.gap ? `เพิ่งทำ ${ago} วันก่อน` : (ago === Infinity ? 'ไม่เคยทำ' : `ล่าสุด ${ago} วันก่อน`)));
+        + (!ok ? 'ไม่มีสิทธิ์' : (ago !== Infinity && ago <= gapFor(team) ? `เพิ่งทำ ${agoText(ago)}` : (ago === Infinity ? 'ไม่เคยทำ' : `ล่าสุด ${agoText(ago)}`)));
       return `<button type="button" data-u="${esc(String(u.id))}" class="rs-pick" ${ok ? '' : 'disabled'} style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-panel2);color:var(--k-tx-strong);font-weight:800;font-size:13px;cursor:pointer;${ok ? '' : 'opacity:.4;cursor:not-allowed'}"><span style="flex:1">${esc(u.username)}</span><span style="font-size:11px;font-weight:600;color:var(--k-mute)">${note}</span></button>`;
     })).join('');
     const r = await Swal.fire({
