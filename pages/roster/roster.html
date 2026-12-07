@@ -776,6 +776,11 @@ body.rs-dragging #rosterPage .rs-dropaway { display: flex }
 <style>
 /* ปุ่มคำนวณจำนวนคนต่อเว็บ */
 .rsx-autoq { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-top: 8px; padding: 9px 11px; border: 1px solid var(--k-line); border-radius: 10px; background: var(--k-panel2) }
-.rsx-autoq .rsx-mini { display: inline-flex; align-items: center; gap: 5px; margin: 0; white-space: nowrap }
+.rsx-autoq .rsx-mini { display: inline-flex; align-items: center; gap: 6px; margin: 0; white-space: nowrap;
+  padding: 8px 15px; border-radius: 10px; border: 1px solid var(--k-gold-tx); cursor: pointer;
+  background: linear-gradient(135deg, rgba(184,144,31,.22), rgba(184,144,31,.1));
+  color: var(--k-gold-tx); font-size: 13px; font-weight: 900; transition: all .15s }
+.rsx-autoq .rsx-mini:hover:not(:disabled) { background: var(--k-gold-tx); color: #11161f; box-shadow: 0 3px 12px rgba(184,144,31,.35) }
+.rsx-autoq .rsx-mini:disabled { opacity: .5; cursor: wait }
 .rsx-autoq .note { font-size: 11px; color: var(--k-tx3); line-height: 1.5 }
 </style>
