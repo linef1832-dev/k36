@@ -1330,7 +1330,11 @@
       if (ref.n > mx) { cls = 'warn'; txt = `${ref.lb} ${ref.n} คน — เกินสูงสุดรวม ${ref.n - mx} คน (เพิ่ม "สูงสุด")`; }
       else if (ref.n < mn) { cls = 'warn'; txt = `${ref.lb} ${ref.n} คน — ต่ำกว่าขั้นต่ำรวม ${mn - ref.n} คน (ลด "ขั้นต่ำ")`; }
       return `<div class="rsx-scroll"><table class="rsx-qt"><thead><tr><th>เว็บ</th><th>ใช้</th><th>คนต่อเว็บ <span class="hint">ต่ำสุด — สูงสุด</span></th></tr></thead><tbody>${body}</tbody></table></div>
-        <div class="rsx-foot ${cls}"><span>รวม ${shown} เว็บ · ขั้นต่ำ <b>${mn}</b> · สูงสุด <b>${mx}</b></span><span class="st">${txt}</span></div>`;
+        <div class="rsx-foot ${cls}"><span>รวม ${shown} เว็บ · ขั้นต่ำ <b>${mn}</b> · สูงสุด <b>${mx}</b></span><span class="st">${txt}</span></div>
+        <div class="rsx-autoq">
+          <button type="button" id="rsxAutoQ" class="rsx-mini"><span class="material-icons" style="font-size:14px">auto_fix_high</span>คำนวณให้</button>
+          <span class="note" id="rsxAutoQNote">ดูจากตารางที่จัดจริง 14 วันหลังสุด แล้วแบ่งคนที่มาวันนี้ให้เอง · ปรับมือต่อได้</span>
+        </div>`;
     };
 
     // ---------- สิทธิ์เว็บ ----------
@@ -1660,6 +1664,28 @@
           if (pill) { D.shift = pill.dataset.sh; el.querySelectorAll('button[data-sh]').forEach((b => b.classList.toggle('on', b === pill))); repaintQuota(); return; }
           const qb = ev.target.closest('button[data-q]');
           if (qb && !qb.disabled) { const w = qb.closest('tr').dataset.w; const q = D.quota[D.cfg][D.shift][w]; const f = qb.dataset.q; q[f] = Math.max(0, Math.min(30, q[f] + (+qb.dataset.d))); if (f === 'min' && q.target < q.min) q.target = q.min; if (f === 'target' && q.min > q.target) q.min = q.target; repaintQuota(); return; }
+          if (ev.target.closest('#rsxAutoQ')) {
+            const btn = el.querySelector('#rsxAutoQ'), note = el.querySelector('#rsxAutoQNote');
+            btn.disabled = true;
+            note.textContent = 'กำลังดูตารางย้อนหลัง…';
+            (async () => {
+              const sh = D.shift, dept = D.cfg;
+              const res = await autoQuotaShares(dept, sh, 14, webs, D.quota[dept] && D.quota[dept][sh]);
+              const hide2 = hideOf(dept);
+              const list = webs.filter((w => !hide2.includes(w)));
+              const came = cameOf(dept);
+              const n = (came !== null && sh === S.shift) ? came : usualOf(dept, sh);
+              const got = splitByShare(n, res.share, list);
+              const q = D.quota[dept][sh];
+              list.forEach((w => { q[w] = { min: Math.max(1, got[w]), target: Math.max(1, got[w]) }; }));
+              repaintQuota();
+              const el2 = el.querySelector('#rsxAutoQNote');
+              if (el2) el2.textContent = res.from
+                ? `แบ่ง ${n} คนตามสัดส่วนจริงของ ${res.from} วันหลังสุด · ปรับมือต่อได้`
+                : `ยังไม่มีตารางย้อนหลัง — ใช้สัดส่วนจากเลขที่ตั้งไว้ · ปรับมือต่อได้`;
+            })();
+            return;
+          }
           const ab = ev.target.closest('button[data-all]');
           if (ab) { const mnE = el.querySelector('#rsxAllMin'), mxE = el.querySelector('#rsxAllMax'); let mn = +mnE.textContent, mx = +mxE.textContent; if (ab.dataset.all === 'min') { mn = Math.max(0, Math.min(30, mn + (+ab.dataset.d))); if (mx < mn) mx = mn; } else { mx = Math.max(0, Math.min(30, mx + (+ab.dataset.d))); if (mn > mx) mn = mx; } mnE.textContent = mn; mxE.textContent = mx; return; }
           if (ev.target.closest('#rsxApplyAll')) { const mn = +el.querySelector('#rsxAllMin').textContent, mx = +el.querySelector('#rsxAllMax').textContent; const q = D.quota[D.cfg][D.shift]; webs.forEach((w => { q[w] = { min: mn, target: mx }; })); repaintQuota(); return; }
@@ -1866,6 +1892,73 @@
       const { error } = await appDB.from('settings').upsert([ { key: quotaKey(), value: JSON.stringify(S.quota) } ]);
       if (error) console.warn('[roster] save quota', error);
     }), 700);
+  };
+
+  // ---------- คำนวณจำนวนคนต่อเว็บให้อัตโนมัติ ----------
+    // รู้เองจาก "ตารางที่หัวหน้าจัดจริง" ย้อนหลัง ไม่ต้องตั้งค่าอะไรเพิ่ม
+    // ไม่มีประวัติ → ใช้สัดส่วนจากเลขที่ตั้งไว้ตอนนี้
+  async function autoQuotaShares(dept, shift, days, webList, fbQuota) {
+    const WB = webList || teams();
+    const out = { share: {}, from: 0 };
+    const keys = [];
+    for (let i = 1; i <= (days || 14); i++) {
+      const d = new Date(S.date + 'T00:00:00');
+      d.setDate(d.getDate() - i);
+      keys.push(`duty_roster_${dept}_${d.toISOString().slice(0, 10)}_${shift}`);
+    }
+    let rows2 = [];
+    try { const r = await appDB.from('settings').select('key, value').in('key', keys); rows2 = r.data || []; } catch (e) {}
+    const sum = {};
+    let grand = 0;
+    rows2.forEach((row => {
+      let ro; try { ro = JSON.parse(row.value || '{}'); } catch (e) { return; }
+      let any = 0;
+      WB.forEach((w => {
+        if (!Array.isArray(ro[w])) return;   // คีย์ที่ไม่ใช่รายชื่อ (เช่น _summary) ข้ามไป
+        const n = ro[w].filter((x => x && x.username && !String(x.username).includes('ขาดคน'))).length;
+        sum[w] = (sum[w] || 0) + n; any += n;
+      }));
+      if (any) out.from++;
+      grand += any;
+    }));
+    if (grand > 0) { WB.forEach((w => { out.share[w] = (sum[w] || 0) / grand; })); return out; }
+    // ไม่มีประวัติ — ใช้สัดส่วนของ "สูงสุด" ที่ตั้งไว้
+    const q = fbQuota || {};
+    let tot = 0;
+    WB.forEach((w => { tot += (q[w] && q[w].target) || 0; }));
+    WB.forEach((w => { out.share[w] = tot ? ((q[w] && q[w].target) || 0) / tot : 0; }));
+    return out;
+    }
+
+    // แบ่ง n คนตามสัดส่วน · ทุกเว็บที่ใช้งานต้องได้อย่างน้อย 1 · เศษให้เว็บที่เสียเปรียบสุดก่อน
+  function splitByShare(n, share, list) {
+    const out = {};
+    list.forEach((w => { out[w] = 0; }));
+    if (!list.length || n <= 0) return out;
+    const floor1 = Math.min(list.length, n);
+    list.slice(0, floor1).forEach((w => { out[w] = 1; }));
+    let left = n - floor1;
+    const tot = list.reduce(((a2, w) => a2 + (share[w] || 0)), 0) || 1;
+    const exact = {}, rema = [];
+    list.forEach((w => { exact[w] = left * (share[w] || 0) / tot; const f = Math.floor(exact[w]); out[w] += f; rema.push({ w: w, r: exact[w] - f }); }));
+    let used = list.reduce(((a2, w) => a2 + out[w]), 0);
+    rema.sort(((x, y) => y.r - x.r));
+    let i = 0;
+    while (used < n && rema.length) { out[rema[i % rema.length].w]++; used++; i++; }
+    return out;
+    }
+
+
+  // คำนวณจำนวนคนต่อเว็บของวันนี้แล้วบันทึก — ใช้จากปุ่มในหน้าหลักตอนคนเกิน/คนขาด
+  window.rosterAutoQuota = async function() {
+    if (!window.rosterIsAdmin()) return null;
+    const T = teams();
+    const res = await autoQuotaShares(S.dept, S.shift, 14, T, S.quota);
+    const got = splitByShare(S.active.length, res.share, T);
+    T.forEach((t => { S.quota[t] = { min: Math.max(1, got[t]), target: Math.max(1, got[t]) }; }));
+    try { await appDB.from('settings').upsert([ { key: quotaKey(), value: JSON.stringify(S.quota) } ]); } catch (e) {}
+    render();
+    return { n: S.active.length, from: res.from, got: got };
   };
 
   // ---------------------------------------------------------------- สุ่ม (2 รอบ)
@@ -2197,8 +2290,20 @@
     {
       const T0 = teams();
       const minTotal = minTotalNow(), needTotal = T0.reduce(((a, t) => a + S.quota[t].target), 0);
-      if (S.active.length > needTotal) return Swal.fire('คนเกิน', `มา ${S.active.length} คน แต่สูงสุดรวม = ${needTotal} — เพิ่มตัวเลข "สูงสุด" ก่อนแล้วค่อยสุ่ม`, 'error');
-      if (!useMulti() && S.active.length < minTotal) return Swal.fire('คนขาด', `มา ${S.active.length} คน แต่ขั้นต่ำรวม = ${minTotal} — ลดตัวเลข "ขั้นต่ำ" ก่อนแล้วค่อยสุ่ม`, 'error');
+      const askAuto = async (title, text) => {
+        const r = await Swal.fire({ icon: 'warning', title: title,
+          html: `<div style="font-size:13px;line-height:1.7">${esc(text)}</div><div style="font-size:12px;color:var(--k-tx3);margin-top:10px">กด "คำนวณให้" เพื่อแบ่ง ${S.active.length} คนตามสัดส่วนที่คุณจัดจริงมา แล้วสุ่มต่อเลย</div>`,
+          showCancelButton: true, confirmButtonText: 'คำนวณให้แล้วสุ่มเลย', cancelButtonText: 'ไปตั้งเอง', confirmButtonColor: '#16a34a' });
+        if (!r.isConfirmed) return false;
+        const got = await window.rosterAutoQuota();
+        if (got) Swal.fire({ icon: 'success', title: 'คำนวณให้แล้ว', text: `แบ่ง ${got.n} คน` + (got.from ? ` ตามสัดส่วนจริงของ ${got.from} วันหลังสุด` : ' ตามสัดส่วนที่ตั้งไว้'), timer: 1600, showConfirmButton: false });
+        return true;
+      };
+      if (S.active.length > needTotal) {
+        if (!await askAuto('คนเกิน', `มา ${S.active.length} คน แต่สูงสุดรวม = ${needTotal}`)) return;
+      } else if (!useMulti() && S.active.length < minTotal) {
+        if (!await askAuto('คนขาด', `มา ${S.active.length} คน แต่ขั้นต่ำรวม = ${minTotal}`)) return;
+      }
     }
     const T = teams();
     const noAccess = S.active.filter((u => !T.some((t => canDo(u.id, t)))));
