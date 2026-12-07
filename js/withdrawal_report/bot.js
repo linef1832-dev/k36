@@ -173,6 +173,16 @@ window.helpGetChatId = function() {
 
 window.exportCaseExcel = async function() {
   if (!_caseData.length) return Swal.fire('แจ้งเตือน', 'ไม่มีข้อมูล', 'warning');
+  // ใช้ xlsx-js-style (เหมือน SheetJS แต่ใส่สี/ตัวหนาได้) · โหลดไม่ได้ → ใช้ SheetJS ธรรมดา (ไม่มีสี)
+  if (!window._xlsxStyled) {
+    await new Promise((resolve => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';
+      s.onload = () => { window._xlsxStyled = true; resolve(); };
+      s.onerror = () => resolve();
+      document.head.appendChild(s);
+    }));
+  }
   if (typeof XLSX === 'undefined') {
     await new Promise(((resolve, reject) => {
       const s = document.createElement('script');
@@ -220,12 +230,17 @@ window.exportCaseExcel = async function() {
   S.push([ 'อื่นๆ (reply)', sum(r => r.oth) ]);
   S.push([ 'จำนวนพนักงาน', list.length ]);
   S.push([]);
+  const secStaff = S.length;
   S.push([ 'แยกตามพนักงาน' ]);
+  const hdrStaff = S.length;
   S.push([ 'อันดับ', 'พนักงาน', 'กะ', 'รวม', 'เช็ค/ลบ/ล้าง', 'ปลดบล็อค', 'อื่นๆ', ...sites ]);
   list.forEach((r, i) => S.push([ i + 1, r.name, r.shift, r.total, r.chk, r.unb, r.oth, ...sites.map(st => r.site[st] || 0) ]));
+  const totStaff = S.length;
   S.push([ '', 'รวม', '', src.length, sum(r => r.chk), sum(r => r.unb), sum(r => r.oth), ...sites.map(st => sum(r => r.site[st] || 0)) ]);
   S.push([]);
+  const secSite = S.length;
   S.push([ 'แยกตามเว็บ' ]);
+  const hdrSite = S.length;
   S.push([ 'เว็บ', 'รวม', 'เช็ค/ลบ/ล้าง', 'ปลดบล็อค', 'อื่นๆ', 'จำนวนพนักงานที่รับ' ]);
   sites.forEach(st => {
     const rs = src.filter(d => siteOf(d) === st);
@@ -235,12 +250,95 @@ window.exportCaseExcel = async function() {
   wsSum['!cols'] = [ { wch: 22 }, { wch: 24 }, { wch: 10 }, { wch: 8 }, { wch: 13 }, { wch: 10 }, { wch: 8 }, ...sites.map(() => ({ wch: 10 })) ];
   wsSum['!merges'] = [ { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } } ];
   const ws = XLSX.utils.aoa_to_sheet(rows);
+  if (window._xlsxStyled) _caseXlsxStyle(wsSum, ws, { S, rows, src, grpOf, nSite: sites.length, secStaff, hdrStaff, totStaff, secSite, hdrSite });
   ws['!cols'] = [ { wch: 5 }, { wch: 12 }, { wch: 10 }, { wch: 34 }, { wch: 12 }, { wch: 10 }, { wch: 34 }, { wch: 60 } ];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, wsSum, 'สรุป');
   XLSX.utils.book_append_sheet(wb, ws, 'รายการเคส');
   XLSX.writeFile(wb, `tg_cases_${_caseDate}.xlsx`);
 };
+
+// ── สีใน Excel: เขียว = เช็ค/ลบ/ล้าง · ส้ม = ปลดบล็อค · เทา = อื่นๆ · ฟ้า = เว็บ · ม่วง = รวม ──
+function _caseXlsxStyle(wsSum, ws, o) {
+  const C = { purple: '7C3AED', purpleL: 'EDE9FE', green: '16A34A', greenL: 'DCFCE7', amber: 'D97706', amberL: 'FEF3C7', slate: '64748B', slateL: 'F1F5F9', blue: '2563EB', blueL: 'DBEAFE', dark: '1F2937', zebra: 'F9FAFB', line: 'D1D5DB', gold: 'FDE68A', silver: 'E5E7EB', bronze: 'FED7AA' };
+  const bd = { style: 'thin', color: { rgb: C.line } };
+  const border = { top: bd, bottom: bd, left: bd, right: bd };
+  const st = (fill, color, bold, extra) => Object.assign({ font: { name: 'Tahoma', sz: 11, bold: !!bold, color: { rgb: color || '111827' } }, alignment: { vertical: 'center' }, border }, fill ? { fill: { patternType: 'solid', fgColor: { rgb: fill } } } : {}, extra || {});
+  const put = (sh, r, c, style) => {
+    const a = XLSX.utils.encode_cell({ r, c });
+    if (!sh[a]) sh[a] = { t: 's', v: '' };
+    sh[a].s = style;
+  };
+  const center = { alignment: { horizontal: 'center', vertical: 'center' } };
+  const typeCols = [ [ 4, C.green, C.greenL ], [ 5, C.amber, C.amberL ], [ 6, C.slate, C.slateL ] ];
+  const lastCol = 6 + o.nSite;
+  // หัวเรื่อง
+  put(wsSum, 0, 0, st(C.purple, 'FFFFFF', true, { font: { name: 'Tahoma', sz: 14, bold: true, color: { rgb: 'FFFFFF' } } }));
+  for (let c = 1; c <= 6; c++) put(wsSum, 0, c, st(C.purple, 'FFFFFF', true));
+  // การ์ดยอดรวม (แถว 2–6)
+  const kpi = [ [ C.purple, C.purpleL ], [ C.green, C.greenL ], [ C.amber, C.amberL ], [ C.slate, C.slateL ], [ C.blue, C.blueL ] ];
+  kpi.forEach(([ dk, lt ], i) => {
+    put(wsSum, 2 + i, 0, st(dk, 'FFFFFF', true));
+    put(wsSum, 2 + i, 1, st(lt, dk, true, { font: { name: 'Tahoma', sz: 13, bold: true, color: { rgb: dk } }, alignment: { horizontal: 'center' } }));
+  });
+  // หัวข้อส่วน
+  [ o.secStaff, o.secSite ].forEach(r => put(wsSum, r, 0, { font: { name: 'Tahoma', sz: 12, bold: true, color: { rgb: C.purple } } }));
+  // ตารางพนักงาน: หัวตาราง
+  for (let c = 0; c <= lastCol; c++) {
+    let fill = C.dark;
+    if (c === 3) fill = C.purple;
+    typeCols.forEach(([ cc, dk ]) => { if (c === cc) fill = dk; });
+    if (c > 6) fill = C.blue;
+    put(wsSum, o.hdrStaff, c, st(fill, 'FFFFFF', true, center));
+  }
+  // แถวพนักงาน
+  for (let r = o.hdrStaff + 1; r < o.totStaff; r++) {
+    const i = r - o.hdrStaff - 1;
+    const z = i % 2 ? C.zebra : null;
+    const medal = [ C.gold, C.silver, C.bronze ][i];
+    put(wsSum, r, 0, st(medal || z, '111827', !!medal, center));
+    put(wsSum, r, 1, st(z, '111827', true));
+    put(wsSum, r, 2, st(z, '374151', false, center));
+    put(wsSum, r, 3, st(C.purpleL, C.purple, true, center));
+    typeCols.forEach(([ c, dk, lt ]) => {
+      const a = wsSum[XLSX.utils.encode_cell({ r, c })];
+      put(wsSum, r, c, (a && a.v) ? st(lt, dk, true, center) : st(z, '9CA3AF', false, center));
+    });
+    for (let c = 7; c <= lastCol; c++) {
+      const a = wsSum[XLSX.utils.encode_cell({ r, c })];
+      put(wsSum, r, c, (a && a.v) ? st(C.blueL, C.blue, true, center) : st(z, 'D1D5DB', false, center));
+    }
+  }
+  // แถวรวม
+  for (let c = 0; c <= lastCol; c++) put(wsSum, o.totStaff, c, st(C.purpleL, C.purple, true, c > 1 ? center : null));
+  // ตารางเว็บ
+  const siteHdr = [ C.blue, C.purple, C.green, C.amber, C.slate, C.dark ];
+  siteHdr.forEach((f, c) => put(wsSum, o.hdrSite, c, st(f, 'FFFFFF', true, center)));
+  for (let r = o.hdrSite + 1; r < o.S.length; r++) {
+    put(wsSum, r, 0, st(C.blueL, C.blue, true));
+    put(wsSum, r, 1, st(C.purpleL, C.purple, true, center));
+    [ [ 2, C.green, C.greenL ], [ 3, C.amber, C.amberL ], [ 4, C.slate, C.slateL ] ].forEach(([ c, dk, lt ]) => {
+      const a = wsSum[XLSX.utils.encode_cell({ r, c })];
+      put(wsSum, r, c, (a && a.v) ? st(lt, dk, true, center) : st(null, '9CA3AF', false, center));
+    });
+    put(wsSum, r, 5, st(null, '374151', false, center));
+  }
+  wsSum['!rows'] = [ { hpt: 26 } ];
+  // ชีตรายการเคส: หัวตาราง + สีตามประเภท
+  for (let c = 0; c < 8; c++) put(ws, 0, c, st(C.dark, 'FFFFFF', true, center));
+  o.src.forEach((d, i) => {
+    const r = i + 1;
+    const g = o.grpOf(d);
+    const [ dk, lt ] = g === 'เช็ค' ? [ C.green, C.greenL ] : g === 'ปลด' ? [ C.amber, C.amberL ] : [ C.slate, C.slateL ];
+    const z = i % 2 ? C.zebra : null;
+    for (let c = 0; c < 8; c++) put(ws, r, c, st(z, '111827', false, c <= 2 ? center : null));
+    put(ws, r, 4, st(lt, dk, true, center));
+    if (d.site) put(ws, r, 5, st(C.blueL, C.blue, true, center));
+    put(ws, r, 3, st(z, '111827', true));
+  });
+  ws['!freeze'] = { xSplit: 0, ySplit: 1 };
+  ws['!views'] = [ { state: 'frozen', ySplit: 1 } ];
+}
 
 window.loadSummary = async function(silent) {
   const period = document.getElementById('summaryPeriod')?.value || 'month';
