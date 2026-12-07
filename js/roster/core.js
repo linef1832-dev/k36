@@ -161,7 +161,30 @@
     const T = teams();
     return gs.map((g => Array.isArray(g) ? g.filter((w => T.includes(w))) : [])).filter((g => g.length > 1));
   }
-  function coupleScope(t, gs) { return (gs || coupleGroups()).find((g => g.includes(t))) || [ t ]; }
+  // ห้อง Discord ที่แท็บนี้จัดเว็บลงห้องเอง (ตั้งค่า → ห้อง Discord) → กลุ่มเว็บที่อยู่ห้องเดียวกัน
+  // ตารางที่บันทึกแล้ว = ห้องที่บันทึกไว้ · ร่าง/ระหว่างสุ่ม = คำนวณจากจำนวนคนต่อเว็บ (สูตรเดียวกับตอนบันทึก)
+  // ใช้กับกฎคู่แฟน: คู่แฟนอยู่คนละเว็บ แต่เว็บรวมอยู่ห้องเดียวกัน ก็ถือว่าชน
+  const ROOM_COUPLE_DEPTS = [ 'AM' ];   // แผนกที่กฎคู่แฟนดูห้อง Discord ด้วย (แผนกอื่น = เว็บเดียวกัน/กลุ่มเว็บร่วมเท่านั้น)
+  function roomGroupsOf(roster) {
+    if (!ROOM_COUPLE_DEPTS.includes(S.dept) || !roster) return [];
+    const T0 = teams();
+    // ตั้งห้องเองไว้ (ตั้งค่า → ห้อง Discord → ห้องสำหรับกฎคู่แฟน) = ใช้อันนี้ ไม่ต้องเปิดจัดห้องอัตโนมัติ
+    if ((S.coupleRooms || []).length) return S.coupleRooms.map((g => g.filter((w => T0.includes(w))))).filter((g => g.length > 1));
+    if (!useRooms()) return [];
+    const rm = (roster === S.saved && !S.draft && S.rooms && Object.keys(S.rooms).length) ? S.rooms : assignRooms(roster, roomNames());
+    const byRoom = {};
+    Object.keys(rm || {}).forEach((t => { (byRoom[rm[t]] = byRoom[rm[t]] || []).push(t); }));
+    const T = teams();
+    return Object.values(byRoom).map((g => g.filter((w => T.includes(w))))).filter((g => g.length > 1));
+  }
+  // กลุ่มห้องทั้งหมดที่ใช้กับกฎคู่แฟน = กลุ่มเว็บร่วม (ตั้งค่าเวลาพัก) + ห้อง Discord ของตารางนี้
+  function coupleGroupsFor(roster) { return coupleGroups().concat(roomGroupsOf(roster)); }
+  // ขอบเขตที่ห้ามคู่อยู่ด้วยกัน = เว็บนี้ + ทุกเว็บที่อยู่กลุ่ม/ห้องเดียวกับเว็บนี้ (รวมทุกกลุ่มที่เว็บนี้อยู่)
+  function coupleScope(t, gs) {
+    const out = [ t ];
+    (gs || coupleGroups()).forEach((g => { if (g.includes(t)) g.forEach((w => { if (!out.includes(w)) out.push(w); })); }));
+    return out;
+  }
   // ลงเว็บนี้แล้วจะไปชนคู่ของตัวเองไหม
   function coupleBlocked(roster, team, uid, gs) {
     if (!coupleOn()) return false;
@@ -196,7 +219,7 @@
   function coupleClashSet(roster) {
     const out = new Set;
     if (!coupleOn() || !roster) return out;
-    const gs = coupleGroups();
+    const gs = coupleGroupsFor(roster);
     teams().forEach((t => {
       const scope = coupleScope(t, gs);
       const ids = [];
@@ -492,7 +515,7 @@
 
   // ---- โหลดทุกอย่างของ แผนก/วัน/กะ ใน 1 รอบ (4 query ยิงพร้อมกัน) แล้วค่อย apply
   function settingsKeysNow() {
-    const keys = [ rosterKey(), quotaKey(), 'duty_access_matrix', 'duty_rotation_gap', roomKey(), 'break_web_groups', 'duty_couples', 'duty_couples_on', webLockKey() ];
+    const keys = [ rosterKey(), quotaKey(), 'duty_access_matrix', 'duty_rotation_gap', roomKey(), 'break_web_groups', 'duty_couples', 'duty_couples_on', 'duty_couple_rooms', webLockKey() ];
     siblingDepts().forEach((d => keys.push(sibRosterKey(d))));
     for (let i = 1; i <= 30; i++) keys.push(`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`);
     if (typeof window.rsImpKeys === 'function') keys.push(...window.rsImpKeys());
@@ -633,6 +656,10 @@
     S.gapWeb = {};
     const gw = gapRaw && typeof gapRaw === 'object' && gapRaw._web && gapRaw._web[S.dept];
     if (workdayMode() && gw && typeof gw === 'object') Object.keys(gw).forEach((w => { const v = parseInt(gw[w]); if (!isNaN(v) && v >= 0) S.gapWeb[w] = Math.min(30, v); }));
+    // ห้อง Discord ที่ตั้งเองสำหรับกฎคู่แฟน (ตั้งค่า → ห้อง Discord) ของแผนก/กะนี้
+    S.coupleRooms = [];
+    { const cr = parse(row('duty_couple_rooms'), {}); const g = cr && cr[S.dept] && cr[S.dept][S.shift];
+      if (Array.isArray(g)) S.coupleRooms = g.filter((x => Array.isArray(x))).map((x => x.map(String))); }
     S.quota = normalizeQuota(parse(row(quotaKey()), null));
     try { const mk = typeof window.dutyMultiSupKey === 'function' ? window.dutyMultiSupKey(S.dept, S.date, S.shift) : ''; const mr = mk ? row(mk) : null; S.sups = mr && mr.value ? JSON.parse(mr.value) || {} : {}; } catch (e) { S.sups = {}; }
     const bwg = row('break_web_groups');
@@ -1305,12 +1332,17 @@
     const allDeptKeys = [];
     D.tabs.forEach((t => SH.forEach((sh => allDeptKeys.push(`roster_quota_${t.dept}_${sh}`)))));
     let rows = [];
-    try { const r = await appDB.from('settings').select('key, value').in('key', [ ...allDeptKeys, 'duty_access_matrix', 'duty_rotation_gap', 'roster_special_mytoday' ]); rows = r.data || []; } catch (e) {}
+    try { const r = await appDB.from('settings').select('key, value').in('key', [ ...allDeptKeys, 'duty_access_matrix', 'duty_rotation_gap', 'roster_special_mytoday', 'duty_couple_rooms' ]); rows = r.data || []; } catch (e) {}
+    // จุดสีของเว็บ (ชุดเดียวกับบอทนับแชท/ชื่อใน Discord) ไว้โชว์หน้าชื่อเว็บ
+    D.webEmoji = {};
+    try { const { data: cc } = await appDB.from('chatcount_settings').select('webs').eq('id', 1).maybeSingle(); ((cc && cc.webs) || []).forEach((w => { if (w && w.name) D.webEmoji[w.name] = w.emoji || ''; })); } catch (e) {}
     const rowOf = k => rows.find((r => r.key === k));
     const parse = (r, fb) => { try { return r && r.value ? JSON.parse(r.value) : fb; } catch (e) { return fb; } };
     D.access = Object.assign({}, parse(rowOf('duty_access_matrix'), S.access || {}));
     Object.keys(D.access).forEach((k => { D.access0[k] = (D.access[k] || []).slice(); }));
     { const mt = rowOf('roster_special_mytoday'); D.myToday = !(mt && String(mt.value) === '0'); }
+    { const cr = parse(rowOf('duty_couple_rooms'), {}); D.coupleRooms = cr && typeof cr === 'object' && !Array.isArray(cr) ? cr : {}; }
+    D.crShift = D.shift;
     const gapRaw = parse(rowOf('duty_rotation_gap'), null);
     if (gapRaw && typeof gapRaw === 'object') D.gapCfg = Object.assign({}, gapRaw);
     else if (!isNaN(parseInt(gapRaw))) { const L = parseInt(gapRaw); D.gapCfg = { AM: L, OD: L, AMQL: L, ODQL: L }; }
@@ -1585,7 +1617,28 @@
             <textarea id="rsxRoomNames" class="rsx-ta" rows="4" placeholder="ห้อง 1\nห้อง 2">${esc((t.roomNames || []).join('\n'))}</textarea>
           </div>
         </div>` : ''}
+        ${coupleRoomsHtml()}
       </div>`;
+    };
+    // ---- ห้อง Discord สำหรับกฎคู่แฟน (ตั้งเอง ต่อกะ) — เฉพาะแผนกใน ROOM_COUPLE_DEPTS
+    const crList = () => { const d = D.coupleRooms[D.cfg] = D.coupleRooms[D.cfg] || {}; return (d[D.crShift] = Array.isArray(d[D.crShift]) ? d[D.crShift] : []); };
+    const coupleRoomsHtml = () => {
+      if (!ROOM_COUPLE_DEPTS.includes(D.cfg)) return '';
+      const cw = webs.filter((w => !hideOf(D.cfg).includes(w)));
+      const rooms = crList();
+      const where = {}; rooms.forEach(((g, i) => g.forEach((w => { where[w] = i; }))));
+      const chip = (w, i) => { const on = where[w] === i, other = where[w] !== undefined && where[w] !== i; return `<button type="button" class="pill${on ? ' on' : ''}" data-crw="${i}" data-w="${esc(w)}" style="margin:2px;${other ? 'opacity:.35' : ''}" title="${other ? 'อยู่ห้อง ' + (where[w] + 1) + ' — กดเพื่อย้ายมาห้องนี้' : ''}">${esc(D.webEmoji[w] || '')} ${esc(w)}</button>`; };
+      const rows = rooms.map(((g, i) => `<div style="padding:8px 0;border-bottom:1px dashed rgba(148,163,184,.18)"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="font-size:12.5px">ห้อง ${i + 1} <span class="dim" style="font-weight:600">${g.map((w => esc(D.webEmoji[w] || ''))).join('')}</span></b><button type="button" class="mini" data-crdel="${i}">ลบห้อง</button></div><div>${cw.map((w => chip(w, i))).join('')}</div></div>`)).join('');
+      return `<div class="card">
+          <div class="ic"><span class="material-icons">favorite</span></div>
+          <div class="bd" style="flex:1">
+            <div class="ttl">ห้อง Discord สำหรับกฎคู่แฟน</div>
+            <div class="desc">ตั้งว่าห้องเสียงไหนรวมเว็บไหนบ้าง (ดูจากจุดสีใน Discord) · คู่แฟนจะไม่ถูกจัดให้อยู่ห้องเดียวกัน แม้อยู่คนละเว็บ · ห้องเปลี่ยนเมื่อไรก็มาแก้ที่นี่ · ไม่ตั้ง = ใช้ห้องที่ระบบจัดอัตโนมัติ (ถ้าเปิด)</div>
+            <div class="rsx-cfg" style="margin-top:6px"><span class="lb">กะ</span>${SH.map((sh => `<button type="button" class="pill${sh === D.crShift ? ' on' : ''}" data-crsh="${sh}">${SH_SHORT[sh]}</button>`)).join('')}</div>
+            <div style="margin-top:4px">${rows || '<div class="dim" style="padding:6px 0">ยังไม่ได้ตั้งห้องของกะนี้</div>'}</div>
+            <button type="button" class="mini" data-cradd="1" style="margin-top:8px">+ เพิ่มห้อง</button>
+          </div>
+        </div>`;
     };
     // ---- หัวข้อ ซัพพอร์ตข้ามเว็บ (ต่อแท็บ)
     const supportHtml = () => {
@@ -1726,6 +1779,20 @@
           if (rowb) { const tr = rowb.closest('tr'); tr.querySelectorAll('input[data-u]').forEach((c => { c.checked = rowb.dataset.row === 'all'; })); collectAccess(); repaintAccess(); return; }
           const sg = ev.target.closest('button[data-spgap]');
           if (sg) { const tt = tabOf(D.cfg); if (!tt) return; const R = normSpecialRules(tt.specialRules); const cur = R.gap === null ? gapOf(D.cfg) : R.gap; R.gap = Math.max(0, Math.min(30, cur + (+sg.dataset.spgap))); tt.specialRules = R; collectGap(); el.querySelector('#rsxSpecialBox').innerHTML = specialHtml(); return; }
+          const crs = ev.target.closest('button[data-crsh]');
+          if (crs) { collectGap(); D.crShift = crs.dataset.crsh; el.querySelector('#rsxRoomsBox').innerHTML = roomsHtml(); return; }
+          const crw = ev.target.closest('button[data-crw]');
+          if (crw) {
+            collectGap();
+            const i = +crw.dataset.crw, w = crw.dataset.w, rooms = crList();
+            const had = (rooms[i] || []).includes(w);
+            rooms.forEach(((g, k) => { rooms[k] = g.filter((x => x !== w)); }));   // 1 เว็บอยู่ได้ห้องเดียว
+            if (!had && rooms[i]) rooms[i].push(w);
+            el.querySelector('#rsxRoomsBox').innerHTML = roomsHtml(); return;
+          }
+          if (ev.target.closest('button[data-cradd]')) { collectGap(); crList().push([]); el.querySelector('#rsxRoomsBox').innerHTML = roomsHtml(); return; }
+          const crd = ev.target.closest('button[data-crdel]');
+          if (crd) { collectGap(); crList().splice(+crd.dataset.crdel, 1); el.querySelector('#rsxRoomsBox').innerHTML = roomsHtml(); return; }
           const gb = ev.target.closest('button[data-gap]');
           if (gb) { const h = el.querySelector('#rsxGap'); const v = Math.max(0, Math.min(30, (parseInt(h.value) || 0) + (+gb.dataset.gap || 0))); h.value = v; D.gapCfg[D.cfg] = v; el.querySelector('#rsxRules').innerHTML = rulesHtml(); return; }
         }));
@@ -1770,6 +1837,11 @@
     Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     try {
       const ups = [ { key: 'roster_tabs', value: JSON.stringify(r.value.tabs) }, { key: 'duty_access_matrix', value: JSON.stringify(D.access) }, { key: 'duty_rotation_gap', value: JSON.stringify(D.gapCfg) }, { key: 'roster_special_mytoday', value: D.myToday ? '1' : '0' }, { key: 'duty_couples_on', value: D.couplesOn ? '1' : '0' } ];
+      { // ห้องสำหรับกฎคู่แฟน: ตัดห้องว่างทิ้ง
+        const cr = {};
+        Object.keys(D.coupleRooms || {}).forEach((dp => { const bySh = D.coupleRooms[dp] || {}; Object.keys(bySh).forEach((sh => { const g = (bySh[sh] || []).filter((x => Array.isArray(x) && x.length)); if (g.length) (cr[dp] = cr[dp] || {})[sh] = g; })); }));
+        ups.push({ key: 'duty_couple_rooms', value: JSON.stringify(cr) });
+      }
       r.value.tabs.forEach((t => { ensureQuota(t.dept); SH.forEach((sh => ups.push({ key: `roster_quota_${t.dept}_${sh}`, value: JSON.stringify(D.quota[t.dept][sh]) }))); }));
       const { error } = await appDB.from('settings').upsert(ups);
       if (error) throw error;
@@ -3757,7 +3829,7 @@
     const inThis = new Set((roster[team] || []).filter((x => !isPh(x))).map((x => String(x.id))));
     const gmates = new Set; if (useGroupCover()) { const g = groupOf(team); if (g) g.forEach((w => { if (w !== team) (roster[w] || []).forEach((x => { if (!isPh(x)) gmates.add(String(x.id)); })); })); }
     const spare = useMulti() ? S.active.filter((u => !inThis.has(String(u.id)))) : S.active.filter((u => !inThis.has(String(u.id)) && (!assigned.has(String(u.id)) || gmates.has(String(u.id)))));
-    if (coupleOn()) { const G = coupleGroups(); spare.sort(((a, b) => (coupleBlocked(roster, team, a.id, G) ? 1 : 0) - (coupleBlocked(roster, team, b.id, G) ? 1 : 0))); }
+    if (coupleOn()) { const G = coupleGroupsFor(roster); spare.sort(((a, b) => (coupleBlocked(roster, team, a.id, G) ? 1 : 0) - (coupleBlocked(roster, team, b.id, G) ? 1 : 0))); }
     if (!spare.length) {
       const why = useMulti() ? 'ทุกคนอยู่ในเว็บนี้แล้ว'
         : useGroupCover() && !groupOf(team) ? `${team} ไม่ได้อยู่ห้องดิสร่วมกับเว็บไหน จึงไม่มีเพื่อนร่วมห้องมาช่วยได้`
@@ -3765,7 +3837,7 @@
         : 'ทุกคนถูกจัดลงเว็บหมดแล้ว';
       return Swal.fire('ไม่มีคนให้เพิ่ม', `${why} — ย้ายคนจากเว็บอื่นแทนได้`, 'info');
     }
-    const CGa = coupleOn() ? coupleGroups() : [];
+    const CGa = coupleOn() ? coupleGroupsFor(roster) : [];
     const opts = spare.map((u => {
       const ok = canDo(u.id, team);
       const ago = daysAgo(u.id, team);
