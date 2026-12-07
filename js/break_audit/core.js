@@ -291,6 +291,7 @@
           }
         };
         Object.keys(roster || {}).forEach((team => {
+          if (!Array.isArray(roster[team])) return;   // คีย์พิเศษ เช่น _summary ไม่ใช่รายชื่อ
           (roster[team] || []).forEach((u => {
             if (!u || !u.username) return;
             add(team, u.username, 'main');
