@@ -2303,6 +2303,252 @@
     } catch (e) { Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
   };
 
+  // ───── กล่องย้ายเวลาพักให้พนักงาน (ตอนตารางใหม่ทำให้พักชนกัน) ─────
+  // หน้าตาเหมือนตารางรอบในหน้าลงเวลาพัก กดเลือกรอบได้เลย
+  // รอบที่กดได้ผ่านกฎเดียวกับตอนพนักงานลงเอง · รอบที่กดไม่ได้บอกเหตุผล
+  let BFX = null;   // สถานะกล่องที่เปิดอยู่
+
+  function breakSlotsAll() {
+    const out = [];
+    const all = window.SHIFT_GROUPS_ALL || {};
+    const dep = window.normDept ? window.normDept(S.dept) : S.dept;
+    const val = (all[dep] || all[S.dept] || {})[S.shift];
+    const arr = Array.isArray(val) ? val : [].concat(...Object.values(val || {}));
+    (arr || []).forEach((sl => { if (sl && out.indexOf(sl) < 0) out.push(sl); }));
+    (S._bkRows || []).forEach((b => { if (b.time_slot && out.indexOf(b.time_slot) < 0) out.push(b.time_slot); }));
+    const toM = x => { const m = /^(\d{1,2}):(\d{2})/.exec(x); return m ? +m[1] * 60 + +m[2] : 9999; };
+    return out.sort(((a, b) => toM(a) - toM(b)));
+  }
+
+  // รายการลงเวลาพัก หลังใส่การย้ายที่ยังไม่ได้กดยืนยันลงไปแล้ว
+  function bfxRows() {
+    return (S._bkRows || []).map((r => BFX.pending[r.id] ? Object.assign({}, r, { time_slot: BFX.pending[r.id] }) : r));
+  }
+
+  // จุดที่ยังชนอยู่ — ใช้ตรรกะเดียวกับตอนกดบันทึก กล่องกับด่านบันทึกจะได้ตรงกันเสมอ
+  function bfxClashes() {
+    const rows = bfxRows(), bySlot = {};
+    rows.forEach((r => { if (r.staff_name && r.time_slot) (bySlot[r.time_slot] = bySlot[r.time_slot] || []).push({ staff_name: r.staff_name }); }));
+    const seen = {}, out = [];
+    Object.keys(bySlot).sort().forEach((sl => {
+      bySlot[sl].forEach((b => {
+        const pr = window.checkPairRule(b.staff_name, BFX.pm, bySlot[sl]);
+        if (pr.ok) return;
+        pr.problems.forEach((pb => {
+          const k = sl + '|' + pb.team + '|' + pb.kind;
+          if (seen[k]) return;
+          seen[k] = 1;
+          out.push({ slot: sl, team: pb.team, kind: pb.kind, cap: pb.cap, names: pb.names.concat([ b.staff_name ]).sort() });
+        }));
+      }));
+    }));
+    return out;
+  }
+
+  // รอบนี้คนนี้ย้ายไปได้ไหม — ถ้าไม่ได้บอกเหตุผลสั้น ๆ
+  function bfxSlot(name, rowId, slot) {
+    const rows = bfxRows();
+    const others = rows.filter((r => String(r.id) !== String(rowId)));
+    const mine = others.filter((r => r.staff_name === name));
+    if (mine.some((b => b.time_slot === slot))) return { ok: false, why: 'ลงไว้แล้ว' };
+    const gapMin = typeof window.getBreakGapMin === 'function' ? window.getBreakGapMin() : 0;
+    if (mine.some((b => window.isSlotTooClose(b.time_slot, slot, gapMin)))) return { ok: false, why: 'ติดรอบตัวเอง' };
+    if (typeof window.bsrCheckBooking === 'function') {
+      const bk = window.bsrCheckBooking(S.date, S.shift, slot, mine);
+      if (!bk.ok) return { ok: false, why: /ก่อนรอบเริ่ม/.test(bk.msg || '') ? 'เลยเวลาจอง' : (bk.msg || 'จองไม่ได้').slice(0, 22) };
+    }
+    const slotB = others.filter((r => r.time_slot === slot));
+    const pr = window.checkPairRule(name, BFX.pm, slotB);
+    if (!pr.ok) {
+      const who = (pr.problems[0] && pr.problems[0].names || []).join(', ');
+      return { ok: false, why: 'เต็ม' + (who ? ' · ' + who : '') };
+    }
+    if (BFX.cov && typeof window.checkCoverage === 'function') {
+      const c = window.checkCoverage(name, BFX.cov, slotB);
+      if (!c.ok) return { ok: false, why: 'เว็บไม่มีคนเฝ้า' };
+      return { ok: true, free: c.canLeave === Infinity ? null : c.canLeave };
+    }
+    return { ok: true, free: null };
+  }
+
+  // เพื่อนร่วมเว็บที่ลงเวลาพักไว้ — ไว้กดสลับไปย้ายของคนอื่นแทน
+  function bfxMates(name) {
+    const my = [];
+    teams().forEach((t => { if ((BFX.clean[t] || []).some((u => !isPh(u) && u.username === name))) my.push(t); }));
+    const out = [];
+    teams().forEach((t => {
+      if (my.indexOf(t) < 0) return;
+      (BFX.clean[t] || []).forEach((u => {
+        if (isPh(u) || !u.username || u.username === name) return;
+        if (out.indexOf(u.username) < 0 && bfxRows().some((r => r.staff_name === u.username))) out.push(u.username);
+      }));
+    }));
+    return out;
+  }
+
+  window._bfxPick = function(who, rowId) { BFX.who = who; BFX.row = rowId == null ? null : String(rowId); bfxDraw(); };
+  window._bfxGo = function(slot) {
+    const r = (S._bkRows || []).find((x => String(x.id) === String(BFX.row)));
+    if (!r) return;
+    if (BFX.pending[r.id] === slot) delete BFX.pending[r.id]; else BFX.pending[r.id] = slot;
+    bfxDraw();
+  };
+  window._bfxUndo = function(rowId) { delete BFX.pending[rowId]; bfxDraw(); };
+
+  function bfxDraw() {
+    const box = document.getElementById('bfxBox');
+    if (!box) return;
+    const rows = bfxRows();
+    const clash = bfxClashes();
+    const people = [];
+    clash.forEach((c => c.names.forEach((n => { if (people.indexOf(n) < 0) people.push(n); }))));
+    Object.keys(BFX.pending).forEach((id => {
+      const r = (S._bkRows || []).find((x => String(x.id) === String(id)));
+      if (r && people.indexOf(r.staff_name) < 0) people.push(r.staff_name);
+    }));
+    if (BFX.who && people.indexOf(BFX.who) < 0) people.push(BFX.who);
+    if (!BFX.who || people.indexOf(BFX.who) < 0) BFX.who = people[0] || '';
+    const myRows = (S._bkRows || []).filter((r => r.staff_name === BFX.who));
+    if (!BFX.row || !myRows.some((r => String(r.id) === BFX.row))) {
+      const hit = myRows.find((r => clash.some((c => c.slot === (BFX.pending[r.id] || r.time_slot) && c.names.indexOf(BFX.who) >= 0))));
+      BFX.row = String((hit || myRows[0] || {}).id || '');
+    }
+    const slots = breakSlotsAll();
+    const stat = {};
+    slots.forEach((sl => { stat[sl] = bfxSlot(BFX.who, BFX.row, sl); }));
+    const anyFree = slots.some((sl => stat[sl].ok));
+    const curSlot = BFX.pending[BFX.row] || (myRows.find((r => String(r.id) === BFX.row)) || {}).time_slot || '';
+    const mates = bfxMates(BFX.who).filter((m => people.indexOf(m) < 0));
+    const moves = Object.keys(BFX.pending).map((id => {
+      const r = (S._bkRows || []).find((x => String(x.id) === String(id)));
+      return r ? { id: id, name: r.staff_name, from: r.time_slot, to: BFX.pending[id] } : null;
+    })).filter(Boolean);
+
+    box.innerHTML = `
+      ${clash.length ? clash.map((c => `<div class="bfx-warn">⚠️ <b>${esc(c.slot)}</b> — ${c.kind === 'primary' ? 'หลัก' : 'รอง'}ของ <b>${esc(c.team)}</b> พักพร้อมกันได้ ${c.cap} แต่มี ${c.names.length} (${esc(c.names.join(', '))})</div>`)).join('')
+        : '<div class="bfx-ok">✅ ไม่มีรอบไหนชนแล้ว — กดยืนยันได้เลย</div>'}
+
+      <div class="bfx-lb">เลือกคนที่จะย้าย</div>
+      <div class="bfx-chips">
+        ${people.map((n => `<button type="button" class="bfx-chip ${n === BFX.who ? 'on' : ''}" onclick="_bfxPick('${esc(n)}')">${esc(n)}${clash.some((c => c.names.indexOf(n) >= 0)) ? ' ⚠️' : ''}</button>`)).join('')}
+        ${mates.length ? `<span class="bfx-or">หรือย้ายเพื่อนในเว็บ:</span>` + mates.map((n => `<button type="button" class="bfx-chip alt" onclick="_bfxPick('${esc(n)}')">${esc(n)}</button>`)).join('') : ''}
+      </div>
+
+      <div class="bfx-lb">รอบที่ ${esc(BFX.who)} ลงไว้ — กดเลือกรอบที่จะย้าย</div>
+      <div class="bfx-chips">
+        ${myRows.map((r => {
+          const now = BFX.pending[r.id] || r.time_slot;
+          const bad = clash.some((c => c.slot === now && c.names.indexOf(BFX.who) >= 0));
+          return `<button type="button" class="bfx-chip ${String(r.id) === BFX.row ? 'on' : ''} ${bad ? 'bad' : ''}" onclick="_bfxPick('${esc(BFX.who)}',${r.id})">${esc(now)}${bad ? ' ⚠️ชน' : ''}${BFX.pending[r.id] ? ' ✎' : ''}</button>`;
+        })).join('') || '<span class="bfx-or">ไม่ได้ลงเวลาพักไว้</span>'}
+      </div>
+
+      <div class="bfx-lb">ย้าย <b style="color:var(--k-tx)">${esc(curSlot)}</b> ไปรอบไหน</div>
+      ${anyFree ? '' : `<div class="bfx-none">ไม่มีรอบว่างสำหรับ ${esc(BFX.who)} เลย — กดชื่อคนอื่นด้านบนเพื่อย้ายของเขาแทน</div>`}
+      <div class="bfx-grid">
+        ${slots.map((sl => {
+          const st = stat[sl], picked = BFX.pending[BFX.row] === sl, cur = sl === curSlot && !BFX.pending[BFX.row];
+          const sub = cur ? 'รอบปัจจุบัน' : picked ? 'เลือกไว้' : st.ok ? (st.free === null ? 'ว่าง' : 'ว่าง ' + st.free) : st.why;
+          return `<button type="button" class="bfx-s ${picked ? 'pick' : ''} ${cur ? 'cur' : ''} ${st.ok ? '' : 'no'}"
+            ${st.ok ? `onclick="_bfxGo('${esc(sl)}')"` : 'disabled'} title="${esc(sub)}">
+            <b>${esc(sl)}</b><i>${esc(sub)}</i></button>`;
+        })).join('')}
+      </div>
+
+      ${moves.length ? `<div class="bfx-lb">จะย้ายให้ (${moves.length})</div>
+        <div class="bfx-chips">${moves.map((m => `<button type="button" class="bfx-chip mv" onclick="_bfxUndo('${esc(m.id)}')" title="กดเพื่อยกเลิก">${esc(m.name)} ${esc(m.from)} → ${esc(m.to)} ✕</button>`)).join('')}</div>` : ''}
+
+      <div class="bfx-lb">เหตุผล (พนักงานจะเห็น)</div>
+      <input id="bfxWhy" class="bfx-why" value="${esc(BFX.why)}" oninput="(function(v){window.__bfxWhy=v})(this.value)">`;
+    const btn = Swal.getConfirmButton && Swal.getConfirmButton();
+    if (btn) { btn.disabled = clash.length > 0; btn.style.opacity = clash.length ? .45 : 1; }
+  }
+
+  async function openBreakFixBox(clean, pm, lines) {
+    BFX = {
+      clean: clean, pm: pm, pending: {}, who: '', row: null,
+      why: 'หัวหน้าปรับหน้าที่ใหม่ เวลาพักเดิมชนกับเพื่อนในเว็บ',
+      cov: typeof window.buildCoverageMap === 'function'
+        ? window.buildCoverageMap(clean, window.normDept ? window.normDept(S.dept) : S.dept, S.shift) : null
+    };
+    if (!bfxClashes().length) {
+      await Swal.fire({ icon: 'error', title: 'บันทึกไม่ได้ — เวลาพักเกินโควตาตามหน้าที่ใหม่',
+        html: `<div style="text-align:left;font-size:13px;line-height:1.8">${(lines || []).slice(0, 12).map((x => '• ' + esc(x))).join('<br>')}</div>` });
+      return false;
+    }
+    const res = await Swal.fire({
+      title: 'เวลาพักชนกัน — เลือกเวลาใหม่ให้ได้เลย', width: 660,
+      html: '<div id="bfxBox" class="bfx"></div>',
+      showCancelButton: true, confirmButtonText: 'ย้ายแล้วบันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f',
+      didOpen: () => bfxDraw(),
+      preConfirm: () => {
+        if (bfxClashes().length) { Swal.showValidationMessage('ยังมีรอบที่ชนอยู่'); return false; }
+        const picks = Object.keys(BFX.pending).map((id => {
+          const r = (S._bkRows || []).find((x => String(x.id) === String(id)));
+          return r ? { it: { row: r }, to: BFX.pending[id] } : null;
+        })).filter(Boolean);
+        if (!picks.length) { Swal.showValidationMessage('ยังไม่ได้เลือกย้ายใครเลย'); return false; }
+        const el = document.getElementById('bfxWhy');
+        const why = ((el && el.value) || BFX.why || '').trim();
+        if (!why) { Swal.showValidationMessage('ใส่เหตุผลด้วย พนักงานจะได้รู้ว่าทำไมถูกย้าย'); return false; }
+        return { picks: picks, why: why };
+      }
+    });
+    if (!res.isConfirmed || !res.value) return false;
+    return await applyBreakMoves(res.value.picks, res.value.why, clean);
+  }
+
+  // ย้ายจริง: ลบรายการเดิม + ลงรายการใหม่ (เว็บใช้ของตารางใหม่) · บันทึกประวัติ · แจ้งพนักงาน
+  async function applyBreakMoves(picks, why, clean) {
+    Swal.fire({ title: 'กำลังย้ายเวลาพัก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const who = me() && me().username || '';
+    const teamOfNow = nm => { for (const t of teams()) if ((clean[t] || []).some((u => !isPh(u) && u.username === nm))) return t; return ''; };
+    const done = [], failed = [];
+    for (const p of picks) {
+      const r = p.it.row, to = p.to;
+      try {
+        const ins = await appDB.from('schedules').insert([ {
+          work_date: r.work_date || S.date, staff_name: r.staff_name, team: teamOfNow(r.staff_name) || r.team,
+          shift_name: r.shift_name || S.shift, time_slot: to, department: r.department
+        } ]);
+        if (ins.error) throw ins.error;
+        const del = await appDB.from('schedules').delete().eq('id', r.id);
+        if (del.error) throw del.error;
+        done.push({ u: r.staff_name, from: r.time_slot, to: to });
+      } catch (e) { failed.push(r.staff_name + ' (' + (e.message || e) + ')'); }
+    }
+    if (done.length) {
+      try {
+        await appDB.from('system_logs').insert(done.map((d => ({
+          action_type: 'ย้ายเวลาพัก', performed_by: who,
+          target_details: `${d.u}: ${d.from} → ${d.to} (${S.dept} ${S.shift} ${S.date}) — ${why}`
+        }))));
+      } catch (e) {}
+      try {
+        const nk = `break_move_notice_${S.date}`;
+        let cur = [];
+        try { const { data } = await appDB.from('settings').select('value').eq('key', nk).maybeSingle(); cur = data && data.value ? JSON.parse(data.value) : []; } catch (e) {}
+        if (!Array.isArray(cur)) cur = [];
+        done.forEach((d => cur.push({ u: d.u, from: d.from, to: d.to, by: who, why: why, shift: S.shift, at: new Date().toISOString() })));
+        await appDB.from('settings').upsert([ { key: nk, value: JSON.stringify(cur.slice(-200)) } ]);
+      } catch (e) { console.warn('[roster] แจ้งเตือนย้ายเวลาพักไม่สำเร็จ', e); }
+      // ดึงเวลาพักสดใหม่ ก่อนวนไปตรวจรอบถัดไป
+      try {
+        const { data: sc } = await appDB.from('schedules').select('id, staff_name, time_slot, shift_name, team, department, work_date').eq('work_date', S.date).eq('shift_name', S.shift);
+        S._bkRows = sc || [];
+        const bk = {}; (sc || []).forEach((b => { if (b.staff_name) (bk[b.staff_name] = bk[b.staff_name] || []).push(b.time_slot); }));
+        S.breaks = bk;
+      } catch (e) {}
+    }
+    Swal.close();
+    if (failed.length) {
+      await Swal.fire({ icon: 'error', title: 'ย้ายไม่สำเร็จบางคน',
+        html: `<div style="text-align:left;font-size:12.5px">${failed.map((x => '• ' + esc(x))).join('<br>')}</div>` });
+      return false;
+    }
+    return true;
+  }
+
   window.rosterSaveDraft = async function() {
     if (!S.draft || !window.rosterIsAdmin()) return;
     const key = rosterKey();
@@ -2312,12 +2558,16 @@
       clean[t] = (S.draft[t] || []).map((u => isPh(u) ? { username: PH, id: null, secondary_team: null } : Object.assign({ id: u.id, username: u.username, secondary_team: u.secondary_team || null, assigned_by: u.assigned_by || (me() && me().username) || '' }, u.group_cover ? { group_cover: true } : {})));
     }));
     // เช็คว่าตารางใหม่ทำให้ "คู่หลัก–รองพักพร้อมกัน" ไหม (ดึงเวลาพักสดก่อนเช็กทุกครั้ง)
+    // วนได้หลายรอบ เพราะหัวหน้าย้ายเวลาพักเสร็จแล้วต้องตรวจซ้ำด้วยข้อมูลสด
+    for (let _pass = 0; _pass < 6; _pass++) {
+    let _recheck = false;
     try {
       let breaks = {};
       try {
-        const { data: sc } = await appDB.from('schedules').select('staff_name, time_slot').eq('work_date', S.date).eq('shift_name', S.shift);
+        const { data: sc } = await appDB.from('schedules').select('id, staff_name, time_slot, shift_name, team, department, work_date').eq('work_date', S.date).eq('shift_name', S.shift);
         (sc || []).forEach((b => { if (!b.staff_name) return; (breaks[b.staff_name] = breaks[b.staff_name] || []).push(b.time_slot); }));
         S.breaks = breaks;
+        S._bkRows = sc || [];
       } catch (e) { breaks = S.breaks || {}; }
       if (typeof window.buildPairMap === 'function' && Object.keys(breaks).length) {
         const pm = window.buildPairMap(clean);
@@ -2339,16 +2589,16 @@
           }));
         }));
         if (lines.length) {
-          await Swal.fire({
-            icon: 'error',
-            title: 'บันทึกไม่ได้ — เวลาพักเกินโควตาตามหน้าที่ใหม่',
-            html: `<div style="text-align:left;font-size:13px;line-height:1.8;max-height:40vh;overflow:auto">${lines.slice(0, 12).map((x => '• ' + esc(x))).join('<br>')}${lines.length > 12 ? `<br>… อีก ${lines.length - 12} รายการ` : ''}</div><div style="font-size:12px;color:var(--k-tx3);margin-top:12px">แจ้งให้บางคนเลื่อนเวลาพัก แล้วกดบันทึกใหม่</div>`,
-            confirmButtonText: 'ตกลง'
-          });
-          return;
+          // เดิมเป็นทางตัน ต้องไปบอกพนักงานให้ลงใหม่เอง
+          // ตอนนี้ให้หัวหน้าเลือกเวลาใหม่ให้ได้เลย โดยคิดรอบที่ว่างจาก "ตารางใหม่" ที่กำลังจะบันทึก
+          const moved = await openBreakFixBox(clean, pm, lines);
+          if (!moved) return;
+          _recheck = true;   // ย้ายแล้ว วนกลับไปตรวจใหม่ด้วยข้อมูลสด
         }
       }
     } catch (e) { console.warn('[roster] pair check', e); }
+    if (!_recheck) break;
+    }
     Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     try {
       if (S.saved) {

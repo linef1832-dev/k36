@@ -992,6 +992,7 @@ window._dashSettingsKeys = function() {
   const me = window.currentUser || {};
   const depts = window.k36DutyDepts(me);
   const keys = [ 'head_contacts', 'roster_special_mytoday', 'break_min_remain', 'break_gap_min', 'daily_limit', 'custom_time_slots', 'quota_depts' ];
+  dates.forEach((d => keys.push(`break_move_notice_${d}`)));   // หัวหน้าย้ายเวลาพักให้ → เด้งบอกเจ้าตัวกลางจอ
   shifts.forEach((s => { const suf = window.shiftSuffix(s); keys.push(`open_time_${suf}`, `close_time_${suf}`, `quota_total_${suf}`); }));
   depts.forEach((dp => shifts.forEach((s => {
     keys.push(`duty_important_permanent_lock_${dp}_${s}`, `duty_important_tasks_list_${dp}_${s}`, `duty_important_task_cfg_${dp}_${s}`);
@@ -1002,6 +1003,7 @@ window._dashSettingsKeys = function() {
 };
 
 window.subscribeDashboardChanges = function() {
+  setTimeout((() => { if (typeof window.checkBreakMoveNotice === 'function') window.checkBreakMoveNotice(); }), 1200);   // เปิดหน้ามาก็เช็กครั้งหนึ่ง เผื่อถูกย้ายตอนไม่ได้เปิดแอป
   if (dashboardSubscription) {
     try {
       appDB.removeChannel(dashboardSubscription);
@@ -1011,6 +1013,7 @@ window.subscribeDashboardChanges = function() {
   window.k36SettingsSub('dash', window._dashSettingsKeys, (payload => {
     const key = payload.new && payload.new.key || payload.old && payload.old.key || '';
     if (!key) return;
+    if (key.startsWith('break_move_notice_')) { window.checkBreakMoveNotice(payload.new && payload.new.value); return; }
     if (key === 'head_contacts' || key.startsWith('open_time_') || key.startsWith('close_time_')) {
       if (typeof SETTINGS !== 'undefined' && key !== 'head_contacts') SETTINGS[key] = payload.new ? payload.new.value : undefined;
       if (key === 'head_contacts') window._headContactsAt = 0;
@@ -2056,3 +2059,52 @@ window._tgLink = function(v) {
 };
 
 
+
+// ───── หัวหน้าย้ายเวลาพักให้ → เด้งบอกเจ้าตัวกลางจอ พร้อมเหตุผล ─────
+// เก็บว่าอ่านแล้วไว้ในเครื่อง (ไม่เขียนกลับ settings เพราะพนักงานทั่วไปแก้ไม่ได้)
+window.checkBreakMoveNotice = async function(rawValue) {
+  try {
+    const me = window.currentUser;
+    if (!me || !me.username) return;
+    const d = window.k36WorkDate();
+    const key = `break_move_notice_${d}`;
+    let raw = rawValue;
+    if (raw === undefined) {
+      const { data } = await window.appDB.from('settings').select('value').eq('key', key).maybeSingle();
+      raw = data && data.value;
+    }
+    if (!raw) return;
+    let list = [];
+    try { list = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { return; }
+    if (!Array.isArray(list) || !list.length) return;
+    const nm = String(me.username).toLowerCase();
+    const mine = list.filter((x => x && String(x.u || '').toLowerCase() === nm));
+    if (!mine.length) return;
+    const seenKey = 'k36_bmn_' + d + '_' + nm;
+    let seen = [];
+    try { seen = JSON.parse(localStorage.getItem(seenKey) || '[]'); } catch (e) {}
+    const fresh = mine.filter((x => seen.indexOf(x.at) < 0));
+    if (!fresh.length) return;
+    const esc = v => window.escapeHtml ? window.escapeHtml(v) : String(v == null ? '' : v);
+    await Swal.fire({
+      icon: 'info',
+      title: 'เวลาพักของคุณถูกย้าย',
+      html: `<div style="text-align:left;font-size:13.5px;line-height:1.9">
+        ${fresh.map((x => `<div style="padding:9px 11px;border:1px solid var(--k-line);border-radius:10px;background:var(--k-panel2);margin-bottom:8px">
+          <div style="font-size:15px;font-weight:900;color:var(--k-tx)">
+            <span style="text-decoration:line-through;color:var(--k-mute)">${esc(x.from)}</span>
+            <span style="margin:0 6px">→</span>
+            <span style="color:var(--k-green-tx)">${esc(x.to)}</span>
+          </div>
+          <div style="font-size:12px;color:var(--k-tx2);margin-top:5px">เหตุผล: ${esc(x.why)}</div>
+          <div style="font-size:11px;color:var(--k-tx3);margin-top:3px">โดย ${esc(x.by)}${x.shift ? ' · ' + esc(x.shift) : ''}</div>
+        </div>`)).join('')}
+        <div style="font-size:11.5px;color:var(--k-tx3)">ถ้าเวลาใหม่ไม่สะดวก แจ้งหัวหน้าได้เลย</div>
+      </div>`,
+      confirmButtonText: 'รับทราบ',
+      allowOutsideClick: false
+    });
+    try { localStorage.setItem(seenKey, JSON.stringify(seen.concat(fresh.map((x => x.at))).slice(-50))); } catch (e) {}
+    if (typeof window._myTodayRefresh === 'function') window._myTodayRefresh();
+  } catch (e) { console.warn('[dash] แจ้งเตือนย้ายเวลาพัก', e); }
+};
