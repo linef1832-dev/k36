@@ -268,7 +268,7 @@
             result[t][i] = mine; result[w][j] = other;
             if (left >= before.size) continue;
             const a1 = daysAgo(mine.id, w), a2 = daysAgo(other.id, t);
-            const bad = (a1 !== Infinity && a1 <= gapFor(w) ? 1 : 0) + (a2 !== Infinity && a2 <= gapFor(t) ? 1 : 0);
+            const bad = repPen(mine.id, w) + repPen(other.id, t);
             moves.push({ i: i, j: j, w: w, other: other, left: left, bad: bad,
               far: (a1 === Infinity ? 1e9 : a1) + (a2 === Infinity ? 1e9 : a2) });
           }
@@ -765,6 +765,9 @@
   const maxGap = () => Math.max(S.gap || 0, ...Object.values(S.gapWeb || {}));
   // ยังไม่พ้นกำหนดเว้นซ้ำของเว็บนี้
   const isRep = (uid, team) => { const a = daysAgo(uid, team); return a !== Infinity && a <= gapFor(team); };
+  // ยังไม่พ้นเว้นซ้ำ "หนักแค่ไหน" — ทำเมื่อวาน = หนักสุด (gap) · ยิ่งห่างยิ่งเบา · พ้นแล้ว = 0
+  // ใช้ตอนทุกคนติดเว้นซ้ำหมด (เช่น Jun88 ใช้คนวันละ 1/3 ของทั้งหมด) จะได้แยกออกว่าใครควรซ้ำก่อน
+  const repPen = (uid, team) => { const a = daysAgo(uid, team), g = gapFor(team); return a !== Infinity && a <= g ? g + 1 - a : 0; };
   const timesOn = (uid, team) => (S.rotation && S.rotation.counts[String(uid)] && S.rotation.counts[String(uid)][team]) || 0;
   const canDo = (uid, team) => (S.access[String(uid)] || []).includes(team);
 
@@ -2180,10 +2183,11 @@
   function rotRepair(result) {
     if (!maxGap()) return 0;
     const T = teams();
-    const bad = (uid, t) => (isRep(uid, t) ? 1 : 0);
+    // คะแนนความซ้ำแบบไล่ระดับ (ไม่ใช่แค่ติด/ไม่ติด) — สลับคนที่ทำเมื่อวานออก แลกกับคนที่ทำนานกว่าได้
+    const bad = (uid, t) => repPen(uid, t);
     const inWeb = (t, uid) => (result[t] || []).some((x => !isPh(x) && x.id && String(x.id) === String(uid)));
     let fixed = 0;
-    for (let round = 0; round < 4; round++) {
+    for (let round = 0; round < 8; round++) {
       let moved = false;
       for (const t of T) {
         const rt = result[t] || [];
