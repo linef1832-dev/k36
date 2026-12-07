@@ -723,7 +723,7 @@
     const lookback = 30;   // settingsKeysNow โหลดย้อนหลัง 30 วันไว้แล้ว
     const ago = {};
     for (let i = 1; i <= lookback; i++) ago[`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`] = i;
-    const lastSeen = {}, counts = {}, worked = {};
+    const lastSeen = {}, counts = {}, worked = {}, hist = {};
     let found = 0;
     try {
       const days = (data || []).filter((r => ago[r.key])).map((r => { try { return { i: ago[r.key], ro: JSON.parse(r.value) }; } catch (e) { return null; } }))
@@ -743,12 +743,21 @@
         }));
         Object.keys(day).forEach((uid => {
           const n = worked[uid] = (worked[uid] || 0) + 1;   // วันนี้เป็นรอบทำงานที่ n นับย้อนจากล่าสุด
+          if (n <= 3) (hist[uid] = hist[uid] || []).push({ date: addDays(S.date, -d.i), webs: day[uid].slice() });
           lastSeen[uid] = lastSeen[uid] || {};
           day[uid].forEach((t => { if (lastSeen[uid][t] === undefined) lastSeen[uid][t] = n; }));
         }));
       }));
     } catch (e) { console.warn('[roster] rotation', e); }
-    S.rotation = { lastSeen: lastSeen, counts: counts, found: found, lookback: lookback };
+    S.rotation = { lastSeen: lastSeen, counts: counts, found: found, lookback: lookback, hist: hist };
+  }
+  // แถบ "3 วันทำงานล่าสุดทำเว็บไหน" (เฉพาะแผนกที่นับแบบวันทำงาน) — เว็บที่ตั้งเว้นซ้ำไว้ขึ้นสีส้ม
+  function histHtml(uid) {
+    if (!workdayMode()) return '';
+    const h = (S.rotation && S.rotation.hist && S.rotation.hist[String(uid)]) || [];
+    const dm = d => String(d).slice(8, 10).replace(/^0/, '') + '/' + String(d).slice(5, 7).replace(/^0/, '');
+    const items = h.map((x => `<span style="white-space:nowrap"><span style="color:var(--k-mute)">${dm(x.date)}</span> ${x.webs.map((w => `<b style="color:${gapFor(w) > 0 ? '#fbbf24' : 'var(--k-tx-strong)'}">${esc(w)}</b>`)).join('+')}</span>`));
+    return `<div style="margin:2px 0 10px;padding:7px 10px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-panel2);font-size:11.5px;font-weight:700;text-align:left;line-height:1.7"><span style="color:var(--k-mute)">3 วันทำงานล่าสุด:</span> ${items.length ? items.join(' · ') : '<span style="color:var(--k-mute)">ยังไม่มีประวัติ (30 วันย้อนหลัง)</span>'}</div>`;
   }
   async function loadRotation() {
     const hit = S.cache && S.cache[rosterKey()];
@@ -2674,7 +2683,7 @@
         const now = T.filter((t => (d[t] || []).some((x => !isPh(x) && String(x.id) === String(u.id)))));
         pick = `<div class="gb-pick">
           <div class="gb-pk-h"><b>${esc(u.username)}</b><span>${now.length ? 'ตอนนี้อยู่ ' + esc(now.join(' · ')) : 'ยังไม่ได้ลงเว็บ'}</span><button type="button" class="gb-x" onclick="_gbPickClose()">✕</button></div>
-          <div class="gb-pk-g">${T.map((t => {
+          ${histHtml(u.id)}<div class="gb-pk-g">${T.map((t => {
             const here = now.indexOf(t) >= 0, able = canDo(u.id, t);
             return `<button type="button" class="gb-pk-b${here ? ' here' : ''}${able ? '' : ' no'}"${able && !here ? ` onclick="_gbPickTo('${esc(t)}')"` : ' disabled'}>${esc(t)}${here ? '<em>อยู่นี่</em>' : able ? '' : '<em>ไม่มีสิทธิ์</em>'}</button>`;
           })).join('')}</div>
@@ -3603,7 +3612,7 @@
     const absentBtn = (opts.allowAbsent ? `<button type="button" data-t="__absent__" class="rs-pick rs-wide danger"><span class="material-icons" style="font-size:16px">event_busy</span>เปลี่ยนสถานะเป็น ไม่มาวันนี้ (หยุด/ลา)</button>` : '');
     const r = await Swal.fire({
       title: `<div style="font-size:15px;font-weight:900">${esc(opts.title || ('ย้าย ' + u.username + ' ไปเว็บ'))}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">${opts.note ? opts.note : (whereNow ? whereNow : (fromTeam ? 'ตอนนี้อยู่ ' + esc(fromTeam) : 'ยังไม่ได้ลงเว็บ'))}</div>`,
-      html: `<div class="${PICK_CSS}">${list}</div>${unassignBtn}${absentBtn}`,
+      html: `${histHtml(uid)}<div class="${PICK_CSS}">${list}</div>${unassignBtn}${absentBtn}`,
       background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: opts.cancelText || 'ปิด', cancelButtonColor: '#475569',
       allowOutsideClick: !opts.required, allowEscapeKey: !opts.required,
       customClass: { popup: 'rounded-3xl border border-slate-700' },
