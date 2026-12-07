@@ -2218,13 +2218,15 @@
   };
 
   // ───── กล่องย้ายเวลาพักให้พนักงาน (ตอนตารางใหม่ทำให้พักชนกัน) ─────
-  // คิดรอบว่างจาก "ตารางใหม่ที่กำลังจะบันทึก" ไม่ใช่ตารางเดิม และใช้กฎชุดเดียวกับตอนพนักงานลงเอง
+  // หน้าตาเหมือนตารางรอบในหน้าลงเวลาพัก กดเลือกรอบได้เลย
+  // รอบที่กดได้ผ่านกฎเดียวกับตอนพนักงานลงเอง · รอบที่กดไม่ได้บอกเหตุผล
+  let BFX = null;   // สถานะกล่องที่เปิดอยู่
+
   function breakSlotsAll() {
     const out = [];
     const all = window.SHIFT_GROUPS_ALL || {};
     const dep = window.normDept ? window.normDept(S.dept) : S.dept;
-    const pick = all[dep] || all[S.dept] || {};
-    const val = pick[S.shift];
+    const val = (all[dep] || all[S.dept] || {})[S.shift];
     const arr = Array.isArray(val) ? val : [].concat(...Object.values(val || {}));
     (arr || []).forEach((sl => { if (sl && out.indexOf(sl) < 0) out.push(sl); }));
     (S._bkRows || []).forEach((b => { if (b.time_slot && out.indexOf(b.time_slot) < 0) out.push(b.time_slot); }));
@@ -2232,89 +2234,176 @@
     return out.sort(((a, b) => toM(a) - toM(b)));
   }
 
-  // รอบที่คนนี้ย้ายไปได้จริง — ผ่านกฎเดียวกับตอนพนักงานกดลงเอง
-  function freeSlotsFor(name, rowId, clean, pm) {
-    const cov = typeof window.buildCoverageMap === 'function'
-      ? window.buildCoverageMap(clean, window.normDept ? window.normDept(S.dept) : S.dept, S.shift) : null;
-    const rows = (S._bkRows || []).filter((r => String(r.id) !== String(rowId)));
-    const mine = rows.filter((r => r.staff_name === name));
-    const gapMin = typeof window.getBreakGapMin === 'function' ? window.getBreakGapMin() : 0;
-    const out = [];
-    breakSlotsAll().forEach((sl => {
-      const bk = typeof window.bsrCheckBooking === 'function' ? window.bsrCheckBooking(S.date, S.shift, sl, mine) : { ok: true };
-      if (!bk.ok) return;                                                  // กฎเวลาจอง (ล่วงหน้า/ปิดรอบ/หลังเข้างาน)
-      if (mine.some((b => b.time_slot === sl))) return;                    // ลงรอบนี้อยู่แล้ว
-      if (mine.some((b => window.isSlotTooClose(b.time_slot, sl, gapMin)))) return;   // ติดกันเกินไป
-      const slotB = rows.filter((r => r.time_slot === sl));
-      if (typeof window.checkPairRule === 'function' && !window.checkPairRule(name, pm, slotB).ok) return;   // โควตาหลัก/รอง
-      if (cov && typeof window.checkCoverage === 'function') {
-        const c = window.checkCoverage(name, cov, slotB);
-        if (!c.ok) return;                                                 // เว็บเหลือคนเฝ้าไม่พอ
-        out.push({ slot: sl, free: c.canLeave === Infinity ? null : c.canLeave });
-        return;
-      }
-      out.push({ slot: sl, free: null });
+  // รายการลงเวลาพัก หลังใส่การย้ายที่ยังไม่ได้กดยืนยันลงไปแล้ว
+  function bfxRows() {
+    return (S._bkRows || []).map((r => BFX.pending[r.id] ? Object.assign({}, r, { time_slot: BFX.pending[r.id] }) : r));
+  }
+
+  // จุดที่ยังชนอยู่ — ใช้ตรรกะเดียวกับตอนกดบันทึก กล่องกับด่านบันทึกจะได้ตรงกันเสมอ
+  function bfxClashes() {
+    const rows = bfxRows(), bySlot = {};
+    rows.forEach((r => { if (r.staff_name && r.time_slot) (bySlot[r.time_slot] = bySlot[r.time_slot] || []).push({ staff_name: r.staff_name }); }));
+    const seen = {}, out = [];
+    Object.keys(bySlot).sort().forEach((sl => {
+      bySlot[sl].forEach((b => {
+        const pr = window.checkPairRule(b.staff_name, BFX.pm, bySlot[sl]);
+        if (pr.ok) return;
+        pr.problems.forEach((pb => {
+          const k = sl + '|' + pb.team + '|' + pb.kind;
+          if (seen[k]) return;
+          seen[k] = 1;
+          out.push({ slot: sl, team: pb.team, kind: pb.kind, cap: pb.cap, names: pb.names.concat([ b.staff_name ]).sort() });
+        }));
+      }));
     }));
     return out;
   }
 
-  async function openBreakFixBox(clean, pm, lines) {
-    // คนที่เกี่ยวข้องกับการชนแต่ละจุด (เอาจากข้อความที่สร้างไว้แล้ว: "18:00-18:30 — หลักของ MK8 พัก 2 คน เกินโควตา 1 (A, B)")
-    const items = [];
-    lines.forEach((ln => {
-      const m = /^(\S+)\s+—\s+(.+?)\s+พัก\s+\d+\s+คน\s+เกินโควตา\s+\d+\s+\((.+)\)$/.exec(ln);
-      if (!m) return;
-      const slot = m[1], why = m[2];
-      m[3].split(',').map((x => x.trim())).filter(Boolean).forEach((nm => {
-        const row = (S._bkRows || []).find((r => r.staff_name === nm && r.time_slot === slot));
-        if (!row) return;
-        if (items.some((it => String(it.row.id) === String(row.id)))) return;
-        items.push({ name: nm, slot: slot, why: why, row: row, opts: freeSlotsFor(nm, row.id, clean, pm) });
+  // รอบนี้คนนี้ย้ายไปได้ไหม — ถ้าไม่ได้บอกเหตุผลสั้น ๆ
+  function bfxSlot(name, rowId, slot) {
+    const rows = bfxRows();
+    const others = rows.filter((r => String(r.id) !== String(rowId)));
+    const mine = others.filter((r => r.staff_name === name));
+    if (mine.some((b => b.time_slot === slot))) return { ok: false, why: 'ลงไว้แล้ว' };
+    const gapMin = typeof window.getBreakGapMin === 'function' ? window.getBreakGapMin() : 0;
+    if (mine.some((b => window.isSlotTooClose(b.time_slot, slot, gapMin)))) return { ok: false, why: 'ติดรอบตัวเอง' };
+    if (typeof window.bsrCheckBooking === 'function') {
+      const bk = window.bsrCheckBooking(S.date, S.shift, slot, mine);
+      if (!bk.ok) return { ok: false, why: /ก่อนรอบเริ่ม/.test(bk.msg || '') ? 'เลยเวลาจอง' : (bk.msg || 'จองไม่ได้').slice(0, 22) };
+    }
+    const slotB = others.filter((r => r.time_slot === slot));
+    const pr = window.checkPairRule(name, BFX.pm, slotB);
+    if (!pr.ok) {
+      const who = (pr.problems[0] && pr.problems[0].names || []).join(', ');
+      return { ok: false, why: 'เต็ม' + (who ? ' · ' + who : '') };
+    }
+    if (BFX.cov && typeof window.checkCoverage === 'function') {
+      const c = window.checkCoverage(name, BFX.cov, slotB);
+      if (!c.ok) return { ok: false, why: 'เว็บไม่มีคนเฝ้า' };
+      return { ok: true, free: c.canLeave === Infinity ? null : c.canLeave };
+    }
+    return { ok: true, free: null };
+  }
+
+  // เพื่อนร่วมเว็บที่ลงเวลาพักไว้ — ไว้กดสลับไปย้ายของคนอื่นแทน
+  function bfxMates(name) {
+    const my = [];
+    teams().forEach((t => { if ((BFX.clean[t] || []).some((u => !isPh(u) && u.username === name))) my.push(t); }));
+    const out = [];
+    teams().forEach((t => {
+      if (my.indexOf(t) < 0) return;
+      (BFX.clean[t] || []).forEach((u => {
+        if (isPh(u) || !u.username || u.username === name) return;
+        if (out.indexOf(u.username) < 0 && bfxRows().some((r => r.staff_name === u.username))) out.push(u.username);
       }));
     }));
-    if (!items.length) {
+    return out;
+  }
+
+  window._bfxPick = function(who, rowId) { BFX.who = who; BFX.row = rowId == null ? null : String(rowId); bfxDraw(); };
+  window._bfxGo = function(slot) {
+    const r = (S._bkRows || []).find((x => String(x.id) === String(BFX.row)));
+    if (!r) return;
+    if (BFX.pending[r.id] === slot) delete BFX.pending[r.id]; else BFX.pending[r.id] = slot;
+    bfxDraw();
+  };
+  window._bfxUndo = function(rowId) { delete BFX.pending[rowId]; bfxDraw(); };
+
+  function bfxDraw() {
+    const box = document.getElementById('bfxBox');
+    if (!box) return;
+    const rows = bfxRows();
+    const clash = bfxClashes();
+    const people = [];
+    clash.forEach((c => c.names.forEach((n => { if (people.indexOf(n) < 0) people.push(n); }))));
+    Object.keys(BFX.pending).forEach((id => {
+      const r = (S._bkRows || []).find((x => String(x.id) === String(id)));
+      if (r && people.indexOf(r.staff_name) < 0) people.push(r.staff_name);
+    }));
+    if (BFX.who && people.indexOf(BFX.who) < 0) people.push(BFX.who);
+    if (!BFX.who || people.indexOf(BFX.who) < 0) BFX.who = people[0] || '';
+    const myRows = (S._bkRows || []).filter((r => r.staff_name === BFX.who));
+    if (!BFX.row || !myRows.some((r => String(r.id) === BFX.row))) {
+      const hit = myRows.find((r => clash.some((c => c.slot === (BFX.pending[r.id] || r.time_slot) && c.names.indexOf(BFX.who) >= 0))));
+      BFX.row = String((hit || myRows[0] || {}).id || '');
+    }
+    const slots = breakSlotsAll();
+    const stat = {};
+    slots.forEach((sl => { stat[sl] = bfxSlot(BFX.who, BFX.row, sl); }));
+    const anyFree = slots.some((sl => stat[sl].ok));
+    const curSlot = BFX.pending[BFX.row] || (myRows.find((r => String(r.id) === BFX.row)) || {}).time_slot || '';
+    const mates = bfxMates(BFX.who).filter((m => people.indexOf(m) < 0));
+    const moves = Object.keys(BFX.pending).map((id => {
+      const r = (S._bkRows || []).find((x => String(x.id) === String(id)));
+      return r ? { id: id, name: r.staff_name, from: r.time_slot, to: BFX.pending[id] } : null;
+    })).filter(Boolean);
+
+    box.innerHTML = `
+      ${clash.length ? clash.map((c => `<div class="bfx-warn">⚠️ <b>${esc(c.slot)}</b> — ${c.kind === 'primary' ? 'หลัก' : 'รอง'}ของ <b>${esc(c.team)}</b> พักพร้อมกันได้ ${c.cap} แต่มี ${c.names.length} (${esc(c.names.join(', '))})</div>`)).join('')
+        : '<div class="bfx-ok">✅ ไม่มีรอบไหนชนแล้ว — กดยืนยันได้เลย</div>'}
+
+      <div class="bfx-lb">เลือกคนที่จะย้าย</div>
+      <div class="bfx-chips">
+        ${people.map((n => `<button type="button" class="bfx-chip ${n === BFX.who ? 'on' : ''}" onclick="_bfxPick('${esc(n)}')">${esc(n)}${clash.some((c => c.names.indexOf(n) >= 0)) ? ' ⚠️' : ''}</button>`)).join('')}
+        ${mates.length ? `<span class="bfx-or">หรือย้ายเพื่อนในเว็บ:</span>` + mates.map((n => `<button type="button" class="bfx-chip alt" onclick="_bfxPick('${esc(n)}')">${esc(n)}</button>`)).join('') : ''}
+      </div>
+
+      <div class="bfx-lb">รอบที่ ${esc(BFX.who)} ลงไว้ — กดเลือกรอบที่จะย้าย</div>
+      <div class="bfx-chips">
+        ${myRows.map((r => {
+          const now = BFX.pending[r.id] || r.time_slot;
+          const bad = clash.some((c => c.slot === now && c.names.indexOf(BFX.who) >= 0));
+          return `<button type="button" class="bfx-chip ${String(r.id) === BFX.row ? 'on' : ''} ${bad ? 'bad' : ''}" onclick="_bfxPick('${esc(BFX.who)}',${r.id})">${esc(now)}${bad ? ' ⚠️ชน' : ''}${BFX.pending[r.id] ? ' ✎' : ''}</button>`;
+        })).join('') || '<span class="bfx-or">ไม่ได้ลงเวลาพักไว้</span>'}
+      </div>
+
+      <div class="bfx-lb">ย้าย <b style="color:var(--k-tx)">${esc(curSlot)}</b> ไปรอบไหน</div>
+      ${anyFree ? '' : `<div class="bfx-none">ไม่มีรอบว่างสำหรับ ${esc(BFX.who)} เลย — กดชื่อคนอื่นด้านบนเพื่อย้ายของเขาแทน</div>`}
+      <div class="bfx-grid">
+        ${slots.map((sl => {
+          const st = stat[sl], picked = BFX.pending[BFX.row] === sl, cur = sl === curSlot && !BFX.pending[BFX.row];
+          const sub = cur ? 'รอบปัจจุบัน' : picked ? 'เลือกไว้' : st.ok ? (st.free === null ? 'ว่าง' : 'ว่าง ' + st.free) : st.why;
+          return `<button type="button" class="bfx-s ${picked ? 'pick' : ''} ${cur ? 'cur' : ''} ${st.ok ? '' : 'no'}"
+            ${st.ok ? `onclick="_bfxGo('${esc(sl)}')"` : 'disabled'} title="${esc(sub)}">
+            <b>${esc(sl)}</b><i>${esc(sub)}</i></button>`;
+        })).join('')}
+      </div>
+
+      ${moves.length ? `<div class="bfx-lb">จะย้ายให้ (${moves.length})</div>
+        <div class="bfx-chips">${moves.map((m => `<button type="button" class="bfx-chip mv" onclick="_bfxUndo('${esc(m.id)}')" title="กดเพื่อยกเลิก">${esc(m.name)} ${esc(m.from)} → ${esc(m.to)} ✕</button>`)).join('')}</div>` : ''}
+
+      <div class="bfx-lb">เหตุผล (พนักงานจะเห็น)</div>
+      <input id="bfxWhy" class="bfx-why" value="${esc(BFX.why)}" oninput="(function(v){window.__bfxWhy=v})(this.value)">`;
+    const btn = Swal.getConfirmButton && Swal.getConfirmButton();
+    if (btn) { btn.disabled = clash.length > 0; btn.style.opacity = clash.length ? .45 : 1; }
+  }
+
+  async function openBreakFixBox(clean, pm, lines) {
+    BFX = {
+      clean: clean, pm: pm, pending: {}, who: '', row: null,
+      why: 'หัวหน้าปรับหน้าที่ใหม่ เวลาพักเดิมชนกับเพื่อนในเว็บ',
+      cov: typeof window.buildCoverageMap === 'function'
+        ? window.buildCoverageMap(clean, window.normDept ? window.normDept(S.dept) : S.dept, S.shift) : null
+    };
+    if (!bfxClashes().length) {
       await Swal.fire({ icon: 'error', title: 'บันทึกไม่ได้ — เวลาพักเกินโควตาตามหน้าที่ใหม่',
-        html: `<div style="text-align:left;font-size:13px;line-height:1.8">${lines.slice(0, 12).map((x => '• ' + esc(x))).join('<br>')}</div>`,
-        confirmButtonText: 'ตกลง' });
+        html: `<div style="text-align:left;font-size:13px;line-height:1.8">${(lines || []).slice(0, 12).map((x => '• ' + esc(x))).join('<br>')}</div>` });
       return false;
     }
-    const byLine = {};
-    items.forEach((it => { (byLine[it.slot + '|' + it.why] = byLine[it.slot + '|' + it.why] || []).push(it); }));
-    const noFree = items.filter((it => !it.opts.length));
-    const html = `
-      <div style="text-align:left;font-size:13px">
-        <div style="background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.35);border-radius:10px;padding:10px 12px;margin-bottom:12px;line-height:1.7">
-          ${Object.keys(byLine).map((k => `<div>⚠️ <b>${esc(k.split('|')[0])}</b> — ${esc(k.split('|')[1])} พักพร้อมกันเกินโควตา</div>`)).join('')}
-          <div style="font-size:11.5px;color:var(--k-tx3);margin-top:6px">ย้ายอย่างน้อย 1 คนในแต่ละแถวด้านล่าง แล้วกดยืนยัน</div>
-        </div>
-        ${items.map(((it, i) => `
-          <div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--k-line);border-radius:10px;margin-bottom:7px;background:var(--k-panel2)">
-            <div style="min-width:0;flex:1">
-              <div style="font-weight:800;color:var(--k-tx)">${esc(it.name)}</div>
-              <div style="font-size:11px;color:var(--k-tx3)">ตอนนี้ ${esc(it.slot)} · ${esc(it.why)}</div>
-            </div>
-            <select id="bfx${i}" class="swal2-select" style="margin:0;min-width:168px;font-size:12.5px">
-              <option value="">— ไม่ย้าย —</option>
-              ${it.opts.map((o => `<option value="${esc(o.slot)}">${esc(o.slot)}${o.free === null ? '' : ` (ว่าง ${o.free})`}</option>`)).join('')}
-            </select>
-          </div>`)).join('')}
-        ${noFree.length ? `<div style="font-size:11.5px;color:var(--k-amber-tx);margin-top:4px">• ${esc(noFree.map((x => x.name)).join(', '))} ไม่มีรอบว่างเลย — ย้ายอีกคนแทนได้</div>` : ''}
-        <div style="margin-top:12px">
-          <div style="font-size:12px;font-weight:800;color:var(--k-tx2);margin-bottom:5px">เหตุผล (พนักงานจะเห็น)</div>
-          <input id="bfxWhy" class="swal2-input" style="margin:0;width:100%;font-size:12.5px" value="หัวหน้าปรับหน้าที่ใหม่ เวลาพักเดิมชนกับเพื่อนในเว็บ">
-        </div>
-      </div>`;
     const res = await Swal.fire({
-      icon: 'warning', title: 'เวลาพักชนกัน — เลือกเวลาใหม่ให้ได้เลย', html: html, width: 580,
+      title: 'เวลาพักชนกัน — เลือกเวลาใหม่ให้ได้เลย', width: 660,
+      html: '<div id="bfxBox" class="bfx"></div>',
       showCancelButton: true, confirmButtonText: 'ย้ายแล้วบันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f',
+      didOpen: () => bfxDraw(),
       preConfirm: () => {
-        const picks = items.map(((it, i) => ({ it: it, to: (document.getElementById('bfx' + i) || {}).value || '' }))).filter((x => x.to));
-        if (!picks.length) { Swal.showValidationMessage('เลือกเวลาใหม่ให้อย่างน้อย 1 คนก่อน'); return false; }
-        const fixed = {};
-        picks.forEach((p => { fixed[p.it.slot + '|' + p.it.why] = true; }));
-        const left = Object.keys(byLine).filter((k => !fixed[k]));
-        if (left.length) { Swal.showValidationMessage('ยังเหลือที่ยังไม่ได้แก้: ' + left.map((k => k.split('|')[0])).join(', ')); return false; }
-        const why = ((document.getElementById('bfxWhy') || {}).value || '').trim();
+        if (bfxClashes().length) { Swal.showValidationMessage('ยังมีรอบที่ชนอยู่'); return false; }
+        const picks = Object.keys(BFX.pending).map((id => {
+          const r = (S._bkRows || []).find((x => String(x.id) === String(id)));
+          return r ? { it: { row: r }, to: BFX.pending[id] } : null;
+        })).filter(Boolean);
+        if (!picks.length) { Swal.showValidationMessage('ยังไม่ได้เลือกย้ายใครเลย'); return false; }
+        const el = document.getElementById('bfxWhy');
+        const why = ((el && el.value) || BFX.why || '').trim();
         if (!why) { Swal.showValidationMessage('ใส่เหตุผลด้วย พนักงานจะได้รู้ว่าทำไมถูกย้าย'); return false; }
         return { picks: picks, why: why };
       }
