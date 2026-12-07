@@ -2250,7 +2250,8 @@
     return { roster: result, stat: stat, spare: pool.length };
   }
 
-  // ───── กล่อง "จัดหน้าที่หลัก" — คำนวณจำนวนให้เอง ปรับเพิ่มลดได้ เห็นรายชื่อเลย ─────
+  // ───── กล่อง "จัดหน้าที่หลัก" — 2 ขั้น ─────
+  // ขั้น 1: กำหนดจำนวนคนต่อเว็บ (คำนวณให้ก่อน ปรับเองได้) → ขั้น 2: กดสุ่มรายชื่อ แล้วลาก/จิ้มย้ายได้ก่อนบันทึก
   let GB = null;
 
   // ย้าย 1 คนจากเว็บหนึ่งไปอีกเว็บ เลือกคนที่เหมาะกับเว็บปลายทางที่สุด (ตามการวนเว็บ)
@@ -2266,6 +2267,9 @@
 
   // จำนวนคนจริงของเว็บตอนนี้
   function gbCount(t) { return ((GB.roster || {})[t] || []).filter((x => !isPh(x))).length; }
+
+  // คนที่มาทำงานวันนี้และมีสิทธิ์ทำเว็บนี้ได้ — ตั้งเกินนี้ไปก็ได้แค่ช่องว่าง "ขาด"
+  function gbElig(t) { return (S.active || []).filter((u => canDo(u.id, t))).length; }
 
   // เว็บที่หัวหน้าปรับเองแล้ว = ล็อกไว้ ห้ามไปดึงคนออก/ยัดคนเข้า
   // ไม่งั้นพอตั้ง Jun88 = 10 แล้วไปกด + ที่เว็บอื่น มันจะวนกลับมาดึงจาก Jun88 อีก
@@ -2331,65 +2335,252 @@
     return false;
   }
 
+  function gbNote(m) { GB.msg = m || ''; const n = document.getElementById('gbNote'); if (n && m) n.textContent = m; }
+
+  // ขั้นที่ 2: ปุ่ม + − (มีรายชื่อแล้ว = ย้ายคนจริง)
   window._gbStep = function(t, d) {
     if (!GB || !GB.roster) return;   // กล่องปิดไปแล้ว
+    if (GB.step === 1) return window._gbWant(t, d);
     const ok = d > 0 ? gbPlus(t) : gbMinus(t);
-    if (!ok) { const n = document.getElementById('gbNote');
-      if (n) n.textContent = d > 0
+    if (!ok) { return gbNote(d > 0
         ? (useMulti() ? `ไม่มีใครที่ทำ ${t} ได้เหลือแล้ว (ทุกคนที่มีสิทธิ์อยู่ใน ${t} หมดแล้ว)` : `ไม่มีใครจากเว็บอื่นที่ทำ ${t} ได้ — เว็บอื่นเหลือคนเดียวกันหมด`)
-        : `${t} เหลือคนเดียวแล้ว ลดอีกไม่ได้`;
-      return; }
+        : `${t} เหลือคนเดียวแล้ว ลดอีกไม่ได้`); }
+    GB.msg = '';
     gbDraw();
   };
-  window._gbReroll = async function() {
+
+  // ขั้นที่ 1: ปรับ "จำนวนที่อยากได้" อย่างเดียว ยังไม่มีรายชื่อ
+  // คนมีเท่าเดิม → เพิ่มเว็บหนึ่ง ต้องไปหยิบจากอีกเว็บ (เว็บที่ล้นเกินส่วนแบ่งก่อน · เว็บที่ปรับเองไว้ทีหลังสุด)
+  window._gbWant = function(t, d) {
+    if (!GB || GB.step !== 1) return;
+    const T = teams(), cur = GB.want[t] || 0;
+    const over = v => (GB.want[v] || 0) - (GB.base[v] || 0);
+    const pri = (a, b) => (GB.touched[a] ? 1 : 0) - (GB.touched[b] ? 1 : 0);
+    if (d > 0) {
+      if (cur >= gbElig(t)) return gbNote(`มีคนที่ทำ ${t} ได้แค่ ${gbElig(t)} คน ตั้งมากกว่านี้จะเหลือเป็นช่องว่าง "ขาด"`);
+      if (!useMulti()) {
+        const donor = T.filter((v => v !== t && (GB.want[v] || 0) > 1)).sort(((a, b) => pri(a, b) || over(b) - over(a)))[0];
+        if (!donor) return gbNote('เว็บอื่นเหลือเว็บละ 1 คนแล้ว เพิ่มให้เว็บนี้อีกไม่ได้');
+        GB.want[donor] = (GB.want[donor] || 0) - 1;
+      }
+      GB.want[t] = cur + 1;
+    } else {
+      if (cur <= 1) return gbNote(`${t} เหลือ 1 คนแล้ว ลดอีกไม่ได้`);
+      if (!useMulti()) {
+        const recv = T.filter((v => v !== t && (GB.want[v] || 0) < gbElig(v))).sort(((a, b) => pri(a, b) || over(a) - over(b)))[0];
+        if (!recv) return gbNote('ไม่มีเว็บไหนรับคนเพิ่มได้แล้ว (ติดสิทธิ์เว็บ)');
+        GB.want[recv] = (GB.want[recv] || 0) + 1;
+      }
+      GB.want[t] = cur - 1;
+    }
+    GB.touched[t] = 1; GB.msg = '';
+    gbDraw();
+  };
+
+  // ───── ขั้นที่ 2: ย้ายชื่อด้วยมือ (ลาก หรือ จิ้มชื่อ) — แก้ในร่างเท่านั้น ยังไม่บันทึก ─────
+  // to = '' → เอาออกจากเว็บ (ยังอยู่ในคนที่มาทำงาน แต่ไม่ได้ลงเว็บไหน)
+  function gbPut(uid, from, to) {
+    const d = GB.roster || {}, u = findUser(uid);
+    if (!u) return 'ไม่พบชื่อนี้';
+    if (to && !canDo(uid, to)) return `${u.username} ยังไม่ได้เปิดสิทธิ์เว็บ ${to} — เปิดที่ปุ่ม "สิทธิ์เว็บ" ก่อน`;
+    if (to && (d[to] || []).some((x => !isPh(x) && String(x.id) === String(uid)))) return `${u.username} อยู่ ${to} อยู่แล้ว`;
+    const rm = t => { const i = (d[t] || []).findIndex((x => !isPh(x) && String(x.id) === String(uid))); if (i >= 0) d[t].splice(i, 1); };
+    if (useMulti() && from) rm(from); else teams().forEach(rm);
+    if (to) {
+      const ph = (d[to] || []).findIndex(isPh);
+      const e = { id: u.id, username: u.username, secondary_team: null, assigned_by: me() && me().username || '', _new: true };
+      if (ph >= 0) d[to][ph] = e; else (d[to] = d[to] || []).push(e);
+    }
+    [ from, to ].forEach((t => { if (t) { GB.want[t] = gbCount(t); GB.touched[t] = 1; } }));
+    return '';
+  }
+
+  window._gbName = function(uid, from) { if (!GB || GB.step !== 2) return; GB.pick = { uid: String(uid), from: from || '' }; GB.msg = ''; gbDraw(); };
+  window._gbPickClose = function() { if (!GB) return; GB.pick = null; gbDraw(); };
+  window._gbPickTo = function(to) {
+    if (!GB || !GB.pick) return;
+    const p = GB.pick;
+    GB.pick = null;
+    gbNote(gbPut(p.uid, p.from, to || ''));
+    gbDraw();
+  };
+  // เปลี่ยนสถานะเป็นไม่มาทำงาน: ปิดกล่องชั่วคราว → ใช้กล่องเดิมของระบบ (ลงตารางวันหยุดให้ด้วย) → เปิดกล่องกลับมา
+  window._gbAway = function(uid) {
     if (!GB) return;
-    teams().forEach((t => { S.quota[t] = { min: Math.max(1, GB.want[t] || 1), target: Math.max(1, GB.want[t] || 1) }; }));
-    const r = buildRoster(false);
-    GB.roster = r.roster; GB.stat = r.stat; GB.spare = r.spare;
-    GB.touched = {};
-    teams().forEach((t => { GB.want[t] = gbCount(t); }));
-    gbDraw();
+    const id = String(uid || (GB.pick && GB.pick.uid) || '');
+    GB.pick = null;
+    if (!id) return;
+    GB.act = { kind: 'away', uid: id };
+    Swal.close();
   };
+  window._gbBack = function() { if (!GB) return; GB.pick = null; GB.act = { kind: 'back' }; Swal.close(); };
+
+  // ลากชื่อในกล่อง — วางบนแถวเว็บ / แถบ "เอาออกจากเว็บ" / แถบ "ไม่มาทำงาน"
+  function gbBindDrag(box) {
+    if (!box || box._gbDrag) return;
+    box._gbDrag = 1;
+    let uid = null, from = '';
+    const clear = () => box.querySelectorAll('.gb-hot').forEach((e => e.classList.remove('gb-hot')));
+    box.addEventListener('dragstart', (e => {
+      const el = e.target.closest && e.target.closest('[data-uid]');
+      if (!el) return;
+      uid = el.dataset.uid; from = el.dataset.from || '';
+      el.classList.add('gb-drag');
+      try { e.dataTransfer.setData('text/plain', uid); e.dataTransfer.effectAllowed = 'move'; } catch (err) {}
+    }));
+    box.addEventListener('dragend', (() => { box.querySelectorAll('.gb-drag').forEach((e => e.classList.remove('gb-drag'))); clear(); uid = null; }));
+    box.addEventListener('dragover', (e => {
+      if (!uid) return;
+      const row = e.target.closest && e.target.closest('[data-drop]');
+      if (!row) return;
+      e.preventDefault();
+      if (!row.classList.contains('gb-hot')) { clear(); row.classList.add('gb-hot'); }
+    }));
+    box.addEventListener('drop', (e => {
+      const row = e.target.closest && e.target.closest('[data-drop]');
+      if (!row || !uid) return;
+      e.preventDefault();
+      const to = row.dataset.drop, id = uid, f = from;
+      clear(); uid = null;
+      if (to === '__away__') return window._gbAway(id);
+      if (to === f) return;
+      gbNote(gbPut(id, f, to === '__off__' ? '' : to));
+      gbDraw();
+    }));
+  }
 
   function gbDraw() {
     const box = document.getElementById('gbBox');
-    if (!box) return;
-    const T = teams(), d = GB.roster;
-    const tot = T.reduce(((a, t) => a + gbCount(t)), 0);
-    const clash = coupleOn() ? coupleClashSet(d) : new Set();
+    if (!box || !GB) return;
+    const T = teams(), st1 = GB.step === 1, d = GB.roster || {};
+    const tot = st1 ? T.reduce(((a, t) => a + (GB.want[t] || 0)), 0) : T.reduce(((a, t) => a + gbCount(t)), 0);
+    const clash = (!st1 && coupleOn()) ? coupleClashSet(d) : new Set();
+    const placed = new Set();
+    if (!st1) T.forEach((t => (d[t] || []).forEach((x => { if (!isPh(x) && x.id) placed.add(String(x.id)); }))));
+    const spare = st1 ? [] : (S.active || []).filter((u => !placed.has(String(u.id))));
+    const rows = T.map((t => {
+      const list = st1 ? [] : (d[t] || []).filter((x => !isPh(x)));
+      const ph = st1 ? Math.max(0, (GB.want[t] || 0) - gbElig(t)) : (d[t] || []).length - list.length;
+      const n = st1 ? (GB.want[t] || 0) : list.length;
+      const cells = st1
+        ? `<span class="gb-elig">มีคนที่ทำเว็บนี้ได้ ${gbElig(t)} คน</span>`
+        : (list.map((u => `<span class="gb-n${clash.has(t + '|' + String(u.id)) ? ' clash' : ''}" draggable="true" data-uid="${esc(String(u.id))}" data-from="${esc(t)}" onclick="_gbName('${esc(String(u.id))}','${esc(t)}')" title="จิ้มเพื่อย้าย หรือลากไปวางเว็บอื่น">${esc(u.username)}</span>`)).join('') || '<span class="gb-none">ยังไม่มีคน</span>');
+      return `<div class="gb-row"${st1 ? '' : ` data-drop="${esc(t)}"`}>
+            <div class="gb-w">${esc(t)}${GB.touched[t] ? '<em class="gb-pin" title="คุณปรับเว็บนี้เอง — จะไม่ไปดึงคนออกจากเว็บนี้">ล็อก</em>' : ''}</div>
+            <div class="gb-q"><button type="button" onclick="_gbStep('${esc(t)}',-1)">−</button><b>${n}</b><button type="button" onclick="_gbStep('${esc(t)}',1)">+</button></div>
+            <div class="gb-names">${cells}${ph ? `<span class="gb-ph">ขาด ${ph}</span>` : ''}</div>
+          </div>`;
+    })).join('');
+    let pick = '';
+    if (!st1 && GB.pick) {
+      const u = findUser(GB.pick.uid);
+      if (!u) GB.pick = null;
+      else {
+        const now = T.filter((t => (d[t] || []).some((x => !isPh(x) && String(x.id) === String(u.id)))));
+        pick = `<div class="gb-pick">
+          <div class="gb-pk-h"><b>${esc(u.username)}</b><span>${now.length ? 'ตอนนี้อยู่ ' + esc(now.join(' · ')) : 'ยังไม่ได้ลงเว็บ'}</span><button type="button" class="gb-x" onclick="_gbPickClose()">✕</button></div>
+          <div class="gb-pk-g">${T.map((t => {
+            const here = now.indexOf(t) >= 0, able = canDo(u.id, t);
+            return `<button type="button" class="gb-pk-b${here ? ' here' : ''}${able ? '' : ' no'}"${able && !here ? ` onclick="_gbPickTo('${esc(t)}')"` : ' disabled'}>${esc(t)}${here ? '<em>อยู่นี่</em>' : able ? '' : '<em>ไม่มีสิทธิ์</em>'}</button>`;
+          })).join('')}</div>
+          <div class="gb-pk-f">${now.length ? `<button type="button" class="gb-pk-o" onclick="_gbPickTo('')">เอาออกจากเว็บ (ยังไม่ลงที่ไหน)</button>` : ''}<button type="button" class="gb-pk-o danger" onclick="_gbAway('${esc(String(u.id))}')">วันนี้ไม่มาทำงาน (หยุด · ลา · ขาด)</button></div>
+        </div>`;
+      }
+    }
     box.innerHTML = `
       <div class="gb-top">
         <span>คนมาวันนี้ <b>${S.active.length}</b> คน</span>
-        <span class="gb-sum${useMulti() || tot === S.active.length ? '' : ' warn'}">${useMulti() ? `ช่องทั้งหมด ${tot} ช่อง` : `ลงเว็บแล้ว ${tot}/${S.active.length}`}</span>
+        <span class="gb-sum${useMulti() || tot === S.active.length ? '' : ' warn'}">${useMulti() ? `ช่องทั้งหมด ${tot} ช่อง` : `${st1 ? 'ตั้งไว้' : 'ลงเว็บแล้ว'} ${tot}/${S.active.length}`}</span>
         ${GB.from ? `<span class="gb-src">คำนวณจากตารางจริง ${GB.from} วันหลังสุด</span>` : '<span class="gb-src">ยังไม่มีตารางย้อนหลัง — แบ่งเท่า ๆ กัน</span>'}
       </div>
-      <div class="gb-rows">
-        ${T.map((t => {
-          const list = (d[t] || []).filter((x => !isPh(x)));
-          const ph = (d[t] || []).length - list.length;
-          return `<div class="gb-row">
-            <div class="gb-w">${esc(t)}${GB.touched[t] ? '<em class="gb-pin" title="คุณปรับเว็บนี้เอง — จะไม่ไปดึงคนออกจากเว็บนี้">ล็อก</em>' : ''}</div>
-            <div class="gb-q"><button type="button" onclick="_gbStep('${esc(t)}',-1)">−</button><b>${list.length}</b><button type="button" onclick="_gbStep('${esc(t)}',1)">+</button></div>
-            <div class="gb-names">${list.map((u => `<span class="gb-n${clash.has(t + '|' + String(u.id)) ? ' clash' : ''}">${esc(u.username)}</span>`)).join('')
-              || '<span class="gb-none">ยังไม่มีคน</span>'}${ph ? `<span class="gb-ph">ขาด ${ph}</span>` : ''}</div>
-          </div>`;
-        })).join('')}
-      </div>
-      ${GB.spare ? `<div class="gb-warn">มี ${GB.spare} คนยังไม่ได้ลงเว็บ — กด + ให้เว็บที่อยากเพิ่ม</div>` : ''}
-      ${GB.stat && GB.stat.coupleClash ? `<div class="gb-warn">คู่อยู่ด้วยกัน ${GB.stat.coupleClash / 2} คู่ (คนไม่พอให้แยก) — ชื่อสีแดง</div>` : ''}
-      <div class="gb-note" id="gbNote">กด + − เพื่อปรับจำนวน · เว็บที่ปรับแล้วติดป้าย "ล็อก" จะไม่ถูกดึงคนออก · กดสุ่มใหม่เพื่อล้างล็อก</div>`;
+      ${pick}
+      <div class="gb-rows">${rows}</div>
+      ${st1 && !useMulti() && tot > S.active.length ? `<div class="gb-warn">ตั้งไว้รวม ${tot} คน แต่วันนี้มีคนมา ${S.active.length} คน — เว็บละ 1 คนเป็นอย่างน้อย เลยจะเหลือช่องว่าง ${tot - S.active.length} ช่อง (ปิดเว็บที่ไม่ใช้ได้ที่ปุ่ม "เว็บที่ใช้")</div>` : ''}
+      ${!st1 && spare.length ? `<div class="gb-warn">${spare.length} คนยังไม่ได้ลงเว็บ: ${spare.slice(0, 8).map((u => `<span class="gb-n free" draggable="true" data-uid="${esc(String(u.id))}" data-from="" onclick="_gbName('${esc(String(u.id))}','')">${esc(u.username)}</span>`)).join('')}${spare.length > 8 ? ' …' : ''} — ลากไปวางเว็บที่ต้องการได้</div>` : ''}
+      ${!st1 && GB.stat && GB.stat.coupleClash ? `<div class="gb-warn">คู่อยู่ด้วยกัน ${GB.stat.coupleClash / 2} คู่ (คนไม่พอให้แยก) — ชื่อสีแดง</div>` : ''}
+      ${st1 ? '' : `<div class="gb-zones"><div class="gb-zone" data-drop="__off__"><span class="material-icons">logout</span>ลากมาที่นี่ = เอาออกจากเว็บ</div><div class="gb-zone away" data-drop="__away__"><span class="material-icons">event_busy</span>ลากมาที่นี่ = วันนี้ไม่มาทำงาน</div></div>`}
+      <div class="gb-note" id="gbNote">${esc(GB.msg || (st1
+        ? 'กด + − ตั้งจำนวนคนที่ต้องการต่อเว็บก่อน แล้วค่อยกด "สุ่มรายชื่อ"'
+        : 'จิ้มชื่อเพื่อย้าย หรือลากชื่อไปวางเว็บอื่น · ลากลงแถบล่างเพื่อเอาออก/เปลี่ยนเป็นไม่มาทำงาน'))}</div>
+      ${st1 ? '' : '<div class="gb-back"><button type="button" onclick="_gbBack()">← กลับไปแก้จำนวนคน</button></div>'}`;
   }
 
+  // สร้างบรรทัดสรุปของร่าง (โชว์เหนือตาราง)
+  function genSummary(stat, spare, roster) {
+    const parts = [ '<b>ร่างใหม่</b>' ];
+    parts.push(`ใหม่ ${stat.fresh} · วนครบ ${stat.rotated}` + (stat.repeated ? ` · <span style="color:var(--k-amber-tx)">ซ้ำ ${stat.repeated}</span>` : ''));
+    if (stat.noAccess) parts.push(`<span style="color:var(--k-red-tx)">ขาด ${stat.noAccess} ช่อง (ไม่มีคนมีสิทธิ์)</span>`);
+    if (spare) parts.push(`<span style="color:var(--k-amber-tx)">${spare} คนยังไม่ได้ลงเว็บ (ทุกเว็บที่เขาทำได้เต็ม "สูงสุด" แล้ว)</span>`);
+    const T = teams();
+    const noAccess = (S.active || []).filter((u => !T.some((t => canDo(u.id, t)))));
+    if (noAccess.length) parts.push(`<span title="${esc(noAccess.map((u => u.username)).join(', '))}">${noAccess.length} คนไม่มีสิทธิ์เว็บใดเลย</span>`);
+    // คนที่ต้องยอมให้ทำเว็บเดิมซ้ำทั้งที่ยังไม่พ้นกำหนดเว้นซ้ำ — บอกไว้จะได้ไม่งงว่าทำไมมีจุดส้ม
+    let rep = 0;
+    T.forEach((t => (roster[t] || []).forEach((x => {
+      if (isPh(x) || !x.id) return;
+      if (lockedWebOf(x.id) === t) return;   // ถูกล็อกไว้เว็บนี้ = ตั้งใจให้ซ้ำ ไม่ใช่คนไม่พอ
+      const a2 = daysAgo(x.id, t);
+      if (a2 !== Infinity && a2 <= S.gap) rep++;
+    }))));
+    if (rep && S.gap) parts.push(`<span style="color:#fbbf24" title="คนที่ยังไม่พ้นกำหนดเว้นซ้ำ ${S.gap} วัน แต่ไม่มีคนอื่นให้เลือกแล้ว">ต้องยอมให้ซ้ำ ${rep} คน (คนที่ยังไม่ติดเว้นซ้ำมีไม่พอ)</span>`);
+    if (stat.coupleClash) parts.push(`<span style="color:var(--k-red-tx)">คู่อยู่ด้วยกัน ${stat.coupleClash / 2} คู่ (คนไม่พอให้แยก) — ดูป้ายแดงในตาราง</span>`);
+    return parts.join(' · ');
+  }
+
+  // สุ่มหน้าที่พิเศษให้เลยตอนจัด (ไม่ต้องรอบันทึก) — เติมเฉพาะที่ยังว่าง คนที่จัดไว้แล้วอยู่ที่เดิม
+  async function genSpecial() {
+    const tb = currentTab();
+    if (!(tb && tb.special !== false && tb.specialAuto !== false && typeof window.rsImpRandom === 'function')) return;
+    try { await window.rsImpRandom({ fresh: false, silent: true }); } catch (e) { console.warn('[roster] special on generate', e); }
+    render();
+  }
+
+  // สุ่มรายชื่อตามจำนวนที่ตั้งไว้ในกล่อง (ขั้น 1 → ขั้น 2 และปุ่ม "สุ่มใหม่")
+  async function gbRoll() {
+    if (!GB) return;
+    // โควตาของ "วันนี้" เท่านั้น — ไม่เขียนทับค่ากลางของกะ (ตั้ง 24 วันหนึ่งแล้ววันอื่นขึ้น "ขาด" เต็มไปหมด)
+    teams().forEach((t => { const n = Math.max(1, GB.want[t] || 1); S.quota[t] = { min: n, target: n }; }));
+    const { roster, stat, spare } = buildRoster(false);
+    roster._key = rosterKey();
+    roster._summary = genSummary(stat, spare, roster);
+    GB.roster = roster; GB.stat = stat; GB.spare = spare;
+    GB.touched = {}; GB.pick = null; GB.msg = ''; GB.step = 2;
+    S.draft = roster;
+    teams().forEach((t => { GB.want[t] = gbCount(t); }));
+    render();
+    await genSpecial();
+    gbDraw();
+  }
+  window._gbReroll = gbRoll;
+
   async function genPickBox() {
+    if (!GB) return false;
+    const st1 = GB.step === 1;
     const r = await Swal.fire({
-      title: 'จัดหน้าที่หลัก', width: 720,
+      title: st1 ? 'จัดหน้าที่หลัก — กำหนดจำนวนคน' : 'จัดหน้าที่หลัก — ตรวจรายชื่อ', width: 720,
       html: '<div id="gbBox" class="gb"></div>',
-      showCancelButton: true, showDenyButton: true,
-      confirmButtonText: 'บันทึกเลย', denyButtonText: 'สุ่มใหม่', cancelButtonText: 'ยกเลิก',
-      confirmButtonColor: '#16a34a', denyButtonColor: '#b8901f',
-      didOpen: () => gbDraw()
+      showCancelButton: true, showDenyButton: !st1,
+      confirmButtonText: st1 ? 'สุ่มรายชื่อ' : 'บันทึกเลย', denyButtonText: 'สุ่มใหม่', cancelButtonText: 'ยกเลิก',
+      confirmButtonColor: st1 ? '#b8901f' : '#16a34a', denyButtonColor: '#b8901f',
+      didOpen: () => { gbBindDrag(document.getElementById('gbBox')); gbDraw(); }
     });
-    if (r.isDenied) { await window._gbReroll(); return await genPickBox(); }
+    if (!GB) return false;
+    // กดปุ่มในกล่องที่ต้องปิดกล่องก่อน (เปลี่ยนสถานะ / ย้อนกลับไปแก้จำนวน) แล้วเปิดกล่องกลับมา
+    if (GB.act) {
+      const a = GB.act; GB.act = null;
+      if (a.kind === 'back') { GB.step = 1; GB.msg = ''; }
+      else if (a.kind === 'away') {
+        const u = findUser(a.uid), nm = u ? u.username : '';
+        await window.rosterMarkAbsent(a.uid);
+        if (!GB) return false;
+        GB.roster = S.draft || GB.roster;
+        teams().forEach((t => { GB.want[t] = gbCount(t); }));
+        GB.msg = (S.leaves && S.leaves.has(String(a.uid))) ? `${nm} → ไม่มาทำงานวันนี้แล้ว · เอาชื่อออกจากเว็บให้แล้ว (กด + เพื่อหาคนแทน)` : '';
+      }
+      return await genPickBox();
+    }
+    if (r.isDenied) { await gbRoll(); return await genPickBox(); }
+    if (r.isConfirmed && GB.step === 1) { await gbRoll(); return await genPickBox(); }
     return !!r.isConfirmed;
   }
 
@@ -2397,63 +2588,45 @@
   // opts.box = false → สร้างร่างแล้วจบ ไม่เปิดกล่อง (ร่างค้างไว้ให้เรียกบันทึกเอง)
   window.rosterGenerate = async function(opts) {
     opts = opts || {};
-    const fillOnly = false;
     if (!window.rosterIsAdmin()) return Swal.fire('ไม่มีสิทธิ์', 'เฉพาะผู้จัดเวรของแท็บนี้เท่านั้น', 'warning');
     if (S.loading) return;
     if (!S.active.length) return Swal.fire('ไม่มีคน', `ไม่มีพนักงาน ${S.dept} มาทำงานในกะนี้ (เช็คกะ/วันลา)`, 'error');
     const T = teams();
     const noAccess = S.active.filter((u => !T.some((t => canDo(u.id, t)))));
     if (noAccess.length === S.active.length) return Swal.fire('ยังไม่ได้ตั้งสิทธิ์เว็บ', 'ไม่มีใครมีสิทธิ์ทำเว็บไหนเลย กด "สิทธิ์เว็บ" เพื่อตั้งค่าก่อน', 'warning');
-    if (!fillOnly && current() && !S.draft) {
+    if (current() && !S.draft) {
       const ok = await Swal.fire({ icon: 'question', title: 'จัดหน้าที่หลักใหม่ทั้งหมด?', text: 'จัดใหม่แล้วจะมีกล่องให้ตรวจก่อน ยังกดยกเลิกได้', showCancelButton: true, confirmButtonText: 'จัดใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
       if (!ok.isConfirmed) return;
     }
     if (!S.rotation) await loadRotation();
+    // จำค่าเดิมไว้ เผื่อกดยกเลิก จะได้ไม่ค้างตัวเลขที่คำนวณใหม่
+    const prevQ = {};
+    T.forEach((t => { if (S.quota[t]) prevQ[t] = { min: S.quota[t].min, target: S.quota[t].target }; }));
     // คำนวณจำนวนคนต่อเว็บให้เองทุกครั้ง (ยังไม่บันทึก รอกดบันทึกในกล่อง)
     const auto = opts.autoQuota === false ? null : await window.rosterAutoQuota({ save: false });
-    const { roster, stat, spare } = buildRoster(!!fillOnly);
-    roster._key = rosterKey();
-    const parts = [];
-    parts.push(`<b>ร่างใหม่</b>`);
-    parts.push(`ใหม่ ${stat.fresh} · วนครบ ${stat.rotated}` + (stat.repeated ? ` · <span style="color:var(--k-amber-tx)">ซ้ำ ${stat.repeated}</span>` : ''));
-    if (stat.noAccess) parts.push(`<span style="color:var(--k-red-tx)">ขาด ${stat.noAccess} ช่อง (ไม่มีคนมีสิทธิ์)</span>`);
-    if (spare) parts.push(`<span style="color:var(--k-amber-tx)">${spare} คนยังไม่ได้ลงเว็บ (ทุกเว็บที่เขาทำได้เต็ม "สูงสุด" แล้ว)</span>`);
-    if (noAccess.length) parts.push(`<span title="${esc(noAccess.map((u => u.username)).join(', '))}">${noAccess.length} คนไม่มีสิทธิ์เว็บใดเลย</span>`);
-    // คนที่ต้องยอมให้ทำเว็บเดิมซ้ำทั้งที่ยังไม่พ้นกำหนดเว้นซ้ำ — บอกไว้จะได้ไม่งงว่าทำไมมีจุดส้ม
-    let rep = 0;
-    teams().forEach((t => (roster[t] || []).forEach((x => {
-      if (isPh(x) || !x.id) return;
-      if (lockedWebOf(x.id) === t) return;   // ถูกล็อกไว้เว็บนี้ = ตั้งใจให้ซ้ำ ไม่ใช่คนไม่พอ
-      const a2 = daysAgo(x.id, t);
-      if (a2 !== Infinity && a2 <= S.gap) rep++;
-    }))));
-    if (rep && S.gap) {
-      parts.push(`<span style="color:#fbbf24" title="คนที่ยังไม่พ้นกำหนดเว้นซ้ำ ${S.gap} วัน แต่ไม่มีคนอื่นให้เลือกแล้ว">ต้องยอมให้ซ้ำ ${rep} คน (คนที่ยังไม่ติดเว้นซ้ำมีไม่พอ)</span>`);
-    }
-    if (stat.coupleClash) parts.push(`<span style="color:var(--k-red-tx)">คู่อยู่ด้วยกัน ${stat.coupleClash / 2} คู่ (คนไม่พอให้แยก) — ดูป้ายแดงในตาราง</span>`);
-    roster._summary = parts.join(' · ');
-    S.draft = roster;
-    render();
-    // สุ่มหน้าที่พิเศษให้เลยตอนจัด (ไม่ต้องรอบันทึก) — ใช้คนที่มาทำงานวันนี้ คนล็อกอยู่ที่เดิม
-    const tb = currentTab();
-    if (tb && tb.special !== false && tb.specialAuto !== false && typeof window.rsImpRandom === 'function') {
-      // เติมเฉพาะที่ยังว่าง — คนที่จัดไว้แล้วอยู่ที่เดิม (อยากสลับหน้าที่พิเศษ ให้กด "สุ่มลงงาน" ในกล่องเอง)
-      try { await window.rsImpRandom({ fresh: false, silent: true }); } catch (e) { console.warn('[roster] special on generate', e); }
+    if (opts.box === false) {
+      const { roster, stat, spare } = buildRoster(false);
+      roster._key = rosterKey();
+      roster._summary = genSummary(stat, spare, roster);
+      S.draft = roster;
       render();
+      await genSpecial();
+      return;
     }
-    // จัดเสร็จ → เด้งกล่องสรุปให้ยืนยันเลย ไม่ต้องไปตามกดปุ่มบันทึก
-    if (S.draft && opts.box !== false) {
-      GB = { roster: S.draft, stat: stat, spare: spare, want: {}, touched: {}, from: auto ? auto.from : 0 };
-      teams().forEach((t => { GB.want[t] = gbCount(t); }));
-      const go = await genPickBox();
-      GB = null;
-      if (go) {
-        // ไม่เขียนทับค่ากลางของทั้งกะ — ตัวเลขที่ปรับเป็นของวันนั้นเท่านั้น
-        // (เคยเขียนทับ ทำให้ตั้ง 24 ที่วันหนึ่ง แล้ววันอื่นขึ้น "ขาด" เต็มไปหมด)
-        teams().forEach((t => { const n = (S.draft[t] || []).filter((x => !isPh(x))).length; S.quota[t] = { min: Math.max(1, n), target: Math.max(1, n) }; }));
-        await window.rosterSaveDraft({ silent: false });
-      }
-      if (!go) { S.draft = null; render(); }   // ยกเลิก = เหมือนไม่เคยกดจัด ตารางกลับไปเป็นของที่บันทึกไว้
+    GB = { step: 1, roster: null, stat: null, spare: 0, want: {}, base: {}, touched: {}, pick: null, act: null, msg: '', from: auto ? auto.from : 0 };
+    T.forEach((t => { const n = Math.max(1, ((S.quota[t] || {}).target) || 1); GB.want[t] = n; GB.base[t] = n; }));
+    const go = await genPickBox();
+    const made = !!(GB && GB.roster);
+    GB = null;
+    if (go && made && S.draft) {
+      // ไม่เขียนทับค่ากลางของทั้งกะ — ตัวเลขที่ปรับเป็นของวันนั้นเท่านั้น
+      T.forEach((t => { const n = (S.draft[t] || []).filter((x => !isPh(x))).length; S.quota[t] = { min: Math.max(1, n), target: Math.max(1, n) }; }));
+      await window.rosterSaveDraft({ silent: false });
+    } else {
+      // ยกเลิก = เหมือนไม่เคยกดจัด ตารางกลับไปเป็นของที่บันทึกไว้ และตัวเลขกลับเป็นค่าเดิม
+      S.draft = null;
+      T.forEach((t => { if (prevQ[t]) S.quota[t] = prevQ[t]; }));
+      render();
     }
   };
 
@@ -3039,6 +3212,7 @@
   // สั่งบันทึกเงียบ — ใช้แทนการตั้ง _summary = "แก้ไขแล้ว ยังไม่ได้บันทึก" ทุกจุด
   window.rosterAutoSave = function() {
     if (!S.draft || !window.rosterIsAdmin()) return;
+    if (GB) return;   // กล่องจัดหน้าที่เปิดอยู่ = ยังไม่กดบันทึก ห้ามเขียนลง DB (เช่น เปลี่ยนสถานะคนในกล่อง)
     setSaveMark('saving');
     return window.rosterSaveDraft({ silent: true });
   };
