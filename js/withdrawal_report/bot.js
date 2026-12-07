@@ -182,12 +182,15 @@ window.exportCaseExcel = async function() {
       document.head.appendChild(s);
     }));
   }
-  const rows = [ [ '#', 'เวลา', 'พนักงาน', 'ประเภท', 'เว็บ', 'ตอบใคร', 'ข้อความ' ] ];
-  _caseData.forEach(((d, i) => {
-    const t = new Date(d.created_at).toLocaleTimeString('th-TH', {
-      timeZone: 'Asia/Bangkok'
-    });
-    rows.push([ i + 1, t, d.sender_name, d.case_type || 'reply', d.site || '', d.quoted_from || '', d.message_text || '' ]);
+  // ส่งออกตามที่เห็น (การ์ดประเภท + กะ ที่กดกรองอยู่) และมีวันที่ด้วย
+  const src = typeof window._caseVisibleRows === 'function' ? window._caseVisibleRows() : _caseData;
+  if (!src.length) return Swal.fire('แจ้งเตือน', 'ไม่มีข้อมูลตามตัวกรองที่เลือก', 'warning');
+  const rows = [ [ '#', 'วันที่', 'เวลา', 'พนักงาน', 'ประเภท', 'เว็บ', 'ตอบใคร', 'ข้อความ' ] ];
+  src.forEach(((d, i) => {
+    const dt = new Date(d.created_at);
+    const t = dt.toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok' });
+    const day = d.msg_date || dt.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+    rows.push([ i + 1, day, t, d.sender_name, d.case_type || 'reply', d.site || '', d.quoted_from || '', d.message_text || '' ]);
   }));
   const ws = XLSX.utils.aoa_to_sheet(rows);
   const wb = XLSX.utils.book_new();
@@ -240,10 +243,12 @@ window.loadSummary = async function(silent) {
       ascending: true
     })));
     if (reqId !== window._sumReqId) return;
-    const total = rows.length;
-    const del = rows.filter((d => _caseGroup(d) === 'เช็ค')).length;
-    const unb = rows.filter((d => _caseGroup(d) === 'ปลด')).length;
-    const other = rows.filter((d => _caseGroup(d) === 'other')).length;
+    // การ์ดตัวเลขกรองกะเดียวกับอันดับ (เดิมการ์ดรวมทุกกะ แต่อันดับกรองกะ ยอดไม่ตรงกัน)
+    const inShift = shiftFilter === 'ALL' ? rows : rows.filter((d => _getShift(d.sender_name, d.full_name, _shiftMap) === shiftFilter));
+    const total = inShift.length;
+    const del = inShift.filter((d => _caseGroup(d) === 'เช็ค')).length;
+    const unb = inShift.filter((d => _caseGroup(d) === 'ปลด')).length;
+    const other = inShift.filter((d => _caseGroup(d) === 'other')).length;
     document.getElementById('sumTotal').textContent = total.toLocaleString();
     document.getElementById('sumDel').textContent = del.toLocaleString();
     document.getElementById('sumUnb').textContent = unb.toLocaleString();

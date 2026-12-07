@@ -17,6 +17,10 @@ window.initWithdrawalReport = async function() {
   _activeTypeFilter = 'ALL';
   _activeShiftFilter = 'ALL';
   _caseDate = null;
+  // เข้าหน้าใหม่: ช่องเลือกถูกรีเซ็ตเป็น "ทั้งหมด" → ค่าที่ใช้กรองต้องตามช่องเลือก (เดิมจำค่าเก่าไว้ กรองแบบมองไม่เห็น)
+  _caseSite = (document.getElementById('caseSiteFilter') || {}).value || 'ALL';
+  _caseType = (document.getElementById('caseTypeFilter') || {}).value || 'ALL';
+  _myCaseOnly = false;
   _setDefaultDate();
   const firstTab = [ 'stats', 'summary', 'log', 'settings' ].find(_canViewTab) || 'stats';
   if (_canViewTab(firstTab)) window.switchCaseTab(firstTab);
@@ -39,12 +43,12 @@ function _subscribeRealtimeCases() {
     } catch (e) {}
   }
   _realtimeCaseSub = appDB.channel('tg-case-realtime').on('postgres_changes', {
-    event: 'INSERT',
+    event: '*',
     schema: 'public',
     table: 'tg_case_logs'
   }, (payload => {
-    const row = payload && payload.new || {};
-    if (row.msg_date && _caseDate && row.msg_date !== _caseDate && row.msg_date < _caseDate) return;
+    const row = payload && payload.new && payload.new.msg_date ? payload.new : payload && payload.old || {};
+    if (row.msg_date && _caseDate && row.msg_date < _caseDate && _caseTab !== 'summary') return; // เคสของวันก่อน ไม่กระทบหน้าวันนี้
     if (document.hidden) {
       window._caseRtStale = true;
       return;
@@ -186,12 +190,14 @@ async function _loadCaseData(silent) {
       let q = appDB.from('tg_case_logs').select('*').eq('msg_date', _caseDate).order('created_at', {
         ascending: false
       });
-      if (_caseSite !== 'ALL') q = q.eq('site', _caseSite);
-      if (_caseType !== 'ALL') q = q.eq('case_type', _caseType);
+      // "อื่นๆ" = แถวที่ไม่มีเว็บด้วย (การ์ดแสดงเป็น OTHER) — เดิมหาแค่คำว่า OTHER ตรงตัว
+      if (_caseSite === 'OTHER') q = q.or('site.is.null,site.eq.OTHER');
+      else if (_caseSite !== 'ALL') q = q.eq('site', _caseSite);
       return q;
     }));
     if (reqId !== window._caseReqId) return;
-    _caseData = data || [];
+    // ประเภท: กรองด้วยเกณฑ์เดียวกับการ์ดสรุป (ประเภท + ข้อความ) — เดิมเทียบ case_type ตรงตัว ตัวเลขเลยไม่สัมพันธ์กัน
+    _caseData = (data || []).filter((d => _typeMatch(d, _caseType)));
     _renderSummary();
     _renderStaffGrid();
     _renderLogTable();
@@ -211,6 +217,18 @@ function _caseGroup(d) {
   if (/เช็คเทิร์|เช็คเทิน|ลบเทิร์|ลบเทิน|ล้างเทิร์|ล้างเทิน|เช็คเทิร|ลบเทิร|ล้างเทิร/.test(combined)) return 'เช็ค';
   if (/ปลดบล็อค|ปลดบล็อก|ปลด/.test(combined)) return 'ปลด';
   return 'other';
+}
+
+// ช่องเลือก "ประเภท": ลบเทิร์น / เช็คเทิร์น อยู่ในกลุ่ม "เช็ค/ลบ/ล้าง" ของการ์ด · ปลดบล็อค = กลุ่มปลด · reply = อื่นๆ (รวมแถวที่ไม่มีประเภท)
+function _typeMatch(d, type) {
+  if (!type || type === 'ALL') return true;
+  const grp = _caseGroup(d);
+  const t = (d.case_type || '') + ' ' + (d.message_text || '') + ' ' + (d.quoted_text || '');
+  if (type === 'ลบเทิร์น') return grp === 'เช็ค' && /ลบเทิ|ล้างเทิ/.test(t);
+  if (type === 'เช็คเทิร์น') return grp === 'เช็ค' && /เช็คเทิ/.test(t);
+  if (type === 'ปลดบล็อค') return grp === 'ปลด';
+  if (type === 'reply') return grp === 'other';
+  return (d.case_type || '') === type;
 }
 
 function _renderSummary() {
@@ -247,12 +265,18 @@ window.filterByType = function(type) {
 
 function _getShift(name, fullName, shiftMap) {
   if (shiftMap && shiftMap[name]) return shiftMap[name];
-  const src = fullName || name || '';
-  // เดาจากชื่อเต็ม: ชื่อกะ หรือช่วงเวลาเปิด–ปิดของกะ (เช่น 08.00-20.00)
-  const norm = String(src).replace(/\./g, ':');
-  const hit = window.getShifts().find((d => src.includes(d.label) || d.open && d.close && norm.includes(`${d.open}-${d.close}`)));
+  // ชื่อเทเลแกรม "ODOL-RAYNA-PG688 (…)" → ชื่อตรงกลาง RAYNA = ชื่อผู้ใช้ K36 (เดิมเทียบชื่อเต็ม ไม่มีวันตรง)
+  const disp = String(window._caseDisplayName(name) || '').trim().toLowerCase();
+  if (disp && _shiftMapLc[disp]) return _shiftMapLc[disp];
+  const src = String(fullName || name || '');
+  // เดาจากชื่อเต็ม: ชื่อกะ หรือช่วงเวลาเปิด–ปิดของกะ (รับทั้ง 08.00-20.00 และ 08.00 - 20.00)
+  const norm = src.replace(/\./g, ':').replace(/\s+/g, '');
+  const hm = v => String(v || '').replace(/^(\d):/, '0$1:');
+  const hit = window.getShifts().find((d => src.includes(d.label) || d.open && d.close && norm.includes(`${hm(d.open)}-${hm(d.close)}`)));
   return hit ? hit.id : 'ไม่ระบุ';
 }
+
+let _shiftMapLc = {};
 
 let _shiftMap = {};
 
@@ -270,9 +294,11 @@ async function _loadShiftMap() {
   try {
     const data = await window.getUsersCached();
     _shiftMap = {};
+    _shiftMapLc = {};
     (data || []).forEach((u => {
-      if (u.username && u.allowed_shift) {
+      if (u.username && u.allowed_shift && window.isShiftId(u.allowed_shift)) {
         _shiftMap[u.username] = u.allowed_shift;
+        _shiftMapLc[String(u.username).trim().toLowerCase()] = u.allowed_shift;
       }
     }));
   } catch (e) {
@@ -289,6 +315,15 @@ window.filterByShift = function(shift) {
     if (el) el.classList.toggle('wr-on', _activeShiftFilter === s);
   }));
   _renderStaffGrid();
+};
+
+// แถวที่ผ่านตัวกรองการ์ด + กะ ตอนนี้ (ใช้ส่งออก Excel ให้ตรงกับที่เห็น)
+window._caseVisibleRows = function() {
+  return _caseData.filter((d => {
+    const shift = _getShift(d.sender_name, d.full_name, _shiftMap);
+    const okType = _activeTypeFilter === 'ALL' || _caseGroup(d) === _activeTypeFilter;
+    return okType && (_activeShiftFilter === 'ALL' || shift === _activeShiftFilter);
+  }));
 };
 
 function _renderStaffGrid() {
@@ -312,7 +347,7 @@ function _renderStaffGrid() {
     };
     counts[k].total++;
     const grp = _caseGroup(d);
-    if (grp === 'เช็ค') counts[k].เช็ค++; else if (t.includes('ปลด')) counts[k].ปลด++; else counts[k].reply++;
+    if (grp === 'เช็ค') counts[k].เช็ค++; else if (grp === 'ปลด') counts[k].ปลด++; else counts[k].reply++;
     const site = d.site || 'OTHER';
     counts[k].sites[site] = (counts[k].sites[site] || 0) + 1;
   }));
