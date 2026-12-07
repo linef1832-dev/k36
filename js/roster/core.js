@@ -2339,8 +2339,9 @@
 
   // ขั้นที่ 2: ปุ่ม + − (มีรายชื่อแล้ว = ย้ายคนจริง)
   window._gbStep = function(t, d) {
-    if (!GB || !GB.roster) return;   // กล่องปิดไปแล้ว
-    if (GB.step === 1) return window._gbWant(t, d);
+    if (!GB) return;                           // กล่องปิดไปแล้ว
+    if (GB.step === 1) return window._gbWant(t, d);   // ขั้น 1 ยังไม่มีรายชื่อ ปรับแค่ตัวเลข
+    if (!GB.roster) return;
     const ok = d > 0 ? gbPlus(t) : gbMinus(t);
     if (!ok) { return gbNote(d > 0
         ? (useMulti() ? `ไม่มีใครที่ทำ ${t} ได้เหลือแล้ว (ทุกคนที่มีสิทธิ์อยู่ใน ${t} หมดแล้ว)` : `ไม่มีใครจากเว็บอื่นที่ทำ ${t} ได้ — เว็บอื่นเหลือคนเดียวกันหมด`)
