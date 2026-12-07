@@ -23,8 +23,7 @@ window.initWithdrawalReport = async function() {
   _caseType = (document.getElementById('caseTypeFilter') || {}).value || 'ALL';
   _myCaseOnly = false;
   _casePicked = false;
-  const xb = document.getElementById('caseExcelBtn');
-  if (xb) xb.style.display = typeof window._caseCanExport === 'function' && window._caseCanExport() ? '' : 'none';
+  _caseExcelVis();
   _setDefaultDate();
   _bindCaseDatePicker();
   const firstTab = [ 'stats', 'summary', 'log', 'settings' ].find(_canViewTab) || 'stats';
@@ -207,7 +206,16 @@ window._caseFetchAll = async function(build) {
   return all;
 };
 
+// ปุ่ม Excel: ไม่มีสิทธิ์ "โหลด Excel" = ไม่แสดงปุ่มเลย (เช็กทุกครั้งที่โหลดข้อมูล เผื่อสิทธิ์เปลี่ยน/หน้าเก่าค้าง)
+function _caseExcelVis() {
+  const can = typeof window._caseCanExport === 'function' && window._caseCanExport();
+  document.querySelectorAll('#caseExcelBtn, button[onclick^="exportCaseExcel"]').forEach(b => {
+    b.style.setProperty('display', can ? 'inline-flex' : 'none', 'important');
+  });
+}
+
 async function _loadCaseData(silent) {
+  _caseExcelVis();
   const grid = document.getElementById('caseStaffGrid');
   const logBody = document.getElementById('caseLogBody');
   if (!silent || !_caseData.length) {

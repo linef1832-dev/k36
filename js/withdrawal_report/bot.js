@@ -176,7 +176,7 @@ window._caseCanExport = function() {
 };
 
 window.exportCaseExcel = async function() {
-  if (!window._caseCanExport()) return Swal.fire('ไม่มีสิทธิ์', 'คุณไม่มีสิทธิ์โหลด Excel หน้านี้', 'warning');
+  if (!window._caseCanExport()) { if (typeof _caseExcelVis === 'function') _caseExcelVis(); return; }
   if (!_caseData.length) return Swal.fire('แจ้งเตือน', 'ไม่มีข้อมูล', 'warning');
   // ใช้ xlsx-js-style (เหมือน SheetJS แต่ใส่สี/ตัวหนาได้) · โหลดไม่ได้ → ใช้ SheetJS ธรรมดา (ไม่มีสี)
   if (!window._xlsxStyled) {
