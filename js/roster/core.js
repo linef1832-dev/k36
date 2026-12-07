@@ -2474,8 +2474,33 @@
       GB.touched[t] = 1; GB.want[t] = gbCount(t);
       return true;
     }
-    for (const v of gbPool(t, 1)) if (gbMove(v, t)) { GB.touched[t] = 1; GB.want[t] = gbCount(t); return true; }
+    // เดิม: ดึงจากเว็บแรกที่ให้ได้ เลือกคนดีสุด "ในเว็บนั้น" → ทุกคนในเว็บนั้นเพิ่งทำ t ก็ยังดึงมา
+    // ใหม่: ดูทุกเว็บที่ให้ได้ (เว็บที่ยังไม่ถูกปรับก่อน) เอาคนที่ไม่ติดเว้นซ้ำของ t ก่อน
+    // ไม่มีใครพ้นเลย → เอาคนที่ห่างจาก t นานสุด
+    const pick = gbBestDonor(t);
+    if (pick) { gbMoveUser(pick.v, t, pick.u); GB.touched[t] = 1; GB.want[t] = gbCount(t); return true; }
     return false;
+  }
+
+  function gbMoveUser(from, to, u) {
+    GB.roster[from] = (GB.roster[from] || []).filter((x => x !== u));
+    (GB.roster[to] = GB.roster[to] || []).push(u);
+  }
+  // หาคนจากเว็บอื่นมาใส่ t: ไล่ตามลำดับ gbPool (เว็บที่หัวหน้ายังไม่ได้ปรับก่อน) · กลุ่มที่ยังไม่ถูกปรับมีคนให้ได้ = ไม่แตะเว็บที่ปรับแล้ว
+  function gbBestDonor(t) {
+    const donors = gbPool(t, 1).map((v => ({ v: v, c: (GB.roster[v] || []).filter((x => !isPh(x) && x.id && canDo(x.id, t))) }))).filter((d => d.c.length));
+    if (!donors.length) return null;
+    const free = donors.filter((d => !GB.touched[d.v]));
+    const group = free.length ? free : donors;
+    const cmp = rotCmp(t);
+    let best = null;
+    for (const d of group) {
+      const u = pickFor(t, d.c);
+      if (!u) continue;
+      if (!isRep(u.id, t)) return { v: d.v, u: u };            // คนแรกที่พ้นเว้นซ้ำ ตามลำดับเว็บที่ควรให้
+      if (!best || cmp(u.id, best.u.id) < 0) best = { v: d.v, u: u };
+    }
+    return best;
   }
 
   // ลดคนของเว็บ t 1 คน
@@ -2493,6 +2518,15 @@
         return true;
       }
       // ไม่มีใครรับหลายเว็บ → ย้ายออกแบบปกติ
+    }
+    // ลดคนเว็บที่ตั้งเว้นซ้ำไว้: ย้ายคนที่ "เพิ่งทำ t" ออกก่อน (ล่าสุดก่อน) ถ้ามีเว็บรับเขาได้
+    if (gapFor(t) > 0) {
+      const reps = (GB.roster[t] || []).filter((x => !isPh(x) && x.id && !x.web_lock && isRep(x.id, t)))
+        .sort(((a2, b2) => daysAgo(a2.id, t) - daysAgo(b2.id, t)));
+      for (const x of reps) {
+        const v = gbPool(t, -1).find((w => canDo(x.id, w)));
+        if (v) { gbMoveUser(t, v, x); GB.touched[t] = 1; GB.want[t] = gbCount(t); return true; }
+      }
     }
     for (const v of gbPool(t, -1)) if (gbMove(t, v)) { GB.touched[t] = 1; GB.want[t] = gbCount(t); return true; }
     return false;
