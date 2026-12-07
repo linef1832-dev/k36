@@ -145,7 +145,7 @@ function _setDefaultDate() {
   const label = document.getElementById('caseTodayLabel');
   if (label) {
     const d = new Date(_caseDate);
-    label.textContent = `📅 วันที่ ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear() + 543}`;
+    label.textContent = `วันที่ ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear() + 543}`;
   }
 }
 
