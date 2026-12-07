@@ -192,9 +192,53 @@ window.exportCaseExcel = async function() {
     const day = d.msg_date || dt.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
     rows.push([ i + 1, day, t, d.sender_name, d.case_type || 'reply', d.site || '', d.quoted_from || '', d.message_text || '' ]);
   }));
+  // ── ชีตสรุป: ยอดรวม / แยกพนักงาน (รวม + ประเภท + แต่ละเว็บ) / แยกเว็บ ──
+  const siteOf = d => String(d.site || '').trim().toUpperCase() || 'ไม่ระบุเว็บ';
+  const sites = [...new Set(src.map(siteOf))].sort((a, b) => (a === 'ไม่ระบุเว็บ') - (b === 'ไม่ระบุเว็บ') || a.localeCompare(b));
+  const grpOf = d => typeof _caseGroup === 'function' ? _caseGroup(d) : 'other';
+  const shiftOf = d => { try { return _getShift(d.sender_name, d.full_name, _shiftMap) || ''; } catch (e) { return ''; } };
+  const staff = new Map();
+  src.forEach(d => {
+    const k = d.sender_name || '-';
+    let r = staff.get(k);
+    if (!r) staff.set(k, r = { name: (window._caseDisplayName && window._caseDisplayName(k)) || k, full: k, shift: shiftOf(d), total: 0, chk: 0, unb: 0, oth: 0, site: {} });
+    r.total++;
+    const g = grpOf(d);
+    if (g === 'เช็ค') r.chk++; else if (g === 'ปลด') r.unb++; else r.oth++;
+    const st = siteOf(d);
+    r.site[st] = (r.site[st] || 0) + 1;
+  });
+  const list = [...staff.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  const sum = (f) => list.reduce((n, r) => n + f(r), 0);
+  const dayTxt = (() => { const [y, m, dd] = String(_caseDate || '').split('-'); return y ? `${+dd}/${+m}/${+y + 543}` : ''; })();
+  const S = [];
+  S.push([ `สรุปเคสพนักงาน วันที่ ${dayTxt}` ]);
+  S.push([]);
+  S.push([ 'เคสรวมทั้งหมด', src.length ]);
+  S.push([ 'เช็ค / ลบ / ล้างเทิร์น', sum(r => r.chk) ]);
+  S.push([ 'ปลดบล็อค', sum(r => r.unb) ]);
+  S.push([ 'อื่นๆ (reply)', sum(r => r.oth) ]);
+  S.push([ 'จำนวนพนักงาน', list.length ]);
+  S.push([]);
+  S.push([ 'แยกตามพนักงาน' ]);
+  S.push([ 'อันดับ', 'พนักงาน', 'กะ', 'รวม', 'เช็ค/ลบ/ล้าง', 'ปลดบล็อค', 'อื่นๆ', ...sites ]);
+  list.forEach((r, i) => S.push([ i + 1, r.name, r.shift, r.total, r.chk, r.unb, r.oth, ...sites.map(st => r.site[st] || 0) ]));
+  S.push([ '', 'รวม', '', src.length, sum(r => r.chk), sum(r => r.unb), sum(r => r.oth), ...sites.map(st => sum(r => r.site[st] || 0)) ]);
+  S.push([]);
+  S.push([ 'แยกตามเว็บ' ]);
+  S.push([ 'เว็บ', 'รวม', 'เช็ค/ลบ/ล้าง', 'ปลดบล็อค', 'อื่นๆ', 'จำนวนพนักงานที่รับ' ]);
+  sites.forEach(st => {
+    const rs = src.filter(d => siteOf(d) === st);
+    S.push([ st, rs.length, rs.filter(d => grpOf(d) === 'เช็ค').length, rs.filter(d => grpOf(d) === 'ปลด').length, rs.filter(d => grpOf(d) === 'other').length, new Set(rs.map(d => d.sender_name)).size ]);
+  });
+  const wsSum = XLSX.utils.aoa_to_sheet(S);
+  wsSum['!cols'] = [ { wch: 22 }, { wch: 24 }, { wch: 10 }, { wch: 8 }, { wch: 13 }, { wch: 10 }, { wch: 8 }, ...sites.map(() => ({ wch: 10 })) ];
+  wsSum['!merges'] = [ { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } } ];
   const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [ { wch: 5 }, { wch: 12 }, { wch: 10 }, { wch: 34 }, { wch: 12 }, { wch: 10 }, { wch: 34 }, { wch: 60 } ];
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Cases');
+  XLSX.utils.book_append_sheet(wb, wsSum, 'สรุป');
+  XLSX.utils.book_append_sheet(wb, ws, 'รายการเคส');
   XLSX.writeFile(wb, `tg_cases_${_caseDate}.xlsx`);
 };
 
