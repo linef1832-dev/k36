@@ -2217,6 +2217,163 @@
     } catch (e) { Swal.fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
   };
 
+  // ───── กล่องย้ายเวลาพักให้พนักงาน (ตอนตารางใหม่ทำให้พักชนกัน) ─────
+  // คิดรอบว่างจาก "ตารางใหม่ที่กำลังจะบันทึก" ไม่ใช่ตารางเดิม และใช้กฎชุดเดียวกับตอนพนักงานลงเอง
+  function breakSlotsAll() {
+    const out = [];
+    const all = window.SHIFT_GROUPS_ALL || {};
+    const dep = window.normDept ? window.normDept(S.dept) : S.dept;
+    const pick = all[dep] || all[S.dept] || {};
+    const val = pick[S.shift];
+    const arr = Array.isArray(val) ? val : [].concat(...Object.values(val || {}));
+    (arr || []).forEach((sl => { if (sl && out.indexOf(sl) < 0) out.push(sl); }));
+    (S._bkRows || []).forEach((b => { if (b.time_slot && out.indexOf(b.time_slot) < 0) out.push(b.time_slot); }));
+    const toM = x => { const m = /^(\d{1,2}):(\d{2})/.exec(x); return m ? +m[1] * 60 + +m[2] : 9999; };
+    return out.sort(((a, b) => toM(a) - toM(b)));
+  }
+
+  // รอบที่คนนี้ย้ายไปได้จริง — ผ่านกฎเดียวกับตอนพนักงานกดลงเอง
+  function freeSlotsFor(name, rowId, clean, pm) {
+    const cov = typeof window.buildCoverageMap === 'function'
+      ? window.buildCoverageMap(clean, window.normDept ? window.normDept(S.dept) : S.dept, S.shift) : null;
+    const rows = (S._bkRows || []).filter((r => String(r.id) !== String(rowId)));
+    const mine = rows.filter((r => r.staff_name === name));
+    const gapMin = typeof window.getBreakGapMin === 'function' ? window.getBreakGapMin() : 0;
+    const out = [];
+    breakSlotsAll().forEach((sl => {
+      const bk = typeof window.bsrCheckBooking === 'function' ? window.bsrCheckBooking(S.date, S.shift, sl, mine) : { ok: true };
+      if (!bk.ok) return;                                                  // กฎเวลาจอง (ล่วงหน้า/ปิดรอบ/หลังเข้างาน)
+      if (mine.some((b => b.time_slot === sl))) return;                    // ลงรอบนี้อยู่แล้ว
+      if (mine.some((b => window.isSlotTooClose(b.time_slot, sl, gapMin)))) return;   // ติดกันเกินไป
+      const slotB = rows.filter((r => r.time_slot === sl));
+      if (typeof window.checkPairRule === 'function' && !window.checkPairRule(name, pm, slotB).ok) return;   // โควตาหลัก/รอง
+      if (cov && typeof window.checkCoverage === 'function') {
+        const c = window.checkCoverage(name, cov, slotB);
+        if (!c.ok) return;                                                 // เว็บเหลือคนเฝ้าไม่พอ
+        out.push({ slot: sl, free: c.canLeave === Infinity ? null : c.canLeave });
+        return;
+      }
+      out.push({ slot: sl, free: null });
+    }));
+    return out;
+  }
+
+  async function openBreakFixBox(clean, pm, lines) {
+    // คนที่เกี่ยวข้องกับการชนแต่ละจุด (เอาจากข้อความที่สร้างไว้แล้ว: "18:00-18:30 — หลักของ MK8 พัก 2 คน เกินโควตา 1 (A, B)")
+    const items = [];
+    lines.forEach((ln => {
+      const m = /^(\S+)\s+—\s+(.+?)\s+พัก\s+\d+\s+คน\s+เกินโควตา\s+\d+\s+\((.+)\)$/.exec(ln);
+      if (!m) return;
+      const slot = m[1], why = m[2];
+      m[3].split(',').map((x => x.trim())).filter(Boolean).forEach((nm => {
+        const row = (S._bkRows || []).find((r => r.staff_name === nm && r.time_slot === slot));
+        if (!row) return;
+        if (items.some((it => String(it.row.id) === String(row.id)))) return;
+        items.push({ name: nm, slot: slot, why: why, row: row, opts: freeSlotsFor(nm, row.id, clean, pm) });
+      }));
+    }));
+    if (!items.length) {
+      await Swal.fire({ icon: 'error', title: 'บันทึกไม่ได้ — เวลาพักเกินโควตาตามหน้าที่ใหม่',
+        html: `<div style="text-align:left;font-size:13px;line-height:1.8">${lines.slice(0, 12).map((x => '• ' + esc(x))).join('<br>')}</div>`,
+        confirmButtonText: 'ตกลง' });
+      return false;
+    }
+    const byLine = {};
+    items.forEach((it => { (byLine[it.slot + '|' + it.why] = byLine[it.slot + '|' + it.why] || []).push(it); }));
+    const noFree = items.filter((it => !it.opts.length));
+    const html = `
+      <div style="text-align:left;font-size:13px">
+        <div style="background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.35);border-radius:10px;padding:10px 12px;margin-bottom:12px;line-height:1.7">
+          ${Object.keys(byLine).map((k => `<div>⚠️ <b>${esc(k.split('|')[0])}</b> — ${esc(k.split('|')[1])} พักพร้อมกันเกินโควตา</div>`)).join('')}
+          <div style="font-size:11.5px;color:var(--k-tx3);margin-top:6px">ย้ายอย่างน้อย 1 คนในแต่ละแถวด้านล่าง แล้วกดยืนยัน</div>
+        </div>
+        ${items.map(((it, i) => `
+          <div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--k-line);border-radius:10px;margin-bottom:7px;background:var(--k-panel2)">
+            <div style="min-width:0;flex:1">
+              <div style="font-weight:800;color:var(--k-tx)">${esc(it.name)}</div>
+              <div style="font-size:11px;color:var(--k-tx3)">ตอนนี้ ${esc(it.slot)} · ${esc(it.why)}</div>
+            </div>
+            <select id="bfx${i}" class="swal2-select" style="margin:0;min-width:168px;font-size:12.5px">
+              <option value="">— ไม่ย้าย —</option>
+              ${it.opts.map((o => `<option value="${esc(o.slot)}">${esc(o.slot)}${o.free === null ? '' : ` (ว่าง ${o.free})`}</option>`)).join('')}
+            </select>
+          </div>`)).join('')}
+        ${noFree.length ? `<div style="font-size:11.5px;color:var(--k-amber-tx);margin-top:4px">• ${esc(noFree.map((x => x.name)).join(', '))} ไม่มีรอบว่างเลย — ย้ายอีกคนแทนได้</div>` : ''}
+        <div style="margin-top:12px">
+          <div style="font-size:12px;font-weight:800;color:var(--k-tx2);margin-bottom:5px">เหตุผล (พนักงานจะเห็น)</div>
+          <input id="bfxWhy" class="swal2-input" style="margin:0;width:100%;font-size:12.5px" value="หัวหน้าปรับหน้าที่ใหม่ เวลาพักเดิมชนกับเพื่อนในเว็บ">
+        </div>
+      </div>`;
+    const res = await Swal.fire({
+      icon: 'warning', title: 'เวลาพักชนกัน — เลือกเวลาใหม่ให้ได้เลย', html: html, width: 580,
+      showCancelButton: true, confirmButtonText: 'ย้ายแล้วบันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f',
+      preConfirm: () => {
+        const picks = items.map(((it, i) => ({ it: it, to: (document.getElementById('bfx' + i) || {}).value || '' }))).filter((x => x.to));
+        if (!picks.length) { Swal.showValidationMessage('เลือกเวลาใหม่ให้อย่างน้อย 1 คนก่อน'); return false; }
+        const fixed = {};
+        picks.forEach((p => { fixed[p.it.slot + '|' + p.it.why] = true; }));
+        const left = Object.keys(byLine).filter((k => !fixed[k]));
+        if (left.length) { Swal.showValidationMessage('ยังเหลือที่ยังไม่ได้แก้: ' + left.map((k => k.split('|')[0])).join(', ')); return false; }
+        const why = ((document.getElementById('bfxWhy') || {}).value || '').trim();
+        if (!why) { Swal.showValidationMessage('ใส่เหตุผลด้วย พนักงานจะได้รู้ว่าทำไมถูกย้าย'); return false; }
+        return { picks: picks, why: why };
+      }
+    });
+    if (!res.isConfirmed || !res.value) return false;
+    return await applyBreakMoves(res.value.picks, res.value.why, clean);
+  }
+
+  // ย้ายจริง: ลบรายการเดิม + ลงรายการใหม่ (เว็บใช้ของตารางใหม่) · บันทึกประวัติ · แจ้งพนักงาน
+  async function applyBreakMoves(picks, why, clean) {
+    Swal.fire({ title: 'กำลังย้ายเวลาพัก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const who = me() && me().username || '';
+    const teamOfNow = nm => { for (const t of teams()) if ((clean[t] || []).some((u => !isPh(u) && u.username === nm))) return t; return ''; };
+    const done = [], failed = [];
+    for (const p of picks) {
+      const r = p.it.row, to = p.to;
+      try {
+        const ins = await appDB.from('schedules').insert([ {
+          work_date: r.work_date || S.date, staff_name: r.staff_name, team: teamOfNow(r.staff_name) || r.team,
+          shift_name: r.shift_name || S.shift, time_slot: to, department: r.department
+        } ]);
+        if (ins.error) throw ins.error;
+        const del = await appDB.from('schedules').delete().eq('id', r.id);
+        if (del.error) throw del.error;
+        done.push({ u: r.staff_name, from: r.time_slot, to: to });
+      } catch (e) { failed.push(r.staff_name + ' (' + (e.message || e) + ')'); }
+    }
+    if (done.length) {
+      try {
+        await appDB.from('system_logs').insert(done.map((d => ({
+          action_type: 'ย้ายเวลาพัก', performed_by: who,
+          target_details: `${d.u}: ${d.from} → ${d.to} (${S.dept} ${S.shift} ${S.date}) — ${why}`
+        }))));
+      } catch (e) {}
+      try {
+        const nk = `break_move_notice_${S.date}`;
+        let cur = [];
+        try { const { data } = await appDB.from('settings').select('value').eq('key', nk).maybeSingle(); cur = data && data.value ? JSON.parse(data.value) : []; } catch (e) {}
+        if (!Array.isArray(cur)) cur = [];
+        done.forEach((d => cur.push({ u: d.u, from: d.from, to: d.to, by: who, why: why, shift: S.shift, at: new Date().toISOString() })));
+        await appDB.from('settings').upsert([ { key: nk, value: JSON.stringify(cur.slice(-200)) } ]);
+      } catch (e) { console.warn('[roster] แจ้งเตือนย้ายเวลาพักไม่สำเร็จ', e); }
+      // ดึงเวลาพักสดใหม่ ก่อนวนไปตรวจรอบถัดไป
+      try {
+        const { data: sc } = await appDB.from('schedules').select('id, staff_name, time_slot, shift_name, team, department, work_date').eq('work_date', S.date).eq('shift_name', S.shift);
+        S._bkRows = sc || [];
+        const bk = {}; (sc || []).forEach((b => { if (b.staff_name) (bk[b.staff_name] = bk[b.staff_name] || []).push(b.time_slot); }));
+        S.breaks = bk;
+      } catch (e) {}
+    }
+    Swal.close();
+    if (failed.length) {
+      await Swal.fire({ icon: 'error', title: 'ย้ายไม่สำเร็จบางคน',
+        html: `<div style="text-align:left;font-size:12.5px">${failed.map((x => '• ' + esc(x))).join('<br>')}</div>` });
+      return false;
+    }
+    return true;
+  }
+
   window.rosterSaveDraft = async function() {
     if (!S.draft || !window.rosterIsAdmin()) return;
     const key = rosterKey();
@@ -2226,12 +2383,16 @@
       clean[t] = (S.draft[t] || []).map((u => isPh(u) ? { username: PH, id: null, secondary_team: null } : Object.assign({ id: u.id, username: u.username, secondary_team: u.secondary_team || null, assigned_by: u.assigned_by || (me() && me().username) || '' }, u.group_cover ? { group_cover: true } : {})));
     }));
     // เช็คว่าตารางใหม่ทำให้ "คู่หลัก–รองพักพร้อมกัน" ไหม (ดึงเวลาพักสดก่อนเช็กทุกครั้ง)
+    // วนได้หลายรอบ เพราะหัวหน้าย้ายเวลาพักเสร็จแล้วต้องตรวจซ้ำด้วยข้อมูลสด
+    for (let _pass = 0; _pass < 6; _pass++) {
+    let _recheck = false;
     try {
       let breaks = {};
       try {
-        const { data: sc } = await appDB.from('schedules').select('staff_name, time_slot').eq('work_date', S.date).eq('shift_name', S.shift);
+        const { data: sc } = await appDB.from('schedules').select('id, staff_name, time_slot, shift_name, team, department, work_date').eq('work_date', S.date).eq('shift_name', S.shift);
         (sc || []).forEach((b => { if (!b.staff_name) return; (breaks[b.staff_name] = breaks[b.staff_name] || []).push(b.time_slot); }));
         S.breaks = breaks;
+        S._bkRows = sc || [];
       } catch (e) { breaks = S.breaks || {}; }
       if (typeof window.buildPairMap === 'function' && Object.keys(breaks).length) {
         const pm = window.buildPairMap(clean);
@@ -2253,16 +2414,16 @@
           }));
         }));
         if (lines.length) {
-          await Swal.fire({
-            icon: 'error',
-            title: 'บันทึกไม่ได้ — เวลาพักเกินโควตาตามหน้าที่ใหม่',
-            html: `<div style="text-align:left;font-size:13px;line-height:1.8;max-height:40vh;overflow:auto">${lines.slice(0, 12).map((x => '• ' + esc(x))).join('<br>')}${lines.length > 12 ? `<br>… อีก ${lines.length - 12} รายการ` : ''}</div><div style="font-size:12px;color:var(--k-tx3);margin-top:12px">แจ้งให้บางคนเลื่อนเวลาพัก แล้วกดบันทึกใหม่</div>`,
-            confirmButtonText: 'ตกลง'
-          });
-          return;
+          // เดิมเป็นทางตัน ต้องไปบอกพนักงานให้ลงใหม่เอง
+          // ตอนนี้ให้หัวหน้าเลือกเวลาใหม่ให้ได้เลย โดยคิดรอบที่ว่างจาก "ตารางใหม่" ที่กำลังจะบันทึก
+          const moved = await openBreakFixBox(clean, pm, lines);
+          if (!moved) return;
+          _recheck = true;   // ย้ายแล้ว วนกลับไปตรวจใหม่ด้วยข้อมูลสด
         }
       }
     } catch (e) { console.warn('[roster] pair check', e); }
+    if (!_recheck) break;
+    }
     Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     try {
       if (S.saved) {
