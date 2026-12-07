@@ -5,6 +5,7 @@ let _casePage = 1;
 const _casePageSize = 50;
 
 let _caseDate = null;
+let _casePicked = false; // เลือกวันอื่นเอง (ไม่ใช่วันนี้) → ไม่เด้งกลับเป็นวันนี้ตอนมีเคสใหม่
 
 let _caseSite = 'ALL';
 
@@ -21,7 +22,9 @@ window.initWithdrawalReport = async function() {
   _caseSite = (document.getElementById('caseSiteFilter') || {}).value || 'ALL';
   _caseType = (document.getElementById('caseTypeFilter') || {}).value || 'ALL';
   _myCaseOnly = false;
+  _casePicked = false;
   _setDefaultDate();
+  _bindCaseDatePicker();
   const firstTab = [ 'stats', 'summary', 'log', 'settings' ].find(_canViewTab) || 'stats';
   if (_canViewTab(firstTab)) window.switchCaseTab(firstTab);
   await _loadShiftMap();
@@ -49,6 +52,7 @@ function _subscribeRealtimeCases() {
   }, (payload => {
     const row = payload && payload.new && payload.new.msg_date ? payload.new : payload && payload.old || {};
     if (row.msg_date && _caseDate && row.msg_date < _caseDate && _caseTab !== 'summary') return; // เคสของวันก่อน ไม่กระทบหน้าวันนี้
+    if (_casePicked && row.msg_date && row.msg_date !== _caseDate && _caseTab !== 'summary') return; // ดูวันอื่นอยู่ → เคสวันอื่นไม่กระทบ
     if (document.hidden) {
       window._caseRtStale = true;
       return;
@@ -137,23 +141,47 @@ window.switchCaseTab = function(tab) {
   if (tab === 'summary') loadSummary();
 };
 
-function _setDefaultDate() {
-  const th = new Date(Date.now() + 7 * 60 * 60 * 1e3);
-  _caseDate = th.toISOString().slice(0, 10);
+function _todayTh() {
+  return new Date(Date.now() + 7 * 60 * 60 * 1e3).toISOString().slice(0, 10);
+}
+
+function _syncCasePicker() {
   const picker = document.getElementById('caseDatePicker');
-  if (picker) picker.value = _caseDate;
-  const label = document.getElementById('caseTodayLabel');
-  if (label) {
-    const d = new Date(_caseDate);
-    label.textContent = `วันที่ ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear() + 543}`;
+  if (!picker) return;
+  if (picker.value !== _caseDate) {
+    picker.value = _caseDate;
+    picker.dispatchEvent(new Event('input')); // อัปเดตป้ายวันที่ของปฏิทิน (ไม่ยิง change → ไม่โหลดซ้ำ)
   }
 }
 
-window.setCaseDateToday = function() {
-  const th = new Date(Date.now() + 7 * 60 * 60 * 1e3);
-  _caseDate = th.toISOString().slice(0, 10);
+function _setDefaultDate() {
+  if (!_casePicked || !_caseDate) _caseDate = _todayTh(); // เลือกวันอื่นไว้ → คงวันนั้น
+  _syncCasePicker();
+}
+
+// เลือกวันที่จากปฏิทิน → โหลดเคสของวันนั้น · กด "ล้าง" หรือ "วันนี้" = กลับเป็นวันนี้
+function _bindCaseDatePicker() {
   const picker = document.getElementById('caseDatePicker');
-  if (picker) picker.value = _caseDate;
+  if (!picker || picker._caseBound) return;
+  picker._caseBound = true;
+  picker.addEventListener('change', () => {
+    const today = _todayTh();
+    let v = picker.value || today;
+    if (v > today) v = today; // อนาคตยังไม่มีเคส
+    _casePicked = v !== today;
+    if (picker.value !== v) { picker.value = v; picker.dispatchEvent(new Event('input')); }
+    if (v === _caseDate) return;
+    _caseDate = v;
+    _casePage = 1;
+    _loadCaseData();
+  });
+}
+
+window.setCaseDateToday = function() {
+  _casePicked = false;
+  _caseDate = _todayTh();
+  _syncCasePicker();
+  _casePage = 1;
   _loadCaseData();
 };
 
@@ -360,7 +388,7 @@ function _renderStaffCards(counts, search) {
   if (!grid) return;
   const sorted = Object.entries(counts).filter((([name]) => !search || name.toLowerCase().includes(search.toLowerCase()))).filter((([, c]) => c.total > 0)).sort(((a, b) => b[1].total - a[1].total));
   if (sorted.length === 0) {
-    grid.innerHTML = `<div class="wr-empty"><span class="material-icons">inbox</span>${search ? 'ไม่พบชื่อที่ค้นหา' : 'ยังไม่มีเคสในวันนี้'}</div>`;
+    grid.innerHTML = `<div class="wr-empty"><span class="material-icons">inbox</span>${search ? 'ไม่พบชื่อที่ค้นหา' : (_casePicked ? 'ไม่มีเคสในวันที่เลือก' : 'ยังไม่มีเคสในวันนี้')}</div>`;
     return;
   }
   const max = sorted[0][1].total || 1;

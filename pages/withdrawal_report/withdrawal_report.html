@@ -24,6 +24,10 @@
 .wr-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:14px;background:var(--k-panel);border:1px solid var(--k-line)}
 .wr-date{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:10px;background:rgba(124,58,237,.12);color:var(--k-tx-strong);font-size:13px;font-weight:800}
 .wr-date .material-icons{color:var(--a)}
+.wr-date.k36dp-field{cursor:pointer;border:1px solid transparent;transition:background .15s,border-color .15s}
+.wr-date.k36dp-field:hover{background:rgba(124,58,237,.2);border-color:rgba(124,58,237,.5)!important}
+.wr-date.k36dp-field .k36dp-ico{color:var(--a);font-size:18px}
+.wr-date.k36dp-field::after{content:"expand_more";font-family:"Material Icons";font-size:18px;color:var(--k-mute);margin-left:-2px}
 .wr-lbl{font-size:12px;font-weight:800;color:var(--k-mute);margin-left:4px}
 .wr-sel{height:36px;padding:0 10px;border-radius:10px;background:var(--k-field);border:1px solid var(--k-line3);color:var(--k-tx-strong);font-size:13px;font-weight:700;outline:none}
 .wr-sel:focus{border-color:var(--a)}
@@ -105,10 +109,9 @@
         <button onclick="switchCaseTab('log')" id="tab-log"><span class="material-icons">history</span>Log ข้อความ</button>
         <button onclick="switchCaseTab('settings')" id="tab-settings"><span class="material-icons">smart_toy</span>ตั้งค่าบอท</button>
     </div>
-    <input type="date" id="caseDatePicker" data-k36dp-skip style="display:none" aria-hidden="true">
     <div class="wr-body">
         <div class="wr-bar" id="caseFilterBar">
-            <span class="wr-date"><span class="material-icons">today</span><span id="caseTodayLabel"></span></span>
+            <input type="date" id="caseDatePicker" class="wr-date" aria-label="เลือกวันที่" title="เลือกวันที่ดูเคส">
             <span class="wr-lbl">เว็บ</span>
             <select id="caseSiteFilter" onchange="applyFilters()" class="wr-sel" aria-label="เว็บ" data-team-options data-team-all="ทุกเว็บ" data-team-all-value="ALL" data-team-upper="1" data-team-extra="OTHER|อื่นๆ"></select>
             <span class="wr-lbl">ประเภท</span>
