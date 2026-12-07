@@ -24,6 +24,7 @@ window.initWithdrawalReport = async function() {
   _myCaseOnly = false;
   _casePicked = false;
   _caseExcelVis();
+  _applyCaseTabVis();
   _setDefaultDate();
   _bindCaseDatePicker();
   const firstTab = [ 'stats', 'summary', 'log', 'settings' ].find(_canViewTab) || 'stats';
@@ -104,6 +105,14 @@ const _TAB_COLORS = {
   }
 };
 
+// แท็บที่ไม่มีสิทธิ์ = ไม่แสดงปุ่มแท็บเลย
+function _applyCaseTabVis() {
+  [ 'stats', 'summary', 'log', 'settings' ].forEach(t => {
+    const btn = document.getElementById(`tab-${t}`);
+    if (btn) btn.style.display = _canViewTab(t) ? '' : 'none';
+  });
+}
+
 function _canViewTab(tab) {
   const cfg = _TAB_COLORS[tab];
   if (!cfg?.perm) return true;
@@ -112,16 +121,8 @@ function _canViewTab(tab) {
 }
 
 window.switchCaseTab = function(tab) {
-  if (!_canViewTab(tab)) {
-    Swal.fire({
-      icon: 'warning',
-      title: 'ไม่มีสิทธิ์',
-      text: 'คุณไม่มีสิทธิ์เข้าถึงแท็บนี้',
-      timer: 2e3,
-      showConfirmButton: false
-    });
-    return;
-  }
+  _applyCaseTabVis();
+  if (!_canViewTab(tab)) return; // ไม่มีสิทธิ์ = แท็บถูกซ่อนอยู่แล้ว ไม่ต้องแจ้งเตือน
   _caseTab = tab;
   [ 'stats', 'summary', 'log', 'settings' ].forEach((t => {
     const el = document.getElementById(`caseTab-${t}`);
@@ -133,8 +134,7 @@ window.switchCaseTab = function(tab) {
     if (btn) {
       const canView = _canViewTab(t);
       btn.classList.toggle('wr-on', t === tab);
-      btn.classList.toggle('wr-lock', !canView);
-      btn.title = canView ? '' : 'ไม่มีสิทธิ์เข้าถึง';
+      btn.style.display = canView ? '' : 'none';
     }
   }));
   const fb = document.getElementById('caseFilterBar');
@@ -216,6 +216,7 @@ function _caseExcelVis() {
 
 async function _loadCaseData(silent) {
   _caseExcelVis();
+  _applyCaseTabVis();
   const grid = document.getElementById('caseStaffGrid');
   const logBody = document.getElementById('caseLogBody');
   if (!silent || !_caseData.length) {
