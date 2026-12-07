@@ -779,3 +779,26 @@ body.rs-dragging #rosterPage .rs-dropaway { display: flex }
 .rsx-autoq .rsx-mini { display: inline-flex; align-items: center; gap: 5px; margin: 0; white-space: nowrap }
 .rsx-autoq .note { font-size: 11px; color: var(--k-tx3); line-height: 1.5 }
 </style>
+<style>
+/* กล่องจัดหน้าที่หลัก */
+.gb { text-align: left; font-size: 13px }
+.gb .gb-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--k-line); border-radius: 10px; background: var(--k-panel2); margin-bottom: 10px; font-size: 12.5px; color: var(--k-tx2) }
+.gb .gb-top b { color: var(--k-tx); font-size: 14px }
+.gb .gb-sum { margin-left: auto; font-weight: 900; color: var(--k-green-tx) }
+.gb .gb-sum.warn { color: var(--k-amber-tx) }
+.gb .gb-src { width: 100%; font-size: 11px; color: var(--k-tx3) }
+.gb .gb-rows { display: flex; flex-direction: column; gap: 5px; max-height: 46vh; overflow: auto; padding: 2px }
+.gb .gb-row { display: grid; grid-template-columns: 78px 104px 1fr; align-items: center; gap: 9px; padding: 7px 9px; border: 1px solid var(--k-line); border-radius: 10px; background: var(--k-panel2) }
+.gb .gb-w { font-weight: 900; color: var(--k-tx); font-size: 12.5px }
+.gb .gb-q { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--k-line2); border-radius: 9px; overflow: hidden; background: var(--k-panel) }
+.gb .gb-q button { width: 28px; height: 26px; border: 0; background: transparent; color: var(--k-tx2); font-size: 15px; font-weight: 900; cursor: pointer }
+.gb .gb-q button:hover { background: var(--k-btn-h); color: var(--k-tx) }
+.gb .gb-q b { min-width: 24px; text-align: center; font-size: 13px; color: var(--k-tx-strong) }
+.gb .gb-names { display: flex; flex-wrap: wrap; gap: 4px }
+.gb .gb-n { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 7px; background: rgba(34,197,94,.12); border: 1px solid rgba(34,197,94,.3); color: var(--k-green-tx) }
+.gb .gb-n.clash { background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.45); color: var(--k-red-tx) }
+.gb .gb-ph { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 7px; background: rgba(239,68,68,.1); border: 1px dashed rgba(239,68,68,.4); color: var(--k-red-tx) }
+.gb .gb-none { font-size: 11px; color: var(--k-mute) }
+.gb .gb-warn { margin-top: 8px; padding: 7px 10px; border-radius: 9px; font-size: 12px; background: rgba(251,191,36,.1); border: 1px solid rgba(251,191,36,.35); color: var(--k-amber-tx) }
+.gb .gb-note { margin-top: 9px; font-size: 11.5px; color: var(--k-tx3) }
+</style>

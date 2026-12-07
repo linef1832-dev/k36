@@ -1311,30 +1311,22 @@
     const quotaHtml = () => {
       ensureQuota(D.cfg);
       if (!D.quota[D.cfg]) return '<div class="rsx-note">ยังไม่มีแท็บ</div>';
-      const q = D.quota[D.cfg][D.shift];
       const hide = hideOf(D.cfg);
-      const came = cameOf(D.cfg);
-      let mn = 0, mx = 0, shown = 0;
+      let shown = 0;
       const body = webs.map((w => {
         const on = !hide.includes(w);
-        if (on) { mn += q[w].min; mx += q[w].target; shown++; }
+        if (on) shown++;
         return `<tr class="${on ? '' : 'off'}" data-w="${esc(w)}">
           <td class="w">${esc(w)}</td>
           <td><label class="sw"><input type="checkbox" data-show ${on ? 'checked' : ''}><i></i></label></td>
-          <td class="rng">${stepper('min', q[w].min, !on)}<span class="dash">—</span>${stepper('target', q[w].target, !on)}</td>
         </tr>`;
       })).join('');
+      const came = cameOf(D.cfg);
       const usual = usualOf(D.cfg, D.shift);
       const ref = came !== null && D.shift === S.shift ? { n: came, lb: 'วันนี้มา' } : { n: usual, lb: 'คนในกะนี้ปกติ' };
-      let cls = 'ok', txt = `${ref.lb} ${ref.n} คน ✓ อยู่ในช่วง`;
-      if (ref.n > mx) { cls = 'warn'; txt = `${ref.lb} ${ref.n} คน — เกินสูงสุดรวม ${ref.n - mx} คน (เพิ่ม "สูงสุด")`; }
-      else if (ref.n < mn) { cls = 'warn'; txt = `${ref.lb} ${ref.n} คน — ต่ำกว่าขั้นต่ำรวม ${mn - ref.n} คน (ลด "ขั้นต่ำ")`; }
-      return `<div class="rsx-scroll"><table class="rsx-qt"><thead><tr><th>เว็บ</th><th>ใช้</th><th>คนต่อเว็บ <span class="hint">ต่ำสุด — สูงสุด</span></th></tr></thead><tbody>${body}</tbody></table></div>
-        <div class="rsx-foot ${cls}"><span>รวม ${shown} เว็บ · ขั้นต่ำ <b>${mn}</b> · สูงสุด <b>${mx}</b></span><span class="st">${txt}</span></div>
-        <div class="rsx-autoq">
-          <button type="button" id="rsxAutoQ" class="rsx-mini"><span class="material-icons" style="font-size:14px">auto_fix_high</span>คำนวณให้</button>
-          <span class="note" id="rsxAutoQNote">ดูจากตารางที่จัดจริง 14 วันหลังสุด แล้วแบ่งคนที่มาวันนี้ให้เอง · ปรับมือต่อได้</span>
-        </div>`;
+      return `<div class="rsx-scroll"><table class="rsx-qt"><thead><tr><th>เว็บ</th><th>ใช้</th></tr></thead><tbody>${body}</tbody></table></div>
+        <div class="rsx-foot ok"><span>ใช้อยู่ <b>${shown}</b> เว็บ</span><span class="st">${ref.lb} ${ref.n} คน</span></div>
+        <div class="rsx-note">จำนวนคนของแต่ละเว็บ ไม่ต้องตั้งที่นี่แล้ว — ระบบคำนวณให้ตอนกด "จัดหน้าที่หลัก" และปรับเพิ่มลดได้ในกล่องนั้นเลย</div>`;
     };
 
     // ---------- สิทธิ์เว็บ ----------
@@ -1560,7 +1552,7 @@
       <div class="rsx">
         <div class="rsx-nav">
           <button type="button" class="on" data-p="tabs"><span class="material-icons">view_agenda</span>แท็บแผนก</button>
-          <button type="button" data-p="quota"><span class="material-icons">format_list_numbered</span>จำนวนคนต่อเว็บ</button>
+          <button type="button" data-p="quota"><span class="material-icons">toggle_on</span>เว็บที่ใช้</button>
           <button type="button" data-p="access"><span class="material-icons">rule</span>สิทธิ์เว็บ</button>
           <button type="button" data-p="rules"><span class="material-icons">tune</span>ตัวเลือกการสุ่ม</button>
           <button type="button" data-p="special"><span class="material-icons">star</span>หน้าที่พิเศษ</button>
@@ -1577,7 +1569,6 @@
           </div>
           <div class="rsx-pane" data-p="quota">
             ${cfgBar(`<div class="rsx-cfg"><span class="lb">กะ</span>${SH.map((sh => `<button type="button" class="pill${sh === D.shift ? ' on' : ''}" data-sh="${sh}">${SH_SHORT[sh]}</button>`)).join('')}</div>`)}
-            <div class="rsx-tools"><span class="lb">ตั้งทุกเว็บเท่ากัน</span><span class="q"><button type="button" data-all="min" data-d="-1">−</button><b id="rsxAllMin">1</b><button type="button" data-all="min" data-d="1">+</button></span><span class="dash">—</span><span class="q"><button type="button" data-all="target" data-d="-1">−</button><b id="rsxAllMax">2</b><button type="button" data-all="target" data-d="1">+</button></span><button type="button" class="bt" id="rsxApplyAll">ใช้กับทุกเว็บ</button></div>
             <div id="rsxQuota" class="rsx-body col">${quotaHtml()}</div>
           </div>
           <div class="rsx-pane" data-p="access">
@@ -1662,33 +1653,6 @@
           if (ev.target.closest('#rsxAddTab')) { collectTabs(); D.tabs.push({ label: '', dept: '', hide: [], secondary: false }); el.querySelector('#rsxTabs').innerHTML = tabsHtml(); const last = el.querySelector('#rsxTabs tr:last-child [data-f=label]'); if (last) last.focus(); return; }
           const pill = ev.target.closest('button[data-sh]');
           if (pill) { D.shift = pill.dataset.sh; el.querySelectorAll('button[data-sh]').forEach((b => b.classList.toggle('on', b === pill))); repaintQuota(); return; }
-          const qb = ev.target.closest('button[data-q]');
-          if (qb && !qb.disabled) { const w = qb.closest('tr').dataset.w; const q = D.quota[D.cfg][D.shift][w]; const f = qb.dataset.q; q[f] = Math.max(0, Math.min(30, q[f] + (+qb.dataset.d))); if (f === 'min' && q.target < q.min) q.target = q.min; if (f === 'target' && q.min > q.target) q.min = q.target; repaintQuota(); return; }
-          if (ev.target.closest('#rsxAutoQ')) {
-            const btn = el.querySelector('#rsxAutoQ'), note = el.querySelector('#rsxAutoQNote');
-            btn.disabled = true;
-            note.textContent = 'กำลังดูตารางย้อนหลัง…';
-            (async () => {
-              const sh = D.shift, dept = D.cfg;
-              const res = await autoQuotaShares(dept, sh, 14, webs, D.quota[dept] && D.quota[dept][sh]);
-              const hide2 = hideOf(dept);
-              const list = webs.filter((w => !hide2.includes(w)));
-              const came = cameOf(dept);
-              const n = (came !== null && sh === S.shift) ? came : usualOf(dept, sh);
-              const got = splitByShare(n, res.share, list);
-              const q = D.quota[dept][sh];
-              list.forEach((w => { q[w] = { min: Math.max(1, got[w]), target: Math.max(1, got[w]) }; }));
-              repaintQuota();
-              const el2 = el.querySelector('#rsxAutoQNote');
-              if (el2) el2.textContent = res.from
-                ? `แบ่ง ${n} คนตามสัดส่วนจริงของ ${res.from} วันหลังสุด · ปรับมือต่อได้`
-                : `ยังไม่มีตารางย้อนหลัง — ใช้สัดส่วนจากเลขที่ตั้งไว้ · ปรับมือต่อได้`;
-            })();
-            return;
-          }
-          const ab = ev.target.closest('button[data-all]');
-          if (ab) { const mnE = el.querySelector('#rsxAllMin'), mxE = el.querySelector('#rsxAllMax'); let mn = +mnE.textContent, mx = +mxE.textContent; if (ab.dataset.all === 'min') { mn = Math.max(0, Math.min(30, mn + (+ab.dataset.d))); if (mx < mn) mx = mn; } else { mx = Math.max(0, Math.min(30, mx + (+ab.dataset.d))); if (mn > mx) mn = mx; } mnE.textContent = mn; mxE.textContent = mx; return; }
-          if (ev.target.closest('#rsxApplyAll')) { const mn = +el.querySelector('#rsxAllMin').textContent, mx = +el.querySelector('#rsxAllMax').textContent; const q = D.quota[D.cfg][D.shift]; webs.forEach((w => { q[w] = { min: mn, target: mx }; })); repaintQuota(); return; }
           const ash = ev.target.closest('button[data-ash]');
           if (ash) { collectAccess(); D.accShift = ash.dataset.ash; el.querySelectorAll('button[data-ash]').forEach((b => b.classList.toggle('on', b === ash))); repaintAccess(); return; }
           const colt = ev.target.closest('button[data-col]');
@@ -1950,14 +1914,15 @@
 
 
   // คำนวณจำนวนคนต่อเว็บของวันนี้แล้วบันทึก — ใช้จากปุ่มในหน้าหลักตอนคนเกิน/คนขาด
-  window.rosterAutoQuota = async function() {
+  window.rosterAutoQuota = async function(opts) {
+    opts = opts || {};
     if (!window.rosterIsAdmin()) return null;
     const T = teams();
     const res = await autoQuotaShares(S.dept, S.shift, 14, T, S.quota);
     const got = splitByShare(S.active.length, res.share, T);
     T.forEach((t => { S.quota[t] = { min: Math.max(1, got[t]), target: Math.max(1, got[t]) }; }));
-    try { await appDB.from('settings').upsert([ { key: quotaKey(), value: JSON.stringify(S.quota) } ]); } catch (e) {}
-    render();
+    if (opts.save !== false) { try { await appDB.from('settings').upsert([ { key: quotaKey(), value: JSON.stringify(S.quota) } ]); } catch (e) {} }
+    if (opts.save !== false) render();
     return { n: S.active.length, from: res.from, got: got };
   };
 
@@ -2282,29 +2247,106 @@
     return { roster: result, stat: stat, spare: pool.length };
   }
 
-  window.rosterGenerate = async function() {
+  // ───── กล่อง "จัดหน้าที่หลัก" — คำนวณจำนวนให้เอง ปรับเพิ่มลดได้ เห็นรายชื่อเลย ─────
+  let GB = null;
+
+  // ย้าย 1 คนจากเว็บหนึ่งไปอีกเว็บ เลือกคนที่เหมาะกับเว็บปลายทางที่สุด (ตามการวนเว็บ)
+  function gbMove(from, to) {
+    const d = GB.roster;
+    const cands = (d[from] || []).filter((x => !isPh(x) && x.id && canDo(x.id, to)));
+    if (!cands.length) return false;
+    const u = pickFor(to, cands) || cands[0];
+    d[from] = (d[from] || []).filter((x => x !== u));
+    (d[to] = d[to] || []).push(u);
+    return true;
+  }
+
+  // จำนวนคนจริงของเว็บตอนนี้
+  function gbCount(t) { return ((GB.roster || {})[t] || []).filter((x => !isPh(x))).length; }
+
+  // เพิ่มคนให้เว็บ t 1 คน — ดึงจากเว็บที่คนล้นที่สุดเทียบกับที่ควรได้
+  function gbPlus(t) {
+    const T = teams();
+    const donors = T.filter((v => v !== t && gbCount(v) > 1))
+      .sort(((a, b) => (gbCount(b) - (GB.want[b] || 0)) - (gbCount(a) - (GB.want[a] || 0))));
+    for (const v of donors) if (gbMove(v, t)) { GB.want[t] = gbCount(t); GB.want[v] = gbCount(v); return true; }
+    return false;
+  }
+
+  // ลดคนของเว็บ t 1 คน — ส่งไปเว็บที่ขาดที่สุดและเขาทำได้
+  function gbMinus(t) {
+    if (gbCount(t) <= 1) return false;
+    const T = teams();
+    const recv = T.filter((v => v !== t))
+      .sort(((a, b) => ((GB.want[a] || 0) - gbCount(a)) - ((GB.want[b] || 0) - gbCount(b))));
+    for (const v of recv) if (gbMove(t, v)) { GB.want[t] = gbCount(t); GB.want[v] = gbCount(v); return true; }
+    return false;
+  }
+
+  window._gbStep = function(t, d) {
+    if (!GB || !GB.roster) return;   // กล่องปิดไปแล้ว
+    const ok = d > 0 ? gbPlus(t) : gbMinus(t);
+    if (!ok) { const n = document.getElementById('gbNote'); if (n) n.textContent = d > 0 ? `ไม่มีใครจากเว็บอื่นที่ทำ ${t} ได้` : `${t} เหลือคนเดียวแล้ว ลดอีกไม่ได้`; return; }
+    gbDraw();
+  };
+  window._gbReroll = async function() {
+    if (!GB) return;
+    teams().forEach((t => { S.quota[t] = { min: Math.max(1, GB.want[t] || 1), target: Math.max(1, GB.want[t] || 1) }; }));
+    const r = buildRoster(false);
+    GB.roster = r.roster; GB.stat = r.stat; GB.spare = r.spare;
+    teams().forEach((t => { GB.want[t] = gbCount(t); }));
+    gbDraw();
+  };
+
+  function gbDraw() {
+    const box = document.getElementById('gbBox');
+    if (!box) return;
+    const T = teams(), d = GB.roster;
+    const tot = T.reduce(((a, t) => a + gbCount(t)), 0);
+    const clash = coupleOn() ? coupleClashSet(d) : new Set();
+    box.innerHTML = `
+      <div class="gb-top">
+        <span>คนมาวันนี้ <b>${S.active.length}</b> คน</span>
+        <span class="gb-sum${tot === S.active.length ? '' : ' warn'}">ลงเว็บแล้ว ${tot}/${S.active.length}</span>
+        ${GB.from ? `<span class="gb-src">คำนวณจากตารางจริง ${GB.from} วันหลังสุด</span>` : '<span class="gb-src">ยังไม่มีตารางย้อนหลัง — แบ่งเท่า ๆ กัน</span>'}
+      </div>
+      <div class="gb-rows">
+        ${T.map((t => {
+          const list = (d[t] || []).filter((x => !isPh(x)));
+          const ph = (d[t] || []).length - list.length;
+          return `<div class="gb-row">
+            <div class="gb-w">${esc(t)}</div>
+            <div class="gb-q"><button type="button" onclick="_gbStep('${esc(t)}',-1)">−</button><b>${list.length}</b><button type="button" onclick="_gbStep('${esc(t)}',1)">+</button></div>
+            <div class="gb-names">${list.map((u => `<span class="gb-n${clash.has(t + '|' + String(u.id)) ? ' clash' : ''}">${esc(u.username)}</span>`)).join('')
+              || '<span class="gb-none">ยังไม่มีคน</span>'}${ph ? `<span class="gb-ph">ขาด ${ph}</span>` : ''}</div>
+          </div>`;
+        })).join('')}
+      </div>
+      ${GB.spare ? `<div class="gb-warn">มี ${GB.spare} คนยังไม่ได้ลงเว็บ — กด + ให้เว็บที่อยากเพิ่ม</div>` : ''}
+      ${GB.stat && GB.stat.coupleClash ? `<div class="gb-warn">คู่อยู่ด้วยกัน ${GB.stat.coupleClash / 2} คู่ (คนไม่พอให้แยก) — ชื่อสีแดง</div>` : ''}
+      <div class="gb-note" id="gbNote">กด + − เพื่อปรับจำนวน · สลับชื่อเฉพาะเว็บที่กระทบ · เสร็จแล้วกดบันทึก</div>`;
+  }
+
+  async function genPickBox() {
+    const r = await Swal.fire({
+      title: 'จัดหน้าที่หลัก', width: 720,
+      html: '<div id="gbBox" class="gb"></div>',
+      showCancelButton: true, showDenyButton: true,
+      confirmButtonText: 'บันทึกเลย', denyButtonText: 'สุ่มใหม่', cancelButtonText: 'ยกเลิก',
+      confirmButtonColor: '#16a34a', denyButtonColor: '#b8901f',
+      didOpen: () => gbDraw()
+    });
+    if (r.isDenied) { await window._gbReroll(); return await genPickBox(); }
+    return !!r.isConfirmed;
+  }
+
+  // opts.autoQuota = false → ใช้จำนวนที่ตั้งไว้เดิม ไม่คำนวณใหม่
+  window.rosterGenerate = async function(opts) {
+    opts = opts || {};
     const fillOnly = false;
     if (!window.rosterIsAdmin()) return Swal.fire('ไม่มีสิทธิ์', 'เฉพาะผู้จัดเวรของแท็บนี้เท่านั้น', 'warning');
     if (S.loading) return;
     if (!S.active.length) return Swal.fire('ไม่มีคน', `ไม่มีพนักงาน ${S.dept} มาทำงานในกะนี้ (เช็คกะ/วันลา)`, 'error');
-    {
-      const T0 = teams();
-      const minTotal = minTotalNow(), needTotal = T0.reduce(((a, t) => a + S.quota[t].target), 0);
-      const askAuto = async (title, text) => {
-        const r = await Swal.fire({ icon: 'warning', title: title,
-          html: `<div style="font-size:13px;line-height:1.7">${esc(text)}</div><div style="font-size:12px;color:var(--k-tx3);margin-top:10px">กด "คำนวณให้" เพื่อแบ่ง ${S.active.length} คนตามสัดส่วนที่คุณจัดจริงมา แล้วสุ่มต่อเลย</div>`,
-          showCancelButton: true, confirmButtonText: 'คำนวณให้แล้วสุ่มเลย', cancelButtonText: 'ไปตั้งเอง', confirmButtonColor: '#16a34a' });
-        if (!r.isConfirmed) return false;
-        const got = await window.rosterAutoQuota();
-        if (got) Swal.fire({ icon: 'success', title: 'คำนวณให้แล้ว', text: `แบ่ง ${got.n} คน` + (got.from ? ` ตามสัดส่วนจริงของ ${got.from} วันหลังสุด` : ' ตามสัดส่วนที่ตั้งไว้'), timer: 1600, showConfirmButton: false });
-        return true;
-      };
-      if (S.active.length > needTotal) {
-        if (!await askAuto('คนเกิน', `มา ${S.active.length} คน แต่สูงสุดรวม = ${needTotal}`)) return;
-      } else if (!useMulti() && S.active.length < minTotal) {
-        if (!await askAuto('คนขาด', `มา ${S.active.length} คน แต่ขั้นต่ำรวม = ${minTotal}`)) return;
-      }
-    }
     const T = teams();
     const noAccess = S.active.filter((u => !T.some((t => canDo(u.id, t)))));
     if (noAccess.length === S.active.length) return Swal.fire('ยังไม่ได้ตั้งสิทธิ์เว็บ', 'ไม่มีใครมีสิทธิ์ทำเว็บไหนเลย กด "สิทธิ์เว็บ" เพื่อตั้งค่าก่อน', 'warning');
@@ -2313,6 +2355,8 @@
       if (!ok.isConfirmed) return;
     }
     if (!S.rotation) await loadRotation();
+    // คำนวณจำนวนคนต่อเว็บให้เองทุกครั้ง (ยังไม่บันทึก รอกดบันทึกในกล่อง)
+    const auto = opts.autoQuota === false ? null : await window.rosterAutoQuota({ save: false });
     const { roster, stat, spare } = buildRoster(!!fillOnly);
     roster._key = rosterKey();
     const parts = [];
@@ -2346,9 +2390,18 @@
     // จัดเสร็จ → เด้งกล่องสรุปให้ยืนยันเลย ไม่ต้องไปตามกดปุ่มบันทึก
     // ยกเลิก = ร่างยังอยู่บนจอ แถบด้านบนจะโผล่ให้กดยืนยันทีหลัง
     if (S.draft) {
-      const genSum = S.draft._summary || '';   // ผลการจัด (ขาดกี่ช่อง ซ้ำกี่คน คู่ชนกี่คู่) ต้องไม่หาย
-      await window.rosterSaveDraft({ confirm: true });
-      if (S.draft) { S.draft._summary = '<b>ร่างยังไม่ได้ยืนยัน</b> — ตรวจแล้วกด "ยืนยัน" หรือสุ่มใหม่' + (genSum ? ' · ' + genSum : ''); render(); }
+      const genSum = S.draft._summary || '';
+      GB = { roster: S.draft, stat: stat, spare: spare, want: {}, from: auto ? auto.from : 0 };
+      teams().forEach((t => { GB.want[t] = gbCount(t); }));
+      const go = await genPickBox();
+      GB = null;
+      if (go) {
+        // จำนวนที่ปรับในกล่อง = ค่าใหม่ของเว็บนั้น เก็บไว้ใช้รอบหน้าด้วย
+        teams().forEach((t => { const n = (S.draft[t] || []).filter((x => !isPh(x))).length; S.quota[t] = { min: Math.max(1, n), target: Math.max(1, n) }; }));
+        try { await appDB.from('settings').upsert([ { key: quotaKey(), value: JSON.stringify(S.quota) } ]); } catch (e) {}
+        await window.rosterSaveDraft({ silent: false });
+      }
+      if (S.draft) { S.draft._summary = '<b>ร่างยังไม่ได้ยืนยัน</b> — กด "ยืนยัน" หรือจัดใหม่' + (genSum ? ' · ' + genSum : ''); render(); }
     }
   };
 
