@@ -90,7 +90,7 @@
   window.rsMxCycle = async function(td) {
     const c = ctx();
     if (!c || !c.admin || M.busy) return;
-    if (c.draft) return Swal().fire({ icon: 'info', title: 'มีร่างที่ยังไม่ได้บันทึก', text: 'กด "บันทึก" หรือ "ยกเลิก" ที่แถบด้านบนก่อน แล้วค่อยแก้ในมุมมองตาราง (มุมมองนี้บันทึกทันทีทุกคลิก)' });
+    if (c.draft) return Swal().fire({ icon: 'info', title: 'กำลังบันทึกอยู่', text: 'รอสักครู่ให้บันทึกเสร็จก่อน แล้วค่อยแก้ในมุมมองตาราง' });
     const uid = td.dataset.uid, kind = td.dataset.kind, key = td.dataset.key, name = td.dataset.name;
     const cur = td.classList.contains('job') ? 'job' : td.classList.contains('sup') ? 'sup' : 'not';
     const secOn = kind === 'task' || typeof window.rsSecOn !== 'function' || window.rsSecOn();
@@ -196,7 +196,7 @@
     const sum = c.teams.map((w => ({ j: all.filter((u => cellOf(roster, u, w) === 'job')).length, s: all.filter((u => cellOf(roster, u, w) === 'sup')).length })));
     const foot = `<tr class="rs-mxf"><td class="f1">รวม หลัก / รอง</td><td class="f2"></td><td class="f3"></td>`
       + sum.map((x => `<td><b>${x.j}</b><small>/${x.s}</small></td>`)).join('') + '</tr>';
-    wrap.innerHTML = `${c.draft ? '<div class="rs-mxdraft"><span class="material-icons">edit_note</span>ตารางนี้แสดงข้อมูลที่<b>บันทึกแล้ว</b> — มีร่างค้างอยู่ ให้กด "บันทึก" หรือ "ยกเลิก" ที่แถบด้านบนก่อน แล้วค่อยแก้ในมุมมองตาราง</div>' : ''}<div class="rs-mxtop">
+    wrap.innerHTML = `${c.draft ? '<div class="rs-mxdraft"><span class="material-icons">sync</span>กำลังบันทึก… ตารางนี้แสดงข้อมูลที่<b>บันทึกแล้ว</b> เดี๋ยวจะอัปเดตเอง</div>' : ''}<div class="rs-mxtop">
         <div class="rs-mxlg"><span class="k job">✓ หลัก</span>${secOn ? '<span class="k sup">S</span>รอง/ซัพ' : ''}<span class="k not">—</span>ไม่ทำ${canEdit ? ' · คลิกช่องเพื่อสลับ บันทึกทันที' : ''}</div>
         <span id="rsMxSave" class="rs-mxsave"></span>
         <button type="button" class="rs-btn sm" onclick="rsMxCopy()"><span class="material-icons">content_copy</span>คัดลอกตาราง</button>

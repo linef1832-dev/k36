@@ -2407,7 +2407,7 @@
     const noAccess = S.active.filter((u => !T.some((t => canDo(u.id, t)))));
     if (noAccess.length === S.active.length) return Swal.fire('ยังไม่ได้ตั้งสิทธิ์เว็บ', 'ไม่มีใครมีสิทธิ์ทำเว็บไหนเลย กด "สิทธิ์เว็บ" เพื่อตั้งค่าก่อน', 'warning');
     if (!fillOnly && current() && !S.draft) {
-      const ok = await Swal.fire({ icon: 'question', title: 'จัดหน้าที่หลักใหม่ทั้งหมด?', text: 'ตารางที่บันทึกไว้จะถูกแทนที่หลังจากกด "บันทึก" (ยังยกเลิกได้ก่อนบันทึก)', showCancelButton: true, confirmButtonText: 'จัดใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
+      const ok = await Swal.fire({ icon: 'question', title: 'จัดหน้าที่หลักใหม่ทั้งหมด?', text: 'จัดใหม่แล้วจะมีกล่องให้ตรวจก่อน ยังกดยกเลิกได้', showCancelButton: true, confirmButtonText: 'จัดใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
       if (!ok.isConfirmed) return;
     }
     if (!S.rotation) await loadRotation();
@@ -2416,7 +2416,7 @@
     const { roster, stat, spare } = buildRoster(!!fillOnly);
     roster._key = rosterKey();
     const parts = [];
-    parts.push(`<b>ยังไม่ได้บันทึก</b>`);
+    parts.push(`<b>ร่างใหม่</b>`);
     parts.push(`ใหม่ ${stat.fresh} · วนครบ ${stat.rotated}` + (stat.repeated ? ` · <span style="color:var(--k-amber-tx)">ซ้ำ ${stat.repeated}</span>` : ''));
     if (stat.noAccess) parts.push(`<span style="color:var(--k-red-tx)">ขาด ${stat.noAccess} ช่อง (ไม่มีคนมีสิทธิ์)</span>`);
     if (spare) parts.push(`<span style="color:var(--k-amber-tx)">${spare} คนยังไม่ได้ลงเว็บ (ทุกเว็บที่เขาทำได้เต็ม "สูงสุด" แล้ว)</span>`);
@@ -2444,7 +2444,6 @@
       render();
     }
     // จัดเสร็จ → เด้งกล่องสรุปให้ยืนยันเลย ไม่ต้องไปตามกดปุ่มบันทึก
-    // ยกเลิก = ร่างยังอยู่บนจอ แถบด้านบนจะโผล่ให้กดยืนยันทีหลัง
     if (S.draft && opts.box !== false) {
       GB = { roster: S.draft, stat: stat, spare: spare, want: {}, touched: {}, from: auto ? auto.from : 0 };
       teams().forEach((t => { GB.want[t] = gbCount(t); }));
@@ -2508,17 +2507,19 @@
     const d = workingCopy();
     const hasAny = teams().some((t => (d[t] || []).some((u => !isPh(u) && u.secondary_team))));
     if (hasAny) {
-      const ok = await Swal.fire({ icon: 'question', title: 'จัดหน้าที่รองใหม่ทั้งหมด?', text: 'หน้าที่รองที่มีอยู่จะถูกจัดใหม่ (ยังยกเลิกได้ก่อนบันทึก)', showCancelButton: true, confirmButtonText: 'จัดใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
+      const ok = await Swal.fire({ icon: 'question', title: 'จัดหน้าที่รองใหม่ทั้งหมด?', text: 'หน้าที่รองที่มีอยู่จะถูกจัดใหม่ และบันทึกให้ทันที', showCancelButton: true, confirmButtonText: 'จัดใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
       if (!ok.isConfirmed) return;
       teams().forEach((t => (d[t] || []).forEach((u => { if (!isPh(u)) u.secondary_team = null; }))));
     }
     if (!S.rotation) await loadRotation();
     const stat = buildSecondary(d);
-    const parts = [ '<b>จัดหน้าที่รองแล้ว ยังไม่ได้บันทึก</b>', `เติมเว็บที่ยังไม่มีคนช่วย ${stat.phase1} · กระจายเพิ่ม ${stat.phase2}` ];
-    if (stat.none.length) parts.push(`<span style="color:var(--k-amber-tx)" title="${esc(stat.none.join(', '))}">${stat.none.length} คนหาเว็บช่วยไม่ได้ (สิทธิ์/เว้นซ้ำ/พักชน)</span>`);
-    d._summary = parts.join(' · ');
+    d._summary = '';
     d._secAssigned = true;
     render();
+    await window.rosterAutoSave();   // บันทึกเองเหมือนทุกอย่าง ไม่ต้องไปกดปุ่มที่ไม่มีแล้ว
+    const msg = `เติมเว็บที่ยังไม่มีคนช่วย ${stat.phase1} · กระจายเพิ่ม ${stat.phase2}`
+      + (stat.none.length ? ` · ${stat.none.length} คนหาเว็บช่วยไม่ได้ (สิทธิ์/เว้นซ้ำ/พักชน)` : '');
+    Swal.fire({ icon: 'success', title: 'จัดหน้าที่รองแล้ว', text: msg, timer: 2200, showConfirmButton: false });
   };
 
   window.rosterSetSecondary = async function(uid) {
@@ -2526,7 +2527,6 @@
     if (!useSecondary()) return Swal.fire('แท็บนี้ปิดหน้าที่รองอยู่', 'เปิดได้ที่ ตั้งค่า → ตัวเลือกการสุ่ม → ใช้หน้าที่รอง', 'info');
     const u = findUser(uid);
     if (!u) return;
-    if (S.draft && S.draft._summary) return Swal.fire('ยังมีร่างรอยืนยัน', 'กดยืนยันหรือยกเลิกร่างที่แถบด้านบนก่อน แล้วค่อยตั้งหน้าที่รอง', 'info');
     const ro = S.saved || {};
     const multi = secMultiOn();
     const mains = teamsOfUser(ro, uid);
