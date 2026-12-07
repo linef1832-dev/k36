@@ -2883,13 +2883,19 @@
       title: '<div style="font-size:15px;font-weight:900">รายชื่อคู่ที่ห้ามอยู่ด้วยกัน</div>',
       html: `<div style="text-align:left;font-size:11.5px;font-weight:700;color:var(--k-mute);margin:-4px 2px 10px;line-height:1.65">
           เลือกได้ทุกแผนก จับคู่ผู้สอนกับพนักงานได้ · ใช้ร่วมทุกแผนกทุกกะ<br>
-          เปิดใช้จริงเป็นรายแท็บด้วยสวิตช์ "ห้ามคู่แฟนอยู่เว็บเดียวกัน" · กฎดูเฉพาะคนที่อยู่วันและกะเดียวกัน<br>
+          เปิดใช้จริงด้วยสวิตช์ "ห้ามคู่แฟนอยู่เว็บเดียวกัน" ซึ่งใช้ทุกแท็บ · กฎดูเฉพาะคนที่อยู่วันและกะเดียวกัน<br>
           ลบคนออกจากระบบแล้วคู่นั้นจะขึ้นว่าไม่พบชื่อ ลบคู่นั้นทิ้งได้เลย</div>
-        <div style="display:flex;gap:6px;align-items:center;margin-bottom:10px">
-          <select id="rsCpA" class="swal2-select" style="flex:1;margin:0;font-size:12px">${opts()}</select>
-          <span style="color:#f472b6;font-weight:900">+</span>
-          <select id="rsCpB" class="swal2-select" style="flex:1;margin:0;font-size:12px">${opts()}</select>
-          <button type="button" id="rsCpAdd" style="padding:7px 14px;border-radius:10px;border:1px solid rgba(34,197,94,.45);background:rgba(34,197,94,.16);color:#86efac;font-size:12px;font-weight:900;cursor:pointer">เพิ่ม</button>
+        <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:10px">
+          <div style="flex:1;min-width:0">
+            <input id="rsCpFa" type="text" placeholder="พิมพ์ค้นหาชื่อ…" autocomplete="off" style="width:100%;margin:0 0 4px;padding:6px 9px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-panel2);color:var(--k-tx-strong);font-size:12px;font-weight:700">
+            <select id="rsCpA" class="swal2-select" size="6" style="width:100%;margin:0;font-size:12px">${opts()}</select>
+          </div>
+          <span style="color:#f472b6;font-weight:900;padding-bottom:30px">+</span>
+          <div style="flex:1;min-width:0">
+            <input id="rsCpFb" type="text" placeholder="พิมพ์ค้นหาชื่อ…" autocomplete="off" style="width:100%;margin:0 0 4px;padding:6px 9px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-panel2);color:var(--k-tx-strong);font-size:12px;font-weight:700">
+            <select id="rsCpB" class="swal2-select" size="6" style="width:100%;margin:0;font-size:12px">${opts()}</select>
+          </div>
+          <button type="button" id="rsCpAdd" style="padding:7px 14px;border-radius:10px;border:1px solid rgba(34,197,94,.45);background:rgba(34,197,94,.16);color:#86efac;font-size:12px;font-weight:900;cursor:pointer;margin-bottom:24px">เพิ่ม</button>
         </div>
         <div id="rsCpList" style="display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow-y:auto">${listHtml()}</div>`,
       width: 620, background: '#0b1120',
@@ -2898,6 +2904,25 @@
       customClass: { popup: 'rounded-3xl border border-slate-700' },
       didOpen: (el) => {
         const redraw = () => { el.querySelector('#rsCpList').innerHTML = listHtml(); };
+        // ช่องค้นหาเหนือรายชื่อแต่ละข้าง — คนเยอะเกินกว่าจะไล่หาด้วยตา
+        // พิมพ์แล้วกรองทั้งชื่อและแผนก · เหลือคนเดียวเลือกให้เลย จะได้กดน้อยลง
+        const filt = (inpId, selId) => {
+          const inp = el.querySelector(inpId), sel = el.querySelector(selId);
+          if (!inp || !sel) return;
+          inp.addEventListener('input', (() => {
+            const q = inp.value.trim().toLowerCase();
+            const keep = users.filter((u => !q
+              || String(u.username).toLowerCase().indexOf(q) >= 0
+              || String(deptOf(u)).toLowerCase().indexOf(q) >= 0));
+            sel.innerHTML = '<option value="">— เลือกชื่อ —</option>' + keep.map((u =>
+              `<option value="${esc(String(u.id))}">${esc(u.username)} · ${esc(deptOf(u))}</option>`)).join('');
+            if (keep.length === 1) sel.value = String(keep[0].id);
+            if (!keep.length) sel.innerHTML = '<option value="">— ไม่เจอชื่อนี้ —</option>';
+          }));
+          inp.addEventListener('keydown', (ev => { if (ev.key === 'Enter') { ev.preventDefault(); el.querySelector('#rsCpAdd').click(); } }));
+        };
+        filt('#rsCpFa', '#rsCpA');
+        filt('#rsCpFb', '#rsCpB');
         el.addEventListener('click', (ev => {
           const del = ev.target.closest('button[data-del]');
           if (del) { draft.splice(+del.dataset.del, 1); redraw(); return; }
@@ -2910,6 +2935,7 @@
           Swal.resetValidationMessage();
           draft.push([ a, b ]);
           el.querySelector('#rsCpA').value = ''; el.querySelector('#rsCpB').value = '';
+          [ '#rsCpFa', '#rsCpFb' ].forEach((id => { const i2 = el.querySelector(id); if (i2) { i2.value = ''; i2.dispatchEvent(new Event('input')); } }));
           redraw();
         }));
       },
