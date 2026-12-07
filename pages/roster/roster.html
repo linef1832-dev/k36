@@ -680,14 +680,6 @@ html:not(.dark) .rsx-at td.nm{background:#fff}html:not(.dark) .rsx-at th.nm{back
     <!-- สถานะการบันทึกอัตโนมัติ — นิ่ง ๆ ไม่เด้งใส่หน้า -->
     <div id="rosterSaveMark" class="rs-savemark hidden"></div>
 
-    <div id="rosterDraftBar" class="rs-draft hidden">
-      <span class="material-icons">edit_note</span>
-      <span id="rosterDraftText">ยังไม่ได้บันทึก — ตรวจดูแล้วกด "บันทึก" หรือสุ่มใหม่ได้</span>
-      <span class="sp"></span>
-      <button class="rs-btn sm" onclick="rosterDiscardDraft()">ยกเลิก</button>
-      <button class="rs-btn success sm" onclick="rosterSaveDraft({confirm:true})">ยืนยัน</button>
-    </div>
-
     <!-- หน้าที่ประจำ / พิเศษ (js/roster/special.js) — อยู่เหนือตารางเวร -->
     <div id="rosterSpecial" class="rs-panel rsp hidden"></div>
     <!-- ซัพพอร์ตข้ามเว็บ (js/roster/support.js) — เปิด/ปิดต่อแท็บ -->
@@ -801,4 +793,7 @@ body.rs-dragging #rosterPage .rs-dropaway { display: flex }
 .gb .gb-none { font-size: 11px; color: var(--k-mute) }
 .gb .gb-warn { margin-top: 8px; padding: 7px 10px; border-radius: 9px; font-size: 12px; background: rgba(251,191,36,.1); border: 1px solid rgba(251,191,36,.35); color: var(--k-amber-tx) }
 .gb .gb-note { margin-top: 9px; font-size: 11.5px; color: var(--k-tx3) }
+</style>
+<style>
+.gb .gb-pin { display: inline-block; margin-left: 5px; font-style: normal; font-size: 9.5px; font-weight: 900; padding: 1px 5px; border-radius: 5px; background: rgba(59,130,246,.18); border: 1px solid rgba(96,165,250,.5); color: #93c5fd; vertical-align: middle }
 </style>

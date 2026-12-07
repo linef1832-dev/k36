@@ -1007,10 +1007,6 @@
     if (typeof window.rsSupRender === 'function') window.rsSupRender();
 
     // ---- draft bar
-    // แถบร่างโชว์เฉพาะร่างที่ยังรอยืนยัน (ตอนนี้เหลือแค่ตอนกดจัดหน้าที่หลักแล้วยกเลิกกล่องสรุป)
-    const db = $('rosterDraftBar');
-    db.classList.toggle('hidden', !(S.draft && S.draft._summary));
-    if (S.draft && S.draft._summary) $('rosterDraftText').innerHTML = S.draft._summary;
     const gl = $('rosterGenLabel');
     if (gl) gl.textContent = 'จัดหน้าที่หลัก';
 
@@ -1894,24 +1890,33 @@
     return out;
     }
 
-    // แบ่ง n คนตามสัดส่วน · ทุกเว็บที่ใช้งานต้องได้อย่างน้อย 1 · เศษให้เว็บที่เสียเปรียบสุดก่อน
+    // แบ่ง n คนตามสัดส่วน — หารตามสัดส่วนเต็มจำนวนก่อน แล้วค่อยยกเว็บที่ได้ 0 ให้เป็น 1
+  // (ถ้าให้ทุกเว็บ 1 ก่อนแล้วค่อยหารที่เหลือ เว็บใหญ่จะโดนบีบ เช่น ควรได้ 4.5 แต่ได้ 3)
   function splitByShare(n, share, list) {
     const out = {};
     list.forEach((w => { out[w] = 0; }));
     if (!list.length || n <= 0) return out;
-    const floor1 = Math.min(list.length, n);
-    list.slice(0, floor1).forEach((w => { out[w] = 1; }));
-    let left = n - floor1;
     const tot = list.reduce(((a2, w) => a2 + (share[w] || 0)), 0) || 1;
-    const exact = {}, rema = [];
-    list.forEach((w => { exact[w] = left * (share[w] || 0) / tot; const f = Math.floor(exact[w]); out[w] += f; rema.push({ w: w, r: exact[w] - f }); }));
-    let used = list.reduce(((a2, w) => a2 + out[w]), 0);
-    rema.sort(((x, y) => y.r - x.r));
+    const rema = [];
+    let used = 0;
+    list.forEach((w => {
+      const exact = n * (share[w] || 0) / tot;
+      const f = Math.floor(exact);
+      out[w] = f; used += f;
+      rema.push({ w: w, r: exact - f, s: share[w] || 0 });
+    }));
+    // เศษ: ให้เว็บที่เศษเยอะสุดก่อน เท่ากันให้เว็บที่สัดส่วนใหญ่กว่า
+    rema.sort(((x, y) => (y.r - x.r) || (y.s - x.s)));
     let i = 0;
     while (used < n && rema.length) { out[rema[i % rema.length].w]++; used++; i++; }
+    // ทุกเว็บต้องมีอย่างน้อย 1 — ดึงจากเว็บที่มีมากสุดมาเติม (ถ้าคนพอ)
+    const need = list.filter((w => out[w] === 0));
+    need.forEach((w => {
+      const big = list.filter((v => out[v] > 1)).sort(((a2, b2) => out[b2] - out[a2]))[0];
+      if (big) { out[big]--; out[w] = 1; }
+    }));
     return out;
-    }
-
+  }
 
   // คำนวณจำนวนคนต่อเว็บของวันนี้แล้วบันทึก — ใช้จากปุ่มในหน้าหลักตอนคนเกิน/คนขาด
   window.rosterAutoQuota = async function(opts) {
@@ -2264,29 +2269,78 @@
   // จำนวนคนจริงของเว็บตอนนี้
   function gbCount(t) { return ((GB.roster || {})[t] || []).filter((x => !isPh(x))).length; }
 
-  // เพิ่มคนให้เว็บ t 1 คน — ดึงจากเว็บที่คนล้นที่สุดเทียบกับที่ควรได้
-  function gbPlus(t) {
+  // เว็บที่หัวหน้าปรับเองแล้ว = ล็อกไว้ ห้ามไปดึงคนออก/ยัดคนเข้า
+  // ไม่งั้นพอตั้ง Jun88 = 10 แล้วไปกด + ที่เว็บอื่น มันจะวนกลับมาดึงจาก Jun88 อีก
+  function gbPool(t, dir) {
     const T = teams();
-    const donors = T.filter((v => v !== t && gbCount(v) > 1))
-      .sort(((a, b) => (gbCount(b) - (GB.want[b] || 0)) - (gbCount(a) - (GB.want[a] || 0))));
-    for (const v of donors) if (gbMove(v, t)) { GB.want[t] = gbCount(t); GB.want[v] = gbCount(v); return true; }
+    const can = v => v !== t && (dir > 0 ? gbCount(v) > 1 : true);
+    // ล้นสุดเทียบกับที่ควรได้ก่อน (ตอนให้คน) · ขาดสุดก่อน (ตอนรับคน)
+    const score = v => dir > 0 ? gbCount(v) - (GB.want[v] || 0) : (GB.want[v] || 0) - gbCount(v);
+    const sortBy = (a, b) => score(b) - score(a);
+    const free = T.filter((v => can(v) && !GB.touched[v])).sort(sortBy);
+    const rest = T.filter((v => can(v) && GB.touched[v])).sort(sortBy);
+    return free.concat(rest);   // เว็บที่ยังไม่ถูกปรับมาก่อน แตะเว็บที่ล็อกไว้เป็นทางเลือกสุดท้าย
+  }
+
+  // รับกี่เว็บแล้วต่อคน (โหมด 1 คนหลายเว็บ)
+  function gbHeld() {
+    const h = {};
+    teams().forEach((v => (GB.roster[v] || []).forEach((x => { if (!isPh(x) && x.id) h[String(x.id)] = (h[String(x.id)] || 0) + 1; }))));
+    return h;
+  }
+
+  // เพิ่มคนให้เว็บ t 1 คน
+  function gbPlus(t) {
+    // โหมด 1 คนหลายเว็บ: เพิ่มคนซ้อนเว็บได้เลย ไม่ต้องไปแย่งจากเว็บอื่น
+    // (ผู้สอนมีไม่กี่คน ถ้าใช้วิธีย้าย ทุกเว็บเหลือคนเดียวแล้วจะกด + ไม่ขึ้น)
+    if (useMulti()) {
+      const held = gbHeld(), seen = {}, cands = [];
+      ((GB.roster[t] || []).filter((x => !isPh(x) && x.id))).forEach((x => { seen[String(x.id)] = 1; }));
+      const add = u => { const k = String(u && u.id); if (!u || !u.id || seen[k] || !canDo(u.id, t)) return; seen[k] = 1; cands.push(u); };
+      teams().forEach((v => (GB.roster[v] || []).forEach((x => { if (!isPh(x)) add(x); }))));
+      (S.active || []).forEach(add);            // คนที่ยังไม่ได้ลงเว็บไหนเลยก็เอามาได้
+      if (!cands.length) return false;
+      const minHeld = Math.min.apply(null, cands.map((x => held[String(x.id)] || 0)));
+      const pool = cands.filter((x => (held[String(x.id)] || 0) === minHeld));   // คนที่รับน้อยสุดก่อน
+      const u = pickFor(t, pool) || pool[0];
+      const slot = (GB.roster[t] || []).findIndex(isPh);
+      const entry = { id: u.id, username: u.username, secondary_team: null, assigned_by: me() && me().username || '', _new: true };
+      if (slot >= 0) GB.roster[t][slot] = entry; else (GB.roster[t] = GB.roster[t] || []).push(entry);
+      GB.touched[t] = 1; GB.want[t] = gbCount(t);
+      return true;
+    }
+    for (const v of gbPool(t, 1)) if (gbMove(v, t)) { GB.touched[t] = 1; GB.want[t] = gbCount(t); return true; }
     return false;
   }
 
-  // ลดคนของเว็บ t 1 คน — ส่งไปเว็บที่ขาดที่สุดและเขาทำได้
+  // ลดคนของเว็บ t 1 คน
   function gbMinus(t) {
     if (gbCount(t) <= 1) return false;
-    const T = teams();
-    const recv = T.filter((v => v !== t))
-      .sort(((a, b) => ((GB.want[a] || 0) - gbCount(a)) - ((GB.want[b] || 0) - gbCount(b))));
-    for (const v of recv) if (gbMove(t, v)) { GB.want[t] = gbCount(t); GB.want[v] = gbCount(v); return true; }
+    if (useMulti()) {
+      // เอาคนที่รับหลายเว็บอยู่แล้วออกก่อน (เขายังมีเว็บอื่นอยู่) · เท่ากันเอาคนที่เพิ่งทำเว็บนี้ล่าสุด
+      const held = gbHeld();
+      const ago = x => { const a2 = daysAgo(x.id, t); return a2 === Infinity ? 1e9 : a2; };
+      const victim = (GB.roster[t] || []).filter((x => !isPh(x) && x.id && (held[String(x.id)] || 0) > 1))
+        .sort(((a2, b2) => (held[String(b2.id)] || 0) - (held[String(a2.id)] || 0) || ago(a2) - ago(b2)))[0];
+      if (victim) {
+        GB.roster[t] = (GB.roster[t] || []).filter((x => x !== victim));
+        GB.touched[t] = 1; GB.want[t] = gbCount(t);
+        return true;
+      }
+      // ไม่มีใครรับหลายเว็บ → ย้ายออกแบบปกติ
+    }
+    for (const v of gbPool(t, -1)) if (gbMove(t, v)) { GB.touched[t] = 1; GB.want[t] = gbCount(t); return true; }
     return false;
   }
 
   window._gbStep = function(t, d) {
     if (!GB || !GB.roster) return;   // กล่องปิดไปแล้ว
     const ok = d > 0 ? gbPlus(t) : gbMinus(t);
-    if (!ok) { const n = document.getElementById('gbNote'); if (n) n.textContent = d > 0 ? `ไม่มีใครจากเว็บอื่นที่ทำ ${t} ได้` : `${t} เหลือคนเดียวแล้ว ลดอีกไม่ได้`; return; }
+    if (!ok) { const n = document.getElementById('gbNote');
+      if (n) n.textContent = d > 0
+        ? (useMulti() ? `ไม่มีใครที่ทำ ${t} ได้เหลือแล้ว (ทุกคนที่มีสิทธิ์อยู่ใน ${t} หมดแล้ว)` : `ไม่มีใครจากเว็บอื่นที่ทำ ${t} ได้ — เว็บอื่นเหลือคนเดียวกันหมด`)
+        : `${t} เหลือคนเดียวแล้ว ลดอีกไม่ได้`;
+      return; }
     gbDraw();
   };
   window._gbReroll = async function() {
@@ -2294,6 +2348,7 @@
     teams().forEach((t => { S.quota[t] = { min: Math.max(1, GB.want[t] || 1), target: Math.max(1, GB.want[t] || 1) }; }));
     const r = buildRoster(false);
     GB.roster = r.roster; GB.stat = r.stat; GB.spare = r.spare;
+    GB.touched = {};
     teams().forEach((t => { GB.want[t] = gbCount(t); }));
     gbDraw();
   };
@@ -2307,7 +2362,7 @@
     box.innerHTML = `
       <div class="gb-top">
         <span>คนมาวันนี้ <b>${S.active.length}</b> คน</span>
-        <span class="gb-sum${tot === S.active.length ? '' : ' warn'}">ลงเว็บแล้ว ${tot}/${S.active.length}</span>
+        <span class="gb-sum${useMulti() || tot === S.active.length ? '' : ' warn'}">${useMulti() ? `ช่องทั้งหมด ${tot} ช่อง` : `ลงเว็บแล้ว ${tot}/${S.active.length}`}</span>
         ${GB.from ? `<span class="gb-src">คำนวณจากตารางจริง ${GB.from} วันหลังสุด</span>` : '<span class="gb-src">ยังไม่มีตารางย้อนหลัง — แบ่งเท่า ๆ กัน</span>'}
       </div>
       <div class="gb-rows">
@@ -2315,7 +2370,7 @@
           const list = (d[t] || []).filter((x => !isPh(x)));
           const ph = (d[t] || []).length - list.length;
           return `<div class="gb-row">
-            <div class="gb-w">${esc(t)}</div>
+            <div class="gb-w">${esc(t)}${GB.touched[t] ? '<em class="gb-pin" title="คุณปรับเว็บนี้เอง — จะไม่ไปดึงคนออกจากเว็บนี้">ล็อก</em>' : ''}</div>
             <div class="gb-q"><button type="button" onclick="_gbStep('${esc(t)}',-1)">−</button><b>${list.length}</b><button type="button" onclick="_gbStep('${esc(t)}',1)">+</button></div>
             <div class="gb-names">${list.map((u => `<span class="gb-n${clash.has(t + '|' + String(u.id)) ? ' clash' : ''}">${esc(u.username)}</span>`)).join('')
               || '<span class="gb-none">ยังไม่มีคน</span>'}${ph ? `<span class="gb-ph">ขาด ${ph}</span>` : ''}</div>
@@ -2324,7 +2379,7 @@
       </div>
       ${GB.spare ? `<div class="gb-warn">มี ${GB.spare} คนยังไม่ได้ลงเว็บ — กด + ให้เว็บที่อยากเพิ่ม</div>` : ''}
       ${GB.stat && GB.stat.coupleClash ? `<div class="gb-warn">คู่อยู่ด้วยกัน ${GB.stat.coupleClash / 2} คู่ (คนไม่พอให้แยก) — ชื่อสีแดง</div>` : ''}
-      <div class="gb-note" id="gbNote">กด + − เพื่อปรับจำนวน · สลับชื่อเฉพาะเว็บที่กระทบ · เสร็จแล้วกดบันทึก</div>`;
+      <div class="gb-note" id="gbNote">กด + − เพื่อปรับจำนวน · เว็บที่ปรับแล้วติดป้าย "ล็อก" จะไม่ถูกดึงคนออก · กดสุ่มใหม่เพื่อล้างล็อก</div>`;
   }
 
   async function genPickBox() {
@@ -2341,6 +2396,7 @@
   }
 
   // opts.autoQuota = false → ใช้จำนวนที่ตั้งไว้เดิม ไม่คำนวณใหม่
+  // opts.box = false → สร้างร่างแล้วจบ ไม่เปิดกล่อง (ร่างค้างไว้ให้เรียกบันทึกเอง)
   window.rosterGenerate = async function(opts) {
     opts = opts || {};
     const fillOnly = false;
@@ -2389,9 +2445,8 @@
     }
     // จัดเสร็จ → เด้งกล่องสรุปให้ยืนยันเลย ไม่ต้องไปตามกดปุ่มบันทึก
     // ยกเลิก = ร่างยังอยู่บนจอ แถบด้านบนจะโผล่ให้กดยืนยันทีหลัง
-    if (S.draft) {
-      const genSum = S.draft._summary || '';
-      GB = { roster: S.draft, stat: stat, spare: spare, want: {}, from: auto ? auto.from : 0 };
+    if (S.draft && opts.box !== false) {
+      GB = { roster: S.draft, stat: stat, spare: spare, want: {}, touched: {}, from: auto ? auto.from : 0 };
       teams().forEach((t => { GB.want[t] = gbCount(t); }));
       const go = await genPickBox();
       GB = null;
@@ -2401,11 +2456,9 @@
         try { await appDB.from('settings').upsert([ { key: quotaKey(), value: JSON.stringify(S.quota) } ]); } catch (e) {}
         await window.rosterSaveDraft({ silent: false });
       }
-      if (S.draft) { S.draft._summary = '<b>ร่างยังไม่ได้ยืนยัน</b> — กด "ยืนยัน" หรือจัดใหม่' + (genSum ? ' · ' + genSum : ''); render(); }
+      if (!go) { S.draft = null; render(); }   // ยกเลิก = เหมือนไม่เคยกดจัด ตารางกลับไปเป็นของที่บันทึกไว้
     }
   };
-
-  window.rosterDiscardDraft = function() { S.draft = null; render(); };
 
   // ---------------------------------------------------------------- หน้าที่รอง: ให้แต่ละคนไปช่วยเว็บอื่นอีก 1 เว็บ
   // กฎ (ยังไม่รวมเรื่องเวลาพักชน): มีสิทธิ์เว็บนั้น · ไม่ใช่เว็บหลักตัวเอง · เว็บนั้นมีคนประจำ · ไม่เพิ่งทำเว็บนั้นในช่วงเว้นซ้ำ
