@@ -677,13 +677,15 @@ html:not(.dark) .rsx-at td.nm{background:#fff}html:not(.dark) .rsx-at th.nm{back
     </div>
 
     <div id="rosterAlert" class="rs-alert hidden"></div>
+    <!-- สถานะการบันทึกอัตโนมัติ — นิ่ง ๆ ไม่เด้งใส่หน้า -->
+    <div id="rosterSaveMark" class="rs-savemark hidden"></div>
 
     <div id="rosterDraftBar" class="rs-draft hidden">
       <span class="material-icons">edit_note</span>
       <span id="rosterDraftText">ยังไม่ได้บันทึก — ตรวจดูแล้วกด "บันทึก" หรือสุ่มใหม่ได้</span>
       <span class="sp"></span>
       <button class="rs-btn sm" onclick="rosterDiscardDraft()">ยกเลิก</button>
-      <button class="rs-btn success sm" onclick="rosterSaveDraft()">บันทึก</button>
+      <button class="rs-btn success sm" onclick="rosterSaveDraft({confirm:true})">ยืนยัน</button>
     </div>
 
     <!-- หน้าที่ประจำ / พิเศษ (js/roster/special.js) — อยู่เหนือตารางเวร -->
@@ -749,4 +751,25 @@ html:not(.dark) .rsx-at td.nm{background:#fff}html:not(.dark) .rsx-at th.nm{back
 .sfc .sfc-w { margin-top: 9px; padding: 7px 10px; border-radius: 9px; font-size: 12px; background: rgba(251,191,36,.1); border: 1px solid rgba(251,191,36,.35); color: var(--k-amber-tx) }
 .sfc .sfc-after { margin-top: 10px; font-size: 11.5px; color: var(--k-tx3) }
 .sfc .sfc-list { max-height: 34vh; overflow: auto }
+</style>
+
+<style>
+/* สถานะบันทึกอัตโนมัติ */
+#rosterSaveMark { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 800; color: var(--k-green-tx); padding: 3px 10px; border-radius: 8px; background: rgba(34,197,94,.1); border: 1px solid rgba(34,197,94,.3); margin: 0 0 8px; transition: all .15s }
+#rosterSaveMark .material-icons { font-size: 14px }
+#rosterSaveMark.saving { color: var(--k-tx3); background: var(--k-panel2); border-color: var(--k-line) }
+#rosterSaveMark.saving .material-icons { animation: rsSpin 1s linear infinite }
+#rosterSaveMark.err { color: var(--k-red-tx); background: rgba(239,68,68,.1); border-color: rgba(239,68,68,.4) }
+@keyframes rsSpin { to { transform: rotate(360deg) } }
+</style>
+<style>
+/* ลากชื่อพนักงาน */
+#rosterPage .bd[draggable="true"] { cursor: grab }
+#rosterPage .bd.dragging { opacity: .4; cursor: grabbing }
+body.rs-dragging #rosterPage .rs-webv tbody tr { transition: background .12s }
+#rosterPage .rs-webv tbody tr.drophot { background: rgba(59,130,246,.14); outline: 2px dashed #60a5fa; outline-offset: -2px }
+#rosterPage .rs-dropaway { display: none; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; padding: 14px; border: 2px dashed var(--k-line2); border-radius: 12px; color: var(--k-tx3); font-size: 12.5px; font-weight: 800 }
+body.rs-dragging #rosterPage .rs-dropaway { display: flex }
+#rosterPage .rs-dropaway.drophot { border-color: #ef4444; color: var(--k-red-tx); background: rgba(239,68,68,.1) }
+#rosterPage .rs-dropaway .material-icons { font-size: 18px }
 </style>
