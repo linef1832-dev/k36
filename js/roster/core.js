@@ -1007,10 +1007,6 @@
     if (typeof window.rsSupRender === 'function') window.rsSupRender();
 
     // ---- draft bar
-    // แถบร่างโชว์เฉพาะร่างที่ยังรอยืนยัน (ตอนนี้เหลือแค่ตอนกดจัดหน้าที่หลักแล้วยกเลิกกล่องสรุป)
-    const db = $('rosterDraftBar');
-    db.classList.toggle('hidden', !(S.draft && S.draft._summary));
-    if (S.draft && S.draft._summary) $('rosterDraftText').innerHTML = S.draft._summary;
     const gl = $('rosterGenLabel');
     if (gl) gl.textContent = 'จัดหน้าที่หลัก';
 
@@ -2400,6 +2396,7 @@
   }
 
   // opts.autoQuota = false → ใช้จำนวนที่ตั้งไว้เดิม ไม่คำนวณใหม่
+  // opts.box = false → สร้างร่างแล้วจบ ไม่เปิดกล่อง (ร่างค้างไว้ให้เรียกบันทึกเอง)
   window.rosterGenerate = async function(opts) {
     opts = opts || {};
     const fillOnly = false;
@@ -2448,8 +2445,7 @@
     }
     // จัดเสร็จ → เด้งกล่องสรุปให้ยืนยันเลย ไม่ต้องไปตามกดปุ่มบันทึก
     // ยกเลิก = ร่างยังอยู่บนจอ แถบด้านบนจะโผล่ให้กดยืนยันทีหลัง
-    if (S.draft) {
-      const genSum = S.draft._summary || '';
+    if (S.draft && opts.box !== false) {
       GB = { roster: S.draft, stat: stat, spare: spare, want: {}, touched: {}, from: auto ? auto.from : 0 };
       teams().forEach((t => { GB.want[t] = gbCount(t); }));
       const go = await genPickBox();
@@ -2460,11 +2456,9 @@
         try { await appDB.from('settings').upsert([ { key: quotaKey(), value: JSON.stringify(S.quota) } ]); } catch (e) {}
         await window.rosterSaveDraft({ silent: false });
       }
-      if (S.draft) { S.draft._summary = '<b>ร่างยังไม่ได้ยืนยัน</b> — กด "ยืนยัน" หรือจัดใหม่' + (genSum ? ' · ' + genSum : ''); render(); }
+      if (!go) { S.draft = null; render(); }   // ยกเลิก = เหมือนไม่เคยกดจัด ตารางกลับไปเป็นของที่บันทึกไว้
     }
   };
-
-  window.rosterDiscardDraft = function() { S.draft = null; render(); };
 
   // ---------------------------------------------------------------- หน้าที่รอง: ให้แต่ละคนไปช่วยเว็บอื่นอีก 1 เว็บ
   // กฎ (ยังไม่รวมเรื่องเวลาพักชน): มีสิทธิ์เว็บนั้น · ไม่ใช่เว็บหลักตัวเอง · เว็บนั้นมีคนประจำ · ไม่เพิ่งทำเว็บนั้นในช่วงเว้นซ้ำ
