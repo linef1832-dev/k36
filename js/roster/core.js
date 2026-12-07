@@ -2616,9 +2616,9 @@
     }
     GB = { step: 1, roster: null, stat: null, spare: 0, want: {}, base: {}, touched: {}, pick: null, act: null, msg: '', from: auto ? auto.from : 0 };
     T.forEach((t => { const n = Math.max(1, ((S.quota[t] || {}).target) || 1); GB.want[t] = n; GB.base[t] = n; }));
-    const go = await genPickBox();
-    const made = !!(GB && GB.roster);
-    GB = null;
+    let go = false, made = false;
+    try { go = await genPickBox(); made = !!(GB && GB.roster); }
+    finally { GB = null; }   // พังกลางทางก็ต้องปลดล็อก ไม่งั้น autosave ถูกปิดค้างทั้งหน้า
     if (go && made && S.draft) {
       // ไม่เขียนทับค่ากลางของทั้งกะ — ตัวเลขที่ปรับเป็นของวันนั้นเท่านั้น
       T.forEach((t => { const n = (S.draft[t] || []).filter((x => !isPh(x))).length; S.quota[t] = { min: Math.max(1, n), target: Math.max(1, n) }; }));
@@ -2912,6 +2912,24 @@
     if (btn) { btn.disabled = clash.length > 0; btn.style.opacity = clash.length ? .45 : 1; }
   }
 
+  let BFX_HARD = false;
+
+  // บันทึกไม่ผ่านเพราะเวลาพักชน — ห้ามปล่อยเงียบ ไม่งั้นหน้าจอโชว์ของที่ยังไม่ได้บันทึก
+  // (เคยกดยกเลิกกล่องเวลาพักแล้วเงียบไปเฉย ๆ พอโหลดใหม่ของที่ย้ายก็เด้งกลับที่เดิม)
+  async function saveStopped(lines) {
+    const hard = BFX_HARD; BFX_HARD = false;
+    setSaveMark('dirty');
+    const r = await Swal.fire({
+      icon: 'warning', title: 'ยังไม่ได้บันทึก — เวลาพักยังชนอยู่',
+      html: `<div style="text-align:left;font-size:12.5px;line-height:1.8;color:var(--k-tx2)">สิ่งที่เพิ่งแก้ <b style="color:var(--k-amber-tx)">ยังไม่ได้บันทึกลงระบบ</b> ถ้ารีเฟรชหน้าจะกลับไปเป็นของเดิม${hard ? '<br>ตอนนี้ไม่มีรอบพักว่างให้ย้ายเลย ต้องย้ายเวลาพักของคนอื่นในเว็บนั้นก่อน' : ''}<div style="margin-top:7px;color:var(--k-tx3)">${(lines || []).slice(0, 8).map((x => '• ' + esc(x))).join('<br>')}</div></div>`,
+      showCancelButton: true,
+      confirmButtonText: 'เก็บไว้ก่อน เดี๋ยวไปแก้เวลาพัก', cancelButtonText: 'คืนค่าเดิม (ยกเลิกที่เพิ่งแก้)',
+      confirmButtonColor: '#b8901f', cancelButtonColor: '#475569'
+    });
+    if (r && r.isConfirmed) return;        // เก็บร่างไว้ · มีป้าย "ยังไม่ได้บันทึก" ค้างให้เห็นตลอด
+    S.draft = null; setSaveMark('none'); render();   // คืนค่าเดิม ให้หน้าจอตรงกับที่บันทึกไว้จริง
+  }
+
   async function openBreakFixBox(clean, pm, lines) {
     BFX = {
       clean: clean, pm: pm, pending: {}, who: '', row: null,
@@ -2919,11 +2937,7 @@
       cov: typeof window.buildCoverageMap === 'function'
         ? window.buildCoverageMap(clean, window.normDept ? window.normDept(S.dept) : S.dept, S.shift) : null
     };
-    if (!bfxClashes().length) {
-      await Swal.fire({ icon: 'error', title: 'บันทึกไม่ได้ — เวลาพักเกินโควตาตามหน้าที่ใหม่',
-        html: `<div style="text-align:left;font-size:13px;line-height:1.8">${(lines || []).slice(0, 12).map((x => '• ' + esc(x))).join('<br>')}</div>` });
-      return false;
-    }
+    if (!bfxClashes().length) { BFX_HARD = true; return false; }   // ไม่มีรอบไหนย้ายได้เลย
     const res = await Swal.fire({
       title: 'เวลาพักชนกัน — เลือกเวลาใหม่ให้ได้เลย', width: 660,
       html: '<div id="bfxBox" class="bfx"></div>',
@@ -3080,7 +3094,7 @@
     teams().forEach((t => {
       clean[t] = (S.draft[t] || []).map((u => isPh(u) ? { username: PH, id: null, secondary_team: null } : Object.assign({ id: u.id, username: u.username, secondary_team: u.secondary_team || null, assigned_by: u.assigned_by || (me() && me().username) || '' }, u.group_cover ? { group_cover: true } : {})));
     }));
-    if (opts.confirm && !await saveConfirmBox(clean)) return;   // สรุปให้ดูก่อนว่าจะเปลี่ยนอะไรบ้าง
+    if (opts.confirm && !await saveConfirmBox(clean)) { setSaveMark('dirty'); return; }   // สรุปให้ดูก่อนว่าจะเปลี่ยนอะไรบ้าง
     // เช็คว่าตารางใหม่ทำให้ "คู่หลัก–รองพักพร้อมกัน" ไหม (ดึงเวลาพักสดก่อนเช็กทุกครั้ง)
     // วนได้หลายรอบ เพราะหัวหน้าย้ายเวลาพักเสร็จแล้วต้องตรวจซ้ำด้วยข้อมูลสด
     for (let _pass = 0; _pass < 6; _pass++) {
@@ -3130,7 +3144,7 @@
           // เดิมเป็นทางตัน ต้องไปบอกพนักงานให้ลงใหม่เอง
           // ตอนนี้ให้หัวหน้าเลือกเวลาใหม่ให้ได้เลย โดยคิดรอบที่ว่างจาก "ตารางใหม่" ที่กำลังจะบันทึก
           const moved = await openBreakFixBox(clean, pm, lines);
-          if (!moved) return;
+          if (!moved) { await saveStopped(lines); return; }
           _recheck = true;   // ย้ายแล้ว วนกลับไปตรวจใหม่ด้วยข้อมูลสด
         }
       }
@@ -3351,9 +3365,11 @@
     const el = $('rosterSaveMark');
     if (!el) return;
     const t = new Date(), hh = String(t.getHours()).padStart(2, '0'), mm = String(t.getMinutes()).padStart(2, '0');
-    el.classList.remove('hidden', 'saving', 'err');
+    el.classList.remove('hidden', 'saving', 'err', 'dirty');
+    if (state === 'none') { el.classList.add('hidden'); el.innerHTML = ''; return; }
     if (state === 'saving') { el.classList.add('saving'); el.innerHTML = '<span class="material-icons">sync</span>กำลังบันทึก…'; }
     else if (state === 'err') { el.classList.add('err'); el.innerHTML = '<span class="material-icons">error_outline</span>บันทึกไม่สำเร็จ'; }
+    else if (state === 'dirty') { el.classList.add('dirty'); el.innerHTML = '<span class="material-icons">report_problem</span>ยังไม่ได้บันทึก — รีเฟรชแล้วจะหาย'; }
     else el.innerHTML = `<span class="material-icons">cloud_done</span>บันทึกแล้ว ${hh}:${mm}`;
   }
 
