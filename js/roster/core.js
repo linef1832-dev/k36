@@ -961,17 +961,11 @@
     S.fit = fit;
     const al = $('rosterAlert');
     const genBtn = document.querySelector('#rosterAdminBar .rs-btn.primary');
-    if (!fit && admin) {
-      const over = S.active.length - needTotal, under = minTotal - S.active.length;
-      al.className = 'rs-alert';
-      al.innerHTML = over > 0
-        ? `<span class="material-icons">error_outline</span><div><b>คนเกิน ${over} คน</b> — วันนี้มา ${S.active.length} คน แต่สูงสุดรวมทุกเว็บ = ${needTotal}<br><span style="font-weight:600">ไปที่ ตั้งค่า → จำนวนคนต่อเว็บ แล้วเพิ่ม "สูงสุด" ให้รวมได้อย่างน้อย ${S.active.length}</span></div>`
-        : `<span class="material-icons">error_outline</span><div><b>คนขาด ${under} คน</b> — วันนี้มา ${S.active.length} คน แต่ขั้นต่ำรวม${useGroupCover() ? 'ต่อห้อง/เว็บ' : 'ทุกเว็บ'} = ${minTotal}<br><span style="font-weight:600">ไปที่ ตั้งค่า → จำนวนคนต่อเว็บ แล้วลด "ขั้นต่ำ" ให้รวมไม่เกิน ${S.active.length}${useGroupCover() ? '' : ' · หรือเปิด "เว็บที่ขาด ให้คนในกลุ่มเดียวกันดูแทน" ใน ตัวเลือกการสุ่ม'}</span></div>`;
-      al.classList.remove('hidden');
-      if (genBtn) { genBtn.disabled = true; genBtn.title = 'ปรับจำนวนคนต่อเว็บก่อน'; }
-    } else if (roster && spare.length && admin) {
+    // ไม่มีแถบ "คนเกิน/คนขาด" แล้ว — กดจัดหน้าที่หลักได้เสมอ เพราะระบบคำนวณจำนวนจากคนที่มาจริงทุกครั้ง
+    // (เดิมแถบนี้ปิดปุ่มจัดหน้าที่ ทั้งที่ปุ่มนั้นคือสิ่งที่จะแก้ปัญหาให้)
+    if (roster && spare.length && admin) {
       al.className = 'rs-alert warn';
-      al.innerHTML = `<span class="material-icons">warning_amber</span><div><b>${spare.length} คนยังไม่ได้ลงเว็บ</b> — กดชื่อเพื่อเลือกเว็บ แล้วกด "บันทึก"<br>${spare.map((u => `<span class="bd bd-no click" style="margin:4px 4px 0 0" onclick="rosterMove('${esc(String(u.id))}','')">${esc(u.username)}</span>`)).join('')}</div>`;
+      al.innerHTML = `<span class="material-icons">warning_amber</span><div><b>${spare.length} คนยังไม่ได้ลงเว็บ</b> — กดชื่อเพื่อเลือกเว็บ (บันทึกให้อัตโนมัติ) หรือกด "จัดหน้าที่หลัก" ใหม่<br>${spare.map((u => `<span class="bd bd-no click" style="margin:4px 4px 0 0" onclick="rosterMove('${esc(String(u.id))}','')">${esc(u.username)}</span>`)).join('')}</div>`;
       al.classList.remove('hidden');
       if (genBtn) { genBtn.disabled = false; genBtn.title = ''; }
     } else {
@@ -1117,7 +1111,9 @@
       const list = (roster && roster[t]) || [];
       const real = list.filter((u => !isPh(u)));
       const phCount = list.length - real.length;
-      const missing = roster ? Math.max(phCount, qo.min - real.length, 0) : qo.target;
+      // วันที่จัดแล้ว: ช่อง "ขาด" = ช่องว่างที่อยู่ในตารางจริงเท่านั้น
+      // ไม่เอาค่ากลางของกะมาเทียบ เพราะค่ากลางใช้ร่วมกันทุกวัน
+      const missing = roster ? phCount : qo.target;
       const mine = real.some(isMe);
       let cells = real.map((u => nameBadge(u, t, admin, { dim: q && !match(u), held: useMulti() ? (S._held || {})[String(u.id)] : 0 }))).join('');
       const canFill = admin && roster;
@@ -1135,14 +1131,16 @@
       if (showSecondary() && roster && (helpers.length || admin)) {
         secLine = `<div class="sec"><span class="lb">รอง:</span>${helpers.map((u => `<span class="bd bd-sec${admin ? ' click' : ''}" title="เว็บหลัก ${esc(teamOfUser(roster, u.id) || '-')}"${admin ? ` onclick="rosterSetSecondary('${esc(String(u.id))}')"` : ''}>${esc(u.username)}</span>`)).join('') || '<span class="dim" style="font-size:11px">ยังไม่มีคนช่วย</span>'}</div>`;
       }
-      const pct = qo.target ? Math.min(100, Math.round(real.length / qo.target * 100)) : 0;
-      const warn = real.length < qo.min;
+      // วันที่จัดแล้ว ตัวหารคือจำนวนช่องของวันนั้นเอง (คน + ช่องว่าง) · ยังไม่จัด ค่อยใช้ค่ากลางเป็นแผน
+      const denom = roster ? (real.length + phCount) || 1 : qo.target;
+      const pct = denom ? Math.min(100, Math.round(real.length / denom * 100)) : 0;
+      const warn = roster ? phCount > 0 : real.length < qo.min;
       const roomCell = RC ? `<td>${RM[t] ? `<span class="room"><span class="material-icons">headset_mic</span>${esc(RM[t])}</span>` : '<span class="dim">—</span>'}</td>` : '';
       const lkN = lockedIn(t).length;
       const webCell = admin
         ? `<td class="web click" onclick="rosterWebLock('${esc(t)}')" title="กดเพื่อล็อกคนไว้เว็บนี้">${esc(t)}${lkN ? ` <span class="lkn">🔒${lkN}</span>` : ''}<small>${real.length} คน${showSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td>`
         : `<td class="web">${esc(t)}${lkN ? ` <span class="lkn">🔒${lkN}</span>` : ''}<small>${real.length} คน${showSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td>`;
-      html += `<tr class="${mine ? 'me' : ''}" data-drop="${esc(t)}">${webCell}${roomCell}<td><div class="names">${cells}</div>${secLine}${typeof window.rsSupRowHtml === 'function' ? window.rsSupRowHtml(t) : ''}</td><td class="cnt">${real.length}/${qo.target}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
+      html += `<tr class="${mine ? 'me' : ''}" data-drop="${esc(t)}">${webCell}${roomCell}<td><div class="names">${cells}</div>${secLine}${typeof window.rsSupRowHtml === 'function' ? window.rsSupRowHtml(t) : ''}</td><td class="cnt">${real.length}/${denom}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
     }));
     html += '</tbody></table>';
     // แถบรับสำหรับเปลี่ยนสถานะ — ลากชื่อมาวางแล้วเลือกว่าหยุด/ลา/ขาด
@@ -2450,9 +2448,9 @@
       const go = await genPickBox();
       GB = null;
       if (go) {
-        // จำนวนที่ปรับในกล่อง = ค่าใหม่ของเว็บนั้น เก็บไว้ใช้รอบหน้าด้วย
+        // ไม่เขียนทับค่ากลางของทั้งกะ — ตัวเลขที่ปรับเป็นของวันนั้นเท่านั้น
+        // (เคยเขียนทับ ทำให้ตั้ง 24 ที่วันหนึ่ง แล้ววันอื่นขึ้น "ขาด" เต็มไปหมด)
         teams().forEach((t => { const n = (S.draft[t] || []).filter((x => !isPh(x))).length; S.quota[t] = { min: Math.max(1, n), target: Math.max(1, n) }; }));
-        try { await appDB.from('settings').upsert([ { key: quotaKey(), value: JSON.stringify(S.quota) } ]); } catch (e) {}
         await window.rosterSaveDraft({ silent: false });
       }
       if (!go) { S.draft = null; render(); }   // ยกเลิก = เหมือนไม่เคยกดจัด ตารางกลับไปเป็นของที่บันทึกไว้
