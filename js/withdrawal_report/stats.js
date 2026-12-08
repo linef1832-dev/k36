@@ -143,7 +143,8 @@ window.switchCaseTab = function(tab) {
 };
 
 function _todayTh() {
-  return new Date(Date.now() + 7 * 60 * 60 * 1e3).toISOString().slice(0, 10);
+  // วันทำงาน: ก่อน 08:00 ยังเป็นกะดึกของเมื่อวาน (บอทบันทึกเคสหลังเที่ยงคืนเป็นวันที่เข้างาน)
+  return new Date(Date.now() + 7 * 60 * 60 * 1e3 - 8 * 60 * 60 * 1e3).toISOString().slice(0, 10);
 }
 
 function _syncCasePicker() {

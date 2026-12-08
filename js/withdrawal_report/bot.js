@@ -384,7 +384,7 @@ window.loadSummary = async function(silent) {
     customDiv.classList.toggle('hidden', period !== 'custom');
     customDiv.style.display = period === 'custom' ? 'flex' : 'none';
   }
-  const thNow = new Date(Date.now() + 7 * 60 * 60 * 1e3);
+  const thNow = new Date(Date.now() + 7 * 60 * 60 * 1e3 - 8 * 60 * 60 * 1e3); // วันทำงาน (ก่อน 08:00 = กะดึกของเมื่อวาน)
   const ymd = d => d.toISOString().slice(0, 10);
   const addDays = (d, n) => new Date(d.getTime() + n * 864e5);
   let fromDate, toDate;
