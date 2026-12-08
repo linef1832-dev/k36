@@ -260,7 +260,15 @@ window.exportCaseExcel = async function() {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, wsSum, 'สรุป');
   XLSX.utils.book_append_sheet(wb, ws, 'รายการเคส');
-  XLSX.writeFile(wb, `tg_cases_${_caseDate}.xlsx`);
+  // ชื่อไฟล์อ่านเข้าใจ: สถิติเคสพนักงาน 8-12-2569 (+ ตัวกรองที่เลือกอยู่ เช่น กะดึก / JUN88)
+  const fx = [];
+  try { if (typeof _activeShiftFilter !== 'undefined' && _activeShiftFilter && _activeShiftFilter !== 'ALL') { const sh = typeof window.getShifts === 'function' ? (window.getShifts('withdrawal') || []).find(d => d.id === _activeShiftFilter) : null; const nm = _activeShiftFilter === 'ไม่ระบุ' ? 'ไม่ระบุกะ' : String((sh && (sh.name || sh.short)) || _activeShiftFilter); fx.push(/^กะ/.test(nm) || nm === 'ไม่ระบุกะ' ? nm : 'กะ' + nm); } } catch (e) {}
+  try { if (typeof _caseSite !== 'undefined' && _caseSite && _caseSite !== 'ALL') fx.push(_caseSite === 'OTHER' ? 'เว็บอื่นๆ' : _caseSite); } catch (e) {}
+  try { if (typeof _caseType !== 'undefined' && _caseType && _caseType !== 'ALL') fx.push(_caseType); } catch (e) {}
+  const [fy, fm, fd] = String(_caseDate || '').split('-');
+  const fdate = fy ? `${+fd}-${+fm}-${+fy + 543}` : '';
+  const fname = [ 'สถิติเคสพนักงาน', fdate, ...fx ].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]/g, '-');
+  XLSX.writeFile(wb, `${fname}.xlsx`);
 };
 
 // ── สีใน Excel: เขียว = เช็ค/ลบ/ล้าง · ส้ม = ปลดบล็อค · เทา = อื่นๆ · ฟ้า = เว็บ · ม่วง = รวม ──
