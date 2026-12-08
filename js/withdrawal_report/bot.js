@@ -245,7 +245,7 @@ window.exportCaseExcel = async function() {
   shiftNames.forEach(sh => {
     const rs = list.filter(r => (r.shift || '') === sh);
     const label = sh ? (/^กะ/.test(sh) ? sh : 'กะ' + sh) : 'ไม่ระบุกะ';
-    const g = { sec: S.length };
+    const g = { sec: S.length, name: sh };
     S.push([ `${label} — ${rs.length} คน · ${rs.reduce((n, r) => n + r.total, 0)} เคส` ]);
     g.hdr = S.length;
     S.push(staffHdr);
@@ -313,8 +313,11 @@ function _caseXlsxStyle(wsSum, ws, o) {
   put(wsSum, o.secSite, 0, { font: { name: 'Tahoma', sz: 12, bold: true, color: { rgb: C.purple } } });
   const totRow = (r, fill, color) => { for (let c = 0; c <= lastCol; c++) put(wsSum, r, c, st(fill, color, true, c > 1 ? center : null)); };
   o.groups.forEach(g => {
-    // หัวข้อกะ
-    put(wsSum, g.sec, 0, { font: { name: 'Tahoma', sz: 12, bold: true, color: { rgb: C.purple } } });
+    // หัวข้อกะ: แถบเต็มความกว้างตาราง ตัวหนังสือกลาง · สีพาสเทลตามกะ
+    const pal = /เช้า/.test(g.name || '') ? [ 'FFE8B8', 'B45309' ] : /กลาง|บ่าย/.test(g.name || '') ? [ 'CDEBFF', '1D4ED8' ] : /ดึก/.test(g.name || '') ? [ 'D3F5C8', '6D28D9' ] : [ 'E5E7EB', '374151' ];
+    for (let c = 0; c <= lastCol; c++) put(wsSum, g.sec, c, st(pal[0], pal[1], true, { font: { name: 'Tahoma', sz: 13, bold: true, color: { rgb: pal[1] } }, alignment: { horizontal: 'center', vertical: 'center' } }));
+    (wsSum['!merges'] = wsSum['!merges'] || []).push({ s: { r: g.sec, c: 0 }, e: { r: g.sec, c: lastCol } });
+    (wsSum['!rows'] = wsSum['!rows'] || [])[g.sec] = { hpt: 24 };
     // หัวตาราง
     for (let c = 0; c <= lastCol; c++) {
       let fill = C.dark;
@@ -356,7 +359,7 @@ function _caseXlsxStyle(wsSum, ws, o) {
     });
     put(wsSum, r, 5, st(null, '374151', false, center));
   }
-  wsSum['!rows'] = [ { hpt: 26 } ];
+  (wsSum['!rows'] = wsSum['!rows'] || [])[0] = { hpt: 26 };
   // ชีตรายการเคส: หัวตาราง + สีตามประเภท
   for (let c = 0; c < 8; c++) put(ws, 0, c, st(C.dark, 'FFFFFF', true, center));
   o.src.forEach((d, i) => {
