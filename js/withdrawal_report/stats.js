@@ -193,6 +193,11 @@ window.applyFilters = function() {
   _loadCaseData();
 };
 
+// หน้านี้นับเฉพาะแผนก OD / ODOL / ODTT · คนตอบที่ชื่อขึ้นต้น AM / AMOL / AMTT (ฝั่งที่ส่งเคสมา) ไม่นับ
+window._caseIsOdStaff = function(d) {
+  return !/^\s*AM/i.test(String((d && (d.sender_name || d.full_name)) || ''));
+};
+
 window._caseFetchAll = async function(build) {
   const PAGE = 1e3;
   let all = [], from = 0;
@@ -236,7 +241,7 @@ async function _loadCaseData(silent) {
     }));
     if (reqId !== window._caseReqId) return;
     // ประเภท: กรองด้วยเกณฑ์เดียวกับการ์ดสรุป (ประเภท + ข้อความ) — เดิมเทียบ case_type ตรงตัว ตัวเลขเลยไม่สัมพันธ์กัน
-    _caseData = (data || []).filter((d => _typeMatch(d, _caseType)));
+    _caseData = (data || []).filter((d => _typeMatch(d, _caseType) && window._caseIsOdStaff(d)));
     _renderSummary();
     _renderStaffGrid();
     _renderLogTable();

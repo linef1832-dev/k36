@@ -417,9 +417,9 @@ window.loadSummary = async function(silent) {
   if (!silent) document.getElementById('summaryRanking').innerHTML = `<div class="wr-empty"><span class="material-icons animate-spin">sync</span>กำลังโหลด…</div>`;
   const reqId = window._sumReqId = (window._sumReqId || 0) + 1;
   try {
-    const rows = await window._caseFetchAll((() => appDB.from('tg_case_logs').select('sender_name, case_type, site, full_name, message_text, quoted_text').gte('msg_date', fromDate).lte('msg_date', toDate).order('created_at', {
+    const rows = (await window._caseFetchAll((() => appDB.from('tg_case_logs').select('sender_name, case_type, site, full_name, message_text, quoted_text').gte('msg_date', fromDate).lte('msg_date', toDate).order('created_at', {
       ascending: true
-    })));
+    })))).filter((d => window._caseIsOdStaff(d))); // เฉพาะแผนก OD/ODOL/ODTT
     if (reqId !== window._sumReqId) return;
     // การ์ดตัวเลขกรองกะเดียวกับอันดับ (เดิมการ์ดรวมทุกกะ แต่อันดับกรองกะ ยอดไม่ตรงกัน)
     const inShift = shiftFilter === 'ALL' ? rows : rows.filter((d => _getShift(d.sender_name, d.full_name, _shiftMap) === shiftFilter));
