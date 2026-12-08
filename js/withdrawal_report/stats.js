@@ -430,10 +430,10 @@ window._caseCardHtml = function(name, c, i, max, esc, escA, clickable) {
   const sites = c.sites ? Object.entries(c.sites).sort(((a, b) => b[1] - a[1])).map((([s, n]) => `<span class="wr-tag" style="--tc:#0ea5e9">${esc(s)} ×${n}</span>`)).join('') : '';
   const disp = c.display || window._caseDisplayName(name);
   return `<div class="${clickable ? 'wr-sc' : 'wr-rk'}${i === 0 && clickable ? ' top' : ''}"${clickable ? ` role="button" tabindex="0" onclick="openStaffDetail(this.dataset.name)" onkeydown="if(event.key==='Enter')openStaffDetail(this.dataset.name)" data-name="${escA(name)}"` : ''}>
-    ${clickable ? `<div class="wr-sc-h"><span class="wr-md">${medals[i] || '#' + (i + 1)}</span><span class="wr-nm" title="${escA(name)}">${esc(disp)}</span><span class="wr-num">${c.total}</span></div>
+    ${clickable ? `<div class="wr-sc-h">${medals[i] ? `<span class="wr-md">${medals[i]}</span>` : `<span class="wr-md wr-rn">#${i + 1}</span>`}<span class="wr-nm" title="${escA(name)}">${esc(disp)}</span><span class="wr-num">${c.total}</span></div>
     <span class="wr-sh" style="--sc:${sv.color}">${esc(sv.label)}</span>
     <div class="wr-barx"><i style="width:${pct}%"></i></div>
-    <div class="wr-tags">${tags}</div>${sites ? `<div class="wr-tags" style="margin-top:4px">${sites}</div>` : ''}` : `<span class="wr-md">${medals[i] || '#' + (i + 1)}</span>
+    <div class="wr-tags">${tags}</div>${sites ? `<div class="wr-tags" style="margin-top:4px">${sites}</div>` : ''}` : `${medals[i] ? `<span class="wr-md">${medals[i]}</span>` : `<span class="wr-md wr-rn">#${i + 1}</span>`}
     <div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><span class="wr-nm" style="flex:none;max-width:60%">${esc(disp)}</span><span class="wr-sh" style="--sc:${sv.color};margin:0">${esc(sv.label)}</span></div>
     <div class="wr-barx"><i style="width:${pct}%"></i></div><div class="wr-tags">${tags}</div></div>
     <span class="wr-num">${c.total}</span>`}
