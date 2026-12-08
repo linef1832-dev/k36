@@ -246,7 +246,7 @@ window.exportCaseExcel = async function() {
     const rs = list.filter(r => (r.shift || '') === sh);
     const label = sh ? (/^กะ/.test(sh) ? sh : 'กะ' + sh) : 'ไม่ระบุกะ';
     const g = { sec: S.length, name: sh };
-    S.push([ `${label} — ${rs.length} คน · ${rs.reduce((n, r) => n + r.total, 0)} เคส` ]);
+    S.push([ `รับเคสเทเลแกรม ${label} — ${rs.length} คน · ${rs.reduce((n, r) => n + r.total, 0)} เคส` ]);
     g.hdr = S.length;
     S.push(staffHdr);
     rs.forEach((r, i) => S.push(rowOf(r, i)));
