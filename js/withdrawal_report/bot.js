@@ -294,7 +294,9 @@ window.exportCaseExcel = async function() {
   }
   // เรียง: มีเคส (มากไปน้อย) → ทำงานแต่ไม่ได้รับเคส → หยุด/ลา
   const tier = r => r.total > 0 ? 0 : r.off ? 2 : 1;
-  const list = [...staff.values()].sort((a, b) => tier(a) - tier(b) || b.total - a.total || a.name.localeCompare(b.name));
+  // ในแต่ละกลุ่ม เรียงตามเว็บหลัก (JUN88 → MK8 → VV72 → …) แล้วคนรับเยอะขึ้นก่อน
+  const mainRank = r => { const m = String(r.dMain || '').split(',')[0].trim().toUpperCase(); return m ? siteRank(m) : 1000; };
+  const list = [...staff.values()].sort((a, b) => tier(a) - tier(b) || mainRank(a) - mainRank(b) || b.total - a.total || a.name.localeCompare(b.name));
   const sum = (f) => list.reduce((n, r) => n + f(r), 0);
   const dayTxt = (() => { const [y, m, dd] = String(_caseDate || '').split('-'); return y ? `${+dd}/${+m}/${+y + 543}` : ''; })();
   const S = [];
@@ -328,7 +330,10 @@ window.exportCaseExcel = async function() {
     g.hdr = S.length;
     S.push(staffHdr);
     g.kind = [];
-    rs.forEach((r, i) => { g.kind.push(r.total ? 'case' : r.off ? 'off' : 'zero'); S.push(rowOf(r, i)); });
+    // เหรียญทอง/เงิน/ทองแดง = 3 คนที่รับเคสมากสุดของกลุ่ม (ไม่ใช่ 3 แถวแรก เพราะเรียงตามเว็บหลัก)
+    const top = rs.filter(r => r.total > 0).slice().sort((a, b) => b.total - a.total).slice(0, 3);
+    g.medal = [];
+    rs.forEach((r, i) => { g.kind.push(r.total ? 'case' : r.off ? 'off' : 'zero'); g.medal.push(top.indexOf(r)); S.push(rowOf(r, i)); });
     g.tot = S.length;
     S.push(totOf(`รวม ${label}`, rs));
     S.push([]);
@@ -427,7 +432,7 @@ function _caseXlsxStyle(wsSum, ws, o) {
         continue;
       }
       const z = i % 2 ? C.zebra : null;
-      const medal = [ C.gold, C.silver, C.bronze ][i];
+      const medal = [ C.gold, C.silver, C.bronze ][(g.medal || [])[i]];
       put(wsSum, r, 0, st(medal || z, '111827', !!medal, center));
       put(wsSum, r, 1, st(z, '111827', true));
       put(wsSum, r, 2, st(z, '374151', false, center));
