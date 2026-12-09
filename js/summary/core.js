@@ -496,7 +496,42 @@ window.handleDropExcel = function(e, systemName) {
   if (e.dataTransfer && e.dataTransfer.files.length > 0) window.processExcelUpload(e, systemName);
 };
 
-function smResolveEmp(name, base) {
+// ต่างกันไม่เกิน 1 ตัวอักษร (แทน/เพิ่ม/ขาด 1 ตัว) — ใช้จับชื่อที่สะกดพลาดในไฟล์
+function smWithin1Edit(a, b) {
+  if (a === b) return true;
+  const la = a.length, lb = b.length;
+  if (Math.abs(la - lb) > 1) return false;
+  let i = 0, j = 0, diff = 0;
+  while (i < la && j < lb) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++diff > 1) return false;
+    if (la > lb) i++; else if (lb > la) j++; else { i++; j++; }
+  }
+  return diff + (la - i) + (lb - j) <= 1;
+}
+
+// ทางสำรองเมื่อหาชื่อไม่เจอ (ผลจะขึ้นเป็น "ระบบเดา" ให้ตรวจก่อนบันทึกเสมอ)
+//  1) ชื่อในระบบ ≥ 4 ตัวที่อยู่ในยูสเต็มของไฟล์ เช่น odoldomonicvv72 มีรหัสเว็บ/ตัวเลขต่อท้ายแปลก ๆ → เลือกชื่อยาวสุด ต้องมีคนเดียว
+//  2) ชื่อ ≥ 5 ตัวที่สะกดต่างจากชื่อในระบบแค่ 1 ตัว ต้องมีคนเดียว
+function smResolveLoose(n, raw) {
+  const list = summarySortedUserCache || [];
+  const r = String(raw || '').toLowerCase().replace(/[\s_\-.]+/g, '');
+  if (r) {
+    const hits = list.filter((u => { const db = String(u.username || '').toLowerCase().trim(); return db.length >= 4 && r.includes(db); }));
+    if (hits.length) {
+      const L = Math.max(...hits.map((u => String(u.username).trim().length)));
+      const top = hits.filter((u => String(u.username).trim().length === L));
+      if (top.length === 1) return top[0];
+    }
+  }
+  if (n && n.length >= 5) {
+    const near = list.filter((u => { const db = String(u.username || '').toLowerCase().trim(); return db.length >= 4 && smWithin1Edit(n, db); }));
+    if (near.length === 1) return near[0];
+  }
+  return null;
+}
+
+function smResolveEmp(name, base, raw) {
   if (!window.GLOBAL_USER_LIST || window.GLOBAL_USER_LIST.length === 0) return {
     user: null,
     how: 'nolist'
@@ -520,10 +555,10 @@ function smResolveEmp(name, base) {
     user: summaryUserCacheMap.get(n.substring(1)),
     how: 'strip1'
   };
-  if (n.length < 3) return {
-    user: null,
-    how: 'none'
-  };
+  if (n.length < 3) {
+    const lo = smResolveLoose(n, raw);
+    return lo ? { user: lo, how: 'fuzzy' } : { user: null, how: 'none' };
+  }
   const cands = summarySortedUserCache.filter((u => {
     const db = String(u.username || '').toLowerCase().trim();
     return db.length >= 3 && (n.startsWith(db) || db.startsWith(n));
@@ -548,6 +583,11 @@ function smResolveEmp(name, base) {
       cands: cands.map((u => u.username))
     };
   }
+  const lo = smResolveLoose(n, raw);
+  if (lo) return {
+    user: lo,
+    how: 'fuzzy'
+  };
   return {
     user: null,
     how: 'none'
@@ -1008,7 +1048,7 @@ window.processExcelUpload = async function(event, fallbackSystemName) {
               const _hh = (window.getShifts ? window.getShifts() : []).find((d => { const o = parseInt(d.open || '0'), c = parseInt(d.close || '0'); return d.night ? hour >= o || hour < c : hour >= o && hour < c; }));
               if (_hh) extractedShiftFromTime = _hh.id;
             }
-            const _res = smResolveEmp(empName, baseWord);
+            const _res = smResolveEmp(empName, baseWord, rawAccount);
             const realUser = _res.user;
             if (_res.how === 'fuzzy' || _res.how === 'strip1') smNoteIssue('guess', rawAccount, realUser.username, webName); else if (_res.how === 'ambiguous') smNoteIssue('ambiguous', rawAccount, (_res.cands || []).join(' / '), webName); else if (_res.how === 'none') smNoteIssue('nouser', rawAccount, empName, webName);
             let finalShift = extractedShiftFromTime;
