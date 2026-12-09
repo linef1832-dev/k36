@@ -212,7 +212,7 @@ window.exportCaseExcel = async function() {
   // ลำดับเว็บคงที่ตามที่ใช้งาน · เว็บอื่นต่อท้ายตามตัวอักษร · ไม่ระบุเว็บไว้ท้ายสุด
   const SITE_ORDER = [ 'JUN88', 'MK8', 'VV72', 'BT678', 'TH26', 'K188', 'PG688', 'JL69', 'NM9' ];
   const siteRank = x => x === 'ไม่ระบุเว็บ' ? 999 : (SITE_ORDER.indexOf(x) + 1 || 500);
-  const sites = [...new Set(src.map(siteOf))].sort((a, b) => siteRank(a) - siteRank(b) || a.localeCompare(b));
+  const sites = [...new Set([ ...SITE_ORDER, ...src.map(siteOf) ])].sort((a, b) => siteRank(a) - siteRank(b) || a.localeCompare(b)); // ทุกเว็บขึ้นเสมอ แม้วันนั้นไม่มีเคส
   const grpOf = d => typeof _caseGroup === 'function' ? _caseGroup(d) : 'other';
   const shiftOf = d => { try { return _getShift(d.sender_name, d.full_name, _shiftMap) || ''; } catch (e) { return ''; } };
   const staff = new Map();
