@@ -722,10 +722,12 @@
     let found = 0;
     try {
       (data || []).filter((r => ago[r.key])).forEach((r => {
-        let ro; try { ro = JSON.parse(r.value); } catch (e) { return; }
+        let ro; try { ro = typeof r.value === 'string' ? JSON.parse(r.value) : r.value; } catch (e) { return; }
+        if (!ro || typeof ro !== 'object') return;
         found++;
-        Object.entries(ro || {}).forEach((([team, list]) => (list || []).forEach((u => {
-          if (isPh(u)) return;
+        // ข้ามคีย์ข้อมูลประกอบ (_xxx) และค่าที่ไม่ใช่รายชื่อ — เดิม forEach บน object จะพังทั้งลูป ประวัติหายหมด
+        Object.entries(ro || {}).forEach((([team, list]) => (team.charAt(0) === '_' || !Array.isArray(list) ? [] : list).forEach((u => {
+          if (isPh(u) || !u || u.id == null) return;
           const uid = String(u.id);
           lastSeen[uid] = lastSeen[uid] || {}; counts[uid] = counts[uid] || {};
           if (lastSeen[uid][team] === undefined || ago[r.key] < lastSeen[uid][team]) lastSeen[uid][team] = ago[r.key];
@@ -749,7 +751,7 @@
     const lastSeen = {}, counts = {}, worked = {}, hist = {};
     let found = 0;
     try {
-      const days = (data || []).filter((r => ago[r.key])).map((r => { try { return { i: ago[r.key], ro: JSON.parse(r.value) }; } catch (e) { return null; } }))
+      const days = (data || []).filter((r => ago[r.key])).map((r => { try { return { i: ago[r.key], ro: typeof r.value === 'string' ? JSON.parse(r.value) : r.value }; } catch (e) { return null; } }))
         .filter((d => d && d.ro && typeof d.ro === 'object')).sort(((a, b) => a.i - b.i));   // ใหม่ → เก่า
       days.forEach((d => {
         found++;
