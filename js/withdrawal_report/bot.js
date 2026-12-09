@@ -209,7 +209,10 @@ window.exportCaseExcel = async function() {
   }));
   // ── ชีตสรุป: ยอดรวม / แยกพนักงาน (รวม + ประเภท + แต่ละเว็บ) / แยกเว็บ ──
   const siteOf = d => String(d.site || '').trim().toUpperCase() || 'ไม่ระบุเว็บ';
-  const sites = [...new Set(src.map(siteOf))].sort((a, b) => (a === 'ไม่ระบุเว็บ') - (b === 'ไม่ระบุเว็บ') || a.localeCompare(b));
+  // ลำดับเว็บคงที่ตามที่ใช้งาน · เว็บอื่นต่อท้ายตามตัวอักษร · ไม่ระบุเว็บไว้ท้ายสุด
+  const SITE_ORDER = [ 'JUN88', 'MK8', 'VV72', 'BT678', 'TH26', 'K188', 'PG688', 'JL69', 'NM9' ];
+  const siteRank = x => x === 'ไม่ระบุเว็บ' ? 999 : (SITE_ORDER.indexOf(x) + 1 || 500);
+  const sites = [...new Set(src.map(siteOf))].sort((a, b) => siteRank(a) - siteRank(b) || a.localeCompare(b));
   const grpOf = d => typeof _caseGroup === 'function' ? _caseGroup(d) : 'other';
   const shiftOf = d => { try { return _getShift(d.sender_name, d.full_name, _shiftMap) || ''; } catch (e) { return ''; } };
   const staff = new Map();
@@ -306,12 +309,12 @@ window.exportCaseExcel = async function() {
   // แยกตารางตามกะ (เช้า → กลาง → ดึก → อื่นๆ → ไม่ระบุ) · ในกะเรียงคนรับเยอะสุดขึ้นก่อน · คอลัมน์ "รวม" อยู่ขวาสุด
   const shiftRank = n => /เช้า/.test(n) ? 0 : /กลาง|บ่าย/.test(n) ? 1 : /ดึก/.test(n) ? 2 : n ? 3 : 4;
   const shiftNames = [...new Set(list.map(r => r.shift || ''))].sort((a, b) => shiftRank(a) - shiftRank(b) || a.localeCompare(b));
-  const staffHdr = [ 'ลำดับ', 'พนักงาน', 'กะ', 'หลัก', 'รอง', 'ปลดบล็อค', 'อื่นๆ', ...sites, 'รวม' ];
+  const staffHdr = [ 'ลำดับ', 'พนักงาน', 'กะ', 'หลัก', 'รอง', ...sites, 'รวม' ];
   // คนหยุด/ลา (ไม่มีเคส): ช่องตัวเลขทั้งแถวเป็นคำ 'หยุด' / 'ลา' (รวมช่องในการจัดสี)
   const rowOf = (r, i) => r.off && !r.total
-    ? [ i + 1, r.name, r.shift, r.dMain || '', r.dSub || '', r.off, ...sites.map(() => ''), '', '' ]
-      : [ i + 1, r.name + (r.off ? ` (${r.off})` : ''), r.shift, r.dMain || '', r.dSub || '', r.unb, r.oth, ...sites.map(st => r.site[st] || 0), r.total ];
-  const totOf = (label, rs) => [ '', label, '', '', '', rs.reduce((n, r) => n + r.unb, 0), rs.reduce((n, r) => n + r.oth, 0), ...sites.map(st => rs.reduce((n, r) => n + (r.site[st] || 0), 0)), rs.reduce((n, r) => n + r.total, 0) ];
+    ? [ i + 1, r.name, r.shift, r.dMain || '', r.dSub || '', r.off, ...sites.map(() => '') ]
+      : [ i + 1, r.name + (r.off ? ` (${r.off})` : ''), r.shift, r.dMain || '', r.dSub || '', ...sites.map(st => r.site[st] || 0), r.total ];
+  const totOf = (label, rs) => [ '', label, '', '', '', ...sites.map(st => rs.reduce((n, r) => n + (r.site[st] || 0), 0)), rs.reduce((n, r) => n + r.total, 0) ];
   const groups = [];
   const deptRank = d => ({ OD: 0, ODOL: 1, ODQL: 2, ODTT: 3 })[d] ?? (d ? 4 : 5);
   const deptNames = [...new Set(list.map(r => r.dept || ''))].sort((a, b) => deptRank(a) - deptRank(b) || a.localeCompare(b));
@@ -343,7 +346,7 @@ window.exportCaseExcel = async function() {
     S.push([ '', st, rs.length, rs.filter(d => grpOf(d) === 'เช็ค').length, rs.filter(d => grpOf(d) === 'ปลด').length, rs.filter(d => grpOf(d) === 'other').length, new Set(rs.map(d => d.sender_name)).size ]);
   });
   const wsSum = XLSX.utils.aoa_to_sheet(S);
-  wsSum['!cols'] = [ { wch: 6 }, { wch: 24 }, { wch: 10 }, { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 8 }, ...sites.map(() => ({ wch: 10 })), { wch: 9 } ];
+  wsSum['!cols'] = [ { wch: 6 }, { wch: 24 }, { wch: 10 }, { wch: 18 }, { wch: 18 }, ...sites.map(() => ({ wch: 10 })), { wch: 9 } ];
   wsSum['!merges'] = [ { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } } ];
   const ws = XLSX.utils.aoa_to_sheet(rows);
   if (window._xlsxStyled) _caseXlsxStyle(wsSum, ws, { S, rows, src, grpOf, nSite: sites.length, groups, grandRow, secSite, hdrSite });
@@ -375,8 +378,8 @@ function _caseXlsxStyle(wsSum, ws, o) {
   };
   const center = { alignment: { horizontal: 'center', vertical: 'center' } };
   // คอลัมน์ตารางพนักงาน: 3 ปลด · 4 อื่นๆ · 5.. เว็บ · สุดท้าย = รวม
-  const typeCols = [ [ 5, C.amber, C.amberL ], [ 6, C.slate, C.slateL ] ];
-  const firstSite = 7;
+  const typeCols = [];
+  const firstSite = 5;
   const dutyCols = [ [ 3, '0F766E', 'CCFBF1' ], [ 4, 'BE185D', 'FCE7F3' ] ]; // หลัก = เขียวอมฟ้า · รอง = ชมพู
   const lastCol = firstSite + o.nSite;
   // หัวเรื่อง
@@ -419,8 +422,8 @@ function _caseXlsxStyle(wsSum, ws, o) {
         put(wsSum, r, 2, st('F3F4F6', '6B7280', false, center));
         put(wsSum, r, 3, st('F3F4F6', '6B7280', false, center));
         put(wsSum, r, 4, st('F3F4F6', '6B7280', false, center));
-        for (let c = 5; c <= lastCol; c++) put(wsSum, r, c, st('E0E7FF', '4338CA', true, center));
-        (wsSum['!merges'] = wsSum['!merges'] || []).push({ s: { r, c: 5 }, e: { r, c: lastCol } });
+        for (let c = firstSite; c <= lastCol; c++) put(wsSum, r, c, st('E0E7FF', '4338CA', true, center));
+        (wsSum['!merges'] = wsSum['!merges'] || []).push({ s: { r, c: firstSite }, e: { r, c: lastCol } });
         continue;
       }
       const z = i % 2 ? C.zebra : null;
