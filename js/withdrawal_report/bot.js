@@ -354,7 +354,7 @@ window.exportCaseExcel = async function() {
   wsSum['!cols'] = [ { wch: 6 }, { wch: 24 }, { wch: 10 }, { wch: 18 }, { wch: 18 }, ...sites.map(() => ({ wch: 10 })), { wch: 9 } ];
   wsSum['!merges'] = [ { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } } ];
   const ws = XLSX.utils.aoa_to_sheet(rows);
-  if (window._xlsxStyled) _caseXlsxStyle(wsSum, ws, { S, rows, src, grpOf, nSite: sites.length, groups, grandRow, secSite, hdrSite });
+  if (window._xlsxStyled) _caseXlsxStyle(wsSum, ws, { S, rows, src, grpOf, nSite: sites.length, sites, groups, grandRow, secSite, hdrSite });
   ws['!cols'] = [ { wch: 5 }, { wch: 12 }, { wch: 10 }, { wch: 34 }, { wch: 12 }, { wch: 10 }, { wch: 34 }, { wch: 60 } ];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, wsSum, 'สรุป');
@@ -419,6 +419,14 @@ function _caseXlsxStyle(wsSum, ws, o) {
       const kind = (g.kind || [])[i] || 'case';
       if (kind === 'zero') {
         for (let c = 0; c <= lastCol; c++) put(wsSum, r, c, st('FECACA', 'B91C1C', true, c === 1 ? null : center));
+        // ช่องเว็บที่คนนี้ประจำ (หลัก/รอง) = สีปกติ จะเห็นง่ายว่าอยู่เว็บไหนแต่ไม่ได้รับเคส
+        const cellV = c => { const a = wsSum[XLSX.utils.encode_cell({ r, c })]; return a && a.v ? String(a.v) : ''; };
+        const mine = (c, clr) => cellV(c).split(',').map(x => x.trim().toUpperCase()).filter(Boolean).forEach(w => {
+          const k = (o.sites || []).indexOf(w);
+          if (k >= 0) put(wsSum, r, firstSite + k, st('FFFFFF', clr, true, center));
+        });
+        mine(4, 'BE185D');
+        mine(3, '0F766E');
         continue;
       }
       if (kind === 'off') {
