@@ -272,7 +272,7 @@ window.exportCaseExcel = async function() {
       });
       staff.forEach(r => {
         const d = dutyOf.get(String(r.name).trim().toLowerCase());
-        if (d) r.duty = [ d.main.length ? 'หลัก ' + d.main.join(', ') : '', d.sub.length ? 'รอง ' + d.sub.join(', ') : '' ].filter(Boolean).join(' · ');
+        if (d) { r.dMain = d.main.map(x => String(x).toUpperCase()).join(', '); r.dSub = d.sub.map(x => String(x).toUpperCase()).join(', '); }
       });
     } catch (e) { console.warn('case duty:', e); }
   }
@@ -293,12 +293,12 @@ window.exportCaseExcel = async function() {
   // แยกตารางตามกะ (เช้า → กลาง → ดึก → อื่นๆ → ไม่ระบุ) · ในกะเรียงคนรับเยอะสุดขึ้นก่อน · คอลัมน์ "รวม" อยู่ขวาสุด
   const shiftRank = n => /เช้า/.test(n) ? 0 : /กลาง|บ่าย/.test(n) ? 1 : /ดึก/.test(n) ? 2 : n ? 3 : 4;
   const shiftNames = [...new Set(list.map(r => r.shift || ''))].sort((a, b) => shiftRank(a) - shiftRank(b) || a.localeCompare(b));
-  const staffHdr = [ 'ลำดับ', 'พนักงาน', 'กะ', 'หน้าที่ (หลัก / รอง)', 'ปลดบล็อค', 'อื่นๆ', ...sites, 'รวม' ];
+  const staffHdr = [ 'ลำดับ', 'พนักงาน', 'กะ', 'หลัก', 'รอง', 'ปลดบล็อค', 'อื่นๆ', ...sites, 'รวม' ];
   // คนหยุด/ลา (ไม่มีเคส): ช่องตัวเลขทั้งแถวเป็นคำ 'หยุด' / 'ลา' (รวมช่องในการจัดสี)
   const rowOf = (r, i) => r.off && !r.total
-    ? [ i + 1, r.name, r.shift, r.duty || '', r.off, ...sites.map(() => ''), '', '' ]
-      : [ i + 1, r.name + (r.off ? ` (${r.off})` : ''), r.shift, r.duty || '', r.unb, r.oth, ...sites.map(st => r.site[st] || 0), r.total ];
-  const totOf = (label, rs) => [ '', label, '', '', rs.reduce((n, r) => n + r.unb, 0), rs.reduce((n, r) => n + r.oth, 0), ...sites.map(st => rs.reduce((n, r) => n + (r.site[st] || 0), 0)), rs.reduce((n, r) => n + r.total, 0) ];
+    ? [ i + 1, r.name, r.shift, r.dMain || '', r.dSub || '', r.off, ...sites.map(() => ''), '', '' ]
+      : [ i + 1, r.name + (r.off ? ` (${r.off})` : ''), r.shift, r.dMain || '', r.dSub || '', r.unb, r.oth, ...sites.map(st => r.site[st] || 0), r.total ];
+  const totOf = (label, rs) => [ '', label, '', '', '', rs.reduce((n, r) => n + r.unb, 0), rs.reduce((n, r) => n + r.oth, 0), ...sites.map(st => rs.reduce((n, r) => n + (r.site[st] || 0), 0)), rs.reduce((n, r) => n + r.total, 0) ];
   const groups = [];
   shiftNames.forEach(sh => {
     const rs = list.filter(r => (r.shift || '') === sh);
@@ -327,7 +327,7 @@ window.exportCaseExcel = async function() {
     S.push([ '', st, rs.length, rs.filter(d => grpOf(d) === 'เช็ค').length, rs.filter(d => grpOf(d) === 'ปลด').length, rs.filter(d => grpOf(d) === 'other').length, new Set(rs.map(d => d.sender_name)).size ]);
   });
   const wsSum = XLSX.utils.aoa_to_sheet(S);
-  wsSum['!cols'] = [ { wch: 6 }, { wch: 24 }, { wch: 10 }, { wch: 26 }, { wch: 10 }, { wch: 8 }, ...sites.map(() => ({ wch: 10 })), { wch: 9 } ];
+  wsSum['!cols'] = [ { wch: 6 }, { wch: 24 }, { wch: 10 }, { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 8 }, ...sites.map(() => ({ wch: 10 })), { wch: 9 } ];
   wsSum['!merges'] = [ { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } } ];
   const ws = XLSX.utils.aoa_to_sheet(rows);
   if (window._xlsxStyled) _caseXlsxStyle(wsSum, ws, { S, rows, src, grpOf, nSite: sites.length, groups, grandRow, secSite, hdrSite });
@@ -359,8 +359,9 @@ function _caseXlsxStyle(wsSum, ws, o) {
   };
   const center = { alignment: { horizontal: 'center', vertical: 'center' } };
   // คอลัมน์ตารางพนักงาน: 3 ปลด · 4 อื่นๆ · 5.. เว็บ · สุดท้าย = รวม
-  const typeCols = [ [ 4, C.amber, C.amberL ], [ 5, C.slate, C.slateL ] ];
-  const firstSite = 6;
+  const typeCols = [ [ 5, C.amber, C.amberL ], [ 6, C.slate, C.slateL ] ];
+  const firstSite = 7;
+  const dutyCols = [ [ 3, '0F766E', 'CCFBF1' ], [ 4, 'BE185D', 'FCE7F3' ] ]; // หลัก = เขียวอมฟ้า · รอง = ชมพู
   const lastCol = firstSite + o.nSite;
   // หัวเรื่อง
   put(wsSum, 0, 0, st(C.purple, 'FFFFFF', true, { font: { name: 'Tahoma', sz: 14, bold: true, color: { rgb: 'FFFFFF' } } }));
@@ -385,6 +386,7 @@ function _caseXlsxStyle(wsSum, ws, o) {
       typeCols.forEach(([ cc, dk ]) => { if (c === cc) fill = dk; });
       if (c >= firstSite && c < lastCol) fill = C.blue;
       if (c === lastCol) fill = C.purple;
+      dutyCols.forEach(([ cc, dk ]) => { if (c === cc) fill = dk; });
       put(wsSum, g.hdr, c, st(fill, 'FFFFFF', true, center));
     }
     // แถวพนักงาน · อันดับ 1–3 ของกะ = ทอง/เงิน/ทองแดง · ไม่ได้รับเคส = แดงทั้งแถว · หยุด/ลา = ช่องรวมเป็นคำ
@@ -392,16 +394,17 @@ function _caseXlsxStyle(wsSum, ws, o) {
       const i = r - g.hdr - 1;
       const kind = (g.kind || [])[i] || 'case';
       if (kind === 'zero') {
-        for (let c = 0; c <= lastCol; c++) put(wsSum, r, c, st('FECACA', 'B91C1C', true, c === 1 || c === 3 ? null : center));
+        for (let c = 0; c <= lastCol; c++) put(wsSum, r, c, st('FECACA', 'B91C1C', true, c === 1 ? null : center));
         continue;
       }
       if (kind === 'off') {
         put(wsSum, r, 0, st('F3F4F6', '6B7280', false, center));
         put(wsSum, r, 1, st('F3F4F6', '6B7280', true));
         put(wsSum, r, 2, st('F3F4F6', '6B7280', false, center));
-        put(wsSum, r, 3, st('F3F4F6', '6B7280', false));
-        for (let c = 4; c <= lastCol; c++) put(wsSum, r, c, st('E0E7FF', '4338CA', true, center));
-        (wsSum['!merges'] = wsSum['!merges'] || []).push({ s: { r, c: 4 }, e: { r, c: lastCol } });
+        put(wsSum, r, 3, st('F3F4F6', '6B7280', false, center));
+        put(wsSum, r, 4, st('F3F4F6', '6B7280', false, center));
+        for (let c = 5; c <= lastCol; c++) put(wsSum, r, c, st('E0E7FF', '4338CA', true, center));
+        (wsSum['!merges'] = wsSum['!merges'] || []).push({ s: { r, c: 5 }, e: { r, c: lastCol } });
         continue;
       }
       const z = i % 2 ? C.zebra : null;
@@ -409,7 +412,7 @@ function _caseXlsxStyle(wsSum, ws, o) {
       put(wsSum, r, 0, st(medal || z, '111827', !!medal, center));
       put(wsSum, r, 1, st(z, '111827', true));
       put(wsSum, r, 2, st(z, '374151', false, center));
-      put(wsSum, r, 3, st(z, '0F766E', true));
+      dutyCols.forEach(([ c, dk, lt ]) => { const a = wsSum[XLSX.utils.encode_cell({ r, c })]; put(wsSum, r, c, (a && a.v) ? st(lt, dk, true, center) : st(z, '9CA3AF', false, center)); });
       typeCols.forEach(([ c, dk, lt ]) => {
         const a = wsSum[XLSX.utils.encode_cell({ r, c })];
         put(wsSum, r, c, (a && a.v) ? st(lt, dk, true, center) : st(z, '9CA3AF', false, center));
