@@ -525,7 +525,32 @@
     if (typeof window.dutyMultiSupKey === 'function') keys.push(window.dutyMultiSupKey(S.dept, S.date, S.shift));
     return keys;
   }
+  // ประวัติ 30 วันของ "กะอื่น" ในแผนกเดียวกัน — ใช้คิดเว้นซ้ำเว็บข้ามกะ
+  // (เมื่อวานทำ Jun88 กะดึก วันนี้ย้ายมากะเช้า ก็ยังนับว่าเพิ่งทำ Jun88)
+  function xShiftKeys() {
+    const keys = [];
+    SHIFTS.forEach((sh => { if (sh === S.shift) return; for (let i = 1; i <= 30; i++) keys.push(`duty_roster_${S.dept}_${addDays(S.date, -i)}_${sh}`); }));
+    return keys;
+  }
+  async function fetchXShift() {
+    const keys = xShiftKeys();
+    if (!keys.length) return [];
+    const parts = [];
+    for (let i = 0; i < keys.length; i += 30) parts.push(keys.slice(i, i + 30));
+    try {
+      const res = await Promise.all(parts.map((k => appDB.from('settings').select('key, value').in('key', k))));
+      return res.flatMap((r => (r && r.data) || []));
+    } catch (e) { console.warn('[roster] xshift', e); return []; }
+  }
+  // คีย์ตารางย้อนหลัง → ห่างกี่วัน (ทุกกะของแผนกนี้)
+  function rotAgoMap(lookback) {
+    const ago = {};
+    const shifts = SHIFTS.includes(S.shift) ? SHIFTS : SHIFTS.concat([ S.shift ]);
+    for (let i = 1; i <= lookback; i++) shifts.forEach((sh => { ago[`duty_roster_${S.dept}_${addDays(S.date, -i)}_${sh}`] = i; }));
+    return ago;
+  }
   async function fetchAll() {
+    const xsP = fetchXShift();
     const dayStart = `${S.date}T00:00:00+07:00`, dayEnd = `${S.date}T23:59:59+07:00`;
     const [lv, tk, sc, st] = await Promise.all([
       appDB.from('leave_requests').select('user_id, reason, user_name, leave_date').eq('leave_date', S.date),
@@ -536,12 +561,12 @@
     if (lv.error) throw lv.error;
     if (tk.error) throw tk.error;
     if (st.error) throw st.error;
-    return { lv: lv.data || [], tk: tk.data || [], sc: sc.data || [], rows: st.data || [] };
+    return { lv: lv.data || [], tk: tk.data || [], sc: sc.data || [], rows: st.data || [], xs: await xsP };
   }
   function applyAll(raw) {
     applyPool(raw);
     applySettings(raw.rows);
-    applyRotation(raw.rows);
+    applyRotation(raw.rows.concat(raw.xs || []));
     if (typeof window.rsImpApply === 'function') window.rsImpApply(raw.rows);
     if (typeof window.rsSupApply === 'function') window.rsSupApply(raw.rows);
   }
@@ -682,7 +707,7 @@
   }
 
   // แผนกที่นับเว้นซ้ำเป็น "วันทำงาน" + ตั้งเว้นซ้ำแยกรายเว็บได้ (แผนกอื่นใช้แบบเดิม: วันตามปฏิทิน ค่าเดียวทุกเว็บ)
-  const WORKDAY_DEPTS = [ 'AM' ];
+  const WORKDAY_DEPTS = [ 'AM', 'OD' ];
   const workdayMode = dept => WORKDAY_DEPTS.includes(dept || S.dept);
 
   function applyRotation(data) {
@@ -692,8 +717,7 @@
   // แบบเดิม (วันตามปฏิทิน) — ใช้กับทุกแผนกที่ไม่อยู่ใน WORKDAY_DEPTS
   function applyRotationCalendar(data) {
     const lookback = Math.min(30, Math.max(10, teams().length + 4, S.gap + 2));
-    const ago = {};
-    for (let i = 1; i <= lookback; i++) ago[`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`] = i;
+    const ago = rotAgoMap(lookback);   // ทุกกะ ไม่ใช่แค่กะที่เปิดอยู่
     const lastSeen = {}, counts = {};
     let found = 0;
     try {
@@ -720,9 +744,8 @@
   // วันหยุด/ลา/วันที่ไม่มีชื่อในตาราง ไม่นับ → กลับมาจากหยุดแล้วยังติดเว้นซ้ำต่อจากเดิม ไม่ได้เว็บเดิมทันที
   // lastSeen[uid][เว็บ] = 1 คือรอบทำงานล่าสุดของเขา, 2 = รอบก่อนนั้น ...
   function applyRotationWorkday(data) {
-    const lookback = 30;   // settingsKeysNow โหลดย้อนหลัง 30 วันไว้แล้ว
-    const ago = {};
-    for (let i = 1; i <= lookback; i++) ago[`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`] = i;
+    const lookback = 30;   // settingsKeysNow + fetchXShift โหลดย้อนหลัง 30 วัน (ทุกกะ) ไว้แล้ว
+    const ago = rotAgoMap(lookback);
     const lastSeen = {}, counts = {}, worked = {}, hist = {};
     let found = 0;
     try {
@@ -761,9 +784,9 @@
   }
   async function loadRotation() {
     const hit = S.cache && S.cache[rosterKey()];
-    if (hit) return applyRotation(hit.raw.rows);
-    const { data } = await appDB.from('settings').select('key, value').in('key', settingsKeysNow());
-    applyRotation(data || []);
+    if (hit) return applyRotation(hit.raw.rows.concat(hit.raw.xs || []));
+    const [ { data }, xs ] = await Promise.all([ appDB.from('settings').select('key, value').in('key', settingsKeysNow()), fetchXShift() ]);
+    applyRotation((data || []).concat(xs));
   }
   const daysAgo = (uid, team) => {
     const m = S.rotation && S.rotation.lastSeen[String(uid)];
