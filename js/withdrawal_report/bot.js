@@ -223,13 +223,23 @@ window.exportCaseExcel = async function() {
     const st = siteOf(d);
     r.site[st] = (r.site[st] || 0) + 1;
   });
-  // ── รายชื่อทุกคนในกะ (แผนก OD / ODOL / ODTT) + วันหยุด/วันลา ของวันที่ดูอยู่ ──
+  // ── รายชื่อทุกคนในกะ (แผนก OD / ODQL / ODTT) + วันหยุด/วันลา ของวันที่ดูอยู่ ──
   // ใส่เฉพาะตอนไม่ได้กรองเว็บ/ประเภท (กรองอยู่ = แสดงเฉพาะคนที่มีเคสตามเดิม)
   const noSubFilter = (typeof _caseSite === 'undefined' || !_caseSite || _caseSite === 'ALL') && (typeof _caseType === 'undefined' || !_caseType || _caseType === 'ALL');
+  // แผนกของแต่ละคน (จากข้อมูลพนักงาน · ไม่เจอ = ใช้คำนำหน้าชื่อเทเลแกรม) → แยกตาราง OD / ODQL / ODTT
+  const OD = new Set([ 'OD', 'ODOL', 'ODQL', 'ODTT' ]);
+  const deptOfU = u => window.normDept ? window.normDept(u.department) : String(u.department || '').toUpperCase();
+  let allUsers = [];
+  try { allUsers = (await window.getUsersCached()) || []; } catch (e) {}
+  const userByName = new Map(allUsers.filter(u => u && u.username).map(u => [ String(u.username).trim().toLowerCase(), u ]));
+  staff.forEach(r => {
+    const u = userByName.get(String(r.name).trim().toLowerCase());
+    const pre = String(r.full || '').split('-')[0].trim().toUpperCase();
+    r.dept = u ? deptOfU(u) : (OD.has(pre) ? pre : '');
+  });
   if (noSubFilter && _caseDate) {
     try {
-      const OD = new Set([ 'OD', 'ODOL', 'ODTT' ]);
-      const users = (await window.getUsersCached() || []).filter(u => u && u.username && OD.has(window.normDept ? window.normDept(u.department) : String(u.department || '').toUpperCase()));
+      const users = allUsers.filter(u => u && u.username && OD.has(deptOfU(u)));
       const { data: lv } = await appDB.from('leave_requests').select('user_id, user_name, reason, status').eq('leave_date', _caseDate);
       const LEAVE_TXT = { X: 'หยุด', TX: 'หยุด', KL: 'ลา', PN: 'ลาพักร้อน', X4: 'ลาครึ่งวัน', KP: 'ขาดงาน' };
       const offOf = new Map();
@@ -247,7 +257,7 @@ window.exportCaseExcel = async function() {
         const off = offOf.get(String(u.id)) || '';
         const r = byName.get(key);
         if (r) { if (off) r.off = off; return; }
-        const nr = { name: u.username, full: u.username, shift: sh, total: 0, chk: 0, unb: 0, oth: 0, site: {}, off };
+        const nr = { name: u.username, full: u.username, shift: sh, dept: deptOfU(u), total: 0, chk: 0, unb: 0, oth: 0, site: {}, off };
         staff.set('__u' + u.id, nr);
         byName.set(key, nr);
       });
@@ -259,11 +269,12 @@ window.exportCaseExcel = async function() {
       const { data: dr } = await appDB.from('settings').select('key, value').like('key', `duty_roster_%_${_caseDate}_%`);
       const dutyOf = new Map();
       (dr || []).forEach(row => {
+        const kDept = String(row.key).slice('duty_roster_'.length).split('_')[0].toUpperCase();
         let roster = {};
         try { roster = typeof row.value === 'string' ? JSON.parse(row.value || '{}') : (row.value || {}); } catch (e) {}
         for (const team in roster) (Array.isArray(roster[team]) ? roster[team] : []).forEach(u => {
           if (!u || !u.username) return;
-          const k = String(u.username).trim().toLowerCase();
+          const k = kDept + '|' + String(u.username).trim().toLowerCase();
           const d = dutyOf.get(k) || { main: [], sub: [] };
           if (!d.main.includes(team)) d.main.push(team);
           if (u.secondary_team && !d.sub.includes(u.secondary_team)) d.sub.push(u.secondary_team);
@@ -271,7 +282,9 @@ window.exportCaseExcel = async function() {
         });
       });
       staff.forEach(r => {
-        const d = dutyOf.get(String(r.name).trim().toLowerCase());
+        // ใช้ตารางจัดหน้าที่ของแผนกตัวเองก่อน (คนเดียวกันไม่ปนข้ามแผนก)
+        const nm = String(r.name).trim().toLowerCase();
+        const d = dutyOf.get((r.dept || '') + '|' + nm) || [...dutyOf.entries()].find(([ k ]) => k.endsWith('|' + nm))?.[1];
         if (d) { r.dMain = d.main.map(x => String(x).toUpperCase()).join(', '); r.dSub = d.sub.map(x => String(x).toUpperCase()).join(', '); }
       });
     } catch (e) { console.warn('case duty:', e); }
@@ -300,9 +313,12 @@ window.exportCaseExcel = async function() {
       : [ i + 1, r.name + (r.off ? ` (${r.off})` : ''), r.shift, r.dMain || '', r.dSub || '', r.unb, r.oth, ...sites.map(st => r.site[st] || 0), r.total ];
   const totOf = (label, rs) => [ '', label, '', '', '', rs.reduce((n, r) => n + r.unb, 0), rs.reduce((n, r) => n + r.oth, 0), ...sites.map(st => rs.reduce((n, r) => n + (r.site[st] || 0), 0)), rs.reduce((n, r) => n + r.total, 0) ];
   const groups = [];
-  shiftNames.forEach(sh => {
-    const rs = list.filter(r => (r.shift || '') === sh);
-    const label = sh ? (/^กะ/.test(sh) ? sh : 'กะ' + sh) : 'ไม่ระบุกะ';
+  const deptRank = d => ({ OD: 0, ODOL: 1, ODQL: 2, ODTT: 3 })[d] ?? (d ? 4 : 5);
+  const deptNames = [...new Set(list.map(r => r.dept || ''))].sort((a, b) => deptRank(a) - deptRank(b) || a.localeCompare(b));
+  deptNames.forEach(dp => shiftNames.forEach(sh => {
+    const rs = list.filter(r => (r.shift || '') === sh && (r.dept || '') === dp);
+    if (!rs.length) return;
+    const label = (dp || 'ไม่ระบุแผนก') + ' ' + (sh ? (/^กะ/.test(sh) ? sh : 'กะ' + sh) : 'ไม่ระบุกะ');
     const g = { sec: S.length, name: sh };
     const nOff = rs.filter(r => r.off && !r.total).length;
     S.push([ `รับเคสเทเลแกรม ${label} — ${rs.length} คน · ${rs.reduce((n, r) => n + r.total, 0)} เคส` + (nOff ? ` · หยุด/ลา ${nOff} คน` : '') ]);
@@ -311,10 +327,10 @@ window.exportCaseExcel = async function() {
     g.kind = [];
     rs.forEach((r, i) => { g.kind.push(r.total ? 'case' : r.off ? 'off' : 'zero'); S.push(rowOf(r, i)); });
     g.tot = S.length;
-    S.push(totOf(`รวม${label}`, rs));
+    S.push(totOf(`รวม ${label}`, rs));
     S.push([]);
     groups.push(g);
-  });
+  }));
   const grandRow = S.length;
   S.push(totOf('รวมทุกกะ', list));
   S.push([]);
