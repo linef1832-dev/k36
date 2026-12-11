@@ -1,16 +1,3 @@
-window._leWinOn = window._leWinOn || function(key, target, type, fn, opts) {
-  window._leWinHandlers = window._leWinHandlers || {};
-  const id = key + '|' + type;
-  const old = window._leWinHandlers[id];
-  if (old) old.target.removeEventListener(type, old.fn, old.opts);
-  target.addEventListener(type, fn, opts);
-  window._leWinHandlers[id] = {
-    target: target,
-    fn: fn,
-    opts: opts
-  };
-};
-
 window.leAddText = function() {
   const s = window.leState;
   if (!s.baseImage) return Swal.fire('!', 'กรุณาเลือกรูปก่อน', 'warning');
@@ -67,60 +54,6 @@ function leRenderAllTextOverlays() {
   leRenderAllStickers();
 }
 
-function leSetupTextDragging() {
-  const container = document.getElementById('leTextOverlayContainer');
-  if (!container || container._setup) return;
-  container._setup = true;
-  let dragId = null, dragStart = null, startPos = null;
-  const onDown = e => {
-    const t = e.target.closest('.le-text-overlay');
-    if (!t) return;
-    dragId = t.dataset.id;
-    window.leState.selectedTextId = dragId;
-    const obj = window.leState.textObjects.find((o => o.id === dragId));
-    if (!obj) return;
-    const cx = e.touches ? e.touches[0].clientX : e.clientX;
-    const cy = e.touches ? e.touches[0].clientY : e.clientY;
-    dragStart = {
-      x: cx,
-      y: cy
-    };
-    startPos = {
-      x: obj.x,
-      y: obj.y
-    };
-    leRenderAllTextOverlays();
-    leUpdateTextList();
-    e.preventDefault();
-    e.stopPropagation();
-  };
-  const onMove = e => {
-    if (!dragId) return;
-    const cx = e.touches ? e.touches[0].clientX : e.clientX;
-    const cy = e.touches ? e.touches[0].clientY : e.clientY;
-    const scale = leTotalScale();
-    const obj = window.leState.textObjects.find((o => o.id === dragId));
-    if (!obj) return;
-    obj.x = startPos.x + (cx - dragStart.x) / scale;
-    obj.y = startPos.y + (cy - dragStart.y) / scale;
-    leRenderAllTextOverlays();
-    e.preventDefault();
-  };
-  const onUp = () => {
-    dragId = null;
-  };
-  container.addEventListener('mousedown', onDown);
-  window._leWinOn('text', window, 'mousemove', onMove);
-  window._leWinOn('text', window, 'mouseup', onUp);
-  container.addEventListener('touchstart', onDown, {
-    passive: false
-  });
-  window._leWinOn('text', window, 'touchmove', onMove, {
-    passive: false
-  });
-  window._leWinOn('text', window, 'touchend', onUp);
-}
-
 function leUpdateTextList() {
   const wrap = document.getElementById('leTextList');
   const list = document.getElementById('leTextItems');
@@ -132,7 +65,7 @@ function leUpdateTextList() {
     } else {
       wrap.classList.remove('hidden');
       if (count) count.innerText = items.length;
-      list.innerHTML = items.map((o => `\n                <div class="flex items-center gap-1 bg-cyan-950/30 border border-cyan-900/40 rounded p-1.5 hover:bg-cyan-950/50 transition">\n                    <span class="material-icons text-xs text-cyan-400">text_fields</span>\n                    <span class="flex-1 text-[11px] text-cyan-200 truncate">${o.text}</span>\n                    <button onclick="leDeleteText('${o.id}')" class="text-rose-400 hover:bg-rose-500/20 p-0.5 rounded">\n                        <span class="material-icons text-xs">close</span>\n                    </button>\n                </div>\n            `)).join('');
+      list.innerHTML = items.map((o => `\n                <div class="flex items-center gap-1 bg-cyan-950/30 border border-cyan-900/40 rounded p-1.5 hover:bg-cyan-950/50 transition">\n                    <span class="material-icons text-xs text-cyan-400">text_fields</span>\n                    <span class="flex-1 text-[11px] text-cyan-200 truncate">${leEsc(o.text)}</span>\n                    <button onclick="leDeleteText('${o.id}')" class="text-rose-400 hover:bg-rose-500/20 p-0.5 rounded">\n                        <span class="material-icons text-xs">close</span>\n                    </button>\n                </div>\n            `)).join('');
     }
   }
   if (typeof leLayerRefresh === 'function') leLayerRefresh();
@@ -171,13 +104,16 @@ function leGetFilterCss() {
   return `brightness(${b}%) contrast(${c}%) saturate(${s}%) hue-rotate(${h}deg) blur(${bl}px)`;
 }
 
+// ปรับสี = พรีวิวด้วย CSS บนตัว canvas เท่านั้น ไม่แตะพิกเซล
+// (เดิมวาดรูปต้นฉบับทับใหม่ทุกครั้งที่เลื่อน → ที่ลบโลโก้/วาด/ลายน้ำไว้หายหมด และตอนดาวน์โหลดใส่ฟิลเตอร์ซ้ำ 2 รอบ)
 window.leApplyFilters = function() {
   const s = window.leState;
-  if (!s.baseImage) return;
-  s.ctx.filter = leGetFilterCss();
-  s.ctx.clearRect(0, 0, s.canvas.width, s.canvas.height);
-  s.ctx.drawImage(s.baseImage, 0, 0);
-  s.ctx.filter = 'none';
+  if (!s.canvas) return;
+  const css = leGetFilterCss();
+  const bl = parseFloat(document.getElementById('leBlur')?.value || 0) || 0;
+  // blur ของ CSS เป็นพิกเซลหน้าจอ → คูณซูมให้ตรงกับที่ได้ในไฟล์
+  const prev = css.replace(/blur\([^)]*\)/, `blur(${bl * leTotalScale()}px)`);
+  s.canvas.style.filter = css === 'brightness(100%) contrast(100%) saturate(100%) hue-rotate(0deg) blur(0px)' ? '' : prev;
 };
 
 window.leResetFilters = function(apply = true) {
@@ -271,27 +207,22 @@ window.leCommitFilters = function() {
   const s = window.leState;
   if (!s.baseImage) return;
   leSaveHistory();
+  // ใส่ฟิลเตอร์ลงพิกเซลจริงครั้งเดียว แล้วรีเซ็ตแถบ (กันใส่ซ้ำ)
   const tmp = document.createElement('canvas');
   tmp.width = s.canvas.width;
   tmp.height = s.canvas.height;
   const tctx = tmp.getContext('2d');
   tctx.filter = leGetFilterCss();
   tctx.drawImage(s.canvas, 0, 0);
-  const newImg = new Image;
-  newImg.onload = () => {
-    s.baseImage = newImg;
-    s.ctx.clearRect(0, 0, s.canvas.width, s.canvas.height);
-    s.ctx.drawImage(newImg, 0, 0);
-    leResetFilters(false);
-    leApplyFilters();
-    Swal.fire({
-      icon: 'success',
-      title: 'บันทึกการปรับสีแล้ว',
-      timer: 1e3,
-      showConfirmButton: false
-    });
-  };
-  newImg.src = tmp.toDataURL('image/png');
+  s.ctx.clearRect(0, 0, s.canvas.width, s.canvas.height);
+  s.ctx.drawImage(tmp, 0, 0);
+  leResetFilters(true);
+  Swal.fire({
+    icon: 'success',
+    title: 'บันทึกการปรับสีแล้ว',
+    timer: 1e3,
+    showConfirmButton: false
+  });
 };
 
 window.leRotate = function(degrees) {
@@ -307,12 +238,14 @@ window.leRotate = function(degrees) {
   tctx.translate(newW / 2, newH / 2);
   tctx.rotate(degrees * Math.PI / 180);
   tctx.drawImage(s.canvas, -oldW / 2, -oldH / 2);
+  const rad = degrees * Math.PI / 180, cos = Math.cos(rad), sin = Math.sin(rad);
   const newImg = new Image;
   newImg.onload = () => {
     s.baseImage = newImg;
     s.canvas.width = newW;
     s.canvas.height = newH;
     s.ctx.drawImage(newImg, 0, 0);
+    leMapOverlays(((x, y) => { const dx = x - oldW / 2, dy = y - oldH / 2; return [ dx * cos - dy * sin + newW / 2, dx * sin + dy * cos + newH / 2 ]; }));
     leFitScreen();
   };
   newImg.src = tmp.toDataURL('image/png');
@@ -334,11 +267,13 @@ window.leFlipImage = function(dir) {
     tctx.scale(1, -1);
   }
   tctx.drawImage(s.canvas, 0, 0);
+  const W = s.canvas.width, H = s.canvas.height;
   const newImg = new Image;
   newImg.onload = () => {
     s.baseImage = newImg;
     s.ctx.clearRect(0, 0, s.canvas.width, s.canvas.height);
     s.ctx.drawImage(newImg, 0, 0);
+    leMapOverlays(((x, y) => dir === 'h' ? [ W - x, y ] : [ x, H - y ]));
   };
   newImg.src = tmp.toDataURL('image/png');
 };
@@ -435,12 +370,14 @@ window.leApplyCrop = function() {
   tmp.height = Math.round(s.cropBox.h);
   const tctx = tmp.getContext('2d');
   tctx.drawImage(s.canvas, -s.cropBox.x, -s.cropBox.y);
+  const ox = s.cropBox.x, oy = s.cropBox.y;
   const newImg = new Image;
   newImg.onload = () => {
     s.baseImage = newImg;
     s.canvas.width = tmp.width;
     s.canvas.height = tmp.height;
     s.ctx.drawImage(newImg, 0, 0);
+    leMapOverlays(((x, y) => [ x - ox, y - oy ]));
     leFitScreen();
     leCancelCrop();
     Swal.fire({
@@ -548,15 +485,19 @@ window.leResetAll = async function() {
   });
   if (!ok.isConfirmed) return;
   const s = window.leState;
+  if (s.origImage) s.baseImage = s.origImage;   // กลับรูปที่เปิดมาจริง (เดิมกลับแค่รูปที่หมุน/ครอบล่าสุด)
   if (s.baseImage) {
     s.history = [];
     leRenderBase();
+    leFitScreen();
   }
+  if (s.cropMode) leCancelCrop();
+  if (s.drawMode) leToggleDrawMode();
   leRemoveLogo();
   leClearPendingLogo();
   leClearAllText();
   leClearAllStickers();
-  leResetFilters(false);
+  leResetFilters(true);
   s.selBox = null;
 };
 

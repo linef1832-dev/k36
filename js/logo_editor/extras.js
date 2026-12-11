@@ -1,16 +1,3 @@
-window._leWinOn = window._leWinOn || function(key, target, type, fn, opts) {
-  window._leWinHandlers = window._leWinHandlers || {};
-  const id = key + '|' + type;
-  const old = window._leWinHandlers[id];
-  if (old) old.target.removeEventListener(type, old.fn, old.opts);
-  target.addEventListener(type, fn, opts);
-  window._leWinHandlers[id] = {
-    target: target,
-    fn: fn,
-    opts: opts
-  };
-};
-
 const LE_EMOJI_CATEGORIES = {
   general: [ '🎉', '🎊', '🔥', '💯', '⭐', '✨', '💫', '⚡', '💥', '🎁', '🎯', '🎪', '🎨', '🎭', '🎬', '🎮', '🏆', '🏅', '🥇', '🏵️', '🎀', '🎈', '🎂', '💝' ],
   promo: [ '🆕', '🆓', '💎', '👑', '🏷️', '🛍️', '🛒', '💸', '💵', '💴', '💷', '💶', '🤑', '💲', '🎟️', '🎫', '🆙', '🔝', '📢', '📣', '📯', '🔔', '🚨', '⚠️' ],
@@ -123,6 +110,7 @@ function leSetupStickerDragging() {
       obj = window.leState.textObjects.find((o => o.id === dragId));
       window.leState.selectedTextId = dragId;
     }
+    window.leState._lastSel = dragType;   // ปุ่ม Delete ลบตัวที่เลือกล่าสุด
     if (!obj) return;
     const cx = e.touches ? e.touches[0].clientX : e.clientX;
     const cy = e.touches ? e.touches[0].clientY : e.clientY;
@@ -205,6 +193,7 @@ window.leApplyResize = function() {
     return Swal.fire('!', 'ขนาดใหญ่เกินไป (max 8000px)', 'warning');
   }
   leSaveHistory();
+  const k = newW / s.canvas.width;
   const smooth = document.getElementById('leSmoothResize')?.checked !== false;
   const tmp = document.createElement('canvas');
   tmp.width = newW;
@@ -219,6 +208,7 @@ window.leApplyResize = function() {
     s.canvas.width = newW;
     s.canvas.height = newH;
     s.ctx.drawImage(newImg, 0, 0);
+    leMapOverlays(((x, y) => [ x * k, y * k ]), k);   // ข้อความ/สติกเกอร์/โลโก้ย่อขยายตามรูป
     leFitScreen();
     leUpdateResizeInfo();
     Swal.fire({
@@ -292,7 +282,7 @@ window.leLayerRefresh = function() {
   container.innerHTML = layers.slice().reverse().map((l => {
     const visIcon = l.visible ? 'visibility' : 'visibility_off';
     const visClass = l.visible ? 'text-emerald-400' : 'text-slate-500';
-    return `\n        <div class="bg-slate-800/50 hover:bg-slate-800/80 border border-white/10 rounded-lg p-2 flex items-center gap-2 transition">\n            <span class="material-icons ${l.iconColor} text-base">${l.icon}</span>\n            <div class="flex-1 min-w-0">\n                <div class="text-[11px] font-bold text-white truncate">${l.name}</div>\n                <div class="text-[9px] text-slate-400">${l.type}${l.locked ? ' • locked' : ''}</div>\n            </div>\n            <div class="flex gap-0.5">\n                <button onclick="leLayerToggleVisibility('${l.id}', '${l.type}')" class="${visClass} hover:bg-white/10 p-1 rounded"><span class="material-icons text-sm">${visIcon}</span></button>\n                ${!l.locked ? `\n                    <button onclick="leLayerMoveUp('${l.id}', '${l.type}')" class="text-slate-400 hover:bg-white/10 p-1 rounded"><span class="material-icons text-sm">arrow_upward</span></button>\n                    <button onclick="leLayerMoveDown('${l.id}', '${l.type}')" class="text-slate-400 hover:bg-white/10 p-1 rounded"><span class="material-icons text-sm">arrow_downward</span></button>\n                    <button onclick="leLayerDuplicate('${l.id}', '${l.type}')" class="text-blue-400 hover:bg-blue-500/20 p-1 rounded"><span class="material-icons text-sm">content_copy</span></button>\n                    <button onclick="leLayerDelete('${l.id}', '${l.type}')" class="text-rose-400 hover:bg-rose-500/20 p-1 rounded"><span class="material-icons text-sm">delete</span></button>\n                ` : `<span class="text-slate-600 p-1"><span class="material-icons text-sm">lock</span></span>`}\n            </div>\n        </div>`;
+    return `\n        <div class="bg-slate-800/50 hover:bg-slate-800/80 border border-white/10 rounded-lg p-2 flex items-center gap-2 transition">\n            <span class="material-icons ${l.iconColor} text-base">${l.icon}</span>\n            <div class="flex-1 min-w-0">\n                <div class="text-[11px] font-bold text-white truncate">${leEsc(l.name)}</div>\n                <div class="text-[9px] text-slate-400">${l.type}${l.locked ? ' • locked' : ''}</div>\n            </div>\n            <div class="flex gap-0.5">\n                <button onclick="leLayerToggleVisibility('${l.id}', '${l.type}')" class="${visClass} hover:bg-white/10 p-1 rounded"><span class="material-icons text-sm">${visIcon}</span></button>\n                ${!l.locked ? `\n                    <button onclick="leLayerMoveUp('${l.id}', '${l.type}')" class="text-slate-400 hover:bg-white/10 p-1 rounded"><span class="material-icons text-sm">arrow_upward</span></button>\n                    <button onclick="leLayerMoveDown('${l.id}', '${l.type}')" class="text-slate-400 hover:bg-white/10 p-1 rounded"><span class="material-icons text-sm">arrow_downward</span></button>\n                    <button onclick="leLayerDuplicate('${l.id}', '${l.type}')" class="text-blue-400 hover:bg-blue-500/20 p-1 rounded"><span class="material-icons text-sm">content_copy</span></button>\n                    <button onclick="leLayerDelete('${l.id}', '${l.type}')" class="text-rose-400 hover:bg-rose-500/20 p-1 rounded"><span class="material-icons text-sm">delete</span></button>\n                ` : `<span class="text-slate-600 p-1"><span class="material-icons text-sm">lock</span></span>`}\n            </div>\n        </div>`;
   })).join('');
 };
 

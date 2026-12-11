@@ -1,3 +1,18 @@
+// ตัวช่วยผูก event ที่ window/document แบบไม่ซ้อน (เรียกซ้ำ = ถอดตัวเก่าออกก่อน) — ใช้ร่วมทุกไฟล์ของหน้านี้
+window._leWinOn = window._leWinOn || function(key, target, type, fn, opts) {
+  window._leWinHandlers = window._leWinHandlers || {};
+  const id = key + '|' + type;
+  const old = window._leWinHandlers[id];
+  if (old) old.target.removeEventListener(type, old.fn, old.opts);
+  target.addEventListener(type, fn, opts);
+  window._leWinHandlers[id] = { target: target, fn: fn, opts: opts };
+};
+
+// กันข้อความผู้ใช้ไปเป็น HTML ในรายการข้อความ/Layer
+function leEsc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, (c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]));
+}
+
 window.leState = {
   canvas: null,
   ctx: null,
@@ -47,7 +62,9 @@ window.leState = {
     enabled: false,
     pickMode: false
   },
-  originalLogo: null
+  originalLogo: null,
+  origImage: null,     // รูปที่เปิดมาครั้งแรก — ปุ่ม "เริ่มใหม่" กลับมาที่รูปนี้
+  logoBaseW: 0         // ความกว้างโลโก้ตอนวาง = ขนาด 100% ของตัวเลื่อน
 };
 
 function leTotalScale() {
@@ -66,15 +83,15 @@ function leEnsureInit() {
   leSetupLogoOverlayEvents();
   leSetupDragDropFile();
   leSetMode('magic');
-  leSetupTextDragging();
-  leSetupStickerDragging();
+  leSetupStickerDragging();   // ตัวนี้ลากได้ทั้งข้อความและสติกเกอร์ (เดิมมีตัวลากข้อความซ้ำอีกชุด)
+  leSetupRecolorControls();
+  leSetupCropRatioWatch();
   return true;
 }
 
 window.initLogoEditorApp = function() {
   if (!leEnsureInit()) return;
-  const isAdminOrMgr = false;
-  const can = perm => isAdminOrMgr || typeof window.hasUserPerm === 'function' && window.hasUserPerm(perm);
+  const can = perm => typeof window.hasUserPerm === 'function' && window.hasUserPerm(perm);
   window.leCanErase = can('logo_editor_erase');
   window.leCanAddLogo = can('logo_editor_add_logo');
   window.leCanDownload = can('logo_editor_download');
@@ -108,17 +125,23 @@ function leSetupKeyboardShortcuts() {
         e.preventDefault();
         if (typeof window.leCancelCrop === 'function') window.leCancelCrop();
       }
-    } else if (e.key === 'Delete' && window.leState.selectedTextId && !isTyping) {
+    } else if (e.key === 'Delete' && !isTyping && (window.leState.selectedTextId || window.leState.selectedStickerId)) {
       e.preventDefault();
-      window.leDeleteText(window.leState.selectedTextId);
-      window.leState.selectedTextId = null;
+      // ลบตัวที่เลือกล่าสุด (ข้อความหรือสติกเกอร์)
+      if (window.leState._lastSel === 'sticker' && window.leState.selectedStickerId) {
+        window.leDeleteSticker(window.leState.selectedStickerId);
+        window.leState.selectedStickerId = null;
+      } else if (window.leState.selectedTextId) {
+        window.leDeleteText(window.leState.selectedTextId);
+        window.leState.selectedTextId = null;
+      }
     }
   }));
 }
 
 window.leSwitchTab = function(tab) {
   window.leState.currentTab = tab;
-  const allTabs = [ 'replace', 'aibg', 'split', 'template', 'text', 'draw', 'sticker', 'layer', 'color', 'adjust', 'resize', 'watermark' ];
+  const allTabs = [ 'replace', 'text', 'draw', 'sticker', 'layer', 'color', 'adjust', 'resize', 'watermark' ];
   allTabs.forEach((t => {
     const btn = document.getElementById('leTab' + t.charAt(0).toUpperCase() + t.slice(1));
     const content = document.getElementById('leTabContent_' + t);
@@ -129,7 +152,6 @@ window.leSwitchTab = function(tab) {
   if (tab === 'resize') leUpdateResizeInfo();
   if (tab === 'sticker') leRenderEmojiPickers();
   if (tab === 'layer') leLayerRefresh();
-  if (tab === 'split' && typeof leSplitRefresh === 'function') leSplitRefresh();
 };
 
 window.leSetMode = function(mode) {
@@ -165,6 +187,7 @@ window.leLoadBaseImage = function(event) {
     const img = new Image;
     img.onload = () => {
       window.leState.baseImage = img;
+      window.leState.origImage = img;
       window.leState.history = [];
       window.leState.newLogo = null;
       window.leState.selBox = null;
@@ -221,6 +244,7 @@ function leApplyCanvasScale() {
   if (label) label.innerText = Math.round(scale * 100) + '%';
   if (s.newLogo) leUpdateLogoOverlayPosition();
   leRenderAllTextOverlays();
+  if (typeof window.leApplyFilters === 'function') window.leApplyFilters();   // ความเบลอพรีวิวต้องคูณตามซูม
 }
 
 window.leZoomIn = function() {
@@ -282,5 +306,50 @@ function leSetupDragDropFile() {
     e.preventDefault();
     area.classList.remove('ring-4', 'ring-fuchsia-400/50');
     if (e.dataTransfer.files.length > 0) leLoadBaseImage(e.dataTransfer.files[0]);
+  }));
+}
+
+// ───── ย้ายข้อความ / สติกเกอร์ / โลโก้ใหม่ ตามรูป (ตอนหมุน กลับด้าน ครอบ ปรับขนาด) ─────
+// map(x, y) → [x', y'] ใช้กับจุดกึ่งกลางของแต่ละชิ้น · k = ตัวคูณขนาด (เฉพาะตอนปรับขนาดรูป)
+function leMapOverlays(map, k) {
+  const s = window.leState;
+  k = k || 1;
+  (s.textObjects || []).forEach((o => {
+    const p = map(o.x, o.y); o.x = p[0]; o.y = p[1];
+    if (k !== 1) { o.fontSize = Math.max(4, o.fontSize * k); o.stroke = (o.stroke || 0) * k; }
+  }));
+  (s.stickerObjects || []).forEach((o => {
+    const p = map(o.x, o.y); o.x = p[0]; o.y = p[1];
+    if (k !== 1) o.size = Math.max(4, o.size * k);
+  }));
+  if (s.newLogo && s.logoOverlay) {
+    const lo = s.logoOverlay;
+    const c = map(lo.x + lo.w / 2, lo.y + lo.h / 2);
+    if (k !== 1) { lo.w *= k; lo.h *= k; if (s.logoBaseW) s.logoBaseW *= k; }
+    lo.x = c[0] - lo.w / 2;
+    lo.y = c[1] - lo.h / 2;
+  }
+  leRenderAllTextOverlays();
+  if (typeof leUpdateStickerList === 'function') leUpdateStickerList();
+  if (s.newLogo) leUpdateLogoOverlayPosition();
+}
+
+// เปลี่ยนอัตราส่วนครอบระหว่างครอบอยู่ → ปรับกรอบให้ตามทันที (เดิมต้องลากใหม่)
+function leSetupCropRatioWatch() {
+  const sel = document.getElementById('leCropRatio');
+  if (!sel || sel._leWatch) return;
+  sel._leWatch = true;
+  sel.addEventListener('change', (() => {
+    const s = window.leState;
+    s.cropRatio = sel.value;
+    if (!s.cropMode || !s.cropBox || sel.value === 'free') return;
+    const [rw, rh] = sel.value.split(':').map(Number);
+    if (!rw || !rh) return;
+    const b = s.cropBox, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    let w = b.w, h = w * rh / rw;
+    if (h > s.canvas.height) { h = s.canvas.height; w = h * rw / rh; }
+    if (w > s.canvas.width) { w = s.canvas.width; h = w * rh / rw; }
+    s.cropBox = { x: Math.max(0, Math.min(s.canvas.width - w, cx - w / 2)), y: Math.max(0, Math.min(s.canvas.height - h, cy - h / 2)), w: w, h: h };
+    leDrawCropOverlay();
   }));
 }

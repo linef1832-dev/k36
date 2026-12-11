@@ -1,16 +1,3 @@
-window._leWinOn = window._leWinOn || function(key, target, type, fn, opts) {
-  window._leWinHandlers = window._leWinHandlers || {};
-  const id = key + '|' + type;
-  const old = window._leWinHandlers[id];
-  if (old) old.target.removeEventListener(type, old.fn, old.opts);
-  target.addEventListener(type, fn, opts);
-  window._leWinHandlers[id] = {
-    target: target,
-    fn: fn,
-    opts: opts
-  };
-};
-
 function leSetupCanvasEvents() {
   const cvs = window.leState.canvas;
   if (!cvs || cvs._eventsSetup) return;
@@ -29,11 +16,6 @@ function leSetupCanvasEvents() {
   const startSel = e => {
     if (!window.leState.baseImage) return;
     if (window.leState.cropMode) return leStartCropDraw(e);
-    if (window.leState.currentTab === 'split' && window.leState.splitMode && window.leState.splitParts.length > 0) {
-      e.preventDefault();
-      if (typeof leSplitHandleCanvasMouseDown === 'function') leSplitHandleCanvasMouseDown(e);
-      return;
-    }
     if (window.leState.drawMode) return leStartDraw(e, getCoords(e));
     if (window.leState.currentTab === 'replace' && window.leState.mode === 'brush') {
       if (window.leCanErase === false) return;
@@ -55,9 +37,6 @@ function leSetupCanvasEvents() {
   };
   const moveSel = e => {
     if (window.leState.cropMode) return leMoveCropDraw(e);
-    if (window.leState._splitDragging) {
-      return typeof leSplitHandleCanvasMouseMove === 'function' ? leSplitHandleCanvasMouseMove(e) : undefined;
-    }
     if (window.leState.drawMode) return leMoveDraw(e, getCoords(e));
     if (window.leState.isBrushing) {
       e.preventDefault();
@@ -76,9 +55,6 @@ function leSetupCanvasEvents() {
   };
   const endSel = async e => {
     if (window.leState.cropMode) return leEndCropDraw(e);
-    if (window.leState._splitDragging) {
-      return typeof leSplitHandleCanvasMouseUp === 'function' ? leSplitHandleCanvasMouseUp() : undefined;
-    }
     if (window.leState.drawMode) return leEndDraw(e);
     if (window.leState.isBrushing) {
       window.leState.isBrushing = false;
@@ -534,12 +510,13 @@ function leAutoPlaceLogo(bbox) {
     h: h,
     opacity: 1
   };
+  s.logoBaseW = w;   // ขนาดที่วางพอดีกรอบ = 100% ของตัวเลื่อนขนาด
   document.getElementById('leLogoImg').src = logo.src;
   document.getElementById('leLogoOverlay').classList.remove('hidden');
   document.getElementById('leLogoControls').classList.remove('hidden');
-  document.getElementById('leLogoSize').value = 100;
-  document.getElementById('leLogoOpacity').value = 100;
+  leSyncLogoSliders();
   leUpdateLogoOverlayPosition();
+  leReapplyRecolor();
   leShowTip('⚡ วางโลโก้ใหม่เรียบร้อย! ใช้ "เปลี่ยนสี" ได้ในแผงควบคุม', 3e3);
 }
 
@@ -582,20 +559,23 @@ window.leLoadNewLogo = function(event) {
         }
         window.leState.newLogo = finalImg;
         window.leState.originalLogo = finalImg;
-        const baseW = window.leState.baseImage.width;
+        const baseW = window.leState.canvas.width;   // ขนาดรูปตอนนี้ (หลังครอบ/ปรับขนาด) ไม่ใช่รูปต้นฉบับ
         const w0 = baseW * .15;
         const ratio = finalImg.height / finalImg.width;
         window.leState.logoOverlay = {
           x: baseW * .05,
-          y: window.leState.baseImage.height * .05,
+          y: window.leState.canvas.height * .05,
           w: w0,
           h: w0 * ratio,
           opacity: 1
         };
+        window.leState.logoBaseW = w0;
         document.getElementById('leLogoImg').src = finalImg.src;
         document.getElementById('leLogoOverlay').classList.remove('hidden');
         document.getElementById('leLogoControls').classList.remove('hidden');
+        leSyncLogoSliders();
         leUpdateLogoOverlayPosition();
+        leReapplyRecolor();
       }
     };
     img.src = e.target.result;
@@ -626,12 +606,16 @@ function leUpdateLogoOverlayPosition() {
 window.leUpdateLogoSize = function() {
   const val = parseInt(document.getElementById('leLogoSize').value);
   document.getElementById('leLogoSizeLabel').innerText = val + '%';
-  if (!window.leState.newLogo) return;
-  const baseW = window.leState.baseImage.width;
-  const ratio = window.leState.newLogo.height / window.leState.newLogo.width;
-  const newW = baseW * .15 * (val / 100);
-  window.leState.logoOverlay.w = newW;
-  window.leState.logoOverlay.h = newW * ratio;
+  const s = window.leState;
+  if (!s.newLogo) return;
+  // 100% = ขนาดตอนวาง (เดิมคิดจาก 15% ของรูป → โลโก้ที่วางพอดีกรอบกระโดดทันทีที่แตะ)
+  const base = s.logoBaseW || s.canvas.width * .15;
+  const ratio = s.newLogo.height / s.newLogo.width;
+  const lo = s.logoOverlay, cx = lo.x + lo.w / 2, cy = lo.y + lo.h / 2;
+  lo.w = base * (val / 100);
+  lo.h = lo.w * ratio;
+  lo.x = cx - lo.w / 2;   // ขยายจากกึ่งกลาง ไม่ใช่มุมซ้ายบน
+  lo.y = cy - lo.h / 2;
   leUpdateLogoOverlayPosition();
 };
 
@@ -645,6 +629,8 @@ window.leUpdateLogoOpacity = function() {
 window.leRemoveLogo = function() {
   window.leState.newLogo = null;
   window.leState.originalLogo = null;
+  window.leState.logoBaseW = 0;
+  window.leState.logoRecolor.pickMode = false;
   document.getElementById('leLogoOverlay')?.classList.add('hidden');
   document.getElementById('leLogoControls')?.classList.add('hidden');
   const img = document.getElementById('leLogoImg');
@@ -662,6 +648,13 @@ function leSetupLogoOverlayEvents() {
   let isDragging = false, isResizing = false;
   let dragStart = null;
   const onDown = e => {
+    // โหมดดูดสี: คลิกบนโลโก้ = เลือกสีที่จะถูกเปลี่ยน
+    if (window.leState.logoRecolor.pickMode && e.target !== handle) {
+      e.preventDefault();
+      e.stopPropagation();
+      lePickLogoColorAt(e);
+      return;
+    }
     if (e.target === handle) isResizing = true; else isDragging = true;
     const cx = e.touches ? e.touches[0].clientX : e.clientX;
     const cy = e.touches ? e.touches[0].clientY : e.clientY;
@@ -689,8 +682,8 @@ function leSetupLogoOverlayEvents() {
       const newW = Math.max(10, dragStart.lo.w + dx / scale);
       window.leState.logoOverlay.w = newW;
       window.leState.logoOverlay.h = newW * ratio;
-      const baseW = window.leState.baseImage.width;
-      const pct = Math.min(300, Math.max(10, Math.round(newW / (baseW * .15) * 100)));
+      const base = window.leState.logoBaseW || window.leState.canvas.width * .15;
+      const pct = Math.min(300, Math.max(10, Math.round(newW / base * 100)));
       document.getElementById('leLogoSize').value = pct;
       document.getElementById('leLogoSizeLabel').innerText = pct + '%';
     }
@@ -711,4 +704,176 @@ function leSetupLogoOverlayEvents() {
     passive: false
   });
   window._leWinOn('overlay', window, 'touchend', onUp);
+}
+
+function leSyncLogoSliders() {
+  const sz = document.getElementById('leLogoSize'), op = document.getElementById('leLogoOpacity');
+  if (sz) sz.value = 100;
+  if (op) op.value = 100;
+  const sl = document.getElementById('leLogoSizeLabel'), ol = document.getElementById('leLogoOpacityLabel');
+  if (sl) sl.innerText = '100%';
+  if (ol) ol.innerText = '100%';
+}
+
+const leLoadImg = src => new Promise(((res, rej) => { const im = new Image; im.onload = () => res(im); im.onerror = rej; im.src = src; }));
+
+// ── ลบพื้นหลังโลโก้อัตโนมัติ (พื้นสีเดียว เช่น ขาว/ดำ) ──
+// ดูสีที่มุมทั้ง 4 → ถ้ามุมส่วนใหญ่สีใกล้กัน = สีพื้น · ไล่ลบจากขอบเข้าไปเฉพาะที่ต่อกัน (สีเดียวกันที่อยู่ในตัวโลโก้ไม่โดน)
+// พื้นโปร่งใสอยู่แล้ว / มุมสีไม่เหมือนกัน (ไม่ใช่พื้นสีเดียว) → คืนรูปเดิม
+window.leRemoveBgFromLogo = async function(img) {
+  const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+  if (!W || !H || W * H > 16e6) return img;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(img, 0, 0);
+  let d;
+  try { d = x.getImageData(0, 0, W, H); } catch (e) { return img; }
+  const px = d.data;
+  const at = (i, j) => (j * W + i) * 4;
+  const corners = [ at(0, 0), at(W - 1, 0), at(0, H - 1), at(W - 1, H - 1) ];
+  if (corners.filter((k => px[k + 3] < 200)).length >= 2) return img;
+  const dist = (k, r, g, b) => Math.abs(px[k] - r) + Math.abs(px[k + 1] - g) + Math.abs(px[k + 2] - b);
+  let bg = null;
+  for (const k of corners) {
+    const same = corners.filter((k2 => dist(k2, px[k], px[k + 1], px[k + 2]) <= 60)).length;
+    if (same >= 3) { bg = [ px[k], px[k + 1], px[k + 2] ]; break; }
+  }
+  if (!bg) return img;
+  const TOL = 70;
+  const seen = new Uint8Array(W * H);
+  const stack = [];
+  const push = (i, j) => { const n = j * W + i; if (seen[n]) return; seen[n] = 1; if (px[n * 4 + 3] === 0 || dist(n * 4, bg[0], bg[1], bg[2]) <= TOL) stack.push(n); };
+  for (let i = 0; i < W; i++) { push(i, 0); push(i, H - 1); }
+  for (let j = 0; j < H; j++) { push(0, j); push(W - 1, j); }
+  let removed = 0;
+  while (stack.length) {
+    const n = stack.pop();
+    const k = n * 4;
+    // ใกล้สีพื้นมาก = โปร่งใสหมด · ขอบที่ผสม = โปร่งบางส่วน (ขอบไม่เป็นหยัก)
+    const dd = dist(k, bg[0], bg[1], bg[2]);
+    px[k + 3] = dd <= TOL * .5 ? 0 : Math.min(px[k + 3], Math.round(255 * (dd - TOL * .5) / (TOL * .5)));
+    removed++;
+    const i = n % W, j = (n - i) / W;
+    if (i > 0) push(i - 1, j);
+    if (i < W - 1) push(i + 1, j);
+    if (j > 0) push(i, j - 1);
+    if (j < H - 1) push(i, j + 1);
+  }
+  if (!removed || removed > W * H * .97) return img;   // ลบเกือบหมด = น่าจะไม่ใช่พื้น → ไม่เอา
+  x.putImageData(d, 0, 0);
+  return leLoadImg(c.toDataURL('image/png'));
+};
+
+// ── เปลี่ยนสีโลโก้ ── ทำจาก originalLogo (สีเดิม) ทุกครั้ง ปิดติ๊ก = กลับสีเดิม
+function leRecolorOpts() {
+  const v = id => document.getElementById(id);
+  return {
+    on: !!(v('leLogoRecolor') && v('leLogoRecolor').checked),
+    mode: v('leRecolorMode') ? v('leRecolorMode').value : 'all',
+    src: v('leSourceColor') ? v('leSourceColor').value : '#ffffff',
+    tol: parseInt(v('leRecolorTolerance') ? v('leRecolorTolerance').value : 50) || 50,
+    color: v('leLogoNewColor') ? v('leLogoNewColor').value : '#ec4899'
+  };
+}
+const leHex = h => { const m = /^#?([0-9a-f]{6})$/i.exec(String(h || '')); const n = m ? parseInt(m[1], 16) : 0; return [ n >> 16 & 255, n >> 8 & 255, n & 255 ]; };
+
+let _leRecolorSeq = 0;
+window.leReapplyRecolor = async function() {
+  const s = window.leState;
+  const o = leRecolorOpts();
+  s.logoRecolor.enabled = o.on;
+  const base = s.originalLogo;
+  if (!base || !s.newLogo) return;
+  const seq = ++_leRecolorSeq;
+  let out = base;
+  if (o.on) {
+    const W = base.naturalWidth || base.width, H = base.naturalHeight || base.height;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(base, 0, 0);
+    let d;
+    try { d = x.getImageData(0, 0, W, H); } catch (e) { return; }
+    const px = d.data, nc = leHex(o.color), sc = leHex(o.src);
+    for (let k = 0; k < px.length; k += 4) {
+      if (px[k + 3] === 0) continue;
+      if (o.mode === 'selective') {
+        const dd = Math.abs(px[k] - sc[0]) + Math.abs(px[k + 1] - sc[1]) + Math.abs(px[k + 2] - sc[2]);
+        if (dd > o.tol * 3) continue;
+      }
+      px[k] = nc[0]; px[k + 1] = nc[1]; px[k + 2] = nc[2];
+    }
+    x.putImageData(d, 0, 0);
+    try { out = await leLoadImg(c.toDataURL('image/png')); } catch (e) { return; }
+  }
+  if (seq !== _leRecolorSeq || s.originalLogo !== base) return;   // มีการเปลี่ยนใหม่กว่า / เปลี่ยนโลโก้ไปแล้ว
+  s.newLogo = out;
+  const img = document.getElementById('leLogoImg');
+  if (img) img.src = out.src;
+};
+
+window.leSetRecolorColor = function(col) {
+  const inp = document.getElementById('leLogoNewColor');
+  if (inp) inp.value = col;
+  const cb = document.getElementById('leLogoRecolor');
+  if (cb && !cb.checked) { cb.checked = true; leRecolorUi(); }
+  leReapplyRecolor();
+};
+
+window.leStartPickColor = function() {
+  const s = window.leState;
+  if (!s.newLogo) return Swal.fire('!', 'ยังไม่มีโลโก้ใหม่บนรูป', 'info');
+  s.logoRecolor.pickMode = true;
+  const o = document.getElementById('leLogoOverlay');
+  if (o) o.style.cursor = 'crosshair';
+  leShowTip('🎯 คลิกบนโลโก้ใหม่ ตรงสีที่อยากเปลี่ยน', 3500);
+};
+
+function lePickLogoColorAt(e) {
+  const s = window.leState;
+  s.logoRecolor.pickMode = false;
+  const ov = document.getElementById('leLogoOverlay');
+  if (ov) ov.style.cursor = '';
+  const img = document.getElementById('leLogoImg');
+  const base = s.originalLogo;
+  if (!img || !base) return;
+  const r = img.getBoundingClientRect();
+  const cx = e.touches ? e.touches[0].clientX : e.clientX, cy = e.touches ? e.touches[0].clientY : e.clientY;
+  const W = base.naturalWidth || base.width, H = base.naturalHeight || base.height;
+  const ix = Math.max(0, Math.min(W - 1, Math.floor((cx - r.left) / r.width * W)));
+  const iy = Math.max(0, Math.min(H - 1, Math.floor((cy - r.top) / r.height * H)));
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.drawImage(base, 0, 0);
+  let p;
+  try { p = x.getImageData(ix, iy, 1, 1).data; } catch (err) { return; }
+  const hex = '#' + [ p[0], p[1], p[2] ].map((v => v.toString(16).padStart(2, '0'))).join('');
+  const sc = document.getElementById('leSourceColor');
+  if (sc) sc.value = hex;
+  leReapplyRecolor();
+}
+
+function leRecolorUi() {
+  const on = !!document.getElementById('leLogoRecolor')?.checked;
+  document.getElementById('leLogoRecolorControls')?.classList.toggle('hidden', !on);
+  const sel = document.getElementById('leRecolorMode')?.value === 'selective';
+  document.getElementById('leSelectiveControls')?.classList.toggle('hidden', !sel);
+  const tl = document.getElementById('leTolLabel'), tv = document.getElementById('leRecolorTolerance');
+  if (tl && tv) tl.innerText = tv.value;
+}
+
+function leSetupRecolorControls() {
+  const ids = [ 'leLogoRecolor', 'leRecolorMode', 'leSourceColor', 'leRecolorTolerance', 'leLogoNewColor' ];
+  let t = null;
+  ids.forEach((id => {
+    const el = document.getElementById(id);
+    if (!el || el._leRc) return;
+    el._leRc = true;
+    const fire = () => { leRecolorUi(); clearTimeout(t); t = setTimeout(leReapplyRecolor, 60); };
+    el.addEventListener('input', fire);
+    el.addEventListener('change', fire);
+  }));
+  leRecolorUi();
 }
