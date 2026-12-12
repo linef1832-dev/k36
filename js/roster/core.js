@@ -719,7 +719,7 @@
   function applyRotationCalendar(data) {
     const lookback = Math.min(30, Math.max(10, teams().length + 4, S.gap + 2));
     const ago = rotAgoMap(lookback);   // ทุกกะ ไม่ใช่แค่กะที่เปิดอยู่
-    const lastSeen = {}, counts = {};
+    const lastSeen = {}, counts = {}, prev = {};
     let found = 0;
     try {
       (data || []).filter((r => ago[r.key])).forEach((r => {
@@ -733,6 +733,7 @@
           lastSeen[uid] = lastSeen[uid] || {}; counts[uid] = counts[uid] || {};
           if (lastSeen[uid][team] === undefined || ago[r.key] < lastSeen[uid][team]) lastSeen[uid][team] = ago[r.key];
           counts[uid][team] = (counts[uid][team] || 0) + 1;
+          rotPrevAdd(prev, uid, ago[r.key], team, u.secondary_team);
           if (u.secondary_team) {
             const st = u.secondary_team;
             if (lastSeen[uid][st] === undefined || ago[r.key] < lastSeen[uid][st]) lastSeen[uid][st] = ago[r.key];
@@ -740,7 +741,21 @@
         }))));
       }));
     } catch (e) { console.warn('[roster] rotation', e); }
-    S.rotation = { lastSeen: lastSeen, counts: counts, found: found, lookback: lookback };
+    S.rotation = { lastSeen: lastSeen, counts: counts, found: found, lookback: lookback, prev: prev };
+  }
+  // วันทำงานล่าสุดของแต่ละคน ทำเว็บอะไร (หลัก + รอง) — โชว์ในป้ายชื่อ/ป้ายเว็บ
+  function rotPrevAdd(prev, uid, i, team, sec) {
+    const p = prev[uid];
+    if (p && p.i < i) return;                 // มีวันที่ใหม่กว่าแล้ว
+    const q = !p || p.i > i ? (prev[uid] = { i: i, main: [], sub: [] }) : p;
+    if (team && !q.main.includes(team)) q.main.push(team);
+    if (sec && !q.sub.includes(sec)) q.sub.push(sec);
+  }
+  function prevText(uid) {
+    const p = S.rotation && S.rotation.prev && S.rotation.prev[String(uid)];
+    if (!p) return 'ครั้งก่อน: ยังไม่มีประวัติ (30 วัน)';
+    const when = p.i === 1 ? 'เมื่อวาน' : `${p.i} วันก่อน (${fmtDate(addDays(S.date, -p.i))})`;
+    return `${when}: หลัก ${p.main.join(', ') || '-'}${p.sub.length ? ' · รอง ' + p.sub.join(', ') : ''}`;
   }
 
   // AM: นับ "ห่างจากครั้งล่าสุด" เป็นรอบที่คนนั้นมาทำงานจริง ไม่ใช่วันตามปฏิทิน
@@ -749,7 +764,7 @@
   function applyRotationWorkday(data) {
     const lookback = 30;   // settingsKeysNow + fetchXShift โหลดย้อนหลัง 30 วัน (ทุกกะ) ไว้แล้ว
     const ago = rotAgoMap(lookback);
-    const lastSeen = {}, counts = {}, worked = {}, hist = {};
+    const lastSeen = {}, counts = {}, worked = {}, hist = {}, prev = {};
     let found = 0;
     try {
       const days = (data || []).filter((r => ago[r.key])).map((r => { try { return { i: ago[r.key], ro: typeof r.value === 'string' ? JSON.parse(r.value) : r.value }; } catch (e) { return null; } }))
@@ -763,6 +778,7 @@
             if (isPh(u) || !u || u.id == null) return;
             const uid = String(u.id);
             (day[uid] = day[uid] || []).push(team);   // นับเฉพาะเว็บหลัก — ไปช่วยเป็นหน้าที่รองไม่นับว่าทำเว็บนั้น
+            rotPrevAdd(prev, uid, d.i, team, u.secondary_team);
             counts[uid] = counts[uid] || {};
             counts[uid][team] = (counts[uid][team] || 0) + 1;
           }));
@@ -775,7 +791,7 @@
         }));
       }));
     } catch (e) { console.warn('[roster] rotation', e); }
-    S.rotation = { lastSeen: lastSeen, counts: counts, found: found, lookback: lookback, hist: hist };
+    S.rotation = { lastSeen: lastSeen, counts: counts, found: found, lookback: lookback, hist: hist, prev: prev };
   }
   // แถบ "3 วันทำงานล่าสุดทำเว็บไหน" (เฉพาะแผนกที่นับแบบวันทำงาน) — เว็บที่ตั้งเว้นซ้ำไว้ขึ้นสีส้ม
   function histHtml(uid) {
@@ -1168,7 +1184,7 @@
     const tip = clash
       ? (sib ? `คู่ของเขา (${sib.name || mates}) อยู่ ${sib.web} ในแท็บ ${sib.dept} — ย้ายคนใดคนหนึ่ง`
              : `อยู่กับคู่ของตัวเอง${mates ? ' (' + mates + ')' : ''} — คนไม่พอให้แยก ย้ายเองได้`)
-      : (rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${gapFor(team)} ${workdayMode() ? "วันทำงาน" : "วัน"})` : (ago === Infinity ? `ไม่เคยทำ ${team}` : `ทำ ${team} ล่าสุด ${agoText(ago)}`));
+      : (rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${gapFor(team)} ${workdayMode() ? "วันทำงาน" : "วัน"})` : (ago === Infinity ? `ไม่เคยทำ ${team}` : `ทำ ${team} ล่าสุด ${agoText(ago)}`)) + ' · ' + prevText(u.id);
     const click = admin && !opts.noClick ? ` onclick="rosterMove('${esc(String(u.id))}','${team || ''}')"` : '';
     const style = opts.dim ? ' style="opacity:.35"' : '';
     const held = !u.group_cover && opts.held && opts.held > 1 ? `<em class="xn">×${opts.held}</em>` : '';
@@ -1300,7 +1316,7 @@
         const mates = (roster[team] || []).filter((x => !isPh(x) && String(x.id) !== uid)).map((x => x.username));
         const ago = daysAgo(uid, team);
         const rep = ago !== Infinity && ago <= gapFor(team);
-        job = `<span class="bd bd-web${rep ? ' recent' : ''}${admin ? ' click' : ''}" data-tip="${esc(rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${gapFor(team)} ${workdayMode() ? "วันทำงาน" : "วัน"})` : (ago === Infinity ? `ไม่เคยทำ ${team}` : `ทำ ${team} ล่าสุด ${agoText(ago)}`))}"${admin ? ` onclick="rosterMove('${esc(uid)}','${team}')"` : ''}>${esc(team)}</span>`;
+        job = `<span class="bd bd-web${rep ? ' recent' : ''}${admin ? ' click' : ''}" data-tip="${esc((rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${gapFor(team)} ${workdayMode() ? "วันทำงาน" : "วัน"})` : (ago === Infinity ? `ไม่เคยทำ ${team}` : `ทำ ${team} ล่าสุด ${agoText(ago)}`)) + ' · ' + prevText(uid))}"${admin ? ` onclick="rosterMove('${esc(uid)}','${team}')"` : ''}>${esc(team)}</span>`;
       } else if (!isAway && admin && roster) {
         job = `<span class="add" onclick="rosterMove('${esc(uid)}','')">+ เลือกเว็บ</span>`;
       }
