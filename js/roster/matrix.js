@@ -176,8 +176,8 @@
     const canEdit = c.admin;
     const secOn = typeof window.rsSecOn !== 'function' || window.rsSecOn();
     const keepX = (wrap.querySelector('.rs-mxwrap') || {}).scrollLeft || 0;
-    // งานพิเศษ (หน้าที่ประจำ/พิเศษ) เป็นคอลัมน์ต่อท้ายเว็บ — กด "สุ่มลงงาน" แล้วเห็นในตารางทันที
-    const tasks = typeof window.rsImpTaskList === 'function' ? window.rsImpTaskList() : [];
+    // ไม่แสดงคอลัมน์หน้าที่ประจำ/พิเศษในตารางนี้ (ดูที่กล่องหน้าที่ประจำ/พิเศษด้านบนแทน)
+    const tasks = [];
     const taskState = (u, t) => (typeof window.rsImpStateOf === 'function' ? window.rsImpStateOf(t, u.username) : 'not');
     const NCOL = 3 + c.teams.length + tasks.length;
     const cell = (state, u, key, ed) => `<td class="rs-mxc ${state}${ed ? ' ed' : ''}" data-uid="${esc(String(u.id))}" data-name="${escA(u.username)}" data-kind="web" data-key="${escA(key)}"${ed ? ' onclick="rsMxCycle(this)"' : ''} title="${esc(u.username)} · ${esc(key)}"><span>${state === 'job' ? '✓ หลัก' : state === 'sup' ? 'S' : '—'}</span></td>`;
