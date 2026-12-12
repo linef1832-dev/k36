@@ -753,9 +753,8 @@
   }
   function prevText(uid) {
     const p = S.rotation && S.rotation.prev && S.rotation.prev[String(uid)];
-    if (!p) return 'ครั้งก่อน: ยังไม่มีประวัติ (30 วัน)';
-    const when = p.i === 1 ? 'เมื่อวาน' : `${p.i} วันก่อน (${fmtDate(addDays(S.date, -p.i))})`;
-    return `${when}: หลัก ${p.main.join(', ') || '-'}${p.sub.length ? ' · รอง ' + p.sub.join(', ') : ''}`;
+    if (!p || p.i !== 1) return 'เมื่อวาน: ไม่ได้ทำงาน';   // บอกเฉพาะเมื่อวาน
+    return `เมื่อวาน: หลัก ${p.main.join(', ') || '-'}${p.sub.length ? ' · รอง ' + p.sub.join(', ') : ''}`;
   }
 
   // AM: นับ "ห่างจากครั้งล่าสุด" เป็นรอบที่คนนั้นมาทำงานจริง ไม่ใช่วันตามปฏิทิน
@@ -1184,7 +1183,7 @@
     const tip = clash
       ? (sib ? `คู่ของเขา (${sib.name || mates}) อยู่ ${sib.web} ในแท็บ ${sib.dept} — ย้ายคนใดคนหนึ่ง`
              : `อยู่กับคู่ของตัวเอง${mates ? ' (' + mates + ')' : ''} — คนไม่พอให้แยก ย้ายเองได้`)
-      : (rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${gapFor(team)} ${workdayMode() ? "วันทำงาน" : "วัน"})` : (ago === Infinity ? `ไม่เคยทำ ${team}` : `ทำ ${team} ล่าสุด ${agoText(ago)}`)) + ' · ' + prevText(u.id);
+      : (rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${gapFor(team)} ${workdayMode() ? "วันทำงาน" : "วัน"}) · ` : '') + prevText(u.id);
     const click = admin && !opts.noClick ? ` onclick="rosterMove('${esc(String(u.id))}','${team || ''}')"` : '';
     const style = opts.dim ? ' style="opacity:.35"' : '';
     const held = !u.group_cover && opts.held && opts.held > 1 ? `<em class="xn">×${opts.held}</em>` : '';
@@ -1316,7 +1315,7 @@
         const mates = (roster[team] || []).filter((x => !isPh(x) && String(x.id) !== uid)).map((x => x.username));
         const ago = daysAgo(uid, team);
         const rep = ago !== Infinity && ago <= gapFor(team);
-        job = `<span class="bd bd-web${rep ? ' recent' : ''}${admin ? ' click' : ''}" data-tip="${esc((rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${gapFor(team)} ${workdayMode() ? "วันทำงาน" : "วัน"})` : (ago === Infinity ? `ไม่เคยทำ ${team}` : `ทำ ${team} ล่าสุด ${agoText(ago)}`)) + ' · ' + prevText(uid))}"${admin ? ` onclick="rosterMove('${esc(uid)}','${team}')"` : ''}>${esc(team)}</span>`;
+        job = `<span class="bd bd-web${rep ? ' recent' : ''}${admin ? ' click' : ''}" data-tip="${esc((rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${gapFor(team)} ${workdayMode() ? "วันทำงาน" : "วัน"}) · ` : '') + prevText(uid))}"${admin ? ` onclick="rosterMove('${esc(uid)}','${team}')"` : ''}>${esc(team)}</span>`;
       } else if (!isAway && admin && roster) {
         job = `<span class="add" onclick="rosterMove('${esc(uid)}','')">+ เลือกเว็บ</span>`;
       }
