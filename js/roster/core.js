@@ -751,6 +751,14 @@
     if (team && !q.main.includes(team)) q.main.push(team);
     if (sec && !q.sub.includes(sec)) q.sub.push(sec);
   }
+  // ป้ายเล็ก "เมื่อวาน MK8 · VV72" ต่อท้ายชื่อ (หลัก = เขียวอมฟ้า · รอง = ชมพู) — ขึ้นเฉพาะคนที่เมื่อวานมีชื่อในตาราง
+  function prevChip(uid) {
+    const p = S.rotation && S.rotation.prev && S.rotation.prev[String(uid)];
+    if (!p || p.i !== 1 || !(p.main.length || p.sub.length)) return '';
+    const m = p.main.map((w => `<b class="m">${esc(w)}</b>`)).join(', ');
+    const sb = p.sub.map((w => `<b class="s">${esc(w)}</b>`)).join(', ');
+    return `<span class="yd" title="${esc(prevText(uid))}">เมื่อวาน ${[ m, sb ].filter(Boolean).join(' · ')}</span>`;
+  }
   function prevText(uid) {
     const p = S.rotation && S.rotation.prev && S.rotation.prev[String(uid)];
     if (!p || p.i !== 1) return 'เมื่อวาน: ไม่ได้ทำงาน';   // บอกเฉพาะเมื่อวาน
@@ -1192,7 +1200,7 @@
     const warn = clash ? '<em class="xw" title="อยู่กับคู่ของตัวเอง">คู่</em>' : '';
     const lk = team && u.id && lockedWebOf(u.id) === team ? `<em class="xl" title="${esc(lockNote(u.id))}">🔒</em>` : '';
     const drag = admin && !opts.noClick && u.id ? ` draggable="true" data-uid="${esc(String(u.id))}" data-from="${esc(team || '')}"` : '';
-    return `<span class="${cls}" data-tip="${esc(tip)}"${click}${style}${drag}>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}${lk}${warn}${held}${bk}${sup}</span>`;
+    return `<span class="${cls}" data-tip="${esc(tip)}"${click}${style}${drag}>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}${lk}${warn}${held}${bk}${sup}${opts.noPrev ? '' : prevChip(u.id)}</span>`;
   }
 
   // ───── ลากชื่อพนักงานไปวางที่เว็บ / ที่จุดเปลี่ยนสถานะ ─────
