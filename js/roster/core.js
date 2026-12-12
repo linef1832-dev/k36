@@ -682,7 +682,8 @@
     // เว้นซ้ำแยกรายเว็บ (ตั้งค่า → ตัวเลือกการสุ่ม) เก็บใน duty_rotation_gap._web[แผนก][เว็บ] — เว็บที่ไม่ได้ตั้ง = ใช้ค่ารวม S.gap
     S.gapWeb = {};
     const gw = gapRaw && typeof gapRaw === 'object' && gapRaw._web && gapRaw._web[S.dept];
-    if (workdayMode() && gw && typeof gw === 'object') Object.keys(gw).forEach((w => { const v = parseInt(gw[w]); if (!isNaN(v) && v >= 0) S.gapWeb[w] = Math.min(30, v); }));
+    // ตั้งค่าแยกรายเว็บถูกเอาออกจากหน้าตั้งค่าแล้ว → ใช้ค่าเดียวทุกเว็บ (ค่าเก่าที่เคยบันทึกไม่มีผล)
+    if (false && workdayMode() && gw && typeof gw === 'object') Object.keys(gw).forEach((w => { const v = parseInt(gw[w]); if (!isNaN(v) && v >= 0) S.gapWeb[w] = Math.min(30, v); }));
     // ห้อง Discord ที่ตั้งเองสำหรับกฎคู่แฟน (ตั้งค่า → ห้อง Discord) ของแผนก/กะนี้
     S.coupleRooms = [];
     { const cr = parse(row('duty_couple_rooms'), {}); const rd = coupleRoomDept(S.dept); const g = cr && cr[rd] && cr[rd][S.shift];
@@ -1473,33 +1474,15 @@
       const t = tabOf(D.cfg) || {};
       const g = gapOf(D.cfg);
       const wd = workdayMode(D.cfg);
-      const ex = !wd ? (g > 0 ? `ทำ ${esc(webs[0] || 'เว็บ A')} วันนี้ → กลับไปทำ ${esc(webs[0] || 'เว็บ A')} ได้อีกครั้งเร็วสุด ${esc(fmtDate(addDays(S.date, g + 1)))}` : 'ไม่เว้น — วันพรุ่งนี้ทำเว็บเดิมซ้ำได้') : g > 0 ? `ทำ ${esc(webs[0] || 'เว็บ A')} วันนี้ → ต้องไปทำเว็บอื่นอีก ${g} วันทำงาน ถึงจะสุ่มกลับมา ${esc(webs[0] || 'เว็บ A')} ได้ · วันหยุด/ลาไม่นับ กลับมาแล้วนับต่อจากเดิม` : 'ไม่เว้น — วันทำงานถัดไปทำเว็บเดิมซ้ำได้';
-      const wg = (D.gapCfg._web && D.gapCfg._web[D.cfg]) || {};
-      const cfgWebs = webs.filter((w => !hideOf(D.cfg).includes(w)));
-      const webGapRows = cfgWebs.map((w => {
-        const v = wg[w] === undefined ? '' : String(wg[w]);
-        const opts = [ `<option value=""${v === '' ? ' selected' : ''}>ตามค่ารวม (${g})</option>` ]
-          .concat(Array.from({ length: 31 }, ((_, n) => `<option value="${n}"${v === String(n) ? ' selected' : ''}>${n === 0 ? '0 — ซ้ำได้' : n === 30 ? '30 — เลี่ยงมากสุด' : n}</option>`)));
-        return `<label style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed rgba(148,163,184,.15)"><b style="font-size:12.5px">${esc(w)}</b><select data-wgap="${esc(w)}" style="background:#0f172a;color:inherit;border:1px solid #334155;border-radius:8px;padding:3px 6px;font-size:12px">${opts.join('')}</select></label>`;
-      })).join('');
       return `<div class="rsx-cards">
         <div class="card">
           <div class="ic"><span class="material-icons">event_repeat</span></div>
           <div class="bd">
             <div class="ttl">เว้นซ้ำเว็บ</div>
-            <div class="desc">${wd ? 'ทำเว็บไหนแล้ว ต้องเว้นกี่วันทำงานถึงจะสุ่มกลับไปเว็บนั้นได้อีก · นับเฉพาะวันที่มาทำงาน · 0 = ไม่เว้น' : 'ทำเว็บไหนแล้ว ต้องเว้นกี่วันถึงจะสุ่มกลับไปเว็บนั้นได้อีก · 0 = ไม่เว้น'}</div>
-            <div class="ex" id="rsxGapEx">${ex}</div>
+            <div class="desc">ทำเว็บไหนแล้ว ต้องไปทำเว็บอื่นกี่วัน ถึงจะกลับมาเว็บเดิมได้</div>
           </div>
           <div class="ctl"><span class="q"><button type="button" data-gap="-1">−</button><b id="rsxGapV">${g}</b><button type="button" data-gap="1">+</button></span><span class="unit">วัน</span><input type="hidden" id="rsxGap" value="${g}"></div>
         </div>
-        ${wd ? `<div class="card">
-          <div class="ic"><span class="material-icons">tune</span></div>
-          <div class="bd" style="flex:1">
-            <div class="ttl">เว้นซ้ำแยกรายเว็บ</div>
-            <div class="desc">ตั้งเว็บที่ไม่อยากให้ซ้ำเลย เช่น Jun88 = 30 แล้วตั้งค่ารวมด้านบนเป็น 0 ให้เว็บอื่นซ้ำได้ · เว็บที่เว้นมากกว่าได้เลือกคนก่อน</div>
-            <div style="margin-top:6px">${webGapRows || '<span class="dim">ยังไม่มีเว็บ</span>'}</div>
-          </div>
-        </div>` : ''}
         <div class="card${t.groupCover ? ' off' : ''}" id="rsxSecCard">
           <div class="ic"><span class="material-icons">group_add</span></div>
           <div class="bd">
