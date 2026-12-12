@@ -1265,7 +1265,7 @@
       (S.active || []).forEach(addHelper);
       let secLine = '';
       if (showSecondary() && roster && (helpers.length || admin)) {
-        secLine = `<div class="sec"><span class="lb">รอง:</span>${helpers.map((u => `<span class="bd bd-sec${admin ? ' click' : ''}" title="เว็บหลัก ${esc(teamOfUser(roster, u.id) || '-')}"${admin ? ` onclick="rosterSetSecondary('${esc(String(u.id))}')"` : ''}>${esc(u.username)}</span>`)).join('') || '<span class="dim" style="font-size:11px">ยังไม่มีคนช่วย</span>'}</div>`;
+        secLine = `<div class="sec"><span class="lb">รอง:</span>${helpers.map((u => `<span class="bd bd-sec${admin ? ' click' : ''}" title="เว็บหลัก ${esc(teamOfUser(roster, u.id) || '-')}"${admin ? ` onclick="rosterSetSecondary('${esc(String(u.id))}')"` : ''}>${esc(u.username)}${breakChips(u.username, 'in')}</span>`)).join('') || '<span class="dim" style="font-size:11px">ยังไม่มีคนช่วย</span>'}</div>`;
       }
       // วันที่จัดแล้ว ตัวหารคือจำนวนช่องของวันนั้นเอง (คน + ช่องว่าง) · ยังไม่จัด ค่อยใช้ค่ากลางเป็นแผน
       const denom = roster ? (real.length + phCount) || 1 : qo.target;
