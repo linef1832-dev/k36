@@ -55,6 +55,9 @@
 #odConfigApp .oc-box-h{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 #odConfigApp .oc-box-h .oc-label{margin:0 auto 0 0;font-size:13px;color:var(--k-tx-strong)}
 #odConfigApp #odCfgWebList{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow-y:auto}
+#odConfigApp .oc-webrow{cursor:pointer;transition:border-color .15s,background .15s}
+#odConfigApp .oc-webrow:hover{border-color:var(--wc)!important}
+#odConfigApp .oc-webrow.on{border-color:var(--wc)!important;box-shadow:inset 3px 0 0 var(--wc);background:color-mix(in srgb,var(--wc) 12%,transparent)!important}
 #odConfigApp #odCfgPromoList{display:flex;flex-wrap:wrap;gap:8px;min-height:120px;align-content:flex-start}
 #odConfigApp #odCfgReasonList{display:flex;flex-direction:column;gap:6px}
 #odConfigApp #odCfgNoteList{display:flex;flex-wrap:wrap;gap:8px}
@@ -205,8 +208,8 @@
                     </div>
                     <div class="oc-box">
                         <div class="oc-box-h">
-                            <span class="oc-label">รหัสโปรของเว็บ</span>
-                            <select id="odCfgPromoWebSel" onchange="odCfg_renderPromos()" class="oc-input" style="width:auto;padding:6px 10px;font-size:13px" aria-label="เลือกเว็บ"><option value="">-- เลือกเว็บ --</option></select>
+                            <span class="oc-label">รหัสโปรของเว็บ <b id="odCfgPromoWebName" style="color:#38bdf8"></b></span>
+                            <select id="odCfgPromoWebSel" onchange="odCfg_renderWebs();odCfg_renderPromos()" class="oc-input" style="display:none" aria-hidden="true" tabindex="-1"><option value="">-- เลือกเว็บ --</option></select>
                             <button type="button" onclick="odCfg_addPromo()" class="oc-btn sm primary"><span class="material-icons">add</span>เพิ่มโปร</button>
                         </div>
                         <div id="odCfgPromoList"><div class="text-gray-400 text-sm m-auto">เลือกเว็บเพื่อดูรหัสโปร</div></div>

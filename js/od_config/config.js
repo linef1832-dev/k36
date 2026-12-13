@@ -1004,29 +1004,44 @@ function odCfg_renderWebs() {
     list.innerHTML = '<p class="text-gray-400 text-xs text-center py-4">ยังไม่มีเว็บ</p>';
     return;
   }
-  list.innerHTML = odCfgData.webs.map(((w, i) => `\n        <div class="flex items-center gap-2 bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl px-3 py-2">\n            <span class="w-3 h-3 rounded-full shrink-0" style="background:${odCfg_h(w.color)}"></span>\n            <span class="flex-1 font-bold text-sm text-slate-800 dark:text-white">${window.escapeHtml(w.name)}</span>\n            <input type="color" value="${odCfg_h(w.color)}" title="เปลี่ยนสี"\n                onchange="odCfgData.webs[${i}].color=this.value; odCfg_renderWebs(); odCfg_renderPromoWebSel(); odCfg_markDirty();"\n                class="w-7 h-7 rounded border-none cursor-pointer p-0">\n        </div>`)).join('');
+  const cur = document.getElementById('odCfgPromoWebSel')?.value || '';
+  // กดแถวเว็บ = เลือกเว็บนั้น แล้วโชว์รหัสโปรด้านขวาทันที (ไม่ต้องเลือกจากช่องด้านขวาอีก)
+  list.innerHTML = odCfgData.webs.map(((w, i) => `\n        <div class="oc-webrow${w.name === cur ? ' on' : ''} flex items-center gap-2 bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl px-3 py-2" style="--wc:${odCfg_h(w.color)}" role="button" tabindex="0" onclick="odCfg_pickWeb('${odCfg_js(w.name)}')" onkeydown="if(event.key==='Enter')odCfg_pickWeb('${odCfg_js(w.name)}')">\n            <span class="w-3 h-3 rounded-full shrink-0" style="background:${odCfg_h(w.color)}"></span>\n            <span class="flex-1 font-bold text-sm text-slate-800 dark:text-white">${window.escapeHtml(w.name)}</span>\n            <input type="color" value="${odCfg_h(w.color)}" title="เปลี่ยนสี"\n                onclick="event.stopPropagation()" onchange="odCfgData.webs[${i}].color=this.value; odCfg_renderWebs(); odCfg_renderPromoWebSel(); odCfg_markDirty();"\n                class="w-7 h-7 rounded border-none cursor-pointer p-0">\n        </div>`)).join('');
 }
 
 
 
 
+window.odCfg_pickWeb = function(name) {
+  const sel = document.getElementById('odCfgPromoWebSel');
+  if (!sel) return;
+  sel.value = name;
+  odCfg_renderWebs();
+  odCfg_renderPromos();
+};
+
 function odCfg_renderPromoWebSel() {
   const sel = document.getElementById('odCfgPromoWebSel');
   if (!sel) return;
-  const cur = sel.value;
+  // ยังไม่ได้เลือก / เว็บที่เลือกถูกลบ → เลือกเว็บแรกให้เลย ด้านขวาจะไม่ว่าง
+  const cur = odCfgData.webs.some((w => w.name === sel.value)) ? sel.value : ((odCfgData.webs[0] || {}).name || '');
   sel.innerHTML = '<option value="">-- เลือกเว็บ --</option>';
   odCfgData.webs.forEach((w => {
     sel.innerHTML += `<option value="${window.escapeHtml(w.name)}" ${w.name === cur ? 'selected' : ''}>${window.escapeHtml(w.name)}</option>`;
   }));
+  sel.value = cur;
+  odCfg_renderWebs();
   odCfg_renderPromos();
 }
 
 window.odCfg_renderPromos = function() {
   const web = document.getElementById('odCfgPromoWebSel')?.value;
   const list = document.getElementById('odCfgPromoList');
+  const ttl = document.getElementById('odCfgPromoWebName');
+  if (ttl) ttl.textContent = web || '';
   if (!list) return;
   if (!web) {
-    list.innerHTML = '<div class="text-gray-400 text-sm m-auto py-4">เลือกเว็บเพื่อดูรหัสโปร</div>';
+    list.innerHTML = '<div class="text-gray-400 text-sm m-auto py-4">กดเลือกเว็บทางซ้ายเพื่อดูรหัสโปร</div>';
     return;
   }
   const promos = odCfgData.promos[web] || [];
