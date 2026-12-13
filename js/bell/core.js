@@ -654,6 +654,9 @@ window.bell_ringOne = function(id) {
   if (r) bell_ring([ r ]);
 };
 
+// Realtime: ฟังเฉพาะ "เหตุการณ์" ใน bell_history (เรียก / ยืนยัน / ไม่ตอบ) แล้วดึงสถานะใหม่ 1 ครั้ง
+// เดิมฟัง bell_presence ทุกแถว → ได้ข้อความทุกครั้งที่แอปพนักงานส่ง heartbeat (Supabase คิดเงินทุกข้อความ × ทุกเครื่องที่เปิดหน้านี้)
+// สถานะ เปิดแอป/ไม่เปิดแอป ดึงเองเป็นรอบแทน (bell_pollPresence) · bell_presence ยังอยู่ใน Realtime ให้แอปพนักงานใช้รับเสียงเรียกตามเดิม
 window.bell_subscribe = function() {
   if (!window.appDB) return;
   if (window._bellRtSub) {
@@ -661,26 +664,18 @@ window.bell_subscribe = function() {
       window.appDB.removeChannel(window._bellRtSub);
     } catch (e) {}
   }
-  window._bellRtSub = window.appDB.channel('bell-presence-live').on('postgres_changes', {
+  window._bellRtSub = window.appDB.channel('bell-history-live').on('postgres_changes', {
     event: '*',
     schema: 'public',
-    table: 'bell_presence'
-  }, (function(payload) {
+    table: 'bell_history'
+  }, (function() {
     if (window._currentPageName !== 'bell') return;
-    const row = payload && (payload.new && payload.new.user_id != null ? payload.new : null);
-    if (payload && payload.eventType === 'DELETE' && payload.old && payload.old.user_id != null) {
-      delete window._bellPresence[String(payload.old.user_id)];
-    } else if (row) {
-      window._bellPresence[String(row.user_id)] = {
-        ...window._bellPresence[String(row.user_id)] || {},
-        ...row
-      };
-    } else {
-      clearTimeout(window._bellPresTimer);
-      window._bellPresTimer = setTimeout((() => window.bell_refreshPresence()), 1500);
-      return;
-    }
-    window.bell_scheduleRender();
+    clearTimeout(window._bellPresTimer);
+    window._bellPresTimer = setTimeout((() => {
+      window._bellLastPoll = Date.now();
+      window.bell_refreshPresence();
+      if (window._bellHistLoadedPeriod && !document.getElementById('bellHistoryView')?.classList.contains('hidden')) window.bell_loadHistory();
+    }), 600);
   })).subscribe((st => {
     if (st === 'SUBSCRIBED' && window._bellRtWasDown) {
       window._bellRtWasDown = false;
@@ -688,6 +683,17 @@ window.bell_subscribe = function() {
     } else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') window._bellRtWasDown = true;
   }));
   if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(window._bellRtSub);
+};
+
+// ดึงสถานะเอง: ทุก 30 วิ · มีคน "รอยืนยัน" อยู่ → ทุก 10 วิ (กันกรณี bell_history ยังไม่เปิด Realtime)
+const BELL_POLL_MS = 30 * 1e3, BELL_POLL_FAST_MS = 10 * 1e3;
+window.bell_pollPresence = function() {
+  if (window._currentPageName !== 'bell' || document.hidden) return;
+  const waiting = bell_rows().some((r => r.st === 'ringing'));
+  const gap = waiting ? BELL_POLL_FAST_MS : BELL_POLL_MS;
+  if (Date.now() - (window._bellLastPoll || 0) < gap - 500) return;
+  window._bellLastPoll = Date.now();
+  window.bell_refreshPresence();
 };
 
 window.bell_openHistory = async function() {
@@ -1079,8 +1085,15 @@ window.initBell = async function() {
   await window.bell_load();
   window.bell_closeStaleHistory();
   window.bell_subscribe();
+  window._bellLastPoll = Date.now();
   // (15) interval ทุกตัวผูกกับหน้า → ถูกล้างตอนออกจากหน้า ไม่ค้างทั้งแท็บ
   const reg = id => typeof window.registerPageInterval === 'function' ? window.registerPageInterval(id) : id;
+  reg(setInterval(window.bell_pollPresence, 2e3));
+  if (!window._bellVisBound) {
+    window._bellVisBound = true;
+    // กลับมาที่แท็บ → ดึงสถานะทันที (ระหว่างซ่อนแท็บไม่ดึง)
+    document.addEventListener('visibilitychange', (() => { if (!document.hidden && window._currentPageName === 'bell') { window._bellLastPoll = Date.now(); window.bell_refreshPresence(); } }));
+  }
   reg(setInterval((() => {
     if (window._currentPageName === 'bell' && !document.hidden) window.bell_render();
   }), 5e3));

@@ -9,7 +9,7 @@ declare t text;
 begin
   foreach t in array array[
     'settings','users','schedules','scheduled_tasks','leave_requests','fines','staff_records','staff_record_logs',
-    'tg_case_logs','image_gallery','external_sheets','discord_voice_logs','break_punches','bo_sites','bell_presence',
+    'tg_case_logs','image_gallery','external_sheets','discord_voice_logs','break_punches','bo_sites','bell_presence','bell_history',
     'chatcount_settings','telegram_groups','oa_views'
   ] loop
     if to_regclass('public.' || t) is not null
