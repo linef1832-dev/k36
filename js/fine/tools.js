@@ -144,7 +144,9 @@ window.generateFineText = function() {
     const yyyy = now.getFullYear();
     dateStr = `${dd}/${mm}/${yyyy}`;
   }
-  const _mine = globalFines.filter((f => String(f.user_name).toLowerCase() === String(empName).toLowerCase() && f.rule_text === ruleText));
+  // นับเฉพาะคนนี้ · ข้อนี้ · เดือนเดียวกับวันที่ทำผิด (เริ่มนับใหม่ทุกวันที่ 1)
+  const _month = offenseDateVal ? offenseDateVal.slice(0, 7) : window.fineMonthKey({});
+  const _mine = globalFines.filter((f => String(f.user_name).toLowerCase() === String(empName).toLowerCase() && f.rule_text === ruleText && window.fineMonthKey(f) === _month));
   const _justSaved = _mine.some((f => {
     const sameIssuer = !currentUser || !f.issued_by || String(f.issued_by).toLowerCase() === String(currentUser.username || '').toLowerCase();
     const recent = Date.now() - new Date(f.created_at).getTime() < 15 * 60 * 1e3;

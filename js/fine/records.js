@@ -269,7 +269,8 @@ window.renderFineTable = function() {
   {
     const groups = {};
     globalFines.forEach((x => {
-      const k = String(x.user_name).toLowerCase() + '' + x.rule_text;
+      // นับแยกรายคน · ข้อเดียวกัน · เดือนเดียวกัน (เริ่มนับ 1 ใหม่ทุกวันที่ 1)
+      const k = String(x.user_name).toLowerCase() + '|' + x.rule_text + '|' + window.fineMonthKey(x);
       (groups[k] = groups[k] || []).push(x);
     }));
     Object.values(groups).forEach((arr => {

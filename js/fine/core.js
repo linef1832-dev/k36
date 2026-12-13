@@ -1,5 +1,13 @@
 let globalFines = [];
 
+// เดือนของใบปรับ (นับ "ครั้งที่" ใหม่ทุกวันที่ 1) — ใช้วันที่ทำผิดก่อน ไม่มีค่อยใช้วันที่สร้าง (เวลาไทย)
+window.fineMonthKey = function(f) {
+  const od = f && f.offense_date ? String(f.offense_date).slice(0, 7) : '';
+  if (/^\d{4}-\d{2}$/.test(od)) return od;
+  const t = f && f.created_at ? new Date(f.created_at) : new Date;
+  return new Date(t.getTime() + 7 * 36e5).toISOString().slice(0, 7);
+};
+
 let globalFineRules = [];
 
 let globalFineNotes = [];
