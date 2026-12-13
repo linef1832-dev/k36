@@ -28,43 +28,18 @@
       if (t) clearTimeout(t);
     }));
   };
+  // ตรวจ IP ด้วยตัวเดียวกับตอนล็อกอิน (auth.js) — เดิมมีชุดสำรองซ้ำอีกชุดในไฟล์นี้
   async function fetchMyIps() {
-    if (typeof window.probeCurrentIps === 'function') {
-      try {
-        const ips = await window.probeCurrentIps();
-        if (ips && ips.length) return ips;
-      } catch (e) {}
-    }
-    const probes = [ async () => {
-      const r = await tfetch('https://api.ipify.org?format=json');
-      return (await r.json()).ip;
-    }, async () => {
-      const r = await tfetch('https://www.cloudflare.com/cdn-cgi/trace');
-      const m = (await r.text()).match(/ip=([^\s]+)/);
-      return m ? m[1] : null;
-    }, async () => {
-      const r = await tfetch('https://api64.ipify.org?format=json');
-      return (await r.json()).ip;
-    } ];
-    const res = await Promise.all(probes.map((p => p().catch((() => null)))));
-    const out = [];
-    res.forEach((ip => { const n = ip ? window.ipNorm(ip) : ''; if (n && !out.includes(n)) out.push(n); }));
-    return out;
+    try { return (await window.probeCurrentIps()) || []; } catch (e) { return []; }
   }
   function normalize(d) {
-    const o = d && typeof d === 'object' ? d : {};
-    return {
-      enabled: !!o.enabled,
-      ips: Array.isArray(o.ips) ? o.ips.filter((x => x && x.ip)) : []
-    };
+    return window.ipCfgParse(d) || { enabled: false, ips: [] };
   }
   async function loadData() {
     try {
       const {data: data, error: error} = await appDB.from('settings').select('value').eq('key', 'ip_whitelist').maybeSingle();
       if (error) throw error;
-      let v = data && data.value;
-      if (typeof v === 'string') v = JSON.parse(v);
-      ipData = normalize(v);
+      ipData = normalize(data && data.value);
       return true;
     } catch (e) {
       console.error('โหลด ip_whitelist:', e);
@@ -221,6 +196,7 @@
   }
   window.ipAllowToggle = async function() {
     const turningOn = !ipData.enabled;
+    if (turningOn && !myIpChecked) return toast('⏳ กำลังตรวจ IP ของคุณ รอสักครู่แล้วกดอีกครั้ง');
     if (turningOn) {
       if (ipData.ips.length === 0) {
         const ok = await Swal.fire({
@@ -420,8 +396,9 @@
         return;
       }
       box.innerHTML = logs.map((l => {
-        const m = (l.target_details || '').match(/IP\s+([0-9a-fA-F:.]+)/);
-        const ip = m ? m[1] : null;
+        // หา IP ตัวแรกในข้อความ log ทุกรูปแบบ (ล็อกอิน / รีเฟรช / โดนเตะระหว่างใช้งาน "…เป็น 1.2.3.4")
+        const m = (l.target_details || '').match(/\b(\d{1,3}(?:\.\d{1,3}){3})\b|\b([0-9a-f]{1,4}(?::[0-9a-f]{0,4}){2,7})\b/i);
+        const ip = m ? (m[1] || m[2]) : null;
         const t = l.created_at ? new Date(l.created_at).toLocaleString('th-TH', {
           day: '2-digit',
           month: 'short',

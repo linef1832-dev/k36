@@ -58,6 +58,14 @@ window.ipRuleMatch = function(ip, pattern) {
   }
   return a === window.ipNorm(pat);
 };
+// อ่านค่า ip_whitelist ได้ทั้งแบบข้อความ JSON และแบบอ็อบเจกต์ — ทุกจุด (login/รีเฟรช/heartbeat/หน้าตั้งค่า) ใช้ตัวนี้ตัวเดียว
+// อ่านไม่ออก = throw ให้ผู้เรียกตัดสินเอง (ไม่ใช่เงียบแล้วปล่อยทุกคนผ่าน)
+window.ipCfgParse = function(v) {
+  if (v == null || v === '') return null;
+  const o = typeof v === 'string' ? JSON.parse(v) : v;
+  if (!o || typeof o !== 'object') throw new Error('ip_whitelist ผิดรูปแบบ');
+  return { enabled: !!o.enabled, ips: Array.isArray(o.ips) ? o.ips.filter((x => x && x.ip)) : [] };
+};
 window.ipAnyMatch = (ips, rules) => (ips || []).some((ip => (rules || []).some((x => window.ipRuleMatch(ip, x && x.ip)))));
 // ตรวจรูปแบบกฎที่กรอก → {ok, value(ปรับรูปแล้ว), err, warn}
 window.ipRuleValidate = function(raw) {

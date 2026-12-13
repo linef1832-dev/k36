@@ -177,7 +177,7 @@ window._waitForAllowedIp = function(user, remember, ipCfg, matchesFn, firstIp) {
   let timer = null;
   let checking = false;
   Swal.fire({
-    html: `\n            <div style="padding:16px 8px">\n                <div style="width:64px;height:64px;margin:0 auto 16px;background:rgba(232,193,90,0.1);border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid rgba(232,193,90,0.35)">\n                    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#E8C15A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3z"/></svg>\n                </div>\n                <div style="font-size:18px;font-weight:800;color:var(--k-tx-strong);margin-bottom:8px">IP ยังไม่ได้รับอนุญาต</div>\n                <div style="font-size:13px;color:var(--k-tx3);line-height:1.8">\n                    IP ปัจจุบัน: <span id="ipWaitCur" style="font-family:monospace;color:var(--k-red-tx);font-weight:700">${firstIp || 'ตรวจไม่ได้'}</span>\n                    <span style="display:inline-block;width:10px;height:10px;border:2px solid #E8C15A;border-top-color:transparent;border-radius:50%;margin-left:6px;vertical-align:-1px;animation:ipspin 0.8s linear infinite"></span><br>\n                    เปิด VPN ให้ตรง IP ที่กำหนดได้เลย<br><b style="color:var(--k-gold-tx)">ระบบเช็คให้อัตโนมัติ ผ่านปุ๊บพาเข้าทันที</b>\n                </div>\n                <style>@keyframes ipspin{to{transform:rotate(360deg)}}</style>\n            </div>`,
+    html: `\n            <div style="padding:16px 8px">\n                <div style="width:64px;height:64px;margin:0 auto 16px;background:rgba(232,193,90,0.1);border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid rgba(232,193,90,0.35)">\n                    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#E8C15A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3z"/></svg>\n                </div>\n                <div style="font-size:18px;font-weight:800;color:var(--k-tx-strong);margin-bottom:8px">IP ยังไม่ได้รับอนุญาต</div>\n                <div style="font-size:13px;color:var(--k-tx3);line-height:1.8">\n                    IP ปัจจุบัน: <span id="ipWaitCur" style="font-family:monospace;color:var(--k-red-tx);font-weight:700">${String(firstIp || 'ตรวจไม่ได้').replace(/[&<>"']/g, (c => '&#' + c.charCodeAt(0) + ';'))}</span>\n                    <span style="display:inline-block;width:10px;height:10px;border:2px solid #E8C15A;border-top-color:transparent;border-radius:50%;margin-left:6px;vertical-align:-1px;animation:ipspin 0.8s linear infinite"></span><br>\n                    เปิด VPN ให้ตรง IP ที่กำหนดได้เลย<br><b style="color:var(--k-gold-tx)">ระบบเช็คให้อัตโนมัติ ผ่านปุ๊บพาเข้าทันที</b>\n                </div>\n                <style>@keyframes ipspin{to{transform:rotate(360deg)}}</style>\n            </div>`,
     background: '#0b1120',
     backdrop: 'rgba(0,0,0,0.85)',
     allowOutsideClick: false,
@@ -189,10 +189,27 @@ window._waitForAllowedIp = function(user, remember, ipCfg, matchesFn, firstIp) {
       confirmButton: 'rounded-xl font-bold px-6'
     },
     didOpen: () => {
+      let tick = 0;
       timer = setInterval((async () => {
         if (checking) return;
         checking = true;
         try {
+          // โหลดรายการ IP ล่าสุดทุก ~12 วิ — แอดมินเพิ่ม IP ให้ / ปิดบังคับ ระหว่างรอ ก็เข้าได้เลย (เดิมใช้รายการตอนกดล็อกอินตลอด)
+          if (++tick % 3 === 0) {
+            try {
+              const { data: row, error: err } = await appDB.from('settings').select('value').eq('key', 'ip_whitelist').maybeSingle();
+              if (!err) {
+                const fresh = window.ipCfgParse(row && row.value);
+                if (!fresh || !fresh.enabled) {
+                  clearInterval(timer);
+                  timer = null;
+                  await window._finishLoginAfterIp(user, remember);
+                  return;
+                }
+                ipCfg = fresh;
+              }
+            } catch (e) {}
+          }
           const ips = await probeCurrentIps();
           const ip = ips[0] || null;
           window._ipProbe = {
@@ -488,9 +505,9 @@ window.ipWhitelistGate = async function(user, where, cfgPromise) {
   try {
     const {data: row, error: err} = await (cfgPromise || appDB.from('settings').select('value').eq('key', 'ip_whitelist').maybeSingle());
     if (err) throw err;
-    cfg = row && row.value ? JSON.parse(row.value) : null;
+    cfg = window.ipCfgParse(row && row.value);
   } catch (e) {
-    return true;
+    return true;   // โหลดค่าไม่ได้เพราะเน็ต/DB สะดุด → ไม่เตะคนที่ล็อกอินแล้ว (ตั้งใจ)
   }
   if (!cfg || !cfg.enabled) return true;
   // เร็วก่อน: ช่องทางไหนตอบมาแล้ว IP ตรงรายการ → ผ่านทันที ไม่ต้องรอช่องทางที่ช้า (เดิมรอครบทุกช่องทาง สูงสุด 5 วิ)
@@ -620,7 +637,7 @@ async function handleLogin(e) {
     try {
       const {data: ipCfgRow, error: ipCfgErr} = await _wlPromise;
       if (ipCfgErr) throw ipCfgErr;
-      const ipCfg = ipCfgRow && ipCfgRow.value ? JSON.parse(ipCfgRow.value) : null;
+      const ipCfg = window.ipCfgParse(ipCfgRow && ipCfgRow.value);
       if (ipCfg && ipCfg.enabled && user) {
         const matches = window.ipRuleMatch;
         const curIp = await window.prewarmIpProbe();
