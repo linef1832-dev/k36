@@ -207,11 +207,15 @@ window.togglePercentCalc = function() {
   const box = document.getElementById('finePercentCalcBox');
   const isChecked = document.getElementById('fineUsePercent').checked;
   const baseAmtInput = document.getElementById('finePercentBaseAmount');
+  const rateSel = document.getElementById('finePercentRate');
+  // ค่าเริ่มต้น 20% ทุกครั้งที่ติ๊กใช้ (dispatch change → ตัวเลือกแบบสวยอัปเดตตาม + คำนวณใหม่)
+  const setRate20 = () => { if (rateSel && rateSel.value !== '20') { rateSel.value = '20'; rateSel.dispatchEvent(new Event('change', { bubbles: true })); } };
   if (isChecked) {
     if (box) {
       box.classList.remove('hidden');
       box.classList.add('flex');
     }
+    setRate20();
     if (baseAmtInput) baseAmtInput.focus();
   } else {
     if (box) {
@@ -219,14 +223,14 @@ window.togglePercentCalc = function() {
       box.classList.remove('flex');
     }
     if (baseAmtInput) baseAmtInput.value = '';
-    if (document.getElementById('finePercentRate')) document.getElementById('finePercentRate').value = '10';
+    setRate20();
     if (document.getElementById('finePercentResultText')) document.getElementById('finePercentResultText').innerText = '฿0';
   }
 };
 
 window.calculatePercentTotal = function() {
   const baseAmt = parseInt(document.getElementById('finePercentBaseAmount').value) || 0;
-  const rate = parseInt(document.getElementById('finePercentRate').value) || 10;
+  const rate = parseInt(document.getElementById('finePercentRate').value) || 20;
   const result = Math.floor(baseAmt * (rate / 100));
   if (document.getElementById('finePercentResultText')) {
     document.getElementById('finePercentResultText').innerText = `฿${result.toLocaleString('en-US')}`;
