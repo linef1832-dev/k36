@@ -30,7 +30,7 @@
                                 <label class="block text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase mb-1">พนักงานที่ทำผิด</label>
                                 <div class="relative">
                                     <span class="material-icons absolute left-3 top-2.5 text-gray-400 text-[18px]">search</span>
-                                    <input type="text" id="fineEmpInput" required placeholder="พิมพ์ค้นหาชื่อพนักงาน..." class="w-full pl-9 pr-8 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white font-bold outline-none focus:border-red-500 shadow-inner transition" autocomplete="off" onfocus="showEmpDropdown()" onkeyup="filterEmpDropdown()">
+                                    <input type="text" id="fineEmpInput" required class="w-full pl-9 pr-8 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white font-bold outline-none focus:border-red-500 shadow-inner transition" autocomplete="off" onfocus="showEmpDropdown()" onkeyup="filterEmpDropdown()">
                                     <span class="material-icons absolute right-3 top-2.5 text-gray-400 text-[18px] pointer-events-none">expand_more</span>
                                 </div>
                                 <div id="fineEmpDropdown" class="hidden absolute z-50 w-full mt-1 max-h-60 overflow-y-auto custom-scrollbar bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-xl shadow-2xl"></div>
@@ -83,7 +83,7 @@
                                     <option value="money">ระบุเงิน (บาท)</option>
                                     <option value="nowage">ไม่ได้รับค่าแรง</option>
                                 </select>
-                                <input type="number" id="fineAmount" placeholder="ใส่ตัวเลข เช่น 300" class="flex-1 w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white font-bold outline-none focus:border-red-500 shadow-inner transition disabled:opacity-50 disabled:bg-gray-200 dark:disabled:bg-slate-700">
+                                <input type="number" id="fineAmount" class="flex-1 w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white font-bold outline-none focus:border-red-500 shadow-inner transition disabled:opacity-50 disabled:bg-gray-200 dark:disabled:bg-slate-700">
                             </div>
                         </div>
 
@@ -95,7 +95,7 @@
                             
                             <div id="finePercentCalcBox" class="hidden flex flex-col md:flex-row gap-2 mt-2">
                                 <div class="w-full md:w-1/2">
-                                    <input type="number" id="finePercentBaseAmount" oninput="calculatePercentTotal()" placeholder="ยอดเงินตั้งต้น (เช่น 10000)" class="w-full p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-800/50 text-slate-800 dark:text-white font-bold outline-none focus:border-rose-500 shadow-sm transition text-sm">
+                                    <input type="number" id="finePercentBaseAmount" oninput="calculatePercentTotal()" class="w-full p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-800/50 text-slate-800 dark:text-white font-bold outline-none focus:border-rose-500 shadow-sm transition text-sm">
                                 </div>
                                 <div class="w-full md:w-1/4">
                                     <select id="finePercentRate" onchange="calculatePercentTotal()" class="w-full p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-800/50 text-slate-800 dark:text-white font-bold outline-none focus:border-rose-500 shadow-sm cursor-pointer transition text-sm">
@@ -165,7 +165,7 @@
                         <select id="fineShiftFilter" onchange="renderFineTable()" class="bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-lg px-2 py-1.5 text-xs font-bold outline-none focus:border-red-500 shadow-inner cursor-pointer view-all-col" data-shift-options="fine" data-shift-all="ทุกกะ" data-shift-all-value="ALL"></select>
                         <div class="relative flex-1 w-full sm:w-48">
                             <span class="material-icons absolute left-2 top-1.5 text-gray-400 text-sm">search</span>
-                            <input type="text" id="fineSearchInput" onkeyup="onFineSearch()" placeholder="ค้นหาชื่อ, กฎ..." class="w-full pl-7 pr-2 py-1.5 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-white text-xs outline-none focus:border-red-500 shadow-inner transition">
+                            <input type="text" id="fineSearchInput" onkeyup="onFineSearch()" class="w-full pl-7 pr-2 py-1.5 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-white text-xs outline-none focus:border-red-500 shadow-inner transition">
                         </div>
                     </div>
                 </div>
