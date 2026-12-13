@@ -262,9 +262,10 @@ async function probeCurrentIps() {
 }
 window.probeCurrentIps = probeCurrentIps;
 // ผ่านทันทีเมื่อ IP ตัวแรกที่ตอบกลับมาตรงรายการ (ใช้ผลที่อุ่นไว้ด้วย) — คืน false เมื่อทุกช่องทางตอบแล้วไม่มีตัวไหนตรง
-function probeAnyMatch(list) {
+function probeAnyMatch(list, fresh) {
   const srcs = ipProbeFns().map((f => f()));
-  if (window._ipProbe && window._ipProbe.p) srcs.unshift(window._ipProbe.p);
+  // ผลที่อุ่นไว้ใช้ได้เฉพาะตอนเพิ่งตรวจ (≤ 30 วิ) — ไม่งั้น IP เก่าตอนล็อกอินจะทำให้ "ผ่าน" ตลอด แม้ปิด VPN ไปแล้ว
+  if (!fresh && window._ipProbe && window._ipProbe.p && Date.now() - (window._ipProbe.ts || 0) < 3e4) srcs.unshift(window._ipProbe.p);
   if (!srcs.length) return Promise.resolve(false);
   return new Promise((res => {
     let left = srcs.length;
@@ -511,7 +512,7 @@ window.ipWhitelistGate = async function(user, where, cfgPromise) {
   }
   if (!cfg || !cfg.enabled) return true;
   // เร็วก่อน: ช่องทางไหนตอบมาแล้ว IP ตรงรายการ → ผ่านทันที ไม่ต้องรอช่องทางที่ช้า (เดิมรอครบทุกช่องทาง สูงสุด 5 วิ)
-  if (await probeAnyMatch(cfg.ips || [])) return true;
+  if (await probeAnyMatch(cfg.ips || [], where === 'heartbeat')) return true;
   const ips = await probeCurrentIps();
   if (!ips.length) return true;
   if (window.ipAnyMatch(ips, cfg.ips || [])) return true;
@@ -539,12 +540,49 @@ window.ipWhitelistGate = async function(user, where, cfgPromise) {
   return false;
 };
 
+// ===== ตรวจ IP ถี่ (เฉพาะตอนเปิดบังคับ IP) — เปลี่ยน/ปิด VPN ระหว่างใช้งาน → หลุดภายใน ~30 วิ =====
+// ค่า ip_whitelist จำไว้ 2 นาที (ไม่ยิงฐานข้อมูลทุก 30 วิ) · ตรวจ IP ใช้บริการภายนอก ไม่กินโควตา Supabase
+// เน็ตเปลี่ยน (online / เปลี่ยนเครือข่าย) หรือกลับมาที่แท็บ → ตรวจทันที
+const IP_FAST_MS = 30 * 1e3, IP_CFG_TTL = 2 * 60 * 1e3;
+window._ipCfgCache = window._ipCfgCache || { cfg: null, ts: 0 };
+async function ipCfgCached() {
+  const c = window._ipCfgCache;
+  if (c.ts && Date.now() - c.ts < IP_CFG_TTL) return c.cfg;
+  try {
+    const { data: row, error: err } = await appDB.from('settings').select('value').eq('key', 'ip_whitelist').maybeSingle();
+    if (err) throw err;
+    window._ipCfgCache = { cfg: window.ipCfgParse(row && row.value), ts: Date.now() };
+  } catch (e) {
+    window._ipCfgCache = { cfg: c.cfg, ts: Date.now() - IP_CFG_TTL + 2e4 };   // โหลดไม่ได้ → ใช้ค่าเดิม ลองใหม่ใน 20 วิ
+  }
+  return window._ipCfgCache.cfg;
+}
+async function ipFastCheck() {
+  if (window._ipGateBusy || document.hidden || !appDB) return;
+  let user;
+  try { user = JSON.parse(sessionStorage.getItem('user_platinum_plus') || 'null'); } catch (e) { return; }
+  if (!user || !user.id) return;
+  const cfg = await ipCfgCached();
+  if (!cfg || !cfg.enabled) return;
+  if (await probeAnyMatch(cfg.ips || [], true)) return;   // IP ยังอยู่ในรายการ (ตรวจสดทุกครั้ง)
+  // ไม่ตรง → ให้ด่านหลักตัดสิน (โหลดรายการล่าสุดจากฐานข้อมูลก่อนเตะ กันเตะพลาดเพราะค่าจำเก่า)
+  window._ipGateBusy = true;
+  try { window._ipCfgCache.ts = 0; await window.ipWhitelistGate(user, 'heartbeat'); } catch (e) {} finally { window._ipGateBusy = false; }
+}
+window.ipFastCheck = ipFastCheck;
+
 window.startIpHeartbeat = function() {
   if (window._ipHeartbeatInterval) return;
   window._ipHeartbeatInterval = setInterval(checkIpHeartbeat, HEARTBEAT_INTERVAL_MS);
+  if (!window._ipFastInterval) window._ipFastInterval = setInterval(ipFastCheck, IP_FAST_MS);
+  if (!window._ipNetHandlerAttached) {
+    window.addEventListener('online', (() => setTimeout(ipFastCheck, 1500)));
+    try { if (navigator.connection) navigator.connection.addEventListener('change', (() => setTimeout(ipFastCheck, 1500))); } catch (e) {}
+    window._ipNetHandlerAttached = true;
+  }
   if (!window._ipVisibilityHandlerAttached) {
     document.addEventListener('visibilitychange', (() => {
-      if (!document.hidden) checkIpHeartbeat();
+      if (!document.hidden) { checkIpHeartbeat(); setTimeout(ipFastCheck, 800); }
     }));
     window._ipVisibilityHandlerAttached = true;
   }
@@ -555,6 +593,10 @@ window.stopIpHeartbeat = function() {
   if (window._ipHeartbeatInterval) {
     clearInterval(window._ipHeartbeatInterval);
     window._ipHeartbeatInterval = null;
+  }
+  if (window._ipFastInterval) {
+    clearInterval(window._ipFastInterval);
+    window._ipFastInterval = null;
   }
 };
 
