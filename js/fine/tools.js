@@ -161,7 +161,7 @@ window.generateFineText = function() {
     if (percentFineAmount > 0) {
       const baseVol = document.getElementById('finePercentBaseAmount').value;
       const rateVal = document.getElementById('finePercentRate').value;
-      percentText = `เสียหาย ${parseInt(baseVol).toLocaleString('en-US')} - ${rateVal} % = ${percentFineAmount.toLocaleString('en-US')} บ.`;
+      percentText = `เสียหาย ${parseInt(baseVol).toLocaleString('en-US')} + ${rateVal} % = ${percentFineAmount.toLocaleString('en-US')} บ.`;
     }
   }
   let resultText = `${empName} ${ruleHeader}`;
