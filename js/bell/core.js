@@ -204,7 +204,8 @@ function bell_rows() {
     if (online) {
       const nowMs = bell_now().getTime();
       const ringMs = p.ring_at ? new Date(p.ring_at).getTime() : NaN;
-      if (p.status === 'ringing') st = !isNaN(ringMs) && nowMs - ringMs > BELL_RING_TTL_MS ? 'missed' : 'ringing';
+      // เรียกของวันทำงานก่อนหน้า (ก่อน 08:00 วันนี้) → ไม่ค้างเป็น "ไม่ตอบ" ข้ามวัน แสดงแค่ "เปิดแอปอยู่"
+      if (p.status === 'ringing') st = !isNaN(ringMs) && ringMs < bell_workDayStart().getTime() ? 'online' : (!isNaN(ringMs) && nowMs - ringMs > BELL_RING_TTL_MS ? 'missed' : 'ringing');
       else if (p.status === 'confirmed') {
         // ยืนยันของวันทำงานก่อนหน้า → แสดงเป็นแค่ "เปิดแอปอยู่" ไม่นับ KPI วันนี้
         const cMs = p.confirmed_at ? new Date(p.confirmed_at).getTime() : ringMs;
@@ -780,7 +781,8 @@ function bell_renderHistShiftButtons() {
   const box = document.getElementById('bellHistShift');
   if (!box) return;
   const esc = bell_esc;
-  const html = `<button type="button" data-s="ALL" onclick="bell_setHistShift('ALL')" class="bell-pbtn">ทุกกะ</button>` + window.getShifts().map((d => { const suf = window.shiftSuffix(d.id); return `<button type="button" data-s="${esc(suf)}" onclick="bell_setHistShift(this.dataset.s)" class="bell-pbtn"><span class="material-icons" style="font-size:14px;vertical-align:-3px;color:${esc(d.color)}">${esc(d.icon)}</span> ${esc(d.short)}</button>`; })).join('');
+  // ใช้รายการกะชุดเดียวกับปุ่ม "เรียกกะ…" ด้านบน (เดิมใช้คนละชุด → ปุ่มสองฝั่งไม่ตรงกัน)
+  const html = `<button type="button" data-s="ALL" onclick="bell_setHistShift('ALL')" class="bell-pbtn">ทุกกะ</button>` + window.getShifts('other').map((d => { const suf = window.shiftSuffix(d.id); return `<button type="button" data-s="${esc(suf)}" onclick="bell_setHistShift(this.dataset.s)" class="bell-pbtn"><span class="material-icons" style="font-size:14px;vertical-align:-3px;color:${esc(d.color)}">${esc(d.icon)}</span> ${esc(d.short)}</button>`; })).join('');
   if (box._h !== html) { box._h = html; box.innerHTML = html; }
 }
 
@@ -826,9 +828,11 @@ function bell_histFiltered() {
 
 window.bell_renderHistory = function() {
   bell_renderHistShiftButtons();
-  if (window._bellHistShift !== 'ALL' && !window.getShifts().some((d => window.shiftSuffix(d.id) === window._bellHistShift))) window._bellHistShift = 'ALL';
+  if (window._bellHistShift !== 'ALL' && !window.getShifts('other').some((d => window.shiftSuffix(d.id) === window._bellHistShift))) window._bellHistShift = 'ALL';
   document.querySelectorAll('#bellHistPeriod .bell-pbtn').forEach((b => b.classList.toggle('active', b.dataset.p === window._bellHistPeriod)));
   const depts = [ ...new Set(((window._bellHistory || []).map(bell_histDept)).filter(Boolean)) ].sort();
+  // แผนกที่เลือกไว้ไม่มีในช่วงนี้ → กลับเป็น "ทุกแผนก" (เดิมค้างกรองอยู่แต่ไม่มีปุ่มไหนติด ขึ้น 0 รายการแบบงง)
+  if (window._bellHistDept !== 'ALL' && !depts.includes(window._bellHistDept)) window._bellHistDept = 'ALL';
   const dBox = document.getElementById('bellHistDept');
   if (dBox) dBox.innerHTML = [ 'ALL' ].concat(depts).map((d => `<button type="button" data-d="${bell_esc(d)}" onclick="bell_setHistDept(this.dataset.d)" class="bell-pbtn${window._bellHistDept === d ? ' active' : ''}">${d === 'ALL' ? 'ทุกแผนก' : bell_esc(d)}</button>`)).join('');
   document.querySelectorAll('#bellHistShift .bell-pbtn').forEach((b => b.classList.toggle('active', b.dataset.s === window._bellHistShift)));
