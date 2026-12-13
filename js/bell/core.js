@@ -18,7 +18,7 @@ window._bellSound = window._bellSound || null;
 
 window._bellHistory = [];
 
-window._bellHistPeriod = '7';
+window._bellHistPeriod = '7';   // วันนี้ / 7 / 30 วัน
 
 const BELL_ONLINE_WINDOW_MS = 60 * 1e3;
 
@@ -26,6 +26,8 @@ const BELL_ONLINE_WINDOW_MS = 60 * 1e3;
 const BELL_RING_TTL_MS = 30 * 60 * 1e3;
 const BELL_SEL_GRACE_MS = 3 * 60 * 1e3;
 const BELL_HIST_PAGE = 1e3;
+// ดึงเฉพาะคอลัมน์ที่ใช้แสดง/กรอง (เดิม select * ทั้งแถว) · ช่วงยาวสุด 30 วัน (เอา "ทั้งหมด" ออก — ดึงได้ถึง 50,000 แถวต่อครั้ง)
+const BELL_HIST_COLS = 'user_id, username, name, team, ring_at, confirmed_at, elapsed_sec, status, rung_by, ring_token';
 const BELL_HIST_MAX = 5e4;
 
 const BELL_RELEASE_KEY = 'bell_app_release';
@@ -725,9 +727,14 @@ window.bell_loadHistory = async function() {
   try {
     const out = [];
     for (let from = 0; from < BELL_HIST_MAX; from += BELL_HIST_PAGE) {
-      let q = window.appDB.from('bell_history').select('*').order('ring_at', { ascending: false }).range(from, from + BELL_HIST_PAGE - 1);
-      if (since) q = q.gte('ring_at', since.toISOString());
-      const {data: data, error: error} = await q;
+      const run = cols => {
+        let q = window.appDB.from('bell_history').select(cols).order('ring_at', { ascending: false }).range(from, from + BELL_HIST_PAGE - 1);
+        if (since) q = q.gte('ring_at', since.toISOString());
+        return q;
+      };
+      let {data: data, error: error} = await run(window._bellHistExtraCols === false ? BELL_HIST_COLS : BELL_HIST_COLS + ', department, shift');
+      // ตารางยังไม่มีคอลัมน์บางตัว → ลองแบบเดิม (select *) ไม่ให้ประวัติหาย
+      if (error && /column|schema cache/i.test(String(error.message || ''))) ({ data, error } = await run('*'));
       if (error) throw error;
       if (seq !== window._bellHistSeq) return;
       out.push(...(data || []));
@@ -744,6 +751,7 @@ window.bell_loadHistory = async function() {
 };
 
 window.bell_setHistPeriod = function(p) {
+  if (![ 'today', '7', '30' ].includes(p)) p = '30';
   window._bellHistPeriod = p;
   window._bellHistPage = 1;
   const loaded = window._bellHistLoadedPeriod;
