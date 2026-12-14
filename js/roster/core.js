@@ -1270,6 +1270,7 @@
     const q = S.q.trim();
     const RM = roomMapNow(roster), RC = useRooms();
     let html = `<table class="rs-table rs-webv"><colgroup><col style="width:12%">${RC ? '<col style="width:10%">' : ''}<col><col style="width:9%"></colgroup><thead><tr><th>เว็บ</th>${RC ? '<th>ห้อง Discord</th>' : ''}<th>พนักงาน</th><th>จำนวน</th></tr></thead><tbody>`;
+    let rowsOut = 0;
     T.forEach((t => {
       const qo = S.quota[t];
       const list = (roster && roster[t]) || [];
@@ -1279,9 +1280,10 @@
       // ไม่เอาค่ากลางของกะมาเทียบ เพราะค่ากลางใช้ร่วมกันทุกวัน
       const missing = roster ? phCount : qo.target;
       const mine = real.some(isMe);
-      let cells = real.map((u => nameBadge(u, t, admin, { dim: q && !match(u), held: useMulti() ? (S._held || {})[String(u.id)] : 0 }))).join('');
-      const canFill = admin && roster;
-      for (let i = 0; i < missing; i++) cells += `<span class="bd bd-no miss${canFill ? ' click' : ''}"${canFill ? ` onclick="rosterAddTo('${t}')" title="กดเพื่อเพิ่มคนเข้า ${esc(t)}"` : ''}>ขาด</span>`;
+      const shown = q ? real.filter(match) : real;
+      let cells = shown.map((u => nameBadge(u, t, admin, { dim: false, held: useMulti() ? (S._held || {})[String(u.id)] : 0 }))).join('');
+      const canFill = admin && roster && !q;
+      for (let i = 0; i < (q ? 0 : missing); i++) cells += `<span class="bd bd-no miss${canFill ? ' click' : ''}"${canFill ? ` onclick="rosterAddTo('${t}')" title="กดเพื่อเพิ่มคนเข้า ${esc(t)}"` : ''}>ขาด</span>`;
       if (canFill && spare.length && missing > 0) cells += `<span class="add" onclick="rosterAddTo('${t}')">+ เพิ่ม</span>`;
       if (!cells) cells = `<span class="dim">—</span>`;
       // คนจากเว็บอื่นที่มีหน้าที่รองเป็นเว็บนี้
@@ -1292,8 +1294,12 @@
       T.forEach((t2 => { if (t2 === t) return; ((roster && roster[t2]) || []).forEach(addHelper); }));
       (S.active || []).forEach(addHelper);
       let secLine = '';
-      if (showSecondary() && roster && (helpers.length || admin)) {
-        secLine = `<div class="sec"><span class="lb">รอง:</span>${helpers.map((u => `<span class="bd bd-sec${admin ? ' click' : ''}" title="เว็บหลัก ${esc(teamOfUser(roster, u.id) || '-')}"${admin ? ` onclick="rosterSetSecondary('${esc(String(u.id))}')"` : ''}>${esc(u.username)}${breakChips(u.username, 'in')}</span>`)).join('') || '<span class="dim" style="font-size:11px">ยังไม่มีคนช่วย</span>'}</div>`;
+      const helpersShown = q ? helpers.filter(match) : helpers;
+      const supHtml = typeof window.rsSupRowHtml === 'function' ? window.rsSupRowHtml(t, q ? (x => match({ username: x.name })) : null) : '';
+      if (q && !shown.length && !helpersShown.length && !supHtml) return;
+      rowsOut++;
+      if (showSecondary() && roster && (helpersShown.length || (admin && !q))) {
+        secLine = `<div class="sec"><span class="lb">รอง:</span>${helpersShown.map((u => `<span class="bd bd-sec${admin ? ' click' : ''}" title="เว็บหลัก ${esc(teamOfUser(roster, u.id) || '-')}"${admin ? ` onclick="rosterSetSecondary('${esc(String(u.id))}')"` : ''}>${esc(u.username)}${breakChips(u.username, 'in')}</span>`)).join('') || '<span class="dim" style="font-size:11px">ยังไม่มีคนช่วย</span>'}</div>`;
       }
       // วันที่จัดแล้ว ตัวหารคือจำนวนช่องของวันนั้นเอง (คน + ช่องว่าง) · ยังไม่จัด ค่อยใช้ค่ากลางเป็นแผน
       const denom = roster ? (real.length + phCount) || 1 : qo.target;
@@ -1304,8 +1310,9 @@
       const webCell = admin
         ? `<td class="web click" onclick="rosterWebLock('${esc(t)}')" title="กดเพื่อล็อกคนไว้เว็บนี้">${esc(t)}${lkN ? ` <span class="lkn">🔒${lkN}</span>` : ''}<small>${real.length} คน${showSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td>`
         : `<td class="web">${esc(t)}${lkN ? ` <span class="lkn">🔒${lkN}</span>` : ''}<small>${real.length} คน${showSecondary() && helpers.length ? ` · รอง ${helpers.length}` : ''}</small></td>`;
-      html += `<tr class="${mine ? 'me' : ''}" data-drop="${esc(t)}">${webCell}${roomCell}<td><div class="names">${cells}</div>${secLine}${typeof window.rsSupRowHtml === 'function' ? window.rsSupRowHtml(t) : ''}</td><td class="cnt">${real.length}/${denom}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
+      html += `<tr class="${mine ? 'me' : ''}" data-drop="${esc(t)}">${webCell}${roomCell}<td><div class="names">${cells}</div>${secLine}${supHtml}</td><td class="cnt">${real.length}/${denom}<i><b class="${warn ? 'w' : ''}" style="width:${pct}%"></b></i></td></tr>`;
     }));
+    if (q && !rowsOut) html += `<tr><td colspan="${RC ? 4 : 3}" style="text-align:center;padding:22px 10px;color:var(--k-mute);font-weight:700">ไม่พบ "${esc(q)}" ในตารางของวัน/กะนี้</td></tr>`;
     html += '</tbody></table>';
     // แถบรับสำหรับเปลี่ยนสถานะ — ลากชื่อมาวางแล้วเลือกว่าหยุด/ลา/ขาด
     if (admin) html += `<div class="rs-dropaway" data-drop="__away__"><span class="material-icons">event_busy</span>ลากชื่อมาวางที่นี่เพื่อเปลี่ยนสถานะ (หยุด · ลา · ขาดงาน)</div>`;
@@ -1384,9 +1391,11 @@
     const cells = away.map((u => {
       const code = (S.leaveByUser || {})[String(u.id)] || '';
       const click = admin ? ` onclick="rosterReturn('${esc(String(u.id))}')" title="กดเพื่อเปลี่ยนสถานะเป็น มาทำงาน"` : '';
-      const dim = S.q.trim() && !match(u) ? ' style="opacity:.35"' : '';
+      if (S.q.trim() && !match(u)) return '';
+      const dim = '';
       return `<span class="bd st-away ${stCls(code)}${admin ? ' click' : ''}"${click}${dim}><s>${esc(u.username)}</s><em>${esc(STATUS_LB[code] || code || 'ไม่มา')}</em></span>`;
     })).join('');
+    if (!cells) { box.innerHTML = ''; return; }
     box.innerHTML = `<div class="rs-away">${cells}</div>`;
   }
 

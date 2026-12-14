@@ -117,8 +117,9 @@
     if (!list.length) return '<span class="dim">—</span>';
     return list.map((x => `<span class="rs-supchip" title="ไปช่วย ${esc(x.target)}">${ICON}${esc(x.target)} <b>${fmt(x.start)}–${fmt(x.end)}</b></span>`)).join(' ');
   };
-  window.rsSupRowHtml = function(team) {
-    const list = window.rsSupForTarget(team);
+  window.rsSupRowHtml = function(team, keep) {
+    let list = window.rsSupForTarget(team);
+    if (typeof keep === 'function') list = list.filter(keep);
     if (!list.length) return '';
     return `<div class="rs-suprow">${list.map((x => `<span class="rs-supchip" title="มาจาก ${esc(x.source)}">${ICON}${esc(x.name)} <b>${fmt(x.start)}–${fmt(x.end)}</b></span>`)).join('')}</div>`;
   };
