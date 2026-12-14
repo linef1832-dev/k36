@@ -1223,6 +1223,39 @@
     return `<span class="${cls}" data-tip="${esc(tip)}"${click}${style}${drag}>${esc(u.username)}${isMe(u) ? ' (คุณ)' : ''}${lk}${warn}${held}${bk}${sup}${opts.noPrev ? '' : prevChip(u.id)}</span>`;
   }
 
+  function nameCard(u, team, admin, roster) {
+    const ago = team ? daysAgo(u.id, team) : Infinity;
+    const rep = team && ago !== Infinity && ago <= gapFor(team);
+    const clash = !!(team && u.id && S._clash && S._clash.has(team + '|' + String(u.id)));
+    const cls = 'rs-pc' + (isMe(u) ? ' me' : '') + (rep ? ' recent' : '') + (clash ? ' clash' : '') + (admin ? ' click' : '');
+    const sib = clash && team ? coupleSibHit(team, u.id) : null;
+    const mates = clash ? [ ...partnersOf(u.id) ].map((id => window.rsCoupleNameOf(id) || (S.sibAt[id] || {}).name)).filter(Boolean).join(', ') : '';
+    const tip = clash
+      ? (sib ? `คู่ของเขา (${sib.name || mates}) อยู่ ${sib.web} ในแท็บ ${sib.dept} — ย้ายคนใดคนหนึ่ง`
+             : `อยู่กับคู่ของตัวเอง${mates ? ' (' + mates + ')' : ''} — คนไม่พอให้แยก ย้ายเองได้`)
+      : (rep ? `เพิ่งทำ ${team} ${agoText(ago)} (เว้นซ้ำ ${gapFor(team)} ${workdayMode() ? "วันทำงาน" : "วัน"}) · ` : '') + prevText(u.id);
+    const click = admin ? ` onclick="rosterMove('${esc(String(u.id))}','${team || ''}')"` : '';
+    const drag = admin && u.id ? ` draggable="true" data-uid="${esc(String(u.id))}" data-from="${esc(team || '')}"` : '';
+    const heldN = useMulti() ? (S._held || {})[String(u.id)] : 0;
+    const held = !u.group_cover && heldN > 1 ? `<em class="xn">×${heldN}</em>` : '';
+    const warn = clash ? '<em class="xw" title="อยู่กับคู่ของตัวเอง">คู่</em>' : '';
+    const lk = team && u.id && lockedWebOf(u.id) === team ? `<em class="xl" title="${esc(lockNote(u.id))}">🔒</em>` : '';
+    const none = '<span class="no">—</span>';
+    const bk = breakChips(u.username, 'in') || none;
+    let rows = `<span class="r"><i>พัก</i>${bk}</span>`;
+    if (showSecondary()) {
+      const secs = supsOfUser(roster, u.id).filter((w => w !== team));
+      rows += `<span class="r"><i>รองวันนี้</i>${secs.length ? `<span class="ws">${secs.map((w => `<u>${esc(w)}</u>`)).join('')}</span>` : none}</span>`;
+    }
+    const supList = typeof window.rsSupForUser === 'function' ? window.rsSupForUser(u.id) : [];
+    if (supList.length && typeof window.rsSupCellOf === 'function') rows += `<span class="r"><i>ไปช่วย</i><span class="ws">${window.rsSupCellOf(u.id)}</span></span>`;
+    const pv = S.rotation && S.rotation.prev && S.rotation.prev[String(u.id)];
+    const pvHtml = pv && pv.i === 1 && (pv.main.length || pv.sub.length)
+      ? `<span>${[ pv.main.map((w => `<b class="m">${esc(w)}</b>`)).join(', '), pv.sub.map((w => `<b class="s">${esc(w)}</b>`)).join(', ') ].filter(Boolean).join(' · ')}</span>` : none;
+    rows += `<span class="r"><i>เมื่อวาน</i>${pvHtml}</span>`;
+    return `<span class="${cls}" data-tip="${esc(tip)}"${click}${drag}><b class="n">${esc(u.username)}${isMe(u) ? ' <small>(คุณ)</small>' : ''}${lk}${warn}${held}</b>${rows}</span>`;
+  }
+
   // ───── ลากชื่อพนักงานไปวางที่เว็บ / ที่จุดเปลี่ยนสถานะ ─────
   // ผูกครั้งเดียวที่ตัวตาราง แล้วอ่าน data-uid / data-drop เอา จะได้ไม่ต้องผูกใหม่ทุกครั้งที่วาดตาราง
   function bindDrag() {
@@ -1281,7 +1314,7 @@
       const missing = roster ? phCount : qo.target;
       const mine = real.some(isMe);
       const shown = q ? real.filter(match) : real;
-      let cells = shown.map((u => nameBadge(u, t, admin, { dim: false, held: useMulti() ? (S._held || {})[String(u.id)] : 0 }))).join('');
+      let cells = shown.map((u => nameCard(u, t, admin, roster))).join('');
       const canFill = admin && roster && !q;
       for (let i = 0; i < (q ? 0 : missing); i++) cells += `<span class="bd bd-no miss${canFill ? ' click' : ''}"${canFill ? ` onclick="rosterAddTo('${t}')" title="กดเพื่อเพิ่มคนเข้า ${esc(t)}"` : ''}>ขาด</span>`;
       if (canFill && spare.length && missing > 0) cells += `<span class="add" onclick="rosterAddTo('${t}')">+ เพิ่ม</span>`;
