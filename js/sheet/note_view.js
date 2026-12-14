@@ -691,16 +691,27 @@ window.renderNoteTable = function() {
   }));
 };
 
+window._copyFlashOff = function(el) {
+  if (!el || !el._cpT) return;
+  clearTimeout(el._cpT);
+  el._cpT = null;
+  el.style.background = el._cpBg || '';
+  if (window._copyFlashEl === el) window._copyFlashEl = null;
+};
+
 window._copyText = async function(text, el) {
+  if (el) {
+    const last = window._copyFlashEl;
+    if (last && last !== el) window._copyFlashOff(last);
+    if (el._cpT) clearTimeout(el._cpT); else el._cpBg = el.style.background;
+    el.style.background = '#bbf7d0';
+    window._copyFlashEl = el;
+    el._cpT = setTimeout((() => window._copyFlashOff(el)), 250);
+  }
   try {
     await navigator.clipboard.writeText(text);
   } catch (e) {
     if (typeof fallbackCopyText === 'function') fallbackCopyText(text);
-  }
-  if (el) {
-    const old = el.style.background;
-    el.style.background = '#bbf7d0';
-    setTimeout((() => el.style.background = old), 450);
   }
   Swal.mixin({
     toast: true,
