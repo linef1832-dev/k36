@@ -968,10 +968,27 @@
   window.rosterGoToday = function() { $('rosterDate').value = todayStr(); window.rosterReload(); };
   window.rosterSetShift = function(sh) { if (!SHIFTS.includes(sh)) return; $('rosterShift').value = sh; syncSegs(); window.rosterReload(); };
   window.rosterSetView = function(v) { const av = viewsOn(); v = v === 'person' || v === 'matrix' ? v : 'web'; S.view = av.includes(v) ? v : av[0]; try { localStorage.setItem('roster_view', S.view); } catch (e) {} syncSegs(); render(); };
-  window.rosterSetQuery = function(v) { S.q = String(v || ''); render(); };
+  function syncMeBtn() {
+    const b = $('rosterMeBtn');
+    if (!b) return;
+    const mine = String((typeof currentUser !== 'undefined' && currentUser && currentUser.username) || '').trim().toLowerCase();
+    b.style.display = mine ? '' : 'none';
+    b.classList.toggle('on', !!mine && S.q.trim().toLowerCase() === mine);
+  }
+  window.rosterFilterMe = function() {
+    const mine = String((typeof currentUser !== 'undefined' && currentUser && currentUser.username) || '').trim();
+    if (!mine) return;
+    const on = S.q.trim().toLowerCase() === mine.toLowerCase();
+    S.q = on ? '' : mine;
+    const q = $('rosterQ'); if (q) q.value = S.q;
+    syncMeBtn();
+    render();
+  };
+  window.rosterSetQuery = function(v) { S.q = String(v || ''); syncMeBtn(); render(); };
   window.rosterSetStatus = function(v) { S.fStatus = String(v || ''); render(); };
-  window.rosterClearFilters = function() { S.q = ''; S.fStatus = ''; const q = $('rosterQ'); if (q) q.value = ''; const st = $('rosterStatus'); if (st) st.value = ''; render(); };
+  window.rosterClearFilters = function() { S.q = ''; S.fStatus = ''; const q = $('rosterQ'); if (q) q.value = ''; syncMeBtn(); const st = $('rosterStatus'); if (st) st.value = ''; render(); };
   function syncSegs() {
+    syncMeBtn();
     document.querySelectorAll('#rosterShiftSeg button').forEach((b => b.classList.toggle('on', b.dataset.sh === ($('rosterShift') ? $('rosterShift').value : S.shift))));
     const avail = viewsOn();
     if (!avail.includes(S.view)) S.view = avail[0];

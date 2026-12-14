@@ -44,6 +44,11 @@
 #rosterPage .rs-ctl:focus-within{border-color:rgba(var(--a),.7)}
 #rosterPage .rs-ctl input,#rosterPage .rs-ctl select{border:0;background:transparent;color:var(--k-tx-strong);font-weight:800;font-size:12.5px;outline:none;font-family:inherit}
 #rosterPage .rs-ctl input[type=text]{width:150px;font-weight:600}
+#rosterPage .rs-ctl:has(.rs-me){padding-right:4px}
+#rosterPage .rs-ctl:has(.rs-me) input[type=text]{width:108px}
+#rosterPage .rs-ctl button.rs-me{width:auto;height:22px;padding:0 9px;border:1px solid var(--k-line2);border-radius:6px;font-size:11.5px;font-weight:800;color:var(--k-tx-strong);white-space:nowrap;flex-shrink:0;font-family:inherit}
+#rosterPage .rs-ctl button.rs-me:hover{border-color:rgba(var(--a),.7)}
+#rosterPage .rs-ctl button.rs-me.on{background:rgba(var(--a),.2);border-color:rgba(var(--a),.8)}
 #rosterPage .rs-ctl input[type=date]{width:124px;text-align:center}
 #rosterPage .rs-ctl button{width:22px;height:22px;border:0;border-radius:5px;background:transparent;color:var(--k-tx3);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
 #rosterPage .rs-ctl button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
@@ -670,7 +675,7 @@ html:not(.dark) .rsx-at td.nm{background:#fff}html:not(.dark) .rsx-at th.nm{back
           </div>
         </div>
         <div class="rs-f">ค้นหาชื่อ
-          <div class="rs-ctl"><span class="material-icons" style="font-size:15px;color:var(--k-mute)">search</span><input id="rosterQ" type="text" placeholder="ชื่อพนักงาน" oninput="rosterSetQuery(this.value)"></div>
+          <div class="rs-ctl"><span class="material-icons" style="font-size:15px;color:var(--k-mute)">search</span><input id="rosterQ" type="text" placeholder="ชื่อพนักงาน" oninput="rosterSetQuery(this.value)"><button type="button" id="rosterMeBtn" class="rs-me" onclick="rosterFilterMe()" title="ค้นหาชื่อของฉัน">ฉัน</button></div>
         </div>
         <div class="rs-f" id="rosterStatusF">สถานะ
           <div class="rs-ctl"><select id="rosterStatus" onchange="rosterSetStatus(this.value)"><option value="">ทั้งหมด</option><option value="on">ลงเว็บแล้ว</option><option value="none">ยังไม่ได้ลง</option><option value="away">ไม่มา</option></select></div>
