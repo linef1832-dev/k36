@@ -797,7 +797,7 @@
           if (n <= 3) (hist[uid] = hist[uid] || []).push({ date: addDays(S.date, -d.i), webs: day[uid].slice() });
           lastSeen[uid] = lastSeen[uid] || {};
           day[uid].forEach((t => { if (lastSeen[uid][t] === undefined) lastSeen[uid][t] = n; }));
-          if (n === 1) (daySec[uid] || []).forEach((t => { if (lastSeen[uid][t] === undefined) lastSeen[uid][t] = 1; }));
+          (daySec[uid] || []).forEach((t => { if (lastSeen[uid][t] === undefined) lastSeen[uid][t] = n; }));
         }));
       }));
     } catch (e) { console.warn('[roster] rotation', e); }
