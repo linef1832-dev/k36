@@ -779,12 +779,14 @@
       days.forEach((d => {
         found++;
         const day = {};   // uid → [เว็บที่ทำวันนั้น]
+        const daySec = {};
         Object.entries(d.ro).forEach((([team, list]) => {
           if (team.charAt(0) === '_' || !Array.isArray(list)) return;
           list.forEach((u => {
             if (isPh(u) || !u || u.id == null) return;
             const uid = String(u.id);
-            (day[uid] = day[uid] || []).push(team);   // นับเฉพาะเว็บหลัก — ไปช่วยเป็นหน้าที่รองไม่นับว่าทำเว็บนั้น
+            (day[uid] = day[uid] || []).push(team);
+            if (u.secondary_team && typeof u.secondary_team === 'string') (daySec[uid] = daySec[uid] || []).push(u.secondary_team);
             rotPrevAdd(prev, uid, d.i, team, u.secondary_team);
             counts[uid] = counts[uid] || {};
             counts[uid][team] = (counts[uid][team] || 0) + 1;
@@ -795,6 +797,7 @@
           if (n <= 3) (hist[uid] = hist[uid] || []).push({ date: addDays(S.date, -d.i), webs: day[uid].slice() });
           lastSeen[uid] = lastSeen[uid] || {};
           day[uid].forEach((t => { if (lastSeen[uid][t] === undefined) lastSeen[uid][t] = n; }));
+          if (n === 1) (daySec[uid] || []).forEach((t => { if (lastSeen[uid][t] === undefined) lastSeen[uid][t] = 1; }));
         }));
       }));
     } catch (e) { console.warn('[roster] rotation', e); }
