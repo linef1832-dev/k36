@@ -14,7 +14,7 @@ function getKbizTpl(templateId, data = {}) {
   let html = tpl.innerHTML;
   for (const key in data) {
     const val = data[key] !== undefined && data[key] !== null ? data[key] : '';
-    html = html.split(`{{${key}}}`).join(key === 'statusColor' ? val : _kbEsc(val));
+    html = html.split(`{{${key}}}`).join((key === 'statusColor' || key === 'bankBadge') ? val : _kbEsc(val));
   }
   return html;
 }
@@ -121,22 +121,38 @@ window.renderKbizGrid = function() {
     grid.innerHTML = `<div class="col-span-full flex flex-col items-center justify-center py-24 text-gray-400"><span class="material-icons text-7xl mb-3 opacity-20">smart_toy</span><span class="font-bold text-lg">ไม่พบบัญชีบอท</span></div>`;
     return;
   }
-  grid.innerHTML = filtered.map((b => getKbizTpl('tpl-kbiz-card', {
-    id: b.id,
-    machine_id: b.machine_id,
-    statusColor: b.is_active ? 'bg-emerald-500' : 'bg-gray-500',
-    statusText: b.is_active ? 'เปิดใช้งาน' : 'ปิดใช้งาน',
-    display_name: b.display_name || '-',
-    username: b.username,
-    password: b.password
-  }))).join('');
+  grid.innerHTML = filtered.map((b => {
+    const _bank = (b.bank || 'scb').toLowerCase();
+    const _bankBadge = _bank === 'kbiz'
+      ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300 ml-1">KBIZ</span>'
+      : '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300 ml-1">SCB</span>';
+    return getKbizTpl('tpl-kbiz-card', {
+      id: b.id,
+      machine_id: b.machine_id,
+      bankBadge: _bankBadge,
+      statusColor: b.is_active ? 'bg-emerald-500' : 'bg-gray-500',
+      statusText: b.is_active ? 'เปิดใช้งาน' : 'ปิดใช้งาน',
+      display_name: b.display_name || '-',
+      username: b.username,
+      password: b.password
+    });
+  })).join('');
 };
 
 window.openKbizModal = function() {
   document.getElementById('kbizModal').classList.remove('hidden');
   [ 'kbizEditId', 'kbizMachineId', 'kbizDisplayName', 'kbizUser', 'kbizPass' ].forEach((id => document.getElementById(id).value = ''));
   document.getElementById('kbizIsActive').checked = true;
+  document.getElementById('kbizBank').value = 'scb';
+  document.getElementById('kbizQrStaffTg').value = '';
+  if (typeof kbizToggleBankFields === 'function') kbizToggleBankFields();
   document.getElementById('kbizModalTitle').innerHTML = '<span class="material-icons">smart_toy</span> เพิ่มบอทตัวใหม่';
+};
+
+window.kbizToggleBankFields = function() {
+  const bank = (document.getElementById('kbizBank') || {}).value || 'scb';
+  const wrap = document.getElementById('kbizQrWrap');
+  if (wrap) wrap.style.display = (bank === 'kbiz') ? '' : 'none';
 };
 
 window.editKbizBot = function(id) {
@@ -148,6 +164,9 @@ window.editKbizBot = function(id) {
   document.getElementById('kbizUser').value = b.username;
   document.getElementById('kbizPass').value = b.password;
   document.getElementById('kbizIsActive').checked = b.is_active;
+  document.getElementById('kbizBank').value = (b.bank || 'scb');
+  document.getElementById('kbizQrStaffTg').value = b.qr_staff_tg || '';
+  if (typeof kbizToggleBankFields === 'function') kbizToggleBankFields();
   document.getElementById('kbizModalTitle').innerHTML = '<span class="material-icons text-amber-400">edit</span> แก้ไขข้อมูลบอท';
   document.getElementById('kbizModal').classList.remove('hidden');
 };
@@ -161,6 +180,8 @@ window.saveKbizBot = async function(e) {
   const user = document.getElementById('kbizUser').value.trim();
   const pass = document.getElementById('kbizPass').value.trim();
   const isActive = document.getElementById('kbizIsActive').checked;
+  const bank = (document.getElementById('kbizBank').value || 'scb');
+  const qrStaffTg = document.getElementById('kbizQrStaffTg').value.trim();
   if (!mId) return Swal.fire('ข้อมูลไม่ครบ', 'กรุณาใส่ชื่อเครื่อง', 'warning');
   Swal.fire({
     title: 'กำลังบันทึก...',
@@ -177,7 +198,9 @@ window.saveKbizBot = async function(e) {
       display_name: dName,
       username: user,
       password: pass,
-      is_active: isActive
+      is_active: isActive,
+      bank: bank,
+      qr_staff_tg: qrStaffTg
     };
     const idx = list.findIndex((x => String(x.id) === String(rec.id)));
     if (idx !== -1) list[idx] = {

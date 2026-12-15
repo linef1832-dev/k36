@@ -431,6 +431,13 @@
         <form onsubmit="saveKbizBot(event)" class="p-6 space-y-4">
             <input type="hidden" id="kbizEditId">
             <div>
+                <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">ระบบ / ธนาคาร</label>
+                <select id="kbizBank" onchange="kbizToggleBankFields()" class="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-sm shadow-inner transition">
+                    <option value="scb">SCB — Business Anywhere</option>
+                    <option value="kbiz">KBIZ — กสิกร (K-BIZ)</option>
+                </select>
+            </div>
+            <div>
                 <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">รหัสเครื่อง (Machine ID)</label>
                 <input type="text" id="kbizMachineId" required placeholder="เช่น kbiz1, kbiz-admin..." class="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-sm shadow-inner transition">
             </div>
@@ -447,6 +454,11 @@
                     <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">Password</label>
                     <input type="text" id="kbizPass" required placeholder="รหัสผ่าน" class="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 outline-none font-mono text-emerald-500 font-bold text-sm shadow-inner transition">
                 </div>
+            </div>
+            <div id="kbizQrWrap" style="display:none">
+                <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">Telegram พนักงานสแกน QR (เฉพาะ KBIZ)</label>
+                <input type="text" id="kbizQrStaffTg" placeholder="เช่น 123456789 — ว่าง = ไม่ทักหาใคร" class="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-sm shadow-inner transition">
+                <p class="text-[10px] text-gray-400 mt-1">บอทจะส่ง QR เข้าแชทส่วนตัวของเลข Telegram นี้ให้สแกนเข้าระบบ</p>
             </div>
             <div class="flex items-center justify-between bg-slate-50 dark:bg-slate-900 p-3 rounded-xl border border-gray-300 dark:border-slate-600 mt-2 shadow-inner">
                 <span class="text-sm font-bold text-slate-700 dark:text-gray-300 flex items-center gap-1.5"><span class="material-icons text-emerald-500 text-[18px]">toggle_on</span> เปิดใช้งานบอทตัวนี้</span>
@@ -473,7 +485,7 @@
                 <div class="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 shadow-inner"><span class="material-icons text-3xl text-slate-500 dark:text-slate-400">computer</span></div>
                 <div class="flex-1 min-w-0 pt-1">
                     <h4 class="font-black text-slate-800 dark:text-white text-lg truncate">{{machine_id}}</h4>
-                    <div class="flex items-center gap-1.5 mt-1"><span class="w-2 h-2 rounded-full {{statusColor}} shadow-[0_0_5px_currentColor]"></span><span class="text-[10px] font-bold text-gray-500">{{statusText}}</span></div>
+                    <div class="flex items-center gap-1.5 mt-1"><span class="w-2 h-2 rounded-full {{statusColor}} shadow-[0_0_5px_currentColor]"></span><span class="text-[10px] font-bold text-gray-500">{{statusText}}</span>{{bankBadge}}</div>
                 </div>
             </div>
             <div class="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-xl border border-slate-100 dark:border-slate-700 mt-auto space-y-2">
