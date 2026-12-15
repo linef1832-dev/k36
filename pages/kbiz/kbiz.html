@@ -480,10 +480,7 @@
                     <h4 class="font-black text-slate-800 dark:text-white text-lg truncate">{{machine_id}}</h4>
                     <div class="flex items-center gap-1.5 mt-1"><span class="w-2 h-2 rounded-full {{statusColor}} shadow-[0_0_5px_currentColor]"></span><span class="text-[10px] font-bold text-gray-500">{{statusText}}</span>{{bankBadge}}</div>
                 </div>
-                <label class="relative inline-flex items-center cursor-pointer shrink-0" title="เปิด/ปิดบอท">
-                    <input type="checkbox" {{activeChecked}} onchange="toggleKbizActive('{{id}}', this.checked)" class="sr-only peer">
-                    <div class="w-11 h-6 bg-gray-300 dark:bg-gray-600 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500 shadow-inner"></div>
-                </label>
+                {{toggleHtml}}
             </div>
             <div class="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-xl border border-slate-100 dark:border-slate-700 mt-auto space-y-2">
                 <div class="text-xs text-gray-500 font-bold truncate">{{display_name}}</div>

@@ -14,7 +14,7 @@ function getKbizTpl(templateId, data = {}) {
   let html = tpl.innerHTML;
   for (const key in data) {
     const val = data[key] !== undefined && data[key] !== null ? data[key] : '';
-    html = html.split(`{{${key}}}`).join((key === 'statusColor' || key === 'bankBadge') ? val : _kbEsc(val));
+    html = html.split(`{{${key}}}`).join((key === 'statusColor' || key === 'bankBadge' || key === 'toggleHtml') ? val : _kbEsc(val));
   }
   return html;
 }
@@ -121,6 +121,12 @@ window.renderKbizGrid = function() {
     grid.innerHTML = `<div class="col-span-full flex flex-col items-center justify-center py-24 text-gray-400"><span class="material-icons text-7xl mb-3 opacity-20">smart_toy</span><span class="font-bold text-lg">ไม่พบบัญชีบอท</span></div>`;
     return;
   }
+  const _mkToggle = (id, on) => {
+    const bg = on ? '#10b981' : '#9ca3af';
+    const left = on ? '22px' : '2px';
+    const ti = on ? 'คลิกเพื่อปิดบอท' : 'คลิกเพื่อเปิดบอท';
+    return '<span onclick="toggleKbizActive(\'' + id + '\')" title="' + ti + '" style="cursor:pointer;display:inline-block;width:44px;height:24px;border-radius:9999px;background:' + bg + ';position:relative;flex:0 0 auto;transition:background .2s"><span style="position:absolute;top:2px;left:' + left + ';width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .2s"></span></span>';
+  };
   grid.innerHTML = filtered.map((b => {
     const _bank = (b.bank || 'scb').toLowerCase();
     const _bkStyle = 'display:inline-flex;align-items:center;padding:1px 8px;border-radius:9999px;font-size:10px;font-weight:900;color:#fff;margin-left:6px;letter-spacing:.3px';
@@ -131,7 +137,7 @@ window.renderKbizGrid = function() {
       id: b.id,
       machine_id: b.machine_id,
       bankBadge: _bankBadge,
-      activeChecked: b.is_active ? 'checked' : '',
+      toggleHtml: _mkToggle(b.id, b.is_active),
       statusColor: b.is_active ? 'bg-emerald-500' : 'bg-gray-500',
       statusText: b.is_active ? 'เปิดใช้งาน' : 'ปิดใช้งาน',
       display_name: b.display_name || '-',
@@ -156,17 +162,21 @@ window.kbizToggleBankFields = function() {
   if (wrap) wrap.style.display = (bank === 'kbiz') ? '' : 'none';
 };
 
-window.toggleKbizActive = async function(id, checked) {
+window.toggleKbizActive = async function(id) {
   try {
     const list = await _kbizReadBots();
     const i = list.findIndex((x => String(x.id) === String(id)));
     if (i === -1) return;
-    list[i].is_active = !!checked;
-    await _kbizWriteBots(list);
+    const next = !list[i].is_active;
+    list[i].is_active = next;
+    // อัปเดตจอทันที (optimistic) แล้วค่อยเขียน
     globalKbizBots = list;
     renderKbizGrid();
+    await _kbizWriteBots(list);
+    if (window.Swal) Swal.fire({ icon:'success', title: next ? 'เปิดบอทแล้ว' : 'ปิดบอทแล้ว', timer: 1000, showConfirmButton:false });
   } catch (e) {
     if (window.Swal) Swal.fire('เปิด/ปิดไม่สำเร็จ', e.message || String(e), 'error');
+    try { globalKbizBots = await _kbizReadBots(); } catch(_) {}
     renderKbizGrid();
   }
 };
