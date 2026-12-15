@@ -123,9 +123,10 @@ window.renderKbizGrid = function() {
   }
   grid.innerHTML = filtered.map((b => {
     const _bank = (b.bank || 'scb').toLowerCase();
+    const _bkStyle = 'display:inline-flex;align-items:center;padding:1px 8px;border-radius:9999px;font-size:10px;font-weight:900;color:#fff;margin-left:6px;letter-spacing:.3px';
     const _bankBadge = _bank === 'kbiz'
-      ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300 ml-1">KBIZ</span>'
-      : '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300 ml-1">SCB</span>';
+      ? '<span style="' + _bkStyle + ';background:#16a34a">KBIZ</span>'
+      : '<span style="' + _bkStyle + ';background:#7c3aed">SCB</span>';
     return getKbizTpl('tpl-kbiz-card', {
       id: b.id,
       machine_id: b.machine_id,
