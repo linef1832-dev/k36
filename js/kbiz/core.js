@@ -131,6 +131,7 @@ window.renderKbizGrid = function() {
       id: b.id,
       machine_id: b.machine_id,
       bankBadge: _bankBadge,
+      activeChecked: b.is_active ? 'checked' : '',
       statusColor: b.is_active ? 'bg-emerald-500' : 'bg-gray-500',
       statusText: b.is_active ? 'เปิดใช้งาน' : 'ปิดใช้งาน',
       display_name: b.display_name || '-',
@@ -143,7 +144,6 @@ window.renderKbizGrid = function() {
 window.openKbizModal = function() {
   document.getElementById('kbizModal').classList.remove('hidden');
   [ 'kbizEditId', 'kbizMachineId', 'kbizDisplayName', 'kbizUser', 'kbizPass' ].forEach((id => document.getElementById(id).value = ''));
-  document.getElementById('kbizIsActive').checked = true;
   document.getElementById('kbizBank').value = 'scb';
   document.getElementById('kbizQrStaffTg').value = '';
   if (typeof kbizToggleBankFields === 'function') kbizToggleBankFields();
@@ -156,6 +156,21 @@ window.kbizToggleBankFields = function() {
   if (wrap) wrap.style.display = (bank === 'kbiz') ? '' : 'none';
 };
 
+window.toggleKbizActive = async function(id, checked) {
+  try {
+    const list = await _kbizReadBots();
+    const i = list.findIndex((x => String(x.id) === String(id)));
+    if (i === -1) return;
+    list[i].is_active = !!checked;
+    await _kbizWriteBots(list);
+    globalKbizBots = list;
+    renderKbizGrid();
+  } catch (e) {
+    if (window.Swal) Swal.fire('เปิด/ปิดไม่สำเร็จ', e.message || String(e), 'error');
+    renderKbizGrid();
+  }
+};
+
 window.editKbizBot = function(id) {
   const b = globalKbizBots.find((x => String(x.id) === String(id)));
   if (!b) return;
@@ -164,7 +179,6 @@ window.editKbizBot = function(id) {
   document.getElementById('kbizDisplayName').value = b.display_name || '';
   document.getElementById('kbizUser').value = b.username;
   document.getElementById('kbizPass').value = b.password;
-  document.getElementById('kbizIsActive').checked = b.is_active;
   document.getElementById('kbizBank').value = (b.bank || 'scb');
   document.getElementById('kbizQrStaffTg').value = b.qr_staff_tg || '';
   if (typeof kbizToggleBankFields === 'function') kbizToggleBankFields();
@@ -180,7 +194,6 @@ window.saveKbizBot = async function(e) {
   const dName = document.getElementById('kbizDisplayName').value.trim();
   const user = document.getElementById('kbizUser').value.trim();
   const pass = document.getElementById('kbizPass').value.trim();
-  const isActive = document.getElementById('kbizIsActive').checked;
   const bank = (document.getElementById('kbizBank').value || 'scb');
   const qrStaffTg = document.getElementById('kbizQrStaffTg').value.trim();
   if (!mId) return Swal.fire('ข้อมูลไม่ครบ', 'กรุณาใส่ชื่อเครื่อง', 'warning');
@@ -199,7 +212,6 @@ window.saveKbizBot = async function(e) {
       display_name: dName,
       username: user,
       password: pass,
-      is_active: isActive,
       bank: bank,
       qr_staff_tg: qrStaffTg
     };
@@ -207,7 +219,7 @@ window.saveKbizBot = async function(e) {
     if (idx !== -1) list[idx] = {
       ...list[idx],
       ...rec
-    }; else list.push(rec);
+    }; else list.push({ ...rec, is_active: true });
     await _kbizWriteBots(list);
     globalKbizBots = list;
     document.getElementById('kbizModal').classList.add('hidden');
