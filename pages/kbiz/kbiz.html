@@ -480,10 +480,12 @@
                     <h4 class="font-black text-slate-800 dark:text-white text-lg truncate">{{machine_id}}</h4>
                     <div class="flex items-center gap-1.5 mt-1"><span class="w-2 h-2 rounded-full {{statusColor}} shadow-[0_0_5px_currentColor]"></span><span class="text-[10px] font-bold text-gray-500">{{statusText}}</span>{{bankBadge}}</div>
                 </div>
-                {{toggleHtml}}
             </div>
             <div class="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-xl border border-slate-100 dark:border-slate-700 mt-auto space-y-2">
-                <div class="text-xs text-gray-500 font-bold truncate">{{display_name}}</div>
+                <div class="flex items-center justify-between gap-2">
+                    <div class="text-xs text-gray-500 font-bold truncate">{{display_name}}</div>
+                    {{toggleHtml}}
+                </div>
                 <div class="flex justify-between items-center text-xs border-t border-slate-200 dark:border-slate-700 pt-2">
                     <span class="text-gray-500">User: <b class="text-slate-700 dark:text-gray-300 ml-1">{{username}}</b></span>
                     <span class="text-gray-500">Pass: <b class="text-emerald-600 dark:text-emerald-400 ml-1 blur-sm hover:blur-none transition cursor-pointer select-all" title="คลิกเพื่อดูรหัส">{{password}}</b></span>
