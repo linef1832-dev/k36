@@ -527,6 +527,7 @@ window.ipWhitelistGate = async function(user, where, cfgPromise) {
   const remember = !!localStorage.getItem('remember_me_name');
   if (typeof window.stopIpHeartbeat === 'function') window.stopIpHeartbeat();
   sessionStorage.removeItem('user_platinum_plus');
+  sessionStorage.removeItem('k36_tok');
   sessionStorage.removeItem('last_known_ip');
   try { window.cleanupPageSubscriptions && window.cleanupPageSubscriptions(); window.cleanupPageIntervals && window.cleanupPageIntervals(); } catch (e) {}
   currentUser = null;
@@ -623,10 +624,25 @@ async function handleLogin(e) {
       error: e || new Error('network')
     })));
     window.prewarmIpProbe();
-    const {data: loginRes, error: error} = await appDB.rpc('verify_login', {
+    let loginRes = null, error = null;
+    const _gateRes = await appDB.rpc('k36_login', {
       p_username: name,
       p_pin: pinInput
-    });
+    }).then((r => r)).catch((e => ({
+      data: null,
+      error: e || new Error('network')
+    })));
+    if (_gateRes && !_gateRes.error && _gateRes.data && _gateRes.data.status) {
+      loginRes = _gateRes.data;
+    } else {
+      const _oldRes = await appDB.rpc('verify_login', {
+        p_username: name,
+        p_pin: pinInput
+      });
+      loginRes = _oldRes.data;
+      error = _oldRes.error;
+    }
+    if (loginRes && (loginRes.status === 'ok' || loginRes.status === 'first_set')) window.k36SetToken(loginRes.token || '');
     const loginStatus = loginRes && loginRes.status;
     const users = loginStatus === 'ok' || loginStatus === 'first_set' ? [ loginRes.user ] : [];
     if (error) {
@@ -748,6 +764,7 @@ async function handleLogin(e) {
 function logout() {
   if (typeof window.stopIpHeartbeat === 'function') window.stopIpHeartbeat();
   sessionStorage.removeItem('user_platinum_plus');
+  sessionStorage.removeItem('k36_tok');
   sessionStorage.removeItem('last_known_ip');
   sessionStorage.removeItem('last_known_fp');
   sessionStorage.removeItem('__device_fp');

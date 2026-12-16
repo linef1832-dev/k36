@@ -107,6 +107,27 @@ window.serverNow = function() {
 
 const DB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV2dXpsaWhoYmljbXV2cGp3d2xuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg1Nzk0OTIsImV4cCI6MjEwNDE1NTQ5Mn0.QZdqTS3c9rsMBdRVyakqAPYwQULhzff7hBrvM3zqAUA';
 
+window.k36Token = function() {
+  try {
+    return sessionStorage.getItem('k36_tok') || '';
+  } catch (e) {
+    return '';
+  }
+};
+
+window.k36SetToken = function(t) {
+  try {
+    if (t) sessionStorage.setItem('k36_tok', String(t)); else sessionStorage.removeItem('k36_tok');
+  } catch (e) {}
+};
+
+window.k36GateFallbackOk = function(err) {
+  if (!err) return false;
+  const code = String(err.code || '');
+  const msg = String(err.message || '');
+  return [ '28000', '42883', '42501', 'PGRST202', 'PGRST203' ].includes(code) || msg.includes('K36_AUTH') || msg.includes('Could not find the function');
+};
+
 window.canPerm = function(permId) {
   return typeof window.hasUserPerm === 'function' && window.hasUserPerm(permId);
 };
@@ -1029,6 +1050,7 @@ document.addEventListener('DOMContentLoaded', (async () => {
         const kickedAt = kick && kick.value ? parseInt(kick.value, 10) : 0;
         if (kickedAt && kickedAt > (currentUser._loginAt || 0)) {
           sessionStorage.removeItem('user_platinum_plus');
+          sessionStorage.removeItem('k36_tok');
           currentUser = null;
           window.currentUser = null;
           Swal.fire({

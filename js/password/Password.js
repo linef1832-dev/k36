@@ -85,10 +85,35 @@ window.fetchPasswords = async function(resetPage) {
     if (q) query = query.or(`site_name.ilike.%${q}%,login_user.ilike.%${q}%,site_url.ilike.%${q}%`);
   }
   const from = (_pwdPage - 1) * PWD_PAGE_SIZE;
-  const { data, error, count } = await query.order('created_at', { ascending: false }).range(from, from + PWD_PAGE_SIZE - 1);
+  let data = null, error = null, count = 0, _gated = false;
+  const _tok = typeof window.k36Token === 'function' ? window.k36Token() : '';
+  if (_tok) {
+    const _fid = viewAll ? document.getElementById('pwdUserFilter')?.value : null;
+    const _g = await appDB.rpc('k36_pw_list', {
+      p_token: _tok,
+      p_user_filter: _fid && _fid !== 'all' && !isNaN(Number(_fid)) ? Number(_fid) : null,
+      p_q: _pwdSearchQ || null,
+      p_limit: PWD_PAGE_SIZE,
+      p_offset: from
+    }).then((r => r)).catch((e => ({ data: null, error: e || new Error('network') })));
+    if (_g && !_g.error && _g.data && Array.isArray(_g.data.rows)) {
+      data = _g.data.rows;
+      count = Number(_g.data.count) || 0;
+      _gated = true;
+    } else if (_g && _g.error && String(_g.error.message || '').includes('K36_AUTH')) {
+      window.k36SetToken('');
+    }
+  }
+  if (!_gated) {
+    const _d = await query.order('created_at', { ascending: false }).range(from, from + PWD_PAGE_SIZE - 1);
+    data = _d.data;
+    error = _d.error;
+    count = _d.count;
+  }
   const stat = document.getElementById('pwdStatLine');
   if (error) {
-    grid.innerHTML = `<div class="pw-empty"><span class="material-icons">error_outline</span><b>โหลดข้อมูลไม่สำเร็จ</b><span>${_pwdEsc(error.message)}</span></div>`;
+    const _needLogin = !(typeof window.k36Token === 'function' && window.k36Token()) && [ '42501', 'PGRST301' ].includes(String(error.code || ''));
+    grid.innerHTML = `<div class="pw-empty"><span class="material-icons">error_outline</span><b>${_needLogin ? 'กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่ 1 ครั้ง' : 'โหลดข้อมูลไม่สำเร็จ'}</b><span>${_needLogin ? 'ระบบรหัสผ่านต้องยืนยันตัวตนใหม่' : _pwdEsc(error.message)}</span></div>`;
     renderPwdPagination(0);
     return;
   }
@@ -205,9 +230,29 @@ window.savePassword = async function(e) {
   Swal.fire({ title: 'กำลังบันทึก...', didOpen: () => Swal.showLoading() });
   try {
     const payload = { site_name: site, site_url: url, login_user: user, login_pass: pass };
-    let res;
-    if (id) res = await appDB.from('user_passwords').update(payload).eq('id', id).select('id');
-    else res = await appDB.from('user_passwords').insert([ { user_id: currentUser.id, ...payload } ]).select('id');
+    let res = null;
+    const _tok = typeof window.k36Token === 'function' ? window.k36Token() : '';
+    if (_tok) {
+      const _g = await appDB.rpc('k36_pw_save', {
+        p_token: _tok,
+        p_id: id ? Number(id) : null,
+        p_site_name: site,
+        p_site_url: url,
+        p_login_user: user,
+        p_login_pass: pass
+      });
+      if (!_g.error) {
+        res = { error: null, data: _g.data && _g.data.id != null ? [ { id: _g.data.id } ] : [] };
+      } else if (window.k36GateFallbackOk(_g.error)) {
+        if (String(_g.error.message || '').includes('K36_AUTH')) window.k36SetToken('');
+      } else {
+        throw _g.error;
+      }
+    }
+    if (!res) {
+      if (id) res = await appDB.from('user_passwords').update(payload).eq('id', id).select('id');
+      else res = await appDB.from('user_passwords').insert([ { user_id: currentUser.id, ...payload } ]).select('id');
+    }
     if (res.error) throw res.error;
     if (id && Array.isArray(res.data) && res.data.length === 0) throw new Error('ฐานข้อมูลไม่ยอมแก้รายการนี้ (อาจไม่มีสิทธิ์)');
     window.closePwdModal();
@@ -224,7 +269,28 @@ window.deletePassword = async function(id) {
   const row = window._pwdRows[id];
   const r = await Swal.fire({ title: 'ลบรหัสผ่านนี้?', text: row ? `"${row.site_name}" · กู้คืนไม่ได้` : 'กู้คืนไม่ได้', icon: 'warning', showCancelButton: true, confirmButtonColor: '#d33', confirmButtonText: 'ลบเลย', cancelButtonText: 'ยกเลิก' });
   if (!r.isConfirmed) return;
-  const { data, error } = await appDB.from('user_passwords').delete().eq('id', id).select('id');
+  let data = null, error = null, _done = false;
+  const _tok = typeof window.k36Token === 'function' ? window.k36Token() : '';
+  if (_tok) {
+    const _g = await appDB.rpc('k36_pw_delete', {
+      p_token: _tok,
+      p_id: Number(id)
+    }).then((r => r)).catch((e => ({ data: null, error: e || new Error('network') })));
+    if (!_g.error) {
+      data = _g.data && _g.data.id != null ? [ { id: _g.data.id } ] : [];
+      _done = true;
+    } else if (window.k36GateFallbackOk(_g.error)) {
+      if (String(_g.error.message || '').includes('K36_AUTH')) window.k36SetToken('');
+    } else {
+      error = _g.error;
+      _done = true;
+    }
+  }
+  if (!_done) {
+    const _d = await appDB.from('user_passwords').delete().eq('id', id).select('id');
+    data = _d.data;
+    error = _d.error;
+  }
   if (error) return Swal.fire('ลบไม่สำเร็จ', error.message, 'error');
   if (Array.isArray(data) && data.length === 0) return Swal.fire('ลบไม่สำเร็จ', 'ฐานข้อมูลไม่ยอมลบรายการนี้ (อาจไม่มีสิทธิ์)', 'error');
   fetchPasswords();
