@@ -719,9 +719,13 @@ if (!window._oaVisHook) {
   document.addEventListener('visibilitychange', (() => {
     if (document.hidden) {
       if (window._oa._cDirty) oa_saveCache(true);
+      if (typeof oa_syncReadSub === 'function') oa_syncReadSub();
       return;
     }
-    if (window._currentPageName === 'oa_chat') oa_tick();
+    if (window._currentPageName === 'oa_chat') {
+      oa_tick();
+      if (typeof oa_syncReadSub === 'function' && oa_syncReadSub() && window._oa.tab === 'read') oa_loadRead(true);
+    }
   }));
 }
 
@@ -1036,6 +1040,7 @@ window.oa_setTab = function(tb) {
   if (fp) fp.style.display = tb === 'act' || tb === 'read' ? 'none' : '';
   if (tb === 'act') oa_loadAct();
   if (tb === 'read') { window._oaRead._stale = false; oa_loadRead(true); }
+  if (typeof oa_syncReadSub === 'function') oa_syncReadSub();
 };
 
 window.oa_toggle = function(id) {
@@ -1522,7 +1527,7 @@ window.initOaChat = async function() {
     window.registerPageInterval(setInterval(() => { if (oa_isCurrent() && !document.hidden && window._oa && window._oa.tab === 'read') oa_renderRead(); }, 2e4));
   }
   oa_loadRead();
-  oa_subscribeRead();
+  oa_syncReadSub();
   const today = oa_workDate(0);
   const hasToday = () => !!o._loadedFrom && o._loadedFrom <= today && o._loadedTo >= today;
   if (!hasToday() && oa_applyCache(await oa_cacheGet())) oa_setUpdated('กำลังอัปเดต…');
@@ -1716,6 +1721,7 @@ window._oaRead = window._oaRead || { rows: [], loaded: false };
 window.oa_readTick = function () {
     if (!oa_isCurrent() || document.hidden) return;
     const R = window._oaRead;
+    if (!oa_readSubAlive()) R._stale = true;
     if (window._oa.tab !== 'read' && R.loaded && Date.now() - (R._at || 0) < 2 * 60000 && !R._stale) return;
     R._stale = false;
     oa_loadRead();
@@ -1816,8 +1822,26 @@ function oa_siteOfOa(oaName) {
 
 // เรียลไทม์: ตาราง oa_views เปลี่ยน (เปิดอ่านใหม่ / มีคนตอบ / ชื่อเปลี่ยน) → โหลดใหม่ทันที ไม่ต้อง F5
 // ต้องเปิด realtime ให้ตาราง: alter publication supabase_realtime add table public.oa_views;  (อยู่ใน sql/oa_views.sql)
+function oa_readSubAlive() {
+    const ch = window._oaReadCh;
+    return !!(ch && window._pageSubscriptions && window._pageSubscriptions.has(ch));
+}
+function oa_syncReadSub() {
+    const want = oa_isCurrent() && !document.hidden && !!window._oa && window._oa.tab === 'read';
+    const alive = oa_readSubAlive();
+    if (want && !alive) { oa_subscribeRead(); return true; }
+    if (!want && alive) {
+        const ch = window._oaReadCh;
+        window._oaReadCh = null;
+        try { window.appDB.removeChannel(ch); } catch (e) {}
+        if (window._pageSubscriptions) window._pageSubscriptions.delete(ch);
+        if (window._oaRead) window._oaRead._stale = true;
+    }
+    return false;
+}
 function oa_subscribeRead() {
     if (!window.appDB || typeof window.appDB.channel !== 'function') return;
+    if (oa_readSubAlive()) return;
     try {
         let t = null;
         const ch = window.appDB.channel('oa-views-live-' + Date.now())
@@ -1844,6 +1868,7 @@ function oa_subscribeRead() {
             })
             .subscribe();
         if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(ch);
+        window._oaReadCh = ch;
     } catch (e) {}
 }
 

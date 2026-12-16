@@ -33,12 +33,16 @@
   // เว็บปัจจุบันจากตารางจัดหน้าที่ (ไม่ใช่เว็บที่ติดมากับรายการตอนกดลงเวลา)
   // เพราะหัวหน้าสลับเว็บทีหลังได้ รายการเก่าจะค้างเว็บเดิมไว้
   let _duty = {};
+  let _dutyKeys = [];
+  let _dutyLegacy = null;
+  let _rtTimer = null;
   const _nm = v => String(v == null ? '' : v).trim().toLowerCase();
   async function loadDuty(d) {
     _duty = {};
     if (typeof appDB === 'undefined') return;
     try {
       const { data } = await appDB.from('settings').select('key, value').like('key', `duty_roster_%_${d}_%`);
+      _dutyKeys = (data || []).map((row => String(row.key)));
       (data || []).forEach((row => {
         const parts = String(row.key).split('_');
         if (parts.length < 5) return;
@@ -58,6 +62,53 @@
         }));
       }));
     } catch (e) { console.warn('[breaktable] โหลดตารางจัดหน้าที่ไม่ได้', e); }
+    btSyncDutySub();
+  }
+  function btDutyKeys() {
+    const d = dateVal();
+    const out = new Set(_dutyKeys.filter((k => k.indexOf('_' + d + '_') >= 0)));
+    const depts = typeof window.getDeptIds === 'function' ? window.getDeptIds() : [];
+    if (!window.SHIFT_DEFS && typeof window.loadShiftDefs === 'function') window.loadShiftDefs();
+    const shifts = (window.SHIFT_DEFS || []).map((sd => sd.id));
+    depts.forEach((dep => shifts.forEach((sh => out.add(`duty_roster_${dep}_${d}_${sh}`)))));
+    return [ ...out ];
+  }
+  function btOnDutyChange(payload) {
+    const k = payload && (payload.new && payload.new.key || payload.old && payload.old.key) || '';
+    if (k.indexOf('duty_roster_') !== 0 || k.indexOf('_' + dateVal() + '_') < 0) return;
+    if (document.hidden) { window._btStale = true; return; }
+    clearTimeout(_rtTimer);
+    _rtTimer = setTimeout((async () => {
+      await btRender(true);
+      if (Swal.isVisible() && window._btRerenderSlot) window._btRerenderSlot();
+    }), 300);
+  }
+  function btSyncDutySub() {
+    if (!$('btGrid') || typeof appDB === 'undefined' || typeof appDB.channel !== 'function') return;
+    const live = ch => !!(ch && window._pageSubscriptions && window._pageSubscriptions.has(ch));
+    const canFilter = typeof window.k36SettingsSub === 'function' && typeof window._k36SetKeyOk === 'function' && _dutyKeys.every(window._k36SetKeyOk);
+    if (canFilter) {
+      if (_dutyLegacy) {
+        try { appDB.removeChannel(_dutyLegacy); } catch (e) {}
+        if (window._pageSubscriptions) window._pageSubscriptions.delete(_dutyLegacy);
+        _dutyLegacy = null;
+      }
+      const cur = window._k36SetSubs && window._k36SetSubs.breaktable;
+      if (cur && live(cur.ch)) { if (!cur.fallback) window.k36SettingsSubRefresh('breaktable'); }
+      else window.k36SettingsSub('breaktable', btDutyKeys, btOnDutyChange, { page: true });
+      return;
+    }
+    const cur = window._k36SetSubs && window._k36SetSubs.breaktable;
+    if (cur) {
+      if (cur.ch) {
+        try { appDB.removeChannel(cur.ch); } catch (e) {}
+        if (window._pageSubscriptions) window._pageSubscriptions.delete(cur.ch);
+      }
+      delete window._k36SetSubs.breaktable;
+    }
+    if (live(_dutyLegacy)) return;
+    _dutyLegacy = appDB.channel('breaktable-duty-' + Date.now().toString(36)).on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, btOnDutyChange).subscribe();
+    if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(_dutyLegacy);
   }
   // เว็บที่จะโชว์ = เว็บปัจจุบัน · ไม่อยู่ในตารางวันนั้นค่อยใช้เว็บที่ลงไว้
   const teamOf = r => {
@@ -547,7 +598,6 @@
         appDB.removeChannel(_sub);
       } catch (e) {}
     }
-    let timer = null;
     _sub = appDB.channel('breaktable-live').on('postgres_changes', {
       event: '*',
       schema: 'public',
@@ -561,26 +611,13 @@
         window._btStale = true;
         return;
       }
-      clearTimeout(timer);
-      timer = setTimeout((async () => {
-        await btRender(true);
-        if (Swal.isVisible() && window._btRerenderSlot) window._btRerenderSlot();
-      }), 300);
-    })).on('postgres_changes', {
-      event: '*',
-      schema: 'public',
-      table: 'settings'
-    }, (payload => {
-      // หัวหน้าสลับเว็บในหน้าจัดหน้าที่ → ตารางจัดหน้าที่ของวันนั้นถูกเขียนใหม่ → ป้ายเว็บต้องตามทันที
-      const k = payload && (payload.new && payload.new.key || payload.old && payload.old.key) || '';
-      if (k.indexOf('duty_roster_') !== 0 || k.indexOf('_' + dateVal() + '_') < 0) return;
-      if (document.hidden) { window._btStale = true; return; }
-      clearTimeout(timer);
-      timer = setTimeout((async () => {
+      clearTimeout(_rtTimer);
+      _rtTimer = setTimeout((async () => {
         await btRender(true);
         if (Swal.isVisible() && window._btRerenderSlot) window._btRerenderSlot();
       }), 300);
     })).subscribe();
+    btSyncDutySub();
     if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(_sub);
   };
 })();
