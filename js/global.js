@@ -118,7 +118,59 @@ window.k36Token = function() {
 window.k36SetToken = function(t) {
   try {
     if (t) sessionStorage.setItem('k36_tok', String(t)); else sessionStorage.removeItem('k36_tok');
+    sessionStorage.removeItem('k36_hdr');
   } catch (e) {}
+  window._k36ProbeP = null;
+  window._k36ProbeTries = 0;
+  if (t) window.k36Probe();
+};
+
+window.k36Probe = function() {
+  const tok = window.k36Token();
+  if (!tok) return Promise.resolve(false);
+  try {
+    if (sessionStorage.getItem('k36_hdr') === tok.slice(0, 12)) return Promise.resolve(true);
+  } catch (e) {}
+  if (window._k36ProbeP) return window._k36ProbeP;
+  if ((window._k36ProbeTries || 0) >= 3) return Promise.resolve(false);
+  window._k36ProbeTries = (window._k36ProbeTries || 0) + 1;
+  const p = (async () => {
+    try {
+      const res = await fetch(DB_URL + '/rest/v1/rpc/k36_ping', {
+        method: 'POST',
+        headers: { apikey: DB_KEY, Authorization: 'Bearer ' + DB_KEY, 'Content-Type': 'application/json', 'x-k36-token': tok },
+        body: '{}'
+      });
+      if (!res.ok) return false;
+      const j = await res.json();
+      if (j && j.hdr === true && j.uid === true) {
+        try { sessionStorage.setItem('k36_hdr', tok.slice(0, 12)); } catch (e) {}
+        return true;
+      }
+      return false;
+    } catch (e) {
+      window._k36ProbeP = null;
+      return false;
+    }
+  })();
+  window._k36ProbeP = p;
+  return p;
+};
+
+window.k36Fetch = async function(input, init) {
+  try {
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && (url.indexOf('/rest/v1/users') !== -1 || url.indexOf('/rest/v1/settings') !== -1)) {
+      const tok = window.k36Token();
+      if (tok && await window.k36Probe()) {
+        const h = new Headers((init && init.headers) || {});
+        h.set('x-k36-token', tok);
+        init = Object.assign({}, init || {}, { headers: h });
+      }
+    }
+  } catch (e) {}
+  return fetch(input, init);
 };
 
 window.k36GateFallbackOk = function(err) {
@@ -1024,7 +1076,8 @@ window._showAppError = function(msg, src) {
 document.addEventListener('DOMContentLoaded', (async () => {
   window.syncThemeUI();
   if (window.supabase) {
-    appDB = window.supabase.createClient(DB_URL, DB_KEY);
+    appDB = window.supabase.createClient(DB_URL, DB_KEY, { global: { fetch: window.k36Fetch } });
+    if (window.k36Token()) window.k36Probe();
     if (typeof window.syncServerTime === 'function') window.syncServerTime(true);
     window.appDB = appDB;
     try {
