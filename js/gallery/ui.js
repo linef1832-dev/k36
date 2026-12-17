@@ -182,7 +182,7 @@ const _lbPreloaded = {};
 
 let _preloadToken = 0;
 
-window.preloadGalleryFulls = async function(list, startIndex = 0) {
+window.preloadGalleryFulls = async function(list, startIndex = 0, limit = 9) {
   const myToken = ++_preloadToken;
   const arr = (list || []).filter((i => i && i.url));
   const ordered = [];
@@ -192,7 +192,7 @@ window.preloadGalleryFulls = async function(list, startIndex = 0) {
     const b = ((startIndex - d) % arr.length + arr.length) % arr.length;
     if (!ordered.includes(arr[b].url)) ordered.push(arr[b].url);
   }
-  const urls = ordered.filter((u => !(_lbPreloaded[u] && _lbPreloaded[u].complete && _lbPreloaded[u].naturalWidth)));
+  const urls = ordered.slice(0, Math.max(1, limit)).filter((u => !(_lbPreloaded[u] && _lbPreloaded[u].complete && _lbPreloaded[u].naturalWidth)));
   const CONCURRENCY = 3;
   let i = 0;
   const worker = async () => {

@@ -348,7 +348,7 @@ function _renderGalleryGrid() {
     });
   })).join('');
   updateBulkDeleteButton();
-  if (typeof window.preloadGalleryFulls === 'function') setTimeout((() => window.preloadGalleryFulls(currentGalleryData)), 800);
+  if (typeof window.preloadGalleryFulls === 'function') setTimeout((() => window.preloadGalleryFulls(pageData.slice(0, 6), 0, 6)), 800);
   if (typeof window.galleryWarmPng === 'function') window.galleryWarmPng(pageData.map((x => x.url)));
 }
 
@@ -386,7 +386,7 @@ window.handleImageUpload = async function(input) {
         maxDim: 1920,
         quality: .85
       }), {
-        cacheControl: '3600',
+        cacheControl: '31536000',
         upsert: false
       });
       if (uploadError) throw new Error(uploadError.message);
@@ -403,7 +403,7 @@ window.handleImageUpload = async function(input) {
           if (thumbFile !== file) {
             const thumbName = `thumb_${fileName.replace(/\.[^.]+$/, '')}.webp`;
             const {error: thumbErr} = await appDB.storage.from('staff_images').upload(thumbName, thumbFile, {
-              cacheControl: '3600',
+              cacheControl: '31536000',
               upsert: false
             });
             if (!thumbErr) thumbUrl = appDB.storage.from('staff_images').getPublicUrl(thumbName).data.publicUrl;
