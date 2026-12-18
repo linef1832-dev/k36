@@ -752,12 +752,16 @@ async function addUsersBulk() {
   const dept = document.getElementById('newDept').value;
   if (!text) return;
   const names = text.split('\n').map((n => n.trim())).filter((n => n));
+  const discordId = (document.getElementById('newDiscordId')?.value || '').trim();
+  const telegramId = (document.getElementById('newTelegramId')?.value || '').trim();
+  // ID เป็นของคนเดียว → เพิ่มหลายชื่อพร้อมกันแล้วใส่ ID = ทุกคนได้ ID เดียวกัน (ซ้ำ)
+  if ((discordId || telegramId) && names.length > 1) return Swal.fire('ID ซ้ำกัน', 'ใส่ Discord ID / Telegram ID ได้เฉพาะตอนเพิ่มทีละ 1 คน — เพิ่มหลายคนให้เว้นว่างไว้ แล้วค่อยใส่ ID ทีละคน', 'warning');
+  const dup = await window.k36IdDupMessage({ discord_id: discordId, telegram_id: telegramId }, null);
+  if (dup) return Swal.fire('ID ซ้ำกับพนักงานคนอื่น', dup, 'warning');
   Swal.fire({
     title: 'กำลังบันทึก...',
     didOpen: () => Swal.showLoading()
   });
-  const discordId = (document.getElementById('newDiscordId')?.value || '').trim();
-  const telegramId = (document.getElementById('newTelegramId')?.value || '').trim();
   const newTag = (document.getElementById('newTag')?.value || '').trim();
   const {error: error} = await appDB.from('users').insert(names.map((n => ({
     username: n,
@@ -982,6 +986,16 @@ window.udSaveField = async function(id, field, el) {
   }
   const val = field === 'username' ? v : v || null;
   if ((user[field] || null) === val || (field === 'username' && user.username === v)) return;
+  if (val && (field === 'discord_id' || field === 'telegram_id')) {
+    el.disabled = true;
+    const dup = await window.k36IdDupMessage({ [field]: val }, id);
+    el.disabled = false;
+    if (dup) {
+      Swal.fire('ID ซ้ำกับพนักงานคนอื่น', dup, 'warning');
+      el.value = user[field] || '';
+      return;
+    }
+  }
   el.disabled = true;
   const {error: error} = await appDB.from('users').update({ [field]: val }).eq('id', id);
   el.disabled = false;

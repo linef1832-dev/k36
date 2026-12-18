@@ -426,6 +426,15 @@ window.saveEditUser = async function() {
   const telegramId = document.getElementById('editTelegramId').value.trim();
   const tag = document.getElementById('editTag')?.value.trim() || null;
   if (!username) return Swal.fire('ข้อมูลไม่ครบ', 'กรุณาใส่ชื่อพนักงาน', 'warning');
+  // ID ซ้ำกับคนอื่น → ไม่บันทึก (เช็คเฉพาะช่องที่เปลี่ยน — ข้อมูลเก่าที่ซ้ำอยู่แล้วยังแก้ช่องอื่นได้)
+  {
+    const cur = GLOBAL_USER_LIST.find((u => String(u.id) === String(id))) || {};
+    const chk = {};
+    if (discordId !== String(cur.discord_id || '').trim()) chk.discord_id = discordId;
+    if (telegramId !== String(cur.telegram_id || '').trim()) chk.telegram_id = telegramId;
+    const dup = await window.k36IdDupMessage(chk, id);
+    if (dup) return Swal.fire('ID ซ้ำกับพนักงานคนอื่น', dup, 'warning');
+  }
   Swal.fire({
     title: 'กำลังบันทึก...',
     didOpen: () => Swal.showLoading()
