@@ -27,7 +27,7 @@
   let _rows = [];
   let _groups = [];
   let _prefixes = [];
-  let _filter = 'pending';
+  let _filter = 'all';
   let _tab = 'list';
   let _sub = null;
   let _reloadTimer = null;
@@ -91,30 +91,39 @@
   function renderTally(list) {
     const box = $('adjTally');
     if (!box) return;
-    box.innerHTML = TALLY.map((([k, l]) => `<button type="button" class="adj-t ${_filter === k ? 'on' : ''}" onclick="window.adjSetFilter('${k}')"><span class="n">${list.filter((r => inTally(r, k))).length}</span><span class="l">${l}</span></button>`)).join('');
+    box.innerHTML = TALLY.map((([k, l]) => {
+      const n = list.filter((r => inTally(r, k))).length;
+      if (!n && (k === 'edited' || k === 'deleted') && _filter !== k) return '';      // ไม่มี = ไม่ต้องโชว์
+      return `<button type="button" class="adj-t ${_filter === k ? 'on' : ''} ${n ? '' : 'zero'}" onclick="window.adjSetFilter('${k}')"><span class="l">${l}</span><span class="n">${n}</span></button>`;
+    })).join('');
   }
+  // ลำดับในตาราง: ต้องจัดการก่อน → กำลังดำเนินการ → จบแล้ว (ในกลุ่มเดียวกัน ใหม่ก่อน)
+  const NEEDS = r => !r.deleted && (r.status === 'pending' || r.status === 'assign' || r.status === 'waiting');
+  const RANK = r => NEEDS(r) ? 0 : (!r.deleted && r.status === 'assigned') ? 1 : 2;
   function card(r) {
     const st = ST[r.status] || ST.pending;
     const ref = r.msg_link
       ? `<a class="adj-ref" href="${esc(r.msg_link)}" target="_blank" rel="noopener" title="เปิดข้อความนี้ในเทเลแกรม">${esc(r.ref)}<span class="material-icons">open_in_new</span></a>`
       : `<span class="adj-ref" title="กลุ่มนี้ไม่ใช่ supergroup — เปิดลิงก์ตรงไปข้อความไม่ได้">${esc(r.ref)}</span>`;
     const img = r.image_url && !r.image_expired
-      ? `<img class="adj-img" src="${esc(r.image_url)}" loading="lazy" alt="" onclick="window.adjZoom(${r.id})">`
-      : r.image_expired ? `<div class="adj-noimg"><span class="material-icons" style="font-size:14px">image_not_supported</span>รูปถูกลบอัตโนมัติ (เก็บไว้ 7 วัน)</div>` : '';
-    const chips = [ `<span class="adj-chip web">${esc(window.teamEmoji ? window.teamEmoji(r.web) : '')} ${esc(r.web || '-')}</span>`, `<span class="adj-chip ${st.cls}">${st.label}</span>` ];
-    if (r.edited) chips.push(`<span class="adj-chip edit">✏️ แก้ไขแล้ว${r.edited_after === 'assigned' ? 'หลังมอบหมาย' : r.edited_after === 'checked' ? 'หลังตรวจสอบ' : ''}</span>`);
+      ? `<img class="adj-img" src="${esc(r.image_url)}" loading="lazy" alt="รูป" title="กดเพื่อดูรูปเต็ม" onclick="window.adjZoom(${r.id})">`
+      : r.image_expired ? `<span class="adj-noimg" title="รูปถูกลบอัตโนมัติ (เก็บไว้ 7 วัน)"><span class="material-icons">image_not_supported</span></span>` : '<span class="adj-dash">—</span>';
+    const chips = [ `<span class="adj-chip ${st.cls}">${st.label}</span>` ];
+    if (r.edited) chips.push(`<span class="adj-chip edit">✏️ แก้ไข${r.edited_after === 'assigned' ? 'หลังมอบหมาย' : r.edited_after === 'checked' ? 'หลังตรวจ' : 'แล้ว'}</span>`);
     if (r.deleted) chips.push(`<span class="adj-chip bad">🗑️ ข้อความถูกลบ</span>`);
     const wrongWeb = r.status === 'done' && r.done_web && r.web && String(r.done_web).toLowerCase() !== String(r.web).toLowerCase();
-    if (wrongWeb) chips.push(`<span class="adj-chip bad">⚠️ ส่งไปกลุ่มปลายทางของ ${esc(r.done_web)}</span>`);
-    const notes = [];
-    if (r.edited && r.edited_from && r.edited_from !== r.ref) notes.push(`เดิม: <code>${esc(r.edited_from)}</code>`);
-    if (refMissing(r)) notes.push(`<b style="color:var(--k-red-tx)">ข้อความต้นทางไม่มีเลขนี้แล้ว</b> ตรวจกับคนส่งก่อน`);
-    if (r.order_no) notes.push(`ออเดอร์: <code>${esc(r.order_no)}</code>`);
-    if (r.status === 'done') notes.push(`Forward เข้ากลุ่มปลายทาง${r.done_by ? ` โดย <b>${esc(r.done_by)}</b>` : ''} ${fmtTime(r.done_at)}${r.done_link ? ` · <a href="${esc(r.done_link)}" target="_blank" rel="noopener" style="color:light-dark(#0369a1,#7dd3fc)">ดูข้อความ</a>` : ''}${r.assigned_name ? `<br>เคยมอบหมายให้ ${esc(r.assigned_name)}` : ''}`);
-    else if (r.status === 'assigned') notes.push(`มอบหมายให้ <b>${esc(r.assigned_name || r.assigned_to || '-')}</b> ${fmtTime(r.assigned_at)}${r.assign_by ? ` · กดโดย ${esc(r.assign_by)}` : ''}`);
-    else if (r.status === 'assign' || r.status === 'waiting') notes.push(`${r.assign_note ? esc(r.assign_note) : 'รอบอทส่งให้คนรับผิดชอบ…'}${r.assign_by ? ` · กดโดย ${esc(r.assign_by)}` : ''}`);
-    else if (r.status === 'checked') notes.push(`ตรวจสอบโดย <b>${esc(r.checked_by || '-')}</b> ${fmtTime(r.checked_at)}`);
-    else if (r.assign_note) notes.push(esc(r.assign_note));
+    if (wrongWeb) chips.push(`<span class="adj-chip bad">⚠️ ส่งไปปลายทางของ ${esc(r.done_web)}</span>`);
+    const sub = [];                                     // ใต้เลข: ออเดอร์ / เลขเดิม / คำเตือน
+    if (r.order_no) sub.push(`ออเดอร์ <code>${esc(r.order_no)}</code>`);
+    if (r.edited && r.edited_from && r.edited_from !== r.ref) sub.push(`เดิม <code>${esc(r.edited_from)}</code>`);
+    if (refMissing(r)) sub.push(`<b style="color:var(--k-red-tx)">ข้อความต้นทางไม่มีเลขนี้แล้ว — ตรวจกับคนส่งก่อน</b>`);
+    let info = '';                                      // ใต้สถานะ: ใคร / เมื่อไหร่
+    const link = (u, t) => u ? ` · <a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : '';
+    if (r.status === 'done') info = `Forward โดย <b>${esc(r.done_by || '-')}</b> ${fmtTime(r.done_at)}${link(r.done_link, 'ดูข้อความ')}${r.assigned_name ? ` · เคยมอบหมายให้ ${esc(r.assigned_name)}` : ''}`;
+    else if (r.status === 'assigned') info = `ให้ <b>${esc(r.assigned_name || r.assigned_to || '-')}</b> ${fmtTime(r.assigned_at)}${r.assign_by ? ` · กดโดย ${esc(r.assign_by)}` : ''}`;
+    else if (r.status === 'assign' || r.status === 'waiting') info = `${r.assign_note ? esc(r.assign_note) : 'รอบอทส่งให้คนรับผิดชอบ…'}${r.assign_by ? ` · กดโดย ${esc(r.assign_by)}` : ''}`;
+    else if (r.status === 'checked') info = `โดย <b>${esc(r.checked_by || '-')}</b> ${fmtTime(r.checked_at)}`;
+    else if (r.assign_note) info = esc(r.assign_note);
     let acts = '';
     if (canReview() && !r.deleted) {
       if (r.status === 'pending') acts = `<button type="button" class="adj-btn ok" onclick="window.adjCheck(${r.id})"><span class="material-icons">done</span>ตรวจสอบแล้ว</button><button type="button" class="adj-btn go" onclick="window.adjAssign(${r.id})"><span class="material-icons">send</span>มอบหมายงาน</button>`;
@@ -125,16 +134,16 @@
       acts = `<button type="button" class="adj-btn ok" onclick="window.adjCheck(${r.id})"><span class="material-icons">done</span>ตรวจสอบแล้ว</button>`;
     }
     return `<div class="adj-item ${r.deleted ? 'del' : ''}" data-st="${esc(r.status)}">
-      ${img}
-      <div class="adj-body">
-        <div class="flex items-start gap-1">${ref}<button type="button" class="adj-copy" title="คัดลอกเลข" onclick="window.adjCopy(${r.id})"><span class="material-icons" style="font-size:15px">content_copy</span></button></div>
-        <div class="flex flex-wrap gap-1">${chips.join('')}</div>
-        <div class="adj-meta"><span>🕒 ${fmtTime(r.msg_time)}</span>${r.sender_name ? `<span>👤 ${esc(r.sender_name)}</span>` : ''}${r.group_name ? `<span>💬 ${esc(r.group_name)}</span>` : ''}</div>
-        ${notes.length ? `<div class="adj-note">${notes.join('<br>')}</div>` : ''}
-        ${acts ? `<div class="adj-acts">${acts}</div>` : ''}
-      </div>
+      <div class="c-time">${fmtTime(r.msg_time)}</div>
+      <div class="c-web"><span class="adj-chip web">${esc(window.teamEmoji ? window.teamEmoji(r.web) : '')} ${esc(r.web || '-')}</span></div>
+      <div class="c-ref"><div class="flex items-center gap-1 min-w-0">${ref}<button type="button" class="adj-copy" title="คัดลอกเลข" onclick="window.adjCopy(${r.id})"><span class="material-icons">content_copy</span></button></div>${sub.length ? `<div class="adj-sub2">${sub.join(' · ')}</div>` : ''}</div>
+      <div class="c-img">${img}</div>
+      <div class="c-who"><div class="adj-nm" title="${esc(r.sender_name || '')}">${esc(r.sender_name || '-')}</div><div class="adj-sub2 adj-ell" title="${esc(r.group_name || '')}">${esc(r.group_name || '')}</div></div>
+      <div class="c-st"><div class="flex flex-wrap gap-1">${chips.join('')}</div>${info ? `<div class="adj-sub2 adj-note">${info}</div>` : ''}</div>
+      <div class="c-act">${acts ? `<div class="adj-acts">${acts}</div>` : ''}</div>
     </div>`;
   }
+  const HEAD = `<div class="adj-head"><div>เวลา</div><div>เว็บ</div><div>เลข</div><div>รูป</div><div>คนส่ง / กลุ่ม</div><div>สถานะ</div><div></div></div>`;
   window.adjRender = function() {
     const sel = $('adjWeb');
     if (sel) {
@@ -145,10 +154,21 @@
     }
     const list = filtered();
     renderTally(list);
-    const shown = list.filter((r => inTally(r, _filter)));
+    const shown = list.filter((r => inTally(r, _filter)))
+      .map(((r, i) => [ r, i ])).sort(((a, b) => RANK(a[0]) - RANK(b[0]) || a[1] - b[1])).map((x => x[0]));
     const box = $('adjList');
     if (!box) return;
-    box.innerHTML = shown.length ? shown.map(card).join('') : `<div class="adj-empty" style="grid-column:1/-1">${_rows.length ? 'ไม่มีรายการในตัวกรองนี้' : 'ยังไม่มีเลขในวันนี้'}</div>`;
+    if (!shown.length) { box.innerHTML = `<div class="adj-empty">${_rows.length ? 'ไม่มีรายการในตัวกรองนี้' : 'ยังไม่มีเลขในวันนี้'}</div>`; return; }
+    const SEC = [ '🔔 ต้องจัดการ', '📌 กำลังดำเนินการ', '✔️ จบแล้ว' ];
+    const ranks = new Set(shown.map(RANK));
+    let html = HEAD, last = -1;
+    shown.forEach((r => {
+      const k = RANK(r);
+      if (ranks.size > 1 && k !== last) html += `<div class="adj-sec r${k}">${SEC[k]} <span>${shown.filter((x => RANK(x) === k)).length}</span></div>`;
+      last = k;
+      html += card(r);
+    }));
+    box.innerHTML = html;
   };
   window.adjSetFilter = function(k) { _filter = k; window.adjRender(); };
   window.adjReload = async function() {
@@ -157,7 +177,7 @@
     } catch (e) {
       console.error('[adjust] load', e);
       const box = $('adjList');
-      if (box) box.innerHTML = `<div class="adj-empty" style="grid-column:1/-1">โหลดข้อมูลไม่ได้: ${esc(e.message || e)}<br><span style="font-size:11px">ถ้าเพิ่งเปิดใช้ ต้องรัน sql/adjust_refs.sql ใน Supabase ก่อน</span></div>`;
+      if (box) box.innerHTML = `<div class="adj-empty">โหลดข้อมูลไม่ได้: ${esc(e.message || e)}<br><span style="font-size:11px">ถ้าเพิ่งเปิดใช้ ต้องรัน sql/adjust_refs.sql ใน Supabase ก่อน</span></div>`;
       return;
     }
     window.adjRender();
@@ -306,27 +326,17 @@
     if (!gb) return;
     const listed = typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : [];
     const kindOf = g => g.kind === 'dest' ? 'dest' : 'source';
-    const groupRow = g => `<div class="adj-g ${g.active === false ? 'off' : ''}">
-        <div class="adj-g-main">
-          <div class="adj-g-name">${esc(g.name || '(ไม่มีชื่อ)')}${g.active === false ? ' <span class="adj-chip mute">ปิดอยู่</span>' : ''}</div>
-          <div class="adj-g-id">${esc(g.chat_id || '')}</div>
-        </div>
+    const groupRow = g => {
+      const dest = kindOf(g) === 'dest';
+      return `<div class="adj-g ${g.active === false ? 'off' : ''}">
+        <span class="adj-kind ${dest ? 'dst' : 'src'}">${dest ? 'ปลายทาง' : 'ต้นทาง'}</span>
+        <div class="adj-g-name">${esc(g.name || '(ไม่มีชื่อ)')}${g.active === false ? ' <span class="adj-chip mute">ปิดอยู่</span>' : ''}</div>
+        <div class="adj-g-id">${esc(g.chat_id || '')}</div>
         ${edit ? `<div class="adj-g-act">
           <button type="button" class="adj-ib" title="แก้ไข" onclick="window.adjEditGroup(${g.id})"><span class="material-icons">edit</span></button>
           <button type="button" class="adj-ib" title="${g.active === false ? 'เปิดใช้' : 'ปิดชั่วคราว (บอทหยุดฟัง)'}" onclick="window.adjSaveGroup(${g.id},'active',${g.active === false})"><span class="material-icons">${g.active === false ? 'play_arrow' : 'pause'}</span></button>
           <button type="button" class="adj-ib red" title="ลบ" onclick="window.adjDelGroup(${g.id})"><span class="material-icons">delete</span></button>
-        </div>` : ''}
-      </div>`;
-    const section = (web, kind, gs) => {
-      const dest = kind === 'dest';
-      return `<div class="adj-col">
-        <div class="adj-col-h">
-          <span class="material-icons" style="color:${dest ? '#22c55e' : '#38bdf8'}">${dest ? 'outbox' : 'move_to_inbox'}</span>
-          <span>${dest ? 'ปลายทาง' : 'ต้นทาง'} <span class="adj-col-n">${gs.length}</span></span>
-          <span class="adj-col-d">${dest ? 'Forward เลขไปทำรายการ' : 'บอทเก็บเลขจากกลุ่มนี้'}</span>
-        </div>
-        ${gs.map(groupRow).join('') || '<div class="adj-g-empty">ยังไม่มีกลุ่ม</div>'}
-        ${edit ? `<button type="button" class="adj-g-add" data-web="${esc(web)}" data-kind="${kind}" onclick="window.adjAddGroup(this.dataset.web,this.dataset.kind)"><span class="material-icons">add</span>เพิ่มกลุ่ม${dest ? 'ปลายทาง' : 'ต้นทาง'}</button>` : ''}
+        </div>` : '<div></div>'}
       </div>`;
     };
     const webs = webList().map((web => {
@@ -336,13 +346,15 @@
     }));
     const nReady = webs.filter((w => w.st.k === 'ready')).length;
     const sum = $('adjGroupSum');
-    if (sum) sum.innerHTML = webs.length ? `<span class="adj-sum-n">พร้อมใช้ <b>${nReady}</b>/${webs.length} เว็บ</span>
-      ${[ [ 'all', 'ทั้งหมด' ], [ 'todo', 'ยังไม่ครบ' ], [ 'ready', 'พร้อมแล้ว' ] ].map((([k, t]) => `<button type="button" class="adj-fchip ${_gFilter === k ? 'on' : ''}" onclick="window.adjGroupFilter('${k}')">${t}</button>`)).join('')}` : '';
+    if (sum) sum.innerHTML = (webs.length ? `<span class="adj-sum-n">พร้อมใช้ <b>${nReady}</b>/${webs.length} เว็บ</span>
+      ${[ [ 'all', 'ทั้งหมด' ], [ 'todo', 'ยังไม่ครบ' ], [ 'ready', 'พร้อมแล้ว' ] ].map((([k, t]) => `<button type="button" class="adj-fchip ${_gFilter === k ? 'on' : ''}" onclick="window.adjGroupFilter('${k}')">${t}</button>`)).join('')}` : '')
+      + (edit ? `<button type="button" class="adj-ibtn add" style="margin-left:auto" onclick="window.adjAddGroup()"><span class="material-icons" style="font-size:16px">add</span>เพิ่มกลุ่ม</button>` : '');
     const shown = webs.filter((w => _gFilter === 'all' || (_gFilter === 'ready' ? w.st.k === 'ready' : w.st.k !== 'ready')));
     gb.innerHTML = shown.map((w => `<div class="adj-web adj-wcard">
         <h4>${esc(window.teamEmoji ? window.teamEmoji(w.web) : '')} ${esc(w.web)}
+          <span class="adj-wcount">ต้นทาง ${w.src.length} · ปลายทาง ${w.dst.length}</span>
           <span class="adj-chip ${w.st.cls}" style="margin-left:auto">${w.st.txt}</span>${w.orphan ? '<span class="adj-chip bad">ไม่มีในรายการเว็บแล้ว</span>' : ''}</h4>
-        <div class="adj-cols">${section(w.web, 'source', w.src)}${section(w.web, 'dest', w.dst)}</div>
+        ${[ ...w.src, ...w.dst ].map(groupRow).join('') || '<div class="adj-g-empty">ยังไม่มีกลุ่ม — กด "เพิ่มกลุ่ม" ด้านบน</div>'}
       </div>`)).join('') || (webs.length ? '<div class="adj-empty">ไม่มีเว็บในหมวดนี้</div>' : '<div class="adj-empty">ยังไม่มีรายการเว็บ — เพิ่มที่ ตั้งค่าระบบ → รายการเว็บ</div>');
   }
   // Chat ID กลุ่ม Telegram จริง: -100xxxxxxxxxx (ซูเปอร์กรุ๊ป) หรือ -xxxxxxxxx (กลุ่มธรรมดา ≥ 9 หลัก)
@@ -374,22 +386,35 @@
   }
   // หน้าต่างกรอกกลุ่ม (เพิ่ม / แก้ไข) — กดบันทึกแล้วข้อมูลไม่ครบ/ผิด → เตือนในหน้าต่าง ไม่ปิด ไม่บันทึก
   function groupDialog(title, init, onSave) {
+    const webs = webList();
+    const sel = 'width:100%;height:40px;margin:4px 0 10px;padding:0 10px;border-radius:9px;border:1px solid #94a3b8;font-size:14px';
+    const kind = init.kind === 'dest' ? 'dest' : 'source';
     return Swal.fire({
       title,
       html: `<div style="text-align:left;font-size:13px">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div><label style="font-size:12px;font-weight:800">เว็บ <span style="color:#ef4444">*</span></label>
+            <select id="adjGWeb" style="${sel}"><option value="">— เลือกเว็บ —</option>${webs.map((w => `<option value="${esc(w)}" ${w === init.web ? 'selected' : ''}>${esc(w)}</option>`)).join('')}</select></div>
+          <div><label style="font-size:12px;font-weight:800">ประเภท <span style="color:#ef4444">*</span></label>
+            <select id="adjGKind" style="${sel}"><option value="source" ${kind === 'source' ? 'selected' : ''}>ต้นทาง — บอทเก็บเลข</option><option value="dest" ${kind === 'dest' ? 'selected' : ''}>ปลายทาง — Forward ไปทำรายการ</option></select></div>
+        </div>
         <label style="font-size:12px;font-weight:800">ชื่อกลุ่ม <span style="color:#ef4444">*</span></label>
-        <input id="adjGName" value="${esc(init.name || '')}" placeholder="เช่น Jun88-แจ้งยอด" autocomplete="off" style="width:100%;height:40px;margin:4px 0 10px;padding:0 10px;border-radius:9px;border:1px solid #94a3b8;font-size:14px">
+        <input id="adjGName" value="${esc(init.name || '')}" placeholder="เช่น Jun88-88OK" autocomplete="off" style="${sel}">
         <label style="font-size:12px;font-weight:800">Chat ID ของกลุ่ม <span style="color:#ef4444">*</span></label>
-        <input id="adjGChat" value="${esc(init.chat_id || '')}" placeholder="-1001234567890" autocomplete="off" inputmode="numeric" style="width:100%;height:40px;margin-top:4px;padding:0 10px;border-radius:9px;border:1px solid #94a3b8;font-size:14px;font-family:ui-monospace,monospace">
+        <input id="adjGChat" value="${esc(init.chat_id || '')}" placeholder="-1001234567890" autocomplete="off" inputmode="numeric" style="${sel};margin-bottom:0;font-family:ui-monospace,monospace">
         <div style="font-size:11.5px;color:#64748b;margin-top:6px">ตัวเลขขึ้นต้นด้วย <b>-</b> (ส่วนใหญ่เป็น <b>-100…</b>) · บัญชี Telegram ของบอทต้องอยู่ในกลุ่มนี้</div>
       </div>`,
       showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', focusConfirm: false,
-      didOpen: () => { const el = document.getElementById(init.name ? 'adjGChat' : 'adjGName'); if (el) el.focus(); },
+      didOpen: () => { const el = document.getElementById(!init.web ? 'adjGWeb' : init.name ? 'adjGChat' : 'adjGName'); if (el) el.focus(); },
       preConfirm: async () => {
-        const v = checkGroup((document.getElementById('adjGName') || {}).value, (document.getElementById('adjGChat') || {}).value, init.id);
+        const val = id => (document.getElementById(id) || {}).value;
+        const web = String(val('adjGWeb') || '').trim();
+        const k = val('adjGKind') === 'dest' ? 'dest' : 'source';
+        const v = checkGroup(val('adjGName'), val('adjGChat'), init.id);
+        if (!web) { Swal.showValidationMessage(v.error ? 'กรุณาเลือกเว็บ · ' + v.error : 'กรุณาเลือกเว็บ'); return false; }
         if (v.error) { Swal.showValidationMessage(v.error); return false; }
         let err;
-        try { err = await onSave(v); } catch (e) { err = (e && e.message) || String(e); }   // เน็ตหลุด ฯลฯ → เตือนในหน้าต่าง ไม่ค้าง
+        try { err = await onSave({ ...v, web, kind: k }); } catch (e) { err = (e && e.message) || String(e); }   // เน็ตหลุด ฯลฯ → เตือนในหน้าต่าง ไม่ค้าง
         if (err) { Swal.showValidationMessage('บันทึกไม่สำเร็จ: ' + esc(err)); return false; }
         return true;
       }
@@ -419,9 +444,8 @@
   };
   window.adjAddGroup = async function(web, kind) {
     if (!canSettings()) return;
-    kind = kind === 'dest' ? 'dest' : 'source';
-    await groupDialog(`เพิ่มกลุ่ม${kind === 'dest' ? 'ปลายทาง' : 'ต้นทาง'} · ${esc(web)}`, {}, (async v => {
-      const { error } = await appDB.from('adjust_groups').insert({ web, kind, name: v.name, chat_id: v.chat_id, active: true });
+    await groupDialog('เพิ่มกลุ่ม', { web: web || '', kind }, (async v => {
+      const { error } = await appDB.from('adjust_groups').insert({ web: v.web, kind: v.kind, name: v.name, chat_id: v.chat_id, active: true });
       return error ? (error.message || String(error)) : null;
     }));
     await reloadSettings();
@@ -430,8 +454,8 @@
     if (!canSettings()) return;
     const g = _groups.find((x => x.id === id));
     if (!g) return;
-    await groupDialog(`แก้ไขกลุ่ม · ${esc(g.web)}`, g, (async v => {
-      const { error } = await appDB.from('adjust_groups').update({ name: v.name, chat_id: v.chat_id }).eq('id', id);
+    await groupDialog('แก้ไขกลุ่ม', g, (async v => {
+      const { error } = await appDB.from('adjust_groups').update({ web: v.web, kind: v.kind, name: v.name, chat_id: v.chat_id }).eq('id', id);
       return error ? (error.message || String(error)) : null;
     }));
     await reloadSettings();
