@@ -289,6 +289,15 @@
     }
     renderSettings();
   }
+  let _gFilter = 'all';     // ตัวกรองหน้าตั้งค่า: all / todo / ready
+  window.adjGroupFilter = function(f) { _gFilter = f; renderSettings(); };
+  // สถานะความพร้อมของแต่ละเว็บ (นับเฉพาะกลุ่มที่เปิดอยู่)
+  function webState(src, dst) {
+    const s = src.filter((g => g.active !== false)).length, d = dst.filter((g => g.active !== false)).length;
+    if (s && d) return { k: 'ready', cls: 'done', txt: '✅ พร้อมใช้งาน' };
+    if (!s && !d) return { k: 'none', cls: 'mute', txt: 'ยังไม่ได้ตั้ง' };
+    return { k: 'half', cls: 'pending', txt: s ? '⚠️ ขาดกลุ่มปลายทาง' : '⚠️ ขาดกลุ่มต้นทาง' };
+  }
   function renderSettings() {
     const edit = canSettings();
     const pb = $('adjPrefixes');
@@ -297,36 +306,94 @@
     if (!gb) return;
     const listed = typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : [];
     const kindOf = g => g.kind === 'dest' ? 'dest' : 'source';
+    const groupRow = g => `<div class="adj-g ${g.active === false ? 'off' : ''}">
+        <div class="adj-g-main">
+          <div class="adj-g-name">${esc(g.name || '(ไม่มีชื่อ)')}${g.active === false ? ' <span class="adj-chip mute">ปิดอยู่</span>' : ''}</div>
+          <div class="adj-g-id">${esc(g.chat_id || '')}</div>
+        </div>
+        ${edit ? `<div class="adj-g-act">
+          <button type="button" class="adj-ib" title="แก้ไข" onclick="window.adjEditGroup(${g.id})"><span class="material-icons">edit</span></button>
+          <button type="button" class="adj-ib" title="${g.active === false ? 'เปิดใช้' : 'ปิดชั่วคราว (บอทหยุดฟัง)'}" onclick="window.adjSaveGroup(${g.id},'active',${g.active === false})"><span class="material-icons">${g.active === false ? 'play_arrow' : 'pause'}</span></button>
+          <button type="button" class="adj-ib red" title="ลบ" onclick="window.adjDelGroup(${g.id})"><span class="material-icons">delete</span></button>
+        </div>` : ''}
+      </div>`;
     const section = (web, kind, gs) => {
-      const rows = gs.map((g => `<div class="adj-grow ${g.active === false ? 'off' : ''}">
-          <input class="adj-inp" value="${esc(g.name || '')}" placeholder="ชื่อกลุ่ม" ${edit ? '' : 'disabled'} onchange="window.adjSaveGroup(${g.id},'name',this.value)">
-          <input class="adj-inp" value="${esc(g.chat_id || '')}" placeholder="Chat ID" style="font-family:ui-monospace,monospace" ${edit ? '' : 'disabled'} onchange="window.adjSaveGroup(${g.id},'chat_id',this.value)">
-          ${edit ? `<button type="button" class="adj-ibtn" onclick="window.adjSaveGroup(${g.id},'active',${g.active === false})">${g.active === false ? 'เปิด' : 'ปิด'}</button>
-          <button type="button" class="adj-ibtn red" onclick="window.adjDelGroup(${g.id})"><span class="material-icons" style="font-size:16px">delete</span></button>` : '<span></span><span></span>'}
-        </div>`)).join('');
-      const k = kind + '_' + web;
-      const add = edit ? `<div class="adj-grow">
-          <input class="adj-inp" id="adjNewName_${esc(k)}" placeholder="ชื่อกลุ่ม (ป้ายชื่อ)">
-          <input class="adj-inp" id="adjNewChat_${esc(k)}" placeholder="Chat ID เช่น -1001234567890" style="font-family:ui-monospace,monospace" data-web="${esc(web)}" data-kind="${kind}" onkeydown="if(event.key==='Enter')window.adjAddGroup(this.dataset.web,this.dataset.kind)">
-          <button type="button" class="adj-ibtn add" data-web="${esc(web)}" data-kind="${kind}" onclick="window.adjAddGroup(this.dataset.web,this.dataset.kind)"><span class="material-icons" style="font-size:16px">add</span>เพิ่มกลุ่ม</button><span></span>
-        </div>` : '';
-      const head = kind === 'dest'
-        ? `<div class="adj-sub"><span class="material-icons" style="color:#22c55e">outbox</span>กลุ่มปลายทาง — Forward ไปทำรายการ (${gs.length})</div>`
-        : `<div class="adj-sub"><span class="material-icons" style="color:#38bdf8">move_to_inbox</span>กลุ่มต้นทาง — บอทเก็บเลขจากกลุ่มนี้ (${gs.length})</div>`;
-      return head + (rows || '<div class="text-xs mb-2" style="color:var(--k-mute)">ยังไม่มีกลุ่ม</div>') + add;
+      const dest = kind === 'dest';
+      return `<div class="adj-col">
+        <div class="adj-col-h">
+          <span class="material-icons" style="color:${dest ? '#22c55e' : '#38bdf8'}">${dest ? 'outbox' : 'move_to_inbox'}</span>
+          <span>${dest ? 'ปลายทาง' : 'ต้นทาง'} <span class="adj-col-n">${gs.length}</span></span>
+          <span class="adj-col-d">${dest ? 'Forward เลขไปทำรายการ' : 'บอทเก็บเลขจากกลุ่มนี้'}</span>
+        </div>
+        ${gs.map(groupRow).join('') || '<div class="adj-g-empty">ยังไม่มีกลุ่ม</div>'}
+        ${edit ? `<button type="button" class="adj-g-add" data-web="${esc(web)}" data-kind="${kind}" onclick="window.adjAddGroup(this.dataset.web,this.dataset.kind)"><span class="material-icons">add</span>เพิ่มกลุ่ม${dest ? 'ปลายทาง' : 'ต้นทาง'}</button>` : ''}
+      </div>`;
     };
-    gb.innerHTML = webList().map((web => {
+    const webs = webList().map((web => {
       const gs = _groups.filter((g => g.web === web));
       const src = gs.filter((g => kindOf(g) === 'source')), dst = gs.filter((g => kindOf(g) === 'dest'));
-      const orphan = !listed.includes(web);
-      const warn = src.length && !dst.length ? '<span class="adj-chip pending">ยังไม่ได้ตั้งกลุ่มปลายทาง</span>' : '';
-      return `<div class="adj-web"><h4>${esc(window.teamEmoji ? window.teamEmoji(web) : '')} ${esc(web)} ${warn}${orphan ? '<span class="adj-chip bad">ไม่มีในรายการเว็บแล้ว</span>' : ''}</h4>${section(web, 'source', src)}${section(web, 'dest', dst)}</div>`;
-    })).join('') || '<div class="adj-empty">ยังไม่มีรายการเว็บ — เพิ่มที่ ตั้งค่าระบบ → รายการเว็บ</div>';
+      return { web, src, dst, st: webState(src, dst), orphan: !listed.includes(web) };
+    }));
+    const nReady = webs.filter((w => w.st.k === 'ready')).length;
+    const sum = $('adjGroupSum');
+    if (sum) sum.innerHTML = webs.length ? `<span class="adj-sum-n">พร้อมใช้ <b>${nReady}</b>/${webs.length} เว็บ</span>
+      ${[ [ 'all', 'ทั้งหมด' ], [ 'todo', 'ยังไม่ครบ' ], [ 'ready', 'พร้อมแล้ว' ] ].map((([k, t]) => `<button type="button" class="adj-fchip ${_gFilter === k ? 'on' : ''}" onclick="window.adjGroupFilter('${k}')">${t}</button>`)).join('')}` : '';
+    const shown = webs.filter((w => _gFilter === 'all' || (_gFilter === 'ready' ? w.st.k === 'ready' : w.st.k !== 'ready')));
+    gb.innerHTML = shown.map((w => `<div class="adj-web adj-wcard">
+        <h4>${esc(window.teamEmoji ? window.teamEmoji(w.web) : '')} ${esc(w.web)}
+          <span class="adj-chip ${w.st.cls}" style="margin-left:auto">${w.st.txt}</span>${w.orphan ? '<span class="adj-chip bad">ไม่มีในรายการเว็บแล้ว</span>' : ''}</h4>
+        <div class="adj-cols">${section(w.web, 'source', w.src)}${section(w.web, 'dest', w.dst)}</div>
+      </div>`)).join('') || (webs.length ? '<div class="adj-empty">ไม่มีเว็บในหมวดนี้</div>' : '<div class="adj-empty">ยังไม่มีรายการเว็บ — เพิ่มที่ ตั้งค่าระบบ → รายการเว็บ</div>');
   }
+  // Chat ID กลุ่ม Telegram จริง: -100xxxxxxxxxx (ซูเปอร์กรุ๊ป) หรือ -xxxxxxxxx (กลุ่มธรรมดา ≥ 9 หลัก)
+  // คืนค่าที่จะเก็บ (มี - นำหน้าเสมอ) · ไม่ถูกต้อง → ''
+  const cleanChat = v => {
+    const s = String(v || '').replace(/\s+/g, '');
+    if (/^-100\d{10,}$/.test(s) || /^-\d{9,}$/.test(s)) return s;
+    if (/^100\d{10,}$/.test(s)) return '-' + s;           // ลืมใส่ - หน้าเลขซูเปอร์กรุ๊ป
+    return '';
+  };
+  const CHAT_HELP = 'Chat ID ของกลุ่ม Telegram ต้องเป็นตัวเลขขึ้นต้นด้วย - เช่น -1001234567890';
   const normChat = v => { let s = String(v || '').trim().replace(/^-/, ''); if (!/^\d+$/.test(s)) return ''; if (s.startsWith('100') && s.length > 10) s = s.slice(3); return s; };
   function chatTaken(chat, exceptId) {
     const n = normChat(chat);
     return _groups.find((g => g.id !== exceptId && normChat(g.chat_id) === n));
+  }
+  // ตรวจข้อมูลกลุ่ม → คืน { error } หรือ { name, chat_id }
+  function checkGroup(name, chat, exceptId) {
+    name = String(name || '').trim(); chat = String(chat || '').trim();
+    const miss = [];
+    if (!name) miss.push('ชื่อกลุ่ม');
+    if (!chat) miss.push('Chat ID');
+    if (miss.length) return { error: `กรุณากรอก ${miss.join(' และ ')}` };
+    const chatOk = cleanChat(chat);
+    if (!chatOk) return { error: `"${esc(chat)}" ไม่ใช่ Chat ID ของกลุ่ม — ${CHAT_HELP}` };
+    const dup = chatTaken(chatOk, exceptId);
+    if (dup) return { error: `Chat ID นี้ใส่ไว้แล้วที่เว็บ ${esc(dup.web)} (${dup.kind === 'dest' ? 'ปลายทาง' : 'ต้นทาง'}${dup.name ? ` · ${esc(dup.name)}` : ''}) — กลุ่มหนึ่งใช้ได้ที่เดียว` };
+    return { name, chat_id: chatOk };
+  }
+  // หน้าต่างกรอกกลุ่ม (เพิ่ม / แก้ไข) — กดบันทึกแล้วข้อมูลไม่ครบ/ผิด → เตือนในหน้าต่าง ไม่ปิด ไม่บันทึก
+  function groupDialog(title, init, onSave) {
+    return Swal.fire({
+      title,
+      html: `<div style="text-align:left;font-size:13px">
+        <label style="font-size:12px;font-weight:800">ชื่อกลุ่ม <span style="color:#ef4444">*</span></label>
+        <input id="adjGName" value="${esc(init.name || '')}" placeholder="เช่น Jun88-แจ้งยอด" autocomplete="off" style="width:100%;height:40px;margin:4px 0 10px;padding:0 10px;border-radius:9px;border:1px solid #94a3b8;font-size:14px">
+        <label style="font-size:12px;font-weight:800">Chat ID ของกลุ่ม <span style="color:#ef4444">*</span></label>
+        <input id="adjGChat" value="${esc(init.chat_id || '')}" placeholder="-1001234567890" autocomplete="off" inputmode="numeric" style="width:100%;height:40px;margin-top:4px;padding:0 10px;border-radius:9px;border:1px solid #94a3b8;font-size:14px;font-family:ui-monospace,monospace">
+        <div style="font-size:11.5px;color:#64748b;margin-top:6px">ตัวเลขขึ้นต้นด้วย <b>-</b> (ส่วนใหญ่เป็น <b>-100…</b>) · บัญชี Telegram ของบอทต้องอยู่ในกลุ่มนี้</div>
+      </div>`,
+      showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', focusConfirm: false,
+      didOpen: () => { const el = document.getElementById(init.name ? 'adjGChat' : 'adjGName'); if (el) el.focus(); },
+      preConfirm: async () => {
+        const v = checkGroup((document.getElementById('adjGName') || {}).value, (document.getElementById('adjGChat') || {}).value, init.id);
+        if (v.error) { Swal.showValidationMessage(v.error); return false; }
+        let err;
+        try { err = await onSave(v); } catch (e) { err = (e && e.message) || String(e); }   // เน็ตหลุด ฯลฯ → เตือนในหน้าต่าง ไม่ค้าง
+        if (err) { Swal.showValidationMessage('บันทึกไม่สำเร็จ: ' + esc(err)); return false; }
+        return true;
+      }
+    });
   }
   async function savePrefixes(list) {
     const { error } = await appDB.from('settings').upsert({ key: 'adjust_prefixes', value: JSON.stringify(list) });
@@ -353,28 +420,27 @@
   window.adjAddGroup = async function(web, kind) {
     if (!canSettings()) return;
     kind = kind === 'dest' ? 'dest' : 'source';
-    const k = kind + '_' + web;
-    const name = (($('adjNewName_' + k) || {}).value || '').trim();
-    const chat = (($('adjNewChat_' + k) || {}).value || '').trim();
-    if (!normChat(chat)) return Swal.fire('Chat ID ไม่ถูกต้อง', 'ใส่เป็นตัวเลข เช่น -1001234567890', 'warning');
-    const dup = chatTaken(chat);
-    if (dup) return Swal.fire('กลุ่มนี้มีแล้ว', `Chat ID นี้ถูกใส่ไว้แล้วที่เว็บ ${dup.web} (${dup.kind === 'dest' ? 'กลุ่มปลายทาง' : 'กลุ่มต้นทาง'}${dup.name ? ` · ${dup.name}` : ''}) — กลุ่มหนึ่งใช้ได้ที่เดียว`, 'warning');
-    const { error } = await appDB.from('adjust_groups').insert({ web, kind, name: name || null, chat_id: chat, active: true });
-    if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
+    await groupDialog(`เพิ่มกลุ่ม${kind === 'dest' ? 'ปลายทาง' : 'ต้นทาง'} · ${esc(web)}`, {}, (async v => {
+      const { error } = await appDB.from('adjust_groups').insert({ web, kind, name: v.name, chat_id: v.chat_id, active: true });
+      return error ? (error.message || String(error)) : null;
+    }));
     await reloadSettings();
   };
-  window.adjSaveGroup = async function(id, field, value) {
+  window.adjEditGroup = async function(id) {
     if (!canSettings()) return;
-    const data = {};
-    if (field === 'chat_id') {
-      if (!normChat(value)) { Swal.fire('Chat ID ไม่ถูกต้อง', 'ใส่เป็นตัวเลข เช่น -1001234567890', 'warning'); return renderSettings(); }
-      const dup = chatTaken(value, id);
-      if (dup) { Swal.fire('กลุ่มนี้มีแล้ว', `Chat ID นี้ถูกใส่ไว้ที่เว็บ ${dup.web}`, 'warning'); return renderSettings(); }
-      data.chat_id = String(value).trim();
-    } else if (field === 'name') data.name = String(value || '').trim() || null;
-    else if (field === 'active') data.active = !!value;
-    const { error } = await appDB.from('adjust_groups').update(data).eq('id', id);
-    if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
+    const g = _groups.find((x => x.id === id));
+    if (!g) return;
+    await groupDialog(`แก้ไขกลุ่ม · ${esc(g.web)}`, g, (async v => {
+      const { error } = await appDB.from('adjust_groups').update({ name: v.name, chat_id: v.chat_id }).eq('id', id);
+      return error ? (error.message || String(error)) : null;
+    }));
+    await reloadSettings();
+  };
+  // เปิด/ปิดกลุ่ม (ชื่อ/Chat ID แก้ผ่าน adjEditGroup ซึ่งตรวจข้อมูลให้)
+  window.adjSaveGroup = async function(id, field, value) {
+    if (!canSettings() || field !== 'active') return;
+    const { error } = await appDB.from('adjust_groups').update({ active: !!value }).eq('id', id);
+    if (error) return Swal.fire('บันทึกไม่สำเร็จ', esc(error.message), 'error');
     await reloadSettings();
   };
   window.adjDelGroup = async function(id) {
@@ -418,5 +484,5 @@
     await window.adjReload();
     subscribe();
   };
-  window._adjustTest = { filtered, card, activeShifts, dutyFor, normChat, rows: () => _rows, setRows: r => { _rows = r; } };
+  window._adjustTest = { filtered, card, activeShifts, dutyFor, normChat, cleanChat, checkGroup, rows: () => _rows, setRows: r => { _rows = r; } };
 })();
