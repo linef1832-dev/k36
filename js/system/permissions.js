@@ -277,6 +277,24 @@ const PERM_GROUPS = [ {
     isSub: true
   } ]
 }, {
+  id: 'page_adjust',
+  name: 'ปรับยอดเข้าบริษัท (เลข BD / MKD)',
+  icon: 'account_balance_wallet',
+  theme: 'cyan',
+  items: [ {
+    id: 'adjust',
+    name: 'เข้าหน้าปรับยอดเข้าบริษัท (ดูรายการ)',
+    isSub: false
+  }, {
+    id: 'adjust_review',
+    name: 'กด "ตรวจสอบแล้ว" / "มอบหมายงาน"',
+    isSub: true
+  }, {
+    id: 'adjust_settings',
+    name: 'ตั้งค่าตัวขึ้นต้นเลข + กลุ่ม Telegram ของแต่ละเว็บ',
+    isSub: true
+  } ]
+}, {
   id: 'page_roster',
   name: 'จัดหน้าที่ / เวร',
   icon: 'view_agenda',

@@ -1517,7 +1517,8 @@ const PAGE_SCRIPTS = {
   sop: [ 'sop/core', 'sop/rules', 'sop/manage', 'sop/share' ],
   ip_check: [ 'ip_check/core', 'ip_check/tabs', 'ip_check/risk', 'ip_check/alerts' ],
   ip_allow: [ 'ip_allow/ip_allow' ],
-  slip_check: [ 'slip_check/core', 'slip_check/scan', 'slip_check/history' ]
+  slip_check: [ 'slip_check/core', 'slip_check/scan', 'slip_check/history' ],
+  adjust: [ 'adjust/core' ]
 };
 
 window._loadedScripts = {};
@@ -1996,6 +1997,8 @@ async function showPage(pageName) {
           if (typeof initIpAllowApp === 'function') await initIpAllowApp();
         } else if (pageName === 'slip_check') {
           if (typeof window.initSlipCheck === 'function') await window.initSlipCheck();
+        } else if (pageName === 'adjust') {
+          if (typeof window.initAdjust === 'function') await window.initAdjust();
         } else if (pageName === 'bell') {
           if (typeof initBell === 'function') await initBell();
         } else if (pageName === 'oa_chat') {
