@@ -13,36 +13,18 @@
         #adjPage .adj-live.on .dot{background:#22c55e;animation:adjPulse 1.4s infinite}
         @keyframes adjPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.65)}}
 
-        #adjPage .adj-tally{display:flex;flex-wrap:wrap;gap:8px}
-        #adjPage .adj-t{flex:1 1 110px;background:var(--k-panel2);border:1px solid rgba(148,163,184,.16);border-radius:12px;padding:9px 12px;cursor:pointer;text-align:left;transition:border-color .15s,background .15s}
-        #adjPage .adj-t:hover{border-color:rgba(56,189,248,.5)}
-        #adjPage .adj-t.on{border-color:#38bdf8;background:rgba(14,165,233,.12)}
-        #adjPage .adj-t .n{display:block;font-size:22px;font-weight:900;line-height:1.15;color:var(--k-tx);font-variant-numeric:tabular-nums}
-        #adjPage .adj-t .l{display:block;font-size:11.5px;color:var(--k-tx3);font-weight:700}
 
-        #adjPage .adj-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
-        #adjPage .adj-item{position:relative;display:flex;flex-direction:column;background:var(--k-panel2);border:1px solid rgba(148,163,184,.18);border-radius:14px;overflow:hidden}
-        #adjPage .adj-item[data-st="pending"]{border-color:rgba(245,158,11,.45)}
-        #adjPage .adj-item[data-st="waiting"],#adjPage .adj-item[data-st="assign"]{border-color:rgba(56,189,248,.5)}
-        #adjPage .adj-item[data-st="assigned"]{border-color:rgba(34,197,94,.4)}
-        #adjPage .adj-item.del{opacity:.7}
-        #adjPage .adj-img{display:block;width:100%;max-height:230px;object-fit:contain;background:#0b1220;cursor:zoom-in;border-bottom:1px solid rgba(148,163,184,.15)}
-        #adjPage .adj-noimg{font-size:11px;color:var(--k-mute);padding:6px 12px;border-bottom:1px dashed rgba(148,163,184,.15);display:flex;align-items:center;gap:5px}
-        #adjPage .adj-body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
         #adjPage .adj-ref{display:flex;align-items:center;gap:6px;font-family:ui-monospace,Menlo,monospace;font-size:14.5px;font-weight:900;color:var(--k-tx-strong);word-break:break-all;line-height:1.3}
         #adjPage a.adj-ref{color:light-dark(#0369a1,#7dd3fc);text-decoration:none}
         #adjPage a.adj-ref:hover{text-decoration:underline}
         #adjPage .adj-ref .material-icons{font-size:15px;flex-shrink:0}
-        #adjPage .adj-copy{border:0;background:transparent;color:var(--k-tx3);cursor:pointer;padding:0 2px;display:inline-flex}
         #adjPage .adj-copy:hover{color:var(--k-tx-strong)}
-        #adjPage .adj-meta{font-size:11.5px;color:var(--k-tx3);display:flex;flex-wrap:wrap;gap:4px 10px}
         #adjPage .adj-chip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;padding:2px 9px;border-radius:99px;border:1px solid var(--k-line2);color:var(--k-tx2);background:var(--k-panel)}
         #adjPage .adj-chip.web{color:var(--k-tx-strong)}
         #adjPage .adj-chip.pending{border-color:rgba(245,158,11,.5);color:var(--k-amber-tx);background:rgba(245,158,11,.12)}
         #adjPage .adj-chip.waiting,#adjPage .adj-chip.assign{border-color:rgba(56,189,248,.5);color:light-dark(#0369a1,#7dd3fc);background:rgba(14,165,233,.12)}
         #adjPage .adj-chip.assigned{border-color:rgba(34,197,94,.45);color:var(--k-green-tx);background:rgba(34,197,94,.12)}
         #adjPage .adj-chip.done{border-color:rgba(34,197,94,.6);color:#fff;background:#16a34a}
-        #adjPage .adj-item[data-st="done"]{border-color:rgba(34,197,94,.55)}
         #adjPage .adj-sub{font-size:11.5px;font-weight:900;color:var(--k-tx2);margin:8px 0 6px;display:flex;align-items:center;gap:6px}
         #adjPage .adj-sub .material-icons{font-size:15px}
         #adjPage .adj-chip.checked{color:var(--k-tx3)}
@@ -50,8 +32,6 @@
         #adjPage .adj-chip.bad{border-color:rgba(239,68,68,.5);color:var(--k-red-tx);background:rgba(239,68,68,.12)}
         #adjPage .adj-chip.mute{color:var(--k-mute)}
         #adjPage .adj-note{font-size:11.5px;color:var(--k-tx2);background:var(--k-panel);border:1px solid rgba(148,163,184,.14);border-radius:9px;padding:6px 9px;line-height:1.45}
-        #adjPage .adj-acts{display:flex;gap:6px;margin-top:auto;padding-top:4px}
-        #adjPage .adj-btn{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:34px;border-radius:9px;font-size:12.5px;font-weight:800;cursor:pointer;border:1px solid var(--k-line2);background:var(--k-panel);color:var(--k-tx2)}
         #adjPage .adj-btn .material-icons{font-size:16px}
         #adjPage .adj-btn:hover{border-color:#94a3b8;color:var(--k-tx-strong)}
         #adjPage .adj-btn.ok{border-color:rgba(148,163,184,.5)}
@@ -71,33 +51,76 @@
         #adjPage .adj-ibtn:hover{border-color:#94a3b8;color:var(--k-tx-strong)}
         #adjPage .adj-ibtn.red:hover{border-color:#ef4444;color:var(--k-red-tx)}
         #adjPage .adj-ibtn.add{background:#0ea5e9;border-color:#0ea5e9;color:#fff}
+        /* ---- รายการ: ตาราง 1 แถวต่อ 1 เลข ---- */
+        #adjPage .adj-tally{display:flex;flex-wrap:wrap;gap:6px}
+        #adjPage .adj-t{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 6px 0 12px;border-radius:16px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx2);font-size:12.5px;font-weight:800;cursor:pointer}
+        #adjPage .adj-t .n{min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:rgba(148,163,184,.18);color:var(--k-tx-strong);font-size:12px;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+        #adjPage .adj-t.zero{opacity:.55}
+        #adjPage .adj-t:hover{border-color:rgba(56,189,248,.6)}
+        #adjPage .adj-t.on{background:#0ea5e9;border-color:#0ea5e9;color:#fff;opacity:1}
+        #adjPage .adj-t.on .n{background:rgba(255,255,255,.25);color:#fff}
+        #adjPage .adj-grid{container:adjlist / inline-size;display:flex;flex-direction:column;border:1px solid rgba(148,163,184,.16);border-radius:12px;overflow:hidden}
+        #adjPage .adj-head,#adjPage .adj-item{display:grid;grid-template-columns:54px 96px minmax(190px,1.2fr) 72px minmax(120px,.9fr) minmax(190px,1.2fr) max-content;gap:12px;align-items:center;padding:9px 14px}
+        #adjPage .adj-head{background:var(--k-panel2);font-size:11.5px;font-weight:900;color:var(--k-tx3);padding-top:8px;padding-bottom:8px}
+        #adjPage .adj-item{border-top:1px solid rgba(148,163,184,.12);border-left:3px solid transparent}
+        #adjPage .adj-item:hover{background:rgba(148,163,184,.06)}
+        #adjPage .adj-item[data-st="pending"]{border-left-color:#f59e0b}
+        #adjPage .adj-item[data-st="waiting"],#adjPage .adj-item[data-st="assign"]{border-left-color:#38bdf8}
+        #adjPage .adj-item[data-st="assigned"]{border-left-color:#22c55e}
+        #adjPage .adj-item.del{opacity:.65}
+        #adjPage .adj-sec{padding:8px 14px;font-size:12.5px;font-weight:900;color:var(--k-tx-strong);background:var(--k-panel2);border-top:1px solid rgba(148,163,184,.16)}
+        #adjPage .adj-sec span{display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:10px;background:rgba(148,163,184,.2);text-align:center;font-size:11.5px}
+        #adjPage .adj-sec.r0{color:var(--k-amber-tx)}
+        #adjPage .c-time{font-size:13px;font-weight:800;color:var(--k-tx2);font-variant-numeric:tabular-nums}
+        #adjPage .c-ref,#adjPage .c-who,#adjPage .c-st{min-width:0}
+        #adjPage .adj-ref{word-break:break-all;font-size:13.5px}
+        #adjPage .adj-copy{border:0;background:transparent;color:var(--k-tx3);cursor:pointer;padding:2px;display:inline-flex;flex-shrink:0;border-radius:6px}
+        #adjPage .adj-copy .material-icons{font-size:15px}
+        #adjPage .adj-copy:hover{color:var(--k-tx-strong);background:rgba(148,163,184,.15)}
+        #adjPage .adj-sub2{font-size:11.5px;color:var(--k-tx3);margin-top:3px;line-height:1.45}
+        #adjPage .adj-sub2 a{color:light-dark(#0369a1,#7dd3fc)}
+        #adjPage .adj-note{background:none;border:0;padding:0}
+        #adjPage .adj-nm{font-size:12.5px;font-weight:800;color:var(--k-tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        #adjPage .adj-ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        #adjPage .adj-img{display:block;width:68px;height:42px;object-fit:cover;object-position:top left;border-radius:7px;border:1px solid rgba(148,163,184,.25);cursor:zoom-in;background:#0b1220}
+        #adjPage .adj-img:hover{border-color:#38bdf8}
+        #adjPage .adj-noimg{color:var(--k-mute);display:inline-flex}
+        #adjPage .adj-noimg .material-icons{font-size:18px}
+        #adjPage .adj-dash{color:var(--k-mute)}
+        #adjPage .adj-acts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+        #adjPage .adj-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:32px;padding:0 11px;border-radius:9px;font-size:12px;font-weight:800;cursor:pointer;border:1px solid var(--k-line2);background:var(--k-panel);color:var(--k-tx2);white-space:nowrap}
+        @container adjlist (max-width:1060px){
+          #adjPage .adj-head{display:none}
+          #adjPage .adj-item{grid-template-columns:auto 1fr auto;grid-template-areas:"time web img" "ref ref img" "st st st" "who who who" "act act act";gap:6px 10px}
+          #adjPage .c-time{grid-area:time}#adjPage .c-web{grid-area:web}#adjPage .c-ref{grid-area:ref}#adjPage .c-img{grid-area:img;align-self:start}
+          #adjPage .c-who{grid-area:who}#adjPage .c-st{grid-area:st}#adjPage .c-act{grid-area:act}
+          #adjPage .c-act:empty{display:none}
+          #adjPage .adj-acts{justify-content:stretch}#adjPage .adj-acts .adj-btn{flex:1}
+          #adjPage .c-who{display:flex;gap:8px;align-items:baseline}#adjPage .c-who .adj-sub2{margin-top:0}
+        }
         #adjPage .adj-wcard h4{flex-wrap:wrap}
-        #adjPage .adj-cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-        #adjPage .adj-col{background:var(--k-panel);border:1px solid rgba(148,163,184,.14);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0}
-        #adjPage .adj-col-h{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:900;color:var(--k-tx-strong);flex-wrap:wrap}
-        #adjPage .adj-col-h .material-icons{font-size:17px}
-        #adjPage .adj-col-n{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:rgba(148,163,184,.18);font-size:11px;text-align:center}
-        #adjPage .adj-col-d{font-size:11px;font-weight:700;color:var(--k-mute)}
-        #adjPage .adj-g{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:9px;background:var(--k-panel2);border:1px solid rgba(148,163,184,.12)}
+        #adjPage #adjGroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,620px),1fr));gap:12px}
+        #adjPage .adj-wcount{font-size:11.5px;font-weight:700;color:var(--k-tx3)}
+        #adjPage .adj-g{display:grid;grid-template-columns:66px minmax(0,1fr) 150px 100px;gap:10px;align-items:center;padding:8px 4px;border-top:1px solid rgba(148,163,184,.12)}
+        #adjPage .adj-g-name{font-size:13px;font-weight:800;color:var(--k-tx-strong);line-height:1.35;word-break:break-word}
+        #adjPage .adj-g-id{font-size:12px;color:var(--k-tx3);font-family:ui-monospace,monospace}
+        #adjPage .adj-g-act{justify-content:flex-end}
+        #adjPage .adj-kind{display:inline-flex;justify-content:center;font-size:11px;font-weight:900;padding:3px 0;border-radius:7px}
+        #adjPage .adj-kind.src{color:light-dark(#0369a1,#7dd3fc);background:rgba(56,189,248,.14)}
+        #adjPage .adj-kind.dst{color:var(--k-green-tx);background:rgba(34,197,94,.14)}
+        @media (max-width:640px){#adjPage .adj-g{grid-template-columns:62px minmax(0,1fr) auto;grid-template-areas:"k n a" "k i a"}#adjPage .adj-kind{grid-area:k}#adjPage .adj-g-name{grid-area:n}#adjPage .adj-g-id{grid-area:i}#adjPage .adj-g-act{grid-area:a}}
+
         #adjPage .adj-g.off{opacity:.55}
-        #adjPage .adj-g-main{flex:1;min-width:0}
-        #adjPage .adj-g-name{font-size:13px;font-weight:800;color:var(--k-tx-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-        #adjPage .adj-g-id{font-size:11.5px;color:var(--k-tx3);font-family:ui-monospace,monospace}
         #adjPage .adj-g-act{display:flex;gap:2px;flex-shrink:0}
         #adjPage .adj-ib{width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--k-tx3);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
         #adjPage .adj-ib .material-icons{font-size:17px}
         #adjPage .adj-ib:hover{background:rgba(148,163,184,.15);color:var(--k-tx-strong)}
         #adjPage .adj-ib.red:hover{color:#ef4444}
         #adjPage .adj-g-empty{font-size:12px;color:var(--k-mute);padding:6px 2px}
-        #adjPage .adj-g-add{height:32px;border-radius:9px;border:1px dashed rgba(56,189,248,.55);background:transparent;color:#38bdf8;font-size:12px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:4px}
-        #adjPage .adj-g-add .material-icons{font-size:16px}
-        #adjPage .adj-g-add:hover{background:rgba(56,189,248,.1)}
         #adjPage .adj-gsum{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
         #adjPage .adj-sum-n{font-size:13px;font-weight:800;color:var(--k-tx2);margin-right:6px}
         #adjPage .adj-fchip{height:28px;padding:0 12px;border-radius:14px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx2);font-size:12px;font-weight:800;cursor:pointer}
         #adjPage .adj-fchip.on{background:#0ea5e9;border-color:#0ea5e9;color:#fff}
-        #adjPage #adjGroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:12px}
-        @media (max-width:640px){#adjPage .adj-cols{grid-template-columns:1fr}}
         @media (max-width:640px){#adjPage .adj-grow{grid-template-columns:1fr 1fr}}
     </style>
 
@@ -125,7 +148,7 @@
                     แสดงรายการที่ยังค้างจากวันอื่นด้วย
                 </label>
             </div>
-            <div id="adjTally" class="adj-tally mb-4"></div>
+            <div id="adjTally" class="adj-tally mb-3"></div>
             <div id="adjList" class="adj-grid"></div>
         </div>
 
@@ -143,9 +166,8 @@
                     <button type="button" class="adj-ibtn add" onclick="window.adjAddPrefix()"><span class="material-icons" style="font-size:16px">add</span>เพิ่ม</button>
                 </div>
             </div>
-            <div class="text-xs mb-3" style="color:var(--k-tx3)">
-                <b style="color:var(--k-tx-strong)">กลุ่ม Telegram ของแต่ละเว็บ</b> — รายชื่อเว็บมาจาก ตั้งค่าระบบ → รายการเว็บ · ใส่ Chat ID (เช่น <code>-1001234567890</code>) ได้หลายกลุ่ม · บัญชี Telegram ของบอทต้องอยู่ในกลุ่มด้วย<br>
-                <b>กลุ่มต้นทาง</b> = กลุ่มที่เลขถูกส่งมา (บอทเก็บเลข) · <b>กลุ่มปลายทาง</b> = กลุ่มที่ Forward เลขไปทำรายการ — เลขถูก Forward เข้ามาเมื่อไหร่ ขึ้น <b>✅ ดำเนินการแล้ว</b> เอง
+            <div class="text-xs mb-3" style="color:var(--k-tx3);line-height:1.6">
+                <b style="color:var(--k-tx-strong)">กลุ่ม Telegram ของแต่ละเว็บ</b> · <span class="adj-kind src" style="padding:1px 7px">ต้นทาง</span> กลุ่มที่เลขถูกส่งมา บอทเก็บเลข · <span class="adj-kind dst" style="padding:1px 7px">ปลายทาง</span> กลุ่มที่ Forward เลขไปทำรายการ → ขึ้น ✅ ดำเนินการแล้วเอง · บัญชี Telegram ของบอทต้องอยู่ในกลุ่มด้วย
             </div>
             <div id="adjGroupSum" class="adj-gsum"></div>
             <div id="adjGroups"></div>
