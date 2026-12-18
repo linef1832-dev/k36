@@ -214,6 +214,28 @@ window.loadTeamList = function() {
 window.TEAM_EMOJI_DEFAULTS = { Jun88: '🔵', MK8: '⚫️', PG688: '🟣', F168: '🟠', JL69: '🟡', NM9: '🔴', VV72: '🔘', TH26: '🟤', K188: '🩷', BT678: '⚪️' };
 // จุดสีของเว็บ: 1) ตั้งค่าระบบ → รายการเว็บ  2) ค่าเดิมในหน้านับแชท (ccWebs = chatcount_settings.webs)  3) ค่าเริ่มต้น
 // คืน '' = ไม่มีสี (ตั้งว่างไว้)
+// ---- กัน Discord ID / Telegram ID ซ้ำกับพนักงานคนอื่น (บอท botlink จับตัวคนด้วย 2 ค่านี้ — ซ้ำ = แจ้งพัก/สีชื่อไปผิดคน)
+// คืนข้อความเตือน (ซ้ำ) หรือ '' (ไม่ซ้ำ / ว่าง) · excludeId = id ของคนที่กำลังแก้ (ไม่นับตัวเอง)
+window.K36_ID_LABEL = { discord_id: 'Discord ID', telegram_id: 'Telegram ID' };
+window.k36IdDupMessage = async function(fields, excludeId) {
+  const msgs = [];
+  for (const f of Object.keys(fields || {})) {
+    const v = String(fields[f] == null ? '' : fields[f]).trim();
+    if (!v || !window.K36_ID_LABEL[f]) continue;
+    let owners = null;
+    try {
+      // อ่านจากฐานข้อมูลสด (แอดมินหลายคนแก้พร้อมกันได้ — รายชื่อในเครื่องอาจเก่า)
+      const { data, error } = await appDB.from('users').select('id, username').eq(f, v);
+      if (error) throw error;
+      owners = data || [];
+    } catch (e) {
+      owners = (typeof GLOBAL_USER_LIST !== 'undefined' ? GLOBAL_USER_LIST : []).filter((u => String(u[f] == null ? '' : u[f]).trim() === v));
+    }
+    const names = owners.filter((u => String(u.id) !== String(excludeId == null ? '' : excludeId))).map((u => u.username || ('#' + u.id)));
+    if (names.length) msgs.push(`${window.K36_ID_LABEL[f]} นี้เป็นของ ${names.join(', ')} อยู่แล้ว ตรวจให้แน่ใจว่าใส่ถูกคน`);
+  }
+  return msgs.join('\n');
+};
 window.teamEmoji = function(name, ccWebs) {
   if (!window.TEAM_DEFS) window.loadTeamList();
   const n = String(name || '').trim(), lo = n.toLowerCase();
