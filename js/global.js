@@ -204,10 +204,24 @@ window.loadTeamList = function() {
     try { localStorage.setItem('k36_team_list', S.team_list); } catch (e) {}
   }
   if (!Array.isArray(arr)) arr = [];
-  window.TEAM_DEFS = arr.filter((t => t && String(t.name || '').trim())).map((t => ({ name: String(t.name).trim(), system: String(t.system || '').trim(), aliases: String(t.aliases || '').trim() })));
+  // emoji = จุดสีประจำเว็บ (ตั้งที่ ตั้งค่าระบบ → รายการเว็บ) — เก็บเฉพาะเว็บที่มีช่องนี้แล้ว (ไม่มี = ยังไม่เคยตั้งที่นี่ → ใช้ค่าเดิมจากหน้านับแชท)
+  window.TEAM_DEFS = arr.filter((t => t && String(t.name || '').trim())).map((t => { const o = { name: String(t.name).trim(), system: String(t.system || '').trim(), aliases: String(t.aliases || '').trim() }; if (t.emoji !== undefined && t.emoji !== null) o.emoji = String(t.emoji).trim(); return o; }));
   TEAM_LIST.length = 0;
   window.TEAM_DEFS.forEach((t => TEAM_LIST.push(t.name)));
   return window.TEAM_DEFS;
+};
+// จุดสีเริ่มต้นของเว็บเดิม (ใช้กับเว็บที่ยังไม่เคยตั้งสีที่ไหนเลย) — ชุดเดียวกับบอท botlink
+window.TEAM_EMOJI_DEFAULTS = { Jun88: '🔵', MK8: '⚫️', PG688: '🟣', F168: '🟠', JL69: '🟡', NM9: '🔴', VV72: '🔘', TH26: '🟤', K188: '🩷', BT678: '⚪️' };
+// จุดสีของเว็บ: 1) ตั้งค่าระบบ → รายการเว็บ  2) ค่าเดิมในหน้านับแชท (ccWebs = chatcount_settings.webs)  3) ค่าเริ่มต้น
+// คืน '' = ไม่มีสี (ตั้งว่างไว้)
+window.teamEmoji = function(name, ccWebs) {
+  if (!window.TEAM_DEFS) window.loadTeamList();
+  const n = String(name || '').trim(), lo = n.toLowerCase();
+  const t = (window.TEAM_DEFS || []).find((x => x.name === n)) || (window.TEAM_DEFS || []).find((x => x.name.toLowerCase() === lo));
+  if (t && t.emoji !== undefined) return t.emoji;
+  const w = (Array.isArray(ccWebs) ? ccWebs : []).find((x => x && typeof x === 'object' && String(x.name || '').trim().toLowerCase() === lo));
+  if (w) return String(w.emoji || '').trim();
+  return window.TEAM_EMOJI_DEFAULTS[n] || '';
 };
 // โหลดรายการเว็บจากฐานข้อมูลโดยตรง (ไม่ต้องรอหน้าแดชบอร์ด) — เรียกตอนเปิดแอปและก่อนเปิดทุกหน้า
 window._teamListLoaded = null;

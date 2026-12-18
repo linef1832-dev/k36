@@ -258,15 +258,41 @@ window._tlWork = function() {
 };
 window.TEAM_SYSTEMS = [ 'K36', 'WG', 'TCG' ];
 window.renderTeamList = renderTeamList;
+// จุดสีเดิมในหน้านับแชท (chatcount_settings.webs) — ใช้เติมให้เว็บที่ยังไม่เคยตั้งสีในรายการเว็บ (ย้ายค่ามาครั้งแรก)
+window._tlLoadCc = async function() {
+  const { data, error } = await appDB.from('chatcount_settings').select('webs').eq('id', 1).maybeSingle();
+  if (error) throw error;
+  return data && Array.isArray(data.webs) ? data.webs : [];
+};
+// เติมสีให้เว็บในรายการที่ยังไม่มีช่องสี (เอาค่าเดิมจากหน้านับแชท → ค่าเริ่มต้น) · อ่านไม่ได้ = ปล่อยว่างไว้ ไม่เดา
+window._tlFillEmoji = async function() {
+  const L = window._tlWork();
+  if (!L.some((t => t.emoji === undefined)) || window._tl.ccLoading) return false;
+  window._tl.ccLoading = true;
+  try {
+    const cc = await window._tlLoadCc();
+    window._tlWork().forEach((t => { if (t.emoji === undefined) t.emoji = window.teamEmoji(t._orig || t.name, cc); }));
+    return true;
+  } catch (e) {
+    console.warn('[รายการเว็บ] โหลดจุดสีเดิมไม่ได้', e);
+    return false;
+  } finally { window._tl.ccLoading = false; }
+};
 function renderTeamList() {
   const container = document.getElementById('teamListContainer');
   if (!container) return;
   const list = window._tlWork();
+  if (list.some((t => t.emoji === undefined)) && !window._tl.ccLoading) {
+    window._tlFillEmoji().then((ok => { if (!ok) return; if (container._tlCollect) container._tlCollect(); renderTeamList(); }));
+  }
   const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const isAdmin = typeof window.sysIsAdmin === 'function' ? window.sysIsAdmin() : true;
   const sysOpts = cur => [ ...window.TEAM_SYSTEMS, '' ].map((v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${v || 'ไม่ระบุ'}</option>`)).join('');
   const rows = list.map(((t, i) => `<div class="tl-row" data-i="${i}">
       <span class="tl-n">${i + 1}</span>
+      ${t.emoji === undefined
+        ? `<input type="text" class="tl-name tl-emo" value="" placeholder="…" title="กำลังโหลดจุดสีเดิม…" disabled>`
+        : `<input type="text" class="tl-name tl-emo" data-f="emoji" value="${esc(t.emoji)}" placeholder="ไม่มี" maxlength="8" title="จุดสีประจำเว็บ — ใช้หน้าชื่อใน Discord, {สี} ในสรุปนับแชท และหน้าจัดหน้าที่ (เว้นว่าง = ไม่มีสี)" ${isAdmin ? '' : 'disabled'}>`}
       <input type="text" class="tl-name" data-f="name" value="${esc(t.name)}" placeholder="ชื่อเว็บ" ${isAdmin ? '' : 'disabled'}>
       <select class="tl-sys" data-f="system" ${isAdmin ? '' : 'disabled'}>${sysOpts(t.system)}</select>
       <input type="text" class="tl-name tl-alias" data-f="aliases" value="${esc(t.aliases || '')}" placeholder="${esc((window.TEAM_ALIAS_DEFAULTS || {})[t.name] || 'เช่น jun, j88')}" title="ตัวย่อ/ชื่อเรียกอื่น คั่นด้วยจุลภาค — ใช้จับท้ายยูสพนักงาน (odolyonjun → ${esc(t.name)}) และชื่อแบรนด์ในไฟล์ TCG" ${isAdmin ? '' : 'disabled'}>
@@ -279,7 +305,8 @@ function renderTeamList() {
   container.innerHTML = `
     <style>
       .tl{font-size:12.5px;color:var(--k-tx2)}
-      .tl-head,.tl-row{display:grid;grid-template-columns:24px minmax(0,1fr) 84px minmax(0,1.3fr) 92px;gap:8px;align-items:center}
+      .tl-head,.tl-row{display:grid;grid-template-columns:24px 46px minmax(0,1fr) 84px minmax(0,1.3fr) 92px;gap:8px;align-items:center}
+      .tl-emo{text-align:center;font-size:15px;padding:0 4px}
       .tl-alias{font-weight:600;font-family:ui-monospace,monospace;font-size:12px}
       .tl-head{padding:0 10px 6px;font-size:10.5px;font-weight:800;color:var(--k-mute);text-transform:uppercase}
       .tl-head span:last-child{text-align:center}
@@ -301,7 +328,7 @@ function renderTeamList() {
       .tl-foot button:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}
     </style>
     <div class="tl">
-      ${rows ? `<div class="tl-head"><span>#</span><span>เว็บ</span><span>ระบบ</span><span title="ตัวย่อ/ชื่อเรียกอื่น ใช้จับท้ายยูสพนักงานและแบรนด์ในไฟล์สรุปยอด">ตัวย่อ (สรุปยอด)</span><span>จัดการ</span></div>${rows}` : '<div class="sm-empty"><span class="material-icons">language</span>ยังไม่มีเว็บ — กด "+ เพิ่ม" เพื่อสร้างรายการเว็บของระบบ</div>'}
+      ${rows ? `<div class="tl-head"><span>#</span><span title="จุดสีประจำเว็บ (เว้นว่าง = ไม่มีสี)">สี</span><span>เว็บ</span><span>ระบบ</span><span title="ตัวย่อ/ชื่อเรียกอื่น ใช้จับท้ายยูสพนักงานและแบรนด์ในไฟล์สรุปยอด">ตัวย่อ (สรุปยอด)</span><span>จัดการ</span></div>${rows}` : '<div class="sm-empty"><span class="material-icons">language</span>ยังไม่มีเว็บ — กด "+ เพิ่ม" เพื่อสร้างรายการเว็บของระบบ</div>'}
       <div class="tl-foot${window._tl.dirty ? ' dirty' : ''}"><span class="material-icons">${window._tl.dirty ? 'edit' : 'check_circle'}</span><span>${window._tl.dirty ? `มีการแก้ไข ${window._tl.dirty} รายการ ยังไม่บันทึก` : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span>${window._tl.dirty ? '<button type="button" onclick="discardTeamList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>' : ''}</div>
     </div>`;
   if (container._tlBound) return;
@@ -310,8 +337,9 @@ function renderTeamList() {
     const L = window._tlWork();
     container.querySelectorAll('.tl-row').forEach((row => {
       const t = L[+row.dataset.i]; if (!t) return;
-      const n = row.querySelector('[data-f="name"]'), sy = row.querySelector('[data-f="system"]'), al = row.querySelector('[data-f="aliases"]');
+      const n = row.querySelector('[data-f="name"]'), sy = row.querySelector('[data-f="system"]'), al = row.querySelector('[data-f="aliases"]'), em = row.querySelector('[data-f="emoji"]');
       if (n) t.name = n.value.trim();
+      if (em) t.emoji = em.value.trim();
       if (sy) t.system = sy.value;
       if (al) t.aliases = al.value.trim();
     }));
@@ -342,6 +370,7 @@ window.addTeam = async function() {
     title: '<div style="font-size:15px;font-weight:900">เพิ่มเว็บ</div>',
     html: `<div style="text-align:left;font-size:12.5px;display:flex;flex-direction:column;gap:10px">
       <label>ชื่อเว็บ<br><input id="tlNewName" type="text" placeholder="เช่น AB99" autocomplete="off" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none"></label>
+      <label>จุดสี <span style="color:var(--k-mute);font-weight:600">(เว้นว่าง = ไม่มีสี)</span><br><input id="tlNewEmoji" type="text" maxlength="8" placeholder="เช่น 🟢" autocomplete="off" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-size:16px;outline:none"></label>
       <label>ระบบ<br><select id="tlNewSys" style="width:100%;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-field);color:var(--k-tx-strong);font-weight:800;outline:none">${window.TEAM_SYSTEMS.map((v => `<option value="${v}">${v}</option>`)).join('')}<option value="">ไม่ระบุ (ไม่ขึ้นในสรุปยอด)</option></select></label>
     </div>`,
     showCancelButton: true, confirmButtonText: 'เพิ่ม', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f',
@@ -351,7 +380,7 @@ window.addTeam = async function() {
       if (!name) { Swal.showValidationMessage('ใส่ชื่อเว็บ'); return false; }
       if (/[\s"'<>|_]/.test(name)) { Swal.showValidationMessage('ชื่อเว็บห้ามมีช่องว่างหรือเครื่องหมาย " \' < > | _'); return false; }
       if (window._tlWork().some((t => t.name.toLowerCase() === name.toLowerCase()))) { Swal.showValidationMessage('มีเว็บนี้อยู่แล้ว'); return false; }
-      return { name: name, system: document.getElementById('tlNewSys').value };
+      return { name: name, system: document.getElementById('tlNewSys').value, emoji: (document.getElementById('tlNewEmoji').value || '').trim() };
     }
   });
   if (!r.isConfirmed || !r.value) return;
@@ -410,7 +439,8 @@ window._tlPropagate = async function(renames, removed, userMoves) {
     const { data: cc } = await appDB.from('chatcount_settings').select('webs').eq('id', 1).maybeSingle();
     if (cc) {
       const old = Array.isArray(cc.webs) ? cc.webs.map((w => typeof w === 'string' ? { name: w } : w)) : [];
-      const webs = TEAM_LIST.map((n => { const src = Object.keys(renames).find((k => renames[k] === n)) || n; const h = old.find((w => String(w.name).toLowerCase() === src.toLowerCase() || String(w.name).toLowerCase() === n.toLowerCase())); return { name: n, emoji: h && h.emoji || '' }; }));
+      // สีมาจากรายการเว็บ (ตั้งค่าระบบ) — สำเนานี้เก็บไว้ให้ระบบ/บอทรุ่นเก่าที่ยังอ่านจากหน้านับแชท
+      const webs = TEAM_LIST.map((n => { const src = Object.keys(renames).find((k => renames[k] === n)) || n; const h = old.find((w => String(w.name).toLowerCase() === src.toLowerCase() || String(w.name).toLowerCase() === n.toLowerCase())); const d = (window.TEAM_DEFS || []).find((t => t.name === n)); return { name: n, emoji: d && d.emoji !== undefined ? d.emoji : (h && h.emoji || '') }; }));
       await appDB.from('chatcount_settings').update({ webs: webs }).eq('id', 1);
       log.push('บอทนับแชท');
     }
@@ -450,6 +480,7 @@ window.saveTeamList = async function() {
   if (!window.sysRequireAdmin()) return;
   const c = document.getElementById('teamListContainer');
   if (c && c._tlCollect) c._tlCollect();
+  await window._tlFillEmoji();                       // เว็บที่ยังไม่มีสี → เติมจากค่าเดิมก่อนบันทึก (อ่านไม่ได้ = ไม่ใส่ช่องสี ระบบใช้ค่าเดิมต่อ)
   const L = window._tlWork();
   const names = L.map((t => t.name.trim()));
   if (names.some((n => !n))) return Swal.fire('ชื่อว่าง', 'มีเว็บที่ยังไม่มีชื่อ', 'warning');
@@ -483,7 +514,7 @@ window.saveTeamList = async function() {
     Object.assign(userMoves, r.value || {});
   }
   Swal.fire({ title: 'กำลังบันทึก…', didOpen: () => Swal.showLoading(), allowOutsideClick: false });
-  const value = JSON.stringify(L.map((t => ({ name: t.name.trim(), system: t.system || '', aliases: String(t.aliases || '').trim() }))));
+  const value = JSON.stringify(L.map((t => { const o = { name: t.name.trim(), system: t.system || '', aliases: String(t.aliases || '').trim() }; if (t.emoji !== undefined) o.emoji = String(t.emoji || '').trim(); return o; })));
   const { error } = await appDB.from('settings').upsert([ { key: 'team_list', value: value } ]);
   if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
   SETTINGS.team_list = value;
