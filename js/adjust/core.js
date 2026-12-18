@@ -323,6 +323,15 @@
       return `<div class="adj-web"><h4>${esc(window.teamEmoji ? window.teamEmoji(web) : '')} ${esc(web)} ${warn}${orphan ? '<span class="adj-chip bad">ไม่มีในรายการเว็บแล้ว</span>' : ''}</h4>${section(web, 'source', src)}${section(web, 'dest', dst)}</div>`;
     })).join('') || '<div class="adj-empty">ยังไม่มีรายการเว็บ — เพิ่มที่ ตั้งค่าระบบ → รายการเว็บ</div>';
   }
+  // Chat ID กลุ่ม Telegram จริง: -100xxxxxxxxxx (ซูเปอร์กรุ๊ป) หรือ -xxxxxxxxx (กลุ่มธรรมดา ≥ 9 หลัก)
+  // คืนค่าที่จะเก็บ (มี - นำหน้าเสมอ) · ไม่ถูกต้อง → ''
+  const cleanChat = v => {
+    const s = String(v || '').replace(/\s+/g, '');
+    if (/^-100\d{10,}$/.test(s) || /^-\d{9,}$/.test(s)) return s;
+    if (/^100\d{10,}$/.test(s)) return '-' + s;           // ลืมใส่ - หน้าเลขซูเปอร์กรุ๊ป
+    return '';
+  };
+  const CHAT_HELP = 'Chat ID ของกลุ่ม Telegram ต้องเป็นตัวเลขขึ้นต้นด้วย - เช่น -1001234567890';
   const normChat = v => { let s = String(v || '').trim().replace(/^-/, ''); if (!/^\d+$/.test(s)) return ''; if (s.startsWith('100') && s.length > 10) s = s.slice(3); return s; };
   function chatTaken(chat, exceptId) {
     const n = normChat(chat);
@@ -356,10 +365,15 @@
     const k = kind + '_' + web;
     const name = (($('adjNewName_' + k) || {}).value || '').trim();
     const chat = (($('adjNewChat_' + k) || {}).value || '').trim();
-    if (!normChat(chat)) return Swal.fire('Chat ID ไม่ถูกต้อง', 'ใส่เป็นตัวเลข เช่น -1001234567890', 'warning');
-    const dup = chatTaken(chat);
+    const miss = [];
+    if (!name) miss.push('ชื่อกลุ่ม');
+    if (!chat) miss.push('Chat ID');
+    if (miss.length) return Swal.fire('กรอกข้อมูลไม่ครบ', `กรุณากรอก ${miss.join(' และ ')} ก่อนกดเพิ่มกลุ่ม`, 'warning');
+    const chatOk = cleanChat(chat);
+    if (!chatOk) return Swal.fire('Chat ID ไม่ถูกต้อง', `"${esc(chat)}" ไม่ใช่ Chat ID ของกลุ่ม — ${CHAT_HELP}`, 'warning');
+    const dup = chatTaken(chatOk);
     if (dup) return Swal.fire('กลุ่มนี้มีแล้ว', `Chat ID นี้ถูกใส่ไว้แล้วที่เว็บ ${dup.web} (${dup.kind === 'dest' ? 'กลุ่มปลายทาง' : 'กลุ่มต้นทาง'}${dup.name ? ` · ${dup.name}` : ''}) — กลุ่มหนึ่งใช้ได้ที่เดียว`, 'warning');
-    const { error } = await appDB.from('adjust_groups').insert({ web, kind, name: name || null, chat_id: chat, active: true });
+    const { error } = await appDB.from('adjust_groups').insert({ web, kind, name, chat_id: chatOk, active: true });
     if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
     await reloadSettings();
   };
@@ -367,11 +381,16 @@
     if (!canSettings()) return;
     const data = {};
     if (field === 'chat_id') {
-      if (!normChat(value)) { Swal.fire('Chat ID ไม่ถูกต้อง', 'ใส่เป็นตัวเลข เช่น -1001234567890', 'warning'); return renderSettings(); }
-      const dup = chatTaken(value, id);
+      const chatOk = cleanChat(value);
+      if (!chatOk) { Swal.fire('Chat ID ไม่ถูกต้อง', String(value || '').trim() ? CHAT_HELP : 'ห้ามเว้นว่าง — ' + CHAT_HELP, 'warning'); return renderSettings(); }
+      const dup = chatTaken(chatOk, id);
       if (dup) { Swal.fire('กลุ่มนี้มีแล้ว', `Chat ID นี้ถูกใส่ไว้ที่เว็บ ${dup.web}`, 'warning'); return renderSettings(); }
-      data.chat_id = String(value).trim();
-    } else if (field === 'name') data.name = String(value || '').trim() || null;
+      data.chat_id = chatOk;
+    } else if (field === 'name') {
+      const nm = String(value || '').trim();
+      if (!nm) { Swal.fire('ชื่อกลุ่มห้ามว่าง', 'ใส่ชื่อกลุ่มไว้ให้รู้ว่ากลุ่มไหน', 'warning'); return renderSettings(); }
+      data.name = nm;
+    }
     else if (field === 'active') data.active = !!value;
     const { error } = await appDB.from('adjust_groups').update(data).eq('id', id);
     if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
