@@ -48,6 +48,7 @@
         #adjPage .adj-chip.checked{color:var(--k-tx3)}
         #adjPage .adj-chip.edit{border-color:rgba(168,85,247,.5);color:light-dark(#7e22ce,#d8b4fe);background:rgba(168,85,247,.12)}
         #adjPage .adj-chip.bad{border-color:rgba(239,68,68,.5);color:var(--k-red-tx);background:rgba(239,68,68,.12)}
+        #adjPage .adj-chip.mute{color:var(--k-mute)}
         #adjPage .adj-note{font-size:11.5px;color:var(--k-tx2);background:var(--k-panel);border:1px solid rgba(148,163,184,.14);border-radius:9px;padding:6px 9px;line-height:1.45}
         #adjPage .adj-acts{display:flex;gap:6px;margin-top:auto;padding-top:4px}
         #adjPage .adj-btn{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:34px;border-radius:9px;font-size:12.5px;font-weight:800;cursor:pointer;border:1px solid var(--k-line2);background:var(--k-panel);color:var(--k-tx2)}
@@ -70,6 +71,33 @@
         #adjPage .adj-ibtn:hover{border-color:#94a3b8;color:var(--k-tx-strong)}
         #adjPage .adj-ibtn.red:hover{border-color:#ef4444;color:var(--k-red-tx)}
         #adjPage .adj-ibtn.add{background:#0ea5e9;border-color:#0ea5e9;color:#fff}
+        #adjPage .adj-wcard h4{flex-wrap:wrap}
+        #adjPage .adj-cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+        #adjPage .adj-col{background:var(--k-panel);border:1px solid rgba(148,163,184,.14);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0}
+        #adjPage .adj-col-h{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:900;color:var(--k-tx-strong);flex-wrap:wrap}
+        #adjPage .adj-col-h .material-icons{font-size:17px}
+        #adjPage .adj-col-n{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:rgba(148,163,184,.18);font-size:11px;text-align:center}
+        #adjPage .adj-col-d{font-size:11px;font-weight:700;color:var(--k-mute)}
+        #adjPage .adj-g{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:9px;background:var(--k-panel2);border:1px solid rgba(148,163,184,.12)}
+        #adjPage .adj-g.off{opacity:.55}
+        #adjPage .adj-g-main{flex:1;min-width:0}
+        #adjPage .adj-g-name{font-size:13px;font-weight:800;color:var(--k-tx-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        #adjPage .adj-g-id{font-size:11.5px;color:var(--k-tx3);font-family:ui-monospace,monospace}
+        #adjPage .adj-g-act{display:flex;gap:2px;flex-shrink:0}
+        #adjPage .adj-ib{width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--k-tx3);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+        #adjPage .adj-ib .material-icons{font-size:17px}
+        #adjPage .adj-ib:hover{background:rgba(148,163,184,.15);color:var(--k-tx-strong)}
+        #adjPage .adj-ib.red:hover{color:#ef4444}
+        #adjPage .adj-g-empty{font-size:12px;color:var(--k-mute);padding:6px 2px}
+        #adjPage .adj-g-add{height:32px;border-radius:9px;border:1px dashed rgba(56,189,248,.55);background:transparent;color:#38bdf8;font-size:12px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:4px}
+        #adjPage .adj-g-add .material-icons{font-size:16px}
+        #adjPage .adj-g-add:hover{background:rgba(56,189,248,.1)}
+        #adjPage .adj-gsum{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+        #adjPage .adj-sum-n{font-size:13px;font-weight:800;color:var(--k-tx2);margin-right:6px}
+        #adjPage .adj-fchip{height:28px;padding:0 12px;border-radius:14px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx2);font-size:12px;font-weight:800;cursor:pointer}
+        #adjPage .adj-fchip.on{background:#0ea5e9;border-color:#0ea5e9;color:#fff}
+        #adjPage #adjGroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:12px}
+        @media (max-width:640px){#adjPage .adj-cols{grid-template-columns:1fr}}
         @media (max-width:640px){#adjPage .adj-grow{grid-template-columns:1fr 1fr}}
     </style>
 
@@ -119,7 +147,8 @@
                 <b style="color:var(--k-tx-strong)">กลุ่ม Telegram ของแต่ละเว็บ</b> — รายชื่อเว็บมาจาก ตั้งค่าระบบ → รายการเว็บ · ใส่ Chat ID (เช่น <code>-1001234567890</code>) ได้หลายกลุ่ม · บัญชี Telegram ของบอทต้องอยู่ในกลุ่มด้วย<br>
                 <b>กลุ่มต้นทาง</b> = กลุ่มที่เลขถูกส่งมา (บอทเก็บเลข) · <b>กลุ่มปลายทาง</b> = กลุ่มที่ Forward เลขไปทำรายการ — เลขถูก Forward เข้ามาเมื่อไหร่ ขึ้น <b>✅ ดำเนินการแล้ว</b> เอง
             </div>
-            <div id="adjGroups" class="flex flex-col gap-3"></div>
+            <div id="adjGroupSum" class="adj-gsum"></div>
+            <div id="adjGroups"></div>
         </div>
     </div>
 </div>
