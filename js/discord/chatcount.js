@@ -48,22 +48,8 @@
     timeZone: 'Asia/Bangkok'
   }) : '';
   const render = (t, vals) => Object.keys(vals).reduce(((s, k) => s.split('{' + k + '}').join(String(vals[k]))), t || '');
-  const DEF_EMOJI = {
-    Jun88: '🔵',
-    MK8: '⚫️',
-    PG688: '🟣',
-    F168: '🟠',
-    JL69: '🟡',
-    NM9: '🔴',
-    VV72: '🔘',
-    TH26: '🟤',
-    K188: '🩷',
-    BT678: '⚪️'
-  };
-  const webEmoji = name => {
-    const w = (_settings.webs || []).find((x => x && x.name === name));
-    return w && w.emoji || '';
-  };
+  // จุดสีของเว็บ: ตั้งค่าระบบ → รายการเว็บ ก่อน · ยังไม่เคยตั้งที่นั่น → ค่าเดิมในหน้านับแชท
+  const webEmoji = name => typeof window.teamEmoji === 'function' ? window.teamEmoji(name, _settings.webs) : (((_settings.webs || []).find((x => x && x.name === name)) || {}).emoji || '');
   const thaiTime = t => String(t || '').replace(':', '.');
   const webNames = () => typeof TEAM_LIST !== 'undefined' && TEAM_LIST.length ? TEAM_LIST.slice() : (_settings.webs || []).map((w => typeof w === 'string' ? w : w.name)).filter(Boolean);
   const chanName = id => {
@@ -479,7 +465,7 @@
         ...SWAL,
         icon: 'info',
         title: 'ตั้งรายชื่อเว็บก่อน',
-        text: 'ไปที่แท็บย่อย "รายชื่อเว็บ" แล้วกดบันทึกก่อนครับ'
+        text: 'ยังไม่มีรายการเว็บ — เพิ่มเว็บที่ ตั้งค่าระบบ → รายการเว็บ ก่อนครับ'
       });
       return window.ccSetSub('webs');
     }
@@ -878,64 +864,14 @@
     $('ccLiveDate').value = thaiToday();
     window.ccSetSub('live');
   };
-  let _webDraft = null;
+  // รายชื่อเว็บ + จุดสี ตั้งที่ ตั้งค่าระบบ → รายการเว็บ ที่เดียว — แท็บนี้แค่แสดงให้ดู
   function renderWebs() {
     const box = $('ccView_webs');
-    if (!_webDraft) {
-      const cur = (_settings.webs || []).map((w => typeof w === 'string' ? {
-        name: w
-      } : {
-        name: w.name,
-        emoji: w.emoji
-      }));
-      // รายชื่อ/ลำดับเว็บมาจาก ตั้งค่าระบบ → รายการเว็บ · ที่นี่ตั้งได้แค่อีโมจิ
-      const names = typeof TEAM_LIST !== 'undefined' && Array.isArray(TEAM_LIST) ? TEAM_LIST : [];
-      _webDraft = names.map((n => { const hit = cur.find((w => String(w.name).toLowerCase() === n.toLowerCase())); return { name: n, emoji: hit ? (hit.emoji || '') : (DEF_EMOJI[n] || '') }; })); // เว็บที่เคยบันทึกแล้ว เคารพค่าที่ตั้ง (ว่าง = ไม่มีสี) · เว็บใหม่ที่ยังไม่เคยตั้ง ค่อยใช้สีเริ่มต้น
-    }
-    box.innerHTML = `\n            <div style="font-size:12px;color:var(--k-mute);margin-bottom:10px">\n                พนักงานต้องพิมพ์ชื่อเว็บ<b style="color:#fbbf24">ตรงทุกตัวอักษร (รวมตัวพิมพ์ใหญ่/เล็ก)</b> ตามที่ตั้งไว้ในนี้ ถ้าพิมพ์ผิด บอทจะไม่รับและแจ้งให้รีพลายใหม่\n                · ลำดับตามรายการเว็บในตั้งค่าระบบ = ลำดับในข้อความสรุป · ช่องซ้าย = อีโมจิประจำเว็บ (ใช้แทน <b>{สี}</b> ในแพทเทิร์น · เว้นว่าง = ไม่ใส่สี)\n            </div>\n            <div style="display:flex;flex-direction:column;gap:6px">\n                ${_webDraft.map(((w, i) => `\n                <div style="display:flex;gap:6px;align-items:center">\n                    <span style="width:22px;text-align:right;color:var(--k-mute);font-weight:800">${i + 1}</span>\n                    <input oninput="window.ccWebSet(${i},'emoji',this.value)" value="${esc(w.emoji || '')}" placeholder="ไม่มี" title="อีโมจิประจำเว็บ ใช้แทน {สี} (เว้นว่าง = ไม่ใส่สี)" style="${FD}width:64px;flex:none;text-align:center;font-size:16px">\n                    <b style="flex:1;max-width:320px;font-family:monospace;color:var(--k-tx-strong)">${esc(w.name)}</b>\n                </div>`)).join('')}\n            </div>\n            <div style="display:flex;gap:6px;margin-top:12px">\n                <span style="font-size:11px;color:var(--k-mute);align-self:center">เพิ่ม/ลบเว็บที่ ตั้งค่าระบบ → รายการเว็บ</span>\n                <button onclick="window.ccWebSave()" style="${BTN_MAIN}">${MI('save')} บันทึก</button>\n            </div>`;
+    if (!box) return;
+    const names = webNames();
+    const goto = typeof window.openAdminPanel === 'function' ? `<button onclick="window.openAdminPanel()" style="${BTN_MAIN}">${MI('settings')} ไปที่ ตั้งค่าระบบ → รายการเว็บ</button>` : '';
+    box.innerHTML = `\n            <div style="font-size:12px;color:var(--k-mute);margin-bottom:10px">\n                พนักงานต้องพิมพ์ชื่อเว็บ<b style="color:#fbbf24">ตรงทุกตัวอักษร (รวมตัวพิมพ์ใหญ่/เล็ก)</b> ตามรายชื่อด้านล่าง ถ้าพิมพ์ผิด บอทจะไม่รับและแจ้งให้รีพลายใหม่\n                · ลำดับ = ลำดับในข้อความสรุป · จุดสีใช้แทน <b>{สี}</b> ในแพทเทิร์น\n                <br><b style="color:var(--k-tx-strong)">เพิ่ม/ลบ/เปลี่ยนชื่อเว็บ และตั้งจุดสี ทำที่ ตั้งค่าระบบ → รายการเว็บ ที่เดียว</b>\n            </div>\n            <div style="display:flex;flex-direction:column;gap:6px">\n                ${names.length ? names.map(((n, i) => { const e = webEmoji(n); return `\n                <div style="display:flex;gap:6px;align-items:center">\n                    <span style="width:22px;text-align:right;color:var(--k-mute);font-weight:800">${i + 1}</span>\n                    <span style="width:64px;flex:none;text-align:center;font-size:16px" title="${e ? 'จุดสีประจำเว็บ' : 'ไม่มีสี'}">${e ? esc(e) : '<span style="font-size:11px;color:var(--k-mute)">ไม่มี</span>'}</span>\n                    <b style="flex:1;max-width:320px;font-family:monospace;color:var(--k-tx-strong)">${esc(n)}</b>\n                </div>`; })).join('') : '<div style="color:#fbbf24;font-size:12px">ยังไม่มีรายการเว็บ</div>'}\n            </div>\n            <div style="display:flex;gap:6px;margin-top:12px">${goto}</div>`;
   }
-  window.ccWebSet = (i, k, v) => {
-    _webDraft[i][k] = v;
-  };
-  window.ccWebSave = async function() {
-    const webs = _webDraft.map((w => ({
-      name: String(w.name || '').trim(),
-      emoji: String(w.emoji || '').trim()
-    }))).filter((w => w.name));
-    const names = webs.map((w => w.name.toLowerCase()));
-    if (new Set(names).size !== names.length) return Swal.fire({
-      ...SWAL,
-      icon: 'warning',
-      title: 'ชื่อเว็บซ้ำกัน'
-    });
-    const bad = webs.find((w => !/^[A-Za-z][A-Za-z0-9]*$/.test(w.name)));
-    if (bad) return Swal.fire({
-      ...SWAL,
-      icon: 'warning',
-      title: `ชื่อ "${esc(bad.name)}" ใช้ไม่ได้`,
-      text: 'ต้องขึ้นต้นด้วยตัวอักษรอังกฤษ และมีแค่ตัวอักษร/ตัวเลข ไม่มีเว้นวรรคหรือสัญลักษณ์'
-    });
-    const {error: error} = await appDB.from('chatcount_settings').update({
-      webs: webs
-    }).eq('id', 1);
-    if (error) return Swal.fire({
-      ...SWAL,
-      icon: 'error',
-      title: 'บันทึกไม่ได้',
-      text: error.message
-    });
-    _settings.webs = webs;
-    _webDraft = null;
-    renderWebs();
-    Swal.fire({
-      toast: true,
-      position: 'top-end',
-      icon: 'success',
-      title: 'บันทึกรายชื่อเว็บแล้ว',
-      showConfirmButton: false,
-      timer: 1500
-    });
-  };
 })();
 
 (function() {

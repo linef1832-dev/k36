@@ -1460,7 +1460,8 @@
     try { const r = await appDB.from('settings').select('key, value').in('key', [ ...allDeptKeys, 'duty_access_matrix', 'duty_rotation_gap', 'roster_special_mytoday', 'duty_couple_rooms' ]); rows = r.data || []; } catch (e) {}
     // จุดสีของเว็บ (ชุดเดียวกับบอทนับแชท/ชื่อใน Discord) ไว้โชว์หน้าชื่อเว็บ
     D.webEmoji = {};
-    try { const { data: cc } = await appDB.from('chatcount_settings').select('webs').eq('id', 1).maybeSingle(); ((cc && cc.webs) || []).forEach((w => { if (w && w.name) D.webEmoji[w.name] = w.emoji || ''; })); } catch (e) {}
+    // ตั้งค่าระบบ → รายการเว็บ ก่อน · เว็บที่ยังไม่เคยตั้งสีที่นั่น → ค่าเดิมในหน้านับแชท
+    try { const { data: cc } = await appDB.from('chatcount_settings').select('webs').eq('id', 1).maybeSingle(); const ccw = (cc && cc.webs) || []; ccw.forEach((w => { if (w && w.name) D.webEmoji[w.name] = w.emoji || ''; })); if (typeof window.teamEmoji === 'function') (typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : []).forEach((n => { D.webEmoji[n] = window.teamEmoji(n, ccw); })); } catch (e) {}
     const rowOf = k => rows.find((r => r.key === k));
     const parse = (r, fb) => { try { return r && r.value ? JSON.parse(r.value) : fb; } catch (e) { return fb; } };
     D.access = Object.assign({}, parse(rowOf('duty_access_matrix'), S.access || {}));
