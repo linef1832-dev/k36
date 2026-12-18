@@ -16,6 +16,8 @@ create table if not exists public.adjust_groups (
   created_at  timestamptz not null default now()
 );
 create unique index if not exists adjust_groups_chat_uq on public.adjust_groups (chat_id);
+-- kind: source = กลุ่มต้นทาง (ดักเลข) · dest = กลุ่มปลายทาง (Forward เลขไปทำรายการ → นับว่าดำเนินการแล้ว)
+alter table public.adjust_groups add column if not exists kind text not null default 'source';
 
 -- เลขที่บอทเก็บได้ (ข้อความเก็บถาวร · รูปลบเองเมื่อครบ 7 วัน)
 create table if not exists public.adjust_refs (
@@ -58,7 +60,31 @@ create table if not exists public.adjust_refs (
   created_at          timestamptz not null default now(),
   updated_at          timestamptz not null default now()
 );
+-- ✅ ดำเนินการแล้ว = เลขถูก Forward เข้ากลุ่มปลายทาง (status = done)
+alter table public.adjust_refs add column if not exists done_at         timestamptz;
+alter table public.adjust_refs add column if not exists done_by         text;      -- คนที่ Forward
+alter table public.adjust_refs add column if not exists done_link       text;      -- ลิงก์ข้อความในกลุ่มปลายทาง
+alter table public.adjust_refs add column if not exists done_chat_id    text;
+alter table public.adjust_refs add column if not exists done_message_id bigint;
+alter table public.adjust_refs add column if not exists done_web        text;      -- เว็บของกลุ่มปลายทาง (ไม่ตรงกับเว็บของเลข = ส่งผิดเว็บ)
 create unique index if not exists adjust_refs_ref_uq on public.adjust_refs (ref);
+
+-- เลขที่เห็นในกลุ่มปลายทาง (เก็บแยก — เผื่อ Forward ไปก่อนที่บอทจะเห็นในกลุ่มต้นทาง / ข้อความถูกลบทีหลัง)
+create table if not exists public.adjust_dest_seen (
+  id           bigserial primary key,
+  ref          text not null,
+  web          text,
+  chat_id      text not null,
+  message_id   bigint not null,
+  sender_name  text,
+  msg_link     text,
+  seen_at      timestamptz,
+  deleted      boolean not null default false,
+  created_at   timestamptz not null default now()
+);
+create unique index if not exists adjust_dest_seen_uq on public.adjust_dest_seen (chat_id, message_id, ref);
+create index if not exists adjust_dest_seen_ref_idx on public.adjust_dest_seen (ref);
+alter table public.adjust_dest_seen disable row level security;
 create index if not exists adjust_refs_msg_idx on public.adjust_refs (chat_id, message_id);
 create index if not exists adjust_refs_status_idx on public.adjust_refs (status);
 create index if not exists adjust_refs_time_idx on public.adjust_refs (msg_time desc);
