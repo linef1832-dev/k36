@@ -908,12 +908,13 @@
       icon: 'warning',
       title: 'ชื่อเว็บซ้ำกัน'
     });
-    const bad = webs.find((w => !/^[A-Za-z][A-Za-z0-9]*$/.test(w.name)));
+    // ชื่อเว็บมาจาก ตั้งค่าระบบ → รายการเว็บ (ตั้งชื่อแบบไหนก็ได้ บอทรับได้หมด) — กันแค่เว้นวรรค เพราะพนักงานพิมพ์ "ชื่อ ตัวเลข"
+    const bad = webs.find((w => /\s/.test(w.name)));
     if (bad) return Swal.fire({
       ...SWAL,
       icon: 'warning',
       title: `ชื่อ "${esc(bad.name)}" ใช้ไม่ได้`,
-      text: 'ต้องขึ้นต้นด้วยตัวอักษรอังกฤษ และมีแค่ตัวอักษร/ตัวเลข ไม่มีเว้นวรรคหรือสัญลักษณ์'
+      text: 'ชื่อเว็บห้ามมีเว้นวรรค — แก้ชื่อที่ ตั้งค่าระบบ → รายการเว็บ'
     });
     const {error: error} = await appDB.from('chatcount_settings').update({
       webs: webs
