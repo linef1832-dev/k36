@@ -119,7 +119,7 @@
     if (refMissing(r)) sub.push(`<b style="color:var(--k-red-tx)">ข้อความต้นทางไม่มีเลขนี้แล้ว — ตรวจกับคนส่งก่อน</b>`);
     let info = '';                                      // ใต้สถานะ: ใคร / เมื่อไหร่
     const link = (u, t) => u ? ` · <a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : '';
-    if (r.status === 'done') info = `Forward โดย <b>${esc(r.done_by || '-')}</b> ${fmtTime(r.done_at)}${link(r.done_link, 'ดูข้อความ')}${r.assigned_name ? ` · เคยมอบหมายให้ ${esc(r.assigned_name)}` : ''}`;
+    if (r.status === 'done') info = `<div class="adj-by" title="${esc(r.done_by || '')}">Forward โดย <b>${esc(r.done_by || '-')}</b></div><div class="adj-when">${fmtTime(r.done_at)}${link(r.done_link, 'ดูข้อความ')}${r.assigned_name ? ` · เคยมอบหมายให้ ${esc(r.assigned_name)}` : ''}</div>`;
     else if (r.status === 'assigned') info = `ให้ <b>${esc(r.assigned_name || r.assigned_to || '-')}</b> ${fmtTime(r.assigned_at)}${r.assign_by ? ` · กดโดย ${esc(r.assign_by)}` : ''}`;
     else if (r.status === 'assign' || r.status === 'waiting') info = `${r.assign_note ? esc(r.assign_note) : 'รอบอทส่งให้คนรับผิดชอบ…'}${r.assign_by ? ` · กดโดย ${esc(r.assign_by)}` : ''}`;
     else if (r.status === 'checked') info = `โดย <b>${esc(r.checked_by || '-')}</b> ${fmtTime(r.checked_at)}`;
@@ -161,6 +161,7 @@
     if (!shown.length) { box.innerHTML = `<div class="adj-empty">${_rows.length ? 'ไม่มีรายการในตัวกรองนี้' : 'ยังไม่มีเลขในวันนี้'}</div>`; return; }
     const SEC = [ '🔔 ต้องจัดการ', '📌 กำลังดำเนินการ', '✔️ จบแล้ว' ];
     const ranks = new Set(shown.map(RANK));
+    box.classList.toggle('noact', !canReview() || !shown.some((r => card(r).includes('adj-btn'))));   // ไม่มีปุ่มสักแถว → ไม่ต้องเว้นคอลัมน์ปุ่ม
     let html = HEAD, last = -1;
     shown.forEach((r => {
       const k = RANK(r);

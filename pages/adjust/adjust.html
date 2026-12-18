@@ -89,15 +89,6 @@
         #adjPage .adj-dash{color:var(--k-mute)}
         #adjPage .adj-acts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
         #adjPage .adj-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:32px;padding:0 11px;border-radius:9px;font-size:12px;font-weight:800;cursor:pointer;border:1px solid var(--k-line2);background:var(--k-panel);color:var(--k-tx2);white-space:nowrap}
-        @container adjlist (max-width:1060px){
-          #adjPage .adj-head{display:none}
-          #adjPage .adj-item{grid-template-columns:auto 1fr auto;grid-template-areas:"time web img" "ref ref img" "st st st" "who who who" "act act act";gap:6px 10px}
-          #adjPage .c-time{grid-area:time}#adjPage .c-web{grid-area:web}#adjPage .c-ref{grid-area:ref}#adjPage .c-img{grid-area:img;align-self:start}
-          #adjPage .c-who{grid-area:who}#adjPage .c-st{grid-area:st}#adjPage .c-act{grid-area:act}
-          #adjPage .c-act:empty{display:none}
-          #adjPage .adj-acts{justify-content:stretch}#adjPage .adj-acts .adj-btn{flex:1}
-          #adjPage .c-who{display:flex;gap:8px;align-items:baseline}#adjPage .c-who .adj-sub2{margin-top:0}
-        }
         #adjPage .adj-wcard h4{flex-wrap:wrap}
         #adjPage #adjGroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,620px),1fr));gap:12px}
         #adjPage .adj-wcount{font-size:11.5px;font-weight:700;color:var(--k-tx3)}
@@ -122,6 +113,53 @@
         #adjPage .adj-fchip{height:28px;padding:0 12px;border-radius:14px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx2);font-size:12px;font-weight:800;cursor:pointer}
         #adjPage .adj-fchip.on{background:#0ea5e9;border-color:#0ea5e9;color:#fff}
         @media (max-width:640px){#adjPage .adj-grow{grid-template-columns:1fr 1fr}}
+        /* ---- ขัดเกลา: สัดส่วนคอลัมน์ + โทนพรีเมียม ---- */
+        #adjPage .adj-chip.done{background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.35);color:var(--k-green-tx)}
+        #adjPage .adj-grid{border-color:rgba(148,163,184,.12);border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.18)}
+        #adjPage .adj-head,#adjPage .adj-item{grid-template-columns:56px 104px 270px 96px minmax(170px,.8fr) minmax(280px,1.4fr) 250px;gap:22px;padding:12px 20px}
+        #adjPage .adj-grid.noact .adj-head,#adjPage .adj-grid.noact .adj-item{grid-template-columns:56px 104px 270px 96px minmax(170px,.8fr) minmax(280px,1.4fr)}
+        #adjPage .adj-grid.noact .c-act,#adjPage .adj-grid.noact .adj-head>div:last-child{display:none}
+        #adjPage .adj-head{font-size:11px;letter-spacing:.04em;color:var(--k-mute);padding-top:10px;padding-bottom:10px}
+        #adjPage .adj-item{border-top-color:rgba(148,163,184,.08)}
+        #adjPage .adj-item:hover{background:rgba(56,189,248,.04)}
+        #adjPage .adj-sec{padding:10px 20px;font-size:12px;letter-spacing:.02em}
+        #adjPage .c-time{font-size:13.5px;color:var(--k-tx)}
+        #adjPage .adj-img{width:96px;height:56px;border-radius:9px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+        #adjPage .adj-nm{font-size:13px}
+        #adjPage .adj-sub2{color:var(--k-mute)}
+        #adjPage .adj-by{font-size:12.5px;color:var(--k-tx3);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        #adjPage .adj-by b{color:var(--k-tx-strong);font-weight:800}
+        #adjPage .adj-when{font-size:11.5px;color:var(--k-mute);margin-top:1px}
+        #adjPage .adj-t{height:34px;padding:0 6px 0 14px}
+        /* ตั้งค่ากลุ่ม */
+        #adjPage .adj-wcard{border-radius:14px;padding:14px 18px;border-color:rgba(148,163,184,.12);box-shadow:0 1px 2px rgba(0,0,0,.18);background:linear-gradient(180deg,rgba(148,163,184,.05),transparent 70px),var(--k-panel2)}
+        #adjPage .adj-wcard h4{margin-bottom:6px;font-size:14.5px}
+        #adjPage .adj-wcard h4 .adj-chip.done{background:transparent;border-color:transparent;padding:0}
+        #adjPage .adj-g{padding:10px 4px;border-top-color:rgba(148,163,184,.08);border-radius:8px}
+        #adjPage .adj-g:hover{background:rgba(148,163,184,.05)}
+        #adjPage .adj-g-id{opacity:.7}
+        #adjPage .adj-g-act{opacity:.35;transition:opacity .15s}
+        #adjPage .adj-g:hover .adj-g-act,#adjPage .adj-g-act:focus-within{opacity:1}
+        @media (hover:none){#adjPage .adj-g-act{opacity:1}}
+        #adjPage .adj-kind{border-radius:99px;font-size:10.5px;padding:3px 0;letter-spacing:.02em}
+        @container adjlist (max-width:1420px){
+          #adjPage .adj-grid:not(.noact) .adj-head{display:none}
+          #adjPage .adj-grid:not(.noact) .adj-item{grid-template-columns:auto 1fr auto;grid-template-areas:"time web img" "ref ref img" "st st st" "who who who" "act act act";gap:6px 10px}
+          #adjPage .adj-grid:not(.noact) .c-time{grid-area:time}#adjPage .adj-grid:not(.noact) .c-web{grid-area:web}#adjPage .adj-grid:not(.noact) .c-ref{grid-area:ref}#adjPage .adj-grid:not(.noact) .c-img{grid-area:img;align-self:start}
+          #adjPage .adj-grid:not(.noact) .c-who{grid-area:who}#adjPage .adj-grid:not(.noact) .c-st{grid-area:st}#adjPage .adj-grid:not(.noact) .c-act{grid-area:act}
+          #adjPage .adj-grid:not(.noact) .c-act:empty{display:none}
+          #adjPage .adj-grid:not(.noact) .adj-acts{justify-content:stretch}#adjPage .adj-grid:not(.noact) .adj-acts .adj-btn{flex:1}
+          #adjPage .adj-grid:not(.noact) .c-who{display:flex;gap:8px;align-items:baseline}#adjPage .adj-grid:not(.noact) .c-who .adj-sub2{margin-top:0}
+        }
+        @container adjlist (max-width:1110px){
+          #adjPage .adj-grid.noact .adj-head{display:none}
+          #adjPage .adj-grid.noact .adj-item{grid-template-columns:auto 1fr auto;grid-template-areas:"time web img" "ref ref img" "st st st" "who who who" "act act act";gap:6px 10px}
+          #adjPage .adj-grid.noact .c-time{grid-area:time}#adjPage .adj-grid.noact .c-web{grid-area:web}#adjPage .adj-grid.noact .c-ref{grid-area:ref}#adjPage .adj-grid.noact .c-img{grid-area:img;align-self:start}
+          #adjPage .adj-grid.noact .c-who{grid-area:who}#adjPage .adj-grid.noact .c-st{grid-area:st}#adjPage .adj-grid.noact .c-act{grid-area:act}
+          #adjPage .adj-grid.noact .c-act:empty{display:none}
+          #adjPage .adj-grid.noact .adj-acts{justify-content:stretch}#adjPage .adj-grid.noact .adj-acts .adj-btn{flex:1}
+          #adjPage .adj-grid.noact .c-who{display:flex;gap:8px;align-items:baseline}#adjPage .adj-grid.noact .c-who .adj-sub2{margin-top:0}
+        }
     </style>
 
     <div class="adj-card p-4 sm:p-5">
