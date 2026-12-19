@@ -72,6 +72,9 @@ alter table public.adjust_refs add column if not exists wrong_web  text;
 alter table public.adjust_refs add column if not exists wrong_by   text;
 alter table public.adjust_refs add column if not exists wrong_link text;
 alter table public.adjust_refs add column if not exists wrong_at   timestamptz;
+alter table public.adjust_refs add column if not exists wrong_chat_id    text;
+alter table public.adjust_refs add column if not exists wrong_message_id bigint;
+alter table public.adjust_refs add column if not exists wrong_deleted_at timestamptz;   -- ข้อความที่ส่งผิดถูกลบ (เก็บประวัติไว้)
 create unique index if not exists adjust_refs_ref_uq on public.adjust_refs (ref);
 
 -- เลขที่เห็นในกลุ่มปลายทาง (เก็บแยก — เผื่อ Forward ไปก่อนที่บอทจะเห็นในกลุ่มต้นทาง / ข้อความถูกลบทีหลัง)
