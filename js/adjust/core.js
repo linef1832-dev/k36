@@ -205,7 +205,24 @@
     }
     window.adjRender();
   };
-  const scheduleReload = () => { clearTimeout(_reloadTimer); _reloadTimer = setTimeout((() => { window.adjReload(); if (_tab === 'settings') reloadSettings(); }), 400); };
+  // โหลดใหม่หลังมีการเปลี่ยนแปลง: รอสั้นๆ รวบหลายการเปลี่ยนแปลงเป็นครั้งเดียว แต่ไม่เลื่อนออกไปเกิน 600ms
+  let _reloadFirst = 0;
+  const scheduleReload = () => {
+    const now = Date.now();
+    if (!_reloadTimer) _reloadFirst = now;
+    clearTimeout(_reloadTimer);
+    const wait = Math.max(0, Math.min(150, 600 - (now - _reloadFirst)));
+    _reloadTimer = setTimeout((() => { _reloadTimer = null; window.adjReload(); if (_tab === 'settings') reloadSettings(); }), wait);
+  };
+  // ข้อมูลจาก realtime ของแถวที่แสดงอยู่ → อัปเดตบนจอทันที (แล้วค่อยโหลดใหม่ให้ตรงกับฐานข้อมูลตามหลัง)
+  const onRefChange = payload => {
+    const n = payload && payload.new;
+    if (n && n.id != null) {
+      const r = _rows.find((x => x.id === n.id));
+      if (r) { Object.assign(r, n); window.adjRender(); }
+    }
+    scheduleReload();
+  };
 
   const rowById = id => _rows.find((r => r.id === id));
   async function patch(id, data, okMsg) {
@@ -606,7 +623,7 @@
     try { if (_sub) appDB.removeChannel(_sub); } catch (e) {}
     const live = $('adjLive');
     _sub = appDB.channel('adjust-live-' + Date.now().toString(36))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'adjust_refs' }, scheduleReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'adjust_refs' }, onRefChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'adjust_groups' }, scheduleReload)
       .subscribe((status => { if (live) live.classList.toggle('on', status === 'SUBSCRIBED'); }));
     if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(_sub);
