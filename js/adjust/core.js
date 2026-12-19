@@ -112,14 +112,22 @@
     if (r.edited) chips.push(`<span class="adj-chip edit">✏️ แก้ไข${r.edited_after === 'assigned' ? 'หลังมอบหมาย' : r.edited_after === 'checked' ? 'หลังตรวจ' : 'แล้ว'}</span>`);
     if (r.deleted) chips.push(`<span class="adj-chip bad">🗑️ ข้อความถูกลบ</span>`);
     const wrongWeb = r.status === 'done' && r.done_web && r.web && String(r.done_web).toLowerCase() !== String(r.web).toLowerCase();
-    if (wrongWeb) chips.push(`<span class="adj-chip bad">⚠️ ส่งไปปลายทางของ ${esc(r.done_web)}</span>`);
+    if (wrongWeb) chips.push(`<span class="adj-chip bad">⚠️ ส่งผิดกลุ่ม</span>`);
+    let wrongBox = '';                                  // อธิบายว่าส่งไปกลุ่มไหน และกลุ่มที่ถูกคือกลุ่มไหน
+    if (wrongWeb) {
+      const gname = id => { const g = _groups.find((x => normChat(x.chat_id) === normChat(id))); return g && g.name; };
+      const sentTo = gname(r.done_chat_id);
+      const right = _groups.filter((g => g.kind === 'dest' && g.active !== false && String(g.web).toLowerCase() === String(r.web).toLowerCase())).map((g => g.name || g.chat_id));
+      wrongBox = `<div class="adj-wrong">เลขนี้เป็นของเว็บ <b>${esc(r.web)}</b> แต่ถูก Forward ไปกลุ่ม <b>${esc(sentTo || 'ปลายทาง')}</b> ซึ่งเป็นของเว็บ <b>${esc(r.done_web)}</b>`
+        + (right.length ? `<br>กลุ่มที่ถูกต้อง: <b>${right.map(esc).join('</b> หรือ <b>')}</b>` : `<br>เว็บ ${esc(r.web)} ยังไม่ได้ตั้งกลุ่มปลายทาง`) + `</div>`;
+    }
     const sub = [];                                     // ใต้เลข: ออเดอร์ / เลขเดิม / คำเตือน
     if (r.order_no) sub.push(`ออเดอร์ <code>${esc(r.order_no)}</code>`);
     if (r.edited && r.edited_from && r.edited_from !== r.ref) sub.push(`เดิม <code>${esc(r.edited_from)}</code>`);
     if (refMissing(r)) sub.push(`<b style="color:var(--k-red-tx)">ข้อความต้นทางไม่มีเลขนี้แล้ว — ตรวจกับคนส่งก่อน</b>`);
     let info = '';                                      // ใต้สถานะ: ใคร / เมื่อไหร่
     const link = (u, t) => u ? ` · <a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : '';
-    if (r.status === 'done') info = `<div class="adj-by" title="${esc(r.done_by || '')}">Forward โดย <b>${esc(r.done_by || '-')}</b></div><div class="adj-when">${fmtTime(r.done_at)}${link(r.done_link, 'ดูข้อความ')}${r.assigned_name ? ` · เคยมอบหมายให้ ${esc(r.assigned_name)}` : ''}</div>`;
+    if (r.status === 'done') info = wrongBox + `<div class="adj-by" title="${esc(r.done_by || '')}">Forward โดย <b>${esc(r.done_by || '-')}</b></div><div class="adj-when">${fmtTime(r.done_at)}${link(r.done_link, 'ดูข้อความ')}${r.assigned_name ? ` · เคยมอบหมายให้ ${esc(r.assigned_name)}` : ''}</div>`;
     else if (r.status === 'assigned') info = `ให้ <b>${esc(r.assigned_name || r.assigned_to || '-')}</b> ${fmtTime(r.assigned_at)}${r.assign_by ? ` · กดโดย ${esc(r.assign_by)}` : ''}`;
     else if (r.status === 'assign' || r.status === 'waiting') info = `${r.assign_note ? esc(r.assign_note) : 'รอบอทส่งให้คนรับผิดชอบ…'}${r.assign_by ? ` · กดโดย ${esc(r.assign_by)}` : ''}`;
     else if (r.status === 'checked') info = `โดย <b>${esc(r.checked_by || '-')}</b> ${fmtTime(r.checked_at)}`;
@@ -133,7 +141,7 @@
     } else if (canReview() && r.deleted && r.status !== 'checked' && r.status !== 'done') {
       acts = `<button type="button" class="adj-btn ok" onclick="window.adjCheck(${r.id})"><span class="material-icons">done</span>ตรวจสอบแล้ว</button>`;
     }
-    return `<div class="adj-item ${r.deleted ? 'del' : ''}" data-st="${esc(r.status)}">
+    return `<div class="adj-item ${r.deleted ? 'del' : ''} ${wrongWeb ? 'wrong' : ''}" data-st="${esc(r.status)}">
       <div class="c-time">${fmtTime(r.msg_time)}</div>
       <div class="c-web"><span class="adj-chip web">${esc(window.teamEmoji ? window.teamEmoji(r.web) : '')} ${esc(r.web || '-')}</span></div>
       <div class="c-ref"><div class="flex items-center gap-1 min-w-0">${ref}<button type="button" class="adj-copy" title="คัดลอกเลข" onclick="window.adjCopy(${r.id})"><span class="material-icons">content_copy</span></button></div>${sub.length ? `<div class="adj-sub2">${sub.join(' · ')}</div>` : ''}</div>
