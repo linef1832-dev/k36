@@ -141,6 +141,11 @@
         #adjPage .adj-g-act{opacity:.35;transition:opacity .15s}
         #adjPage .adj-g:hover .adj-g-act,#adjPage .adj-g-act:focus-within{opacity:1}
         @media (hover:none){#adjPage .adj-g-act{opacity:1}}
+        #adjPage .adj-dchip{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 10px;border-radius:10px;border:1px solid var(--k-line2);background:transparent;color:var(--k-tx2);font-size:13px;font-weight:800;cursor:pointer}
+        #adjPage .adj-dchip .material-icons{font-size:18px;color:var(--k-mute)}
+        #adjPage .adj-dchip.on{border-color:rgba(167,139,250,.6);background:rgba(167,139,250,.12);color:var(--k-tx-strong)}
+        #adjPage .adj-dchip.on .material-icons{color:#a78bfa}
+        #adjPage .adj-dchip:disabled{cursor:default;opacity:.7}
         #adjPage .adj-kind{border-radius:99px;font-size:10.5px;padding:3px 0;letter-spacing:.02em}
         #adjPage .adj-item.wrong{border-left-color:#ef4444;background:rgba(239,68,68,.05)}
         #adjPage .adj-wrong{margin:6px 0 4px;padding:7px 10px;border-radius:8px;border:1px solid rgba(239,68,68,.35);background:rgba(239,68,68,.08);color:var(--k-red-tx);font-size:12px;line-height:1.55}
@@ -211,6 +216,14 @@
                     <input type="text" id="adjNewPrefix" class="adj-inp" placeholder="ตัวขึ้นต้นใหม่ เช่น ABC" maxlength="12" onkeydown="if(event.key==='Enter')window.adjAddPrefix()">
                     <button type="button" class="adj-ibtn add" onclick="window.adjAddPrefix()"><span class="material-icons" style="font-size:16px">add</span>เพิ่ม</button>
                 </div>
+            </div>
+            <div class="adj-web mb-4">
+                <h4><span class="material-icons" style="font-size:18px;color:#a78bfa">groups</span>แผนกที่รับงานปรับยอด</h4>
+                <div class="text-xs mb-3" style="color:var(--k-tx3);line-height:1.6">
+                    บอทมอบหมายงานอัตโนมัติ (กด "อัตโนมัติ" และก่อนเลิกกะ 10 นาที) ให้เฉพาะคนในแผนกที่เลือก · หน้าต่างมอบหมายงานแสดงเฉพาะแผนกที่เลือก · ไม่เลือกเลย = ทุกแผนก<br>
+                    <span id="adjDeptState"></span>
+                </div>
+                <div id="adjDepts" class="flex flex-wrap gap-2"></div>
             </div>
             <div class="text-xs mb-3" style="color:var(--k-tx3);line-height:1.6">
                 <b style="color:var(--k-tx-strong)">กลุ่ม Telegram ของแต่ละเว็บ</b> · <span class="adj-kind src" style="padding:1px 7px">ต้นทาง</span> กลุ่มที่เลขถูกส่งมา บอทเก็บเลข · <span class="adj-kind dst" style="padding:1px 7px">ปลายทาง</span> กลุ่มที่ Forward เลขไปทำรายการ → ขึ้น ✅ ดำเนินการแล้วเอง · บัญชี Telegram ของบอทต้องอยู่ในกลุ่มด้วย
