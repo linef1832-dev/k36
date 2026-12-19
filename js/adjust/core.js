@@ -113,14 +113,7 @@
     if (r.deleted) chips.push(`<span class="adj-chip bad">🗑️ ข้อความถูกลบ</span>`);
     const wrongWeb = r.status === 'done' && r.done_web && r.web && String(r.done_web).toLowerCase() !== String(r.web).toLowerCase();
     if (wrongWeb) chips.push(`<span class="adj-chip bad">⚠️ ส่งผิดกลุ่ม</span>`);
-    let wrongBox = '';                                  // อธิบายว่าส่งไปกลุ่มไหน และกลุ่มที่ถูกคือกลุ่มไหน
-    if (wrongWeb) {
-      const gname = id => { const g = _groups.find((x => normChat(x.chat_id) === normChat(id))); return g && g.name; };
-      const sentTo = gname(r.done_chat_id);
-      const right = _groups.filter((g => g.kind === 'dest' && g.active !== false && String(g.web).toLowerCase() === String(r.web).toLowerCase())).map((g => g.name || g.chat_id));
-      wrongBox = `<div class="adj-wrong">เลขนี้เป็นของเว็บ <b>${esc(r.web)}</b> แต่ถูก Forward ไปกลุ่ม <b>${esc(sentTo || 'ปลายทาง')}</b> ซึ่งเป็นของเว็บ <b>${esc(r.done_web)}</b>`
-        + (right.length ? `<br>กลุ่มที่ถูกต้อง: <b>${right.map(esc).join('</b> หรือ <b>')}</b>` : `<br>เว็บ ${esc(r.web)} ยังไม่ได้ตั้งกลุ่มปลายทาง`) + `</div>`;
-    }
+    const wrongBox = wrongWeb ? `<div class="adj-wrong">เลขนี้เป็นของเว็บ <b>${esc(r.web)}</b> แต่ถูก Forward ไปกลุ่มของ <b>${esc(r.done_web)}</b></div>` : '';
     const sub = [];                                     // ใต้เลข: ออเดอร์ / เลขเดิม / คำเตือน
     if (r.order_no) sub.push(`ออเดอร์ <code>${esc(r.order_no)}</code>`);
     if (r.edited && r.edited_from && r.edited_from !== r.ref) sub.push(`เดิม <code>${esc(r.edited_from)}</code>`);
