@@ -110,7 +110,7 @@
       ? `<img class="adj-img" src="${esc(r.image_url)}" loading="lazy" alt="รูป" title="กดเพื่อดูรูปเต็ม" onclick="window.adjZoom(${r.id})">`
       : r.image_expired ? `<span class="adj-noimg" title="รูปถูกลบอัตโนมัติ (เก็บไว้ 7 วัน)"><span class="material-icons">image_not_supported</span></span>` : '<span class="adj-dash">—</span>';
     const chips = [ `<span class="adj-chip ${st.cls}">${st.label}</span>` ];
-    if (r.edited) chips.push(`<span class="adj-chip edit">✏️ แก้ไข${r.edited_after === 'assigned' ? 'หลังมอบหมาย' : r.edited_after === 'checked' ? 'หลังตรวจ' : 'แล้ว'}</span>`);
+    if (r.edited) chips.push(`<span class="adj-chip edit">✏️ แก้ไข${r.edited_after === 'assigned' ? 'หลังมอบหมาย' : r.edited_after === 'checked' ? 'หลังตรวจ' : r.edited_after === 'done' ? 'หลังดำเนินการ' : 'แล้ว'}</span>`);
     if (r.deleted) chips.push(`<span class="adj-chip bad">🗑️ ข้อความถูกลบ</span>`);
     const wrongWeb = isWrong(r);
     const wrongOpen = wrongWeb && r.status !== 'done';  // ยังไม่ได้ส่งให้ถูกกลุ่ม
@@ -136,7 +136,11 @@
     else if (r.status === 'assign' || r.status === 'waiting') info = `${r.assign_note ? esc(r.assign_note) : 'รอบอทส่งให้คนรับผิดชอบ…'}${r.assign_by ? ` · กดโดย ${esc(r.assign_by)}` : ''}`;
     else if (r.status === 'checked') info = `โดย <b>${esc(r.checked_by || '-')}</b> ${fmtTime(r.checked_at)}`;
     else if (r.assign_note) info = esc(r.assign_note);
-    info = wrongBox + info;
+    // แก้เลขหลังดำเนินการแล้ว และเลขใหม่ยังไม่ได้ Forward (done_* = ข้อมูล Forward ของเลขเดิม)
+    const editBox = r.edited && r.edited_after === 'done' && r.status !== 'done' && !r.deleted
+      ? `<div class="adj-editdone">✏️ <b>เลขถูกแก้หลังดำเนินการแล้ว</b><div>เดิม <code>${esc(r.edited_from || '-')}</code> → Forward ไปแล้ว${r.done_by ? ` (โดย ${esc(r.done_by)} ${fmtTime(r.done_at)})` : ''}${r.done_link ? ` · <a href="${esc(r.done_link)}" target="_blank" rel="noopener">ดูข้อความ</a>` : ''}</div><div>ใหม่ <code>${esc(r.ref)}</code> → <b>ยังไม่ได้ Forward</b></div></div>`
+      : '';
+    info = editBox + wrongBox + info;
     let acts = '';
     if (canReview() && !r.deleted) {
       if (r.status === 'pending') acts = `<button type="button" class="adj-btn ok" onclick="window.adjCheck(${r.id})"><span class="material-icons">done</span>ตรวจสอบแล้ว</button><button type="button" class="adj-btn go" onclick="window.adjAssign(${r.id})"><span class="material-icons">send</span>มอบหมายงาน</button>`;
