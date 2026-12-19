@@ -27,6 +27,8 @@
   let _rows = [];
   let _groups = [];
   let _prefixes = [];
+  let _depts = [];          // แผนกที่รับงานปรับยอด (ว่าง = ทุกแผนก)
+  let _deptDefs = [];       // รายชื่อแผนกจากตั้งค่าระบบ [{id,label}]
   let _filter = 'all';
   let _tab = 'list';
   let _sub = null;
@@ -62,13 +64,16 @@
   async function loadConfig() {
     const [g, p] = await Promise.all([
       appDB.from('adjust_groups').select('*').order('id'),
-      appDB.from('settings').select('value').eq('key', 'adjust_prefixes').maybeSingle()
+      appDB.from('settings').select('key, value').in('key', [ 'adjust_prefixes', 'adjust_depts', 'departments' ])
     ]);
     if (g.error) throw g.error;
     _groups = g.data || [];
-    let list = [];
-    try { list = JSON.parse((p.data && p.data.value) || '[]'); } catch (e) {}
-    _prefixes = Array.isArray(list) ? list.map((x => String(x).trim())).filter(Boolean) : [];
+    const conf = {};
+    ((p && p.data) || []).forEach((r => { conf[r.key] = r.value; }));
+    const arr = v => { try { const x = typeof v === 'string' ? JSON.parse(v || '[]') : v; return Array.isArray(x) ? x : []; } catch (e) { return []; } };
+    _prefixes = arr(conf.adjust_prefixes).map((x => String(x).trim())).filter(Boolean);
+    _depts = arr(conf.adjust_depts).map((x => String(x).trim())).filter(Boolean);
+    _deptDefs = arr(conf.departments).filter((d => d && d.id)).map((d => ({ id: String(d.id), label: String(d.label || d.id) })));
   }
   function webList() {
     if (typeof window.loadTeamList === 'function' && !window.TEAM_DEFS) window.loadTeamList();
@@ -277,41 +282,112 @@
   }
   async function usersWithDiscord() {
     if (_users) return _users;
-    const { data } = await appDB.from('users').select('username, discord_id, allowed_shift').not('discord_id', 'is', null).order('username');
+    const { data } = await appDB.from('users').select('username, discord_id, allowed_shift, department').not('discord_id', 'is', null).order('username');
     _users = (data || []).filter((u => String(u.discord_id || '').trim()));
     return _users;
   }
+  // ตัวเลือกคนในหน้าต่างมอบหมายงาน: กดเลือก · ค้นหาชื่อ · Enter = เลือกคนแรกที่เจอ
+  window._adjPick = function(el) {
+    document.querySelectorAll('#adjPickList .adjp-row.on').forEach((x => x.classList.remove('on')));
+    el.classList.add('on');
+    const h = document.getElementById('adjAssignTo');
+    if (h) h.value = el.dataset.id || '';
+  };
+  window._adjPickFilter = function(q) {
+    q = String(q || '').trim().toLowerCase();
+    const list = document.getElementById('adjPickList');
+    if (!list) return;
+    let shown = 0, secEl = null, secShown = 0;
+    const flush = () => { if (secEl) { secEl.style.display = secShown ? '' : 'none'; const n = secEl.querySelector('span'); if (n) n.textContent = secShown; } };
+    [ ...list.children ].forEach((el => {
+      if (el.hasAttribute('data-sec')) { flush(); secEl = el; secShown = 0; return; }
+      if (!el.classList.contains('adjp-row')) return;
+      const ok = !q || (el.classList.contains('adjp-auto') ? 'อัตโนมัติ auto'.includes(q) : (el.dataset.name || '').includes(q));
+      el.style.display = ok ? '' : 'none';
+      if (ok) { shown++; if (secEl) secShown++; }
+    }));
+    flush();
+    const empty = document.getElementById('adjPickEmpty');
+    if (empty) empty.style.display = shown ? 'none' : 'block';
+  };
+  window._adjPickFirst = function() {
+    const first = [ ...document.querySelectorAll('#adjPickList .adjp-row:not(.adjp-auto)') ].find((el => el.style.display !== 'none'));
+    if (first) window._adjPick(first);
+  };
   window.adjAssign = async function(id) {
     if (!canReview()) return;
     const r = rowById(id);
     if (!r) return;
     let duty = [], users = [];
     try { [ duty, users ] = await Promise.all([ dutyFor(r.web), usersWithDiscord() ]); } catch (e) {}
+    if (_depts.length) {                               // เลือกแผนกที่รับงานไว้ → แสดงเฉพาะคนในแผนกนั้น
+      const ok = new Set(_depts.map((d => d.toLowerCase())));
+      users = users.filter((u => ok.has(String(u.department || '').trim().toLowerCase())));
+    }
     const byName = new Map(users.map((u => [ String(u.username).toLowerCase(), u ])));
     const dutyOpts = duty.map((d => byName.get(d.name.toLowerCase()))).filter(Boolean);
     const dutyIds = new Set(dutyOpts.map((u => String(u.discord_id))));
     const others = users.filter((u => !dutyIds.has(String(u.discord_id))));
-    const opt = u => `<option value="${esc(u.discord_id)}" ${String(r.assign_to || '') === String(u.discord_id) ? 'selected' : ''}>${esc(u.username)}${u.allowed_shift ? ` (${esc(u.allowed_shift)})` : ''}</option>`;
+    const cur = String(r.assign_to || '');
+    const initials = n => esc(String(n || '?').trim().slice(0, 2).toUpperCase());
+    const row = (u, duty) => `<button type="button" class="adjp-row ${cur === String(u.discord_id) ? 'on' : ''}" data-id="${esc(u.discord_id)}" data-name="${esc(String(u.username).toLowerCase())}" onclick="window._adjPick(this)">
+        <span class="adjp-av ${duty ? 'duty' : ''}">${initials(u.username)}</span>
+        <span class="adjp-nm">${esc(u.username)}</span>
+        ${u.department ? `<span class="adjp-sh">${esc(u.department)}</span>` : ''}${u.allowed_shift ? `<span class="adjp-sh">${esc(u.allowed_shift)}</span>` : ''}
+        <span class="material-icons adjp-ck">check_circle</span></button>`;
+    const sec = (title, list, duty) => list.length ? `<div class="adjp-sec" data-sec>${title} <span>${list.length}</span></div>${list.map((u => row(u, duty))).join('')}` : '';
     const res = await Swal.fire({
       title: 'มอบหมายงาน',
-      html: `<div style="text-align:left;font-size:13px">
-        <div style="margin-bottom:8px">เลข <b style="font-family:ui-monospace,monospace">${esc(r.ref)}</b> · เว็บ <b>${esc(r.web || '-')}</b></div>
-        <label style="font-size:12px;font-weight:800">ส่งให้</label>
-        <select id="adjAssignTo" style="width:100%;height:40px;margin-top:4px;padding:0 10px;border-radius:9px;border:1px solid #94a3b8;font-size:14px">
-          <option value="">🤖 อัตโนมัติ — คนว่างที่ดูแลเว็บ ${esc(r.web || '')} ในกะนี้</option>
-          ${dutyOpts.length ? `<optgroup label="เข้าเวรเว็บ ${esc(r.web || '')} ตอนนี้">${dutyOpts.map(opt).join('')}</optgroup>` : ''}
-          <optgroup label="คนอื่น">${others.map(opt).join('')}</optgroup>
-        </select>
-        <div style="font-size:11.5px;color:#64748b;margin-top:8px;line-height:1.5">
-          อัตโนมัติ: บอทเลือกคนที่ดูแลเว็บนี้ อยู่ห้องทำงาน ไม่ได้พัก และแชร์จออยู่ (หลายคน = วนกันไป) แล้วส่งเข้าห้องที่คนนั้นอยู่พร้อมแท็ก ·
-          ยังไม่มีคนว่าง → ขึ้น "⏳ รอคนว่าง" แล้วส่งให้เองเมื่อมีคนว่าง<br>
-          เลือกคนเอง: ส่งเข้าห้องที่เขาอยู่ (ต้องอยู่ห้องทำงานและไม่ได้พัก)
+      width: 560,
+      html: `<style>
+        .adjp{text-align:left;font-size:13px;color:var(--k-tx2,#cbd5e1)}
+        .adjp-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+        .adjp-ref{font-family:ui-monospace,monospace;font-weight:800;color:var(--k-tx-strong,#fff);background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.3);padding:3px 9px;border-radius:8px;font-size:12.5px}
+        .adjp-web{font-weight:800;font-size:12px;padding:3px 10px;border-radius:99px;border:1px solid rgba(148,163,184,.3);color:var(--k-tx-strong,#fff)}
+        .adjp-search{position:relative;margin-bottom:10px}
+        .adjp-search .material-icons{position:absolute;left:11px;top:50%;transform:translateY(-50%);font-size:19px;color:var(--k-mute,#64748b)}
+        .adjp-search input{width:100%;height:42px;padding:0 12px 0 38px;border-radius:11px;border:1px solid rgba(148,163,184,.35);background:var(--k-panel2,#0f172a);color:var(--k-tx-strong,#fff);font-size:14px;outline:none}
+        .adjp-search input:focus{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.15)}
+        .adjp-list{max-height:min(46vh,360px);overflow-y:auto;border:1px solid rgba(148,163,184,.18);border-radius:12px;padding:6px}
+        .adjp-row{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:1px solid transparent;border-radius:10px;background:transparent;color:inherit;cursor:pointer;text-align:left;font-size:13.5px}
+        .adjp-row:hover{background:rgba(148,163,184,.08)}
+        .adjp-row.on{background:rgba(56,189,248,.12);border-color:rgba(56,189,248,.45)}
+        .adjp-av{flex-shrink:0;width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;background:rgba(148,163,184,.18);color:var(--k-tx-strong,#fff)}
+        .adjp-av.duty{background:rgba(34,197,94,.18);color:#4ade80}
+        .adjp-av.auto{background:rgba(167,139,250,.2);font-size:16px}
+        .adjp-nm{flex:1;min-width:0;font-weight:800;color:var(--k-tx-strong,#fff);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .adjp-nm small{display:block;font-weight:600;font-size:11.5px;color:var(--k-mute,#94a3b8);white-space:normal}
+        .adjp-sh{flex-shrink:0;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(148,163,184,.14);color:var(--k-tx3,#94a3b8)}
+        .adjp-ck{flex-shrink:0;font-size:19px;color:#38bdf8;opacity:0}
+        .adjp-row.on .adjp-ck{opacity:1}
+        .adjp-sec{position:sticky;top:-6px;z-index:1;margin:8px -6px 2px;padding:6px 14px;font-size:11.5px;font-weight:900;color:var(--k-tx3,#94a3b8);background:var(--k-panel,#121c30)}
+        .adjp-sec span{margin-left:4px;padding:0 6px;border-radius:9px;background:rgba(148,163,184,.18)}
+        .adjp-empty{padding:18px;text-align:center;color:var(--k-mute,#64748b);display:none}
+        .adjp-note{font-size:11.5px;color:var(--k-mute,#64748b);margin-top:10px;line-height:1.55}
+        .adjp-note b{color:var(--k-amber-tx,#fbbf24)}
+      </style>
+      <div class="adjp">
+        <div class="adjp-head">เลข <span class="adjp-ref">${esc(r.ref)}</span> <span class="adjp-web">${esc(window.teamEmoji ? window.teamEmoji(r.web) : '')} ${esc(r.web || '-')}</span></div>
+        <div class="adjp-search"><span class="material-icons">search</span><input id="adjPickQ" placeholder="ค้นหาชื่อ…" autocomplete="off" oninput="window._adjPickFilter(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();window._adjPickFirst()}"></div>
+        <input type="hidden" id="adjAssignTo" value="${esc(cur)}">
+        <div class="adjp-list" id="adjPickList">
+          <button type="button" class="adjp-row adjp-auto ${cur ? '' : 'on'}" data-id="" data-name="" onclick="window._adjPick(this)">
+            <span class="adjp-av auto">🤖</span>
+            <span class="adjp-nm">อัตโนมัติ<small>บอทเลือกคนว่างที่ดูแลเว็บ ${esc(r.web || '')} ในกะนี้ (อยู่ห้องทำงาน · ไม่ได้พัก · แชร์จอ)</small></span>
+            <span class="material-icons adjp-ck">check_circle</span></button>
+          ${sec(`เข้าเวรเว็บ ${esc(r.web || '')} ตอนนี้`, dutyOpts, true)}
+          ${sec('คนอื่น', others, false)}
+          <div class="adjp-empty" id="adjPickEmpty">ไม่พบชื่อนี้</div>
+        </div>
+        <div class="adjp-note">ไม่มีคนว่าง → ขึ้น "⏳ รอคนว่าง" แล้วบอทส่งให้เองเมื่อมีคนว่าง · เลือกคนเอง: ส่งเข้าห้องที่เขาอยู่ (ต้องอยู่ห้องทำงานและไม่ได้พัก)
           ${duty.length && !dutyOpts.length ? '<br><b>มีชื่อในตารางหน้าที่ แต่ยังไม่ได้ใส่ Discord ID</b>' : ''}
-          ${!duty.length ? `<br><b>ตอนนี้ไม่มีใครถูกจัดหน้าที่เว็บ ${esc(r.web || '')}</b> — โหมดอัตโนมัติจะรอจนกว่าจะมีคน` : ''}
-        </div></div>`,
+          ${!duty.length ? `<br><b>ตอนนี้ไม่มีใครถูกจัดหน้าที่เว็บ ${esc(r.web || '')}</b> — โหมดอัตโนมัติจะรอจนกว่าจะมีคน` : ''}</div>
+      </div>`,
       showCancelButton: true,
       confirmButtonText: 'มอบหมาย',
       cancelButtonText: 'ยกเลิก',
+      focusConfirm: false,
+      didOpen: () => { const q = document.getElementById('adjPickQ'); if (q) q.focus(); const on = document.querySelector('#adjPickList .adjp-row.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); },
       preConfirm: () => ({ to: (document.getElementById('adjAssignTo') || {}).value || '' })
     });
     if (!res.isConfirmed) return;
@@ -340,6 +416,16 @@
     const edit = canSettings();
     const pb = $('adjPrefixes');
     if (pb) pb.innerHTML = _prefixes.length ? _prefixes.map(((p, i) => `<span class="adj-pfx">${esc(p)}${edit ? `<button type="button" title="ลบ" onclick="window.adjDelPrefix(${i})"><span class="material-icons" style="font-size:16px">close</span></button>` : ''}</span>`)).join('') : '<span class="text-xs" style="color:var(--k-red-tx)">ยังไม่มีตัวขึ้นต้น — บอทจะไม่เก็บเลขใดๆ</span>';
+    const db = $('adjDepts');
+    if (db) {
+      const sel = new Set(_depts.map((x => x.toLowerCase())));
+      const defs = _deptDefs.slice();
+      _depts.forEach((d => { if (!defs.some((x => x.id.toLowerCase() === d.toLowerCase()))) defs.push({ id: d, label: d }); }));
+      db.innerHTML = defs.map((d => `<button type="button" class="adj-dchip ${sel.has(d.id.toLowerCase()) ? 'on' : ''}" ${edit ? '' : 'disabled'} data-id="${esc(d.id)}" onclick="window.adjToggleDept(this.dataset.id)"><span class="material-icons">${sel.has(d.id.toLowerCase()) ? 'check_box' : 'check_box_outline_blank'}</span>${esc(d.label)}</button>`)).join('')
+        || '<span class="text-xs" style="color:var(--k-mute)">ยังไม่มีรายชื่อแผนก (ตั้งค่าระบบ → แผนก)</span>';
+      const st = $('adjDeptState');
+      if (st) st.innerHTML = sel.size ? `บอทมอบหมายงานให้เฉพาะ <b>${defs.filter((d => sel.has(d.id.toLowerCase()))).map((d => esc(d.label))).join(', ')}</b>` : 'ตอนนี้: <b>ทุกแผนก</b> (ยังไม่ได้เลือก)';
+    }
     const gb = $('adjGroups');
     if (!gb) return;
     const listed = typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : [];
@@ -438,6 +524,15 @@
       }
     });
   }
+  window.adjToggleDept = async function(id) {
+    if (!canSettings()) return;
+    const k = String(id || '').toLowerCase();
+    const next = _depts.some((d => d.toLowerCase() === k)) ? _depts.filter((d => d.toLowerCase() !== k)) : [ ..._depts, String(id) ];
+    const { error } = await appDB.from('settings').upsert({ key: 'adjust_depts', value: JSON.stringify(next) });
+    if (error) return Swal.fire('บันทึกไม่สำเร็จ', esc(error.message), 'error');
+    _depts = next;
+    renderSettings();
+  };
   async function savePrefixes(list) {
     const { error } = await appDB.from('settings').upsert({ key: 'adjust_prefixes', value: JSON.stringify(list) });
     if (error) { Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error'); return false; }
