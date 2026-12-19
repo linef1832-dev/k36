@@ -98,7 +98,7 @@
     })).join('');
   }
   // ลำดับในตาราง: ต้องจัดการก่อน → กำลังดำเนินการ → จบแล้ว (ในกลุ่มเดียวกัน ใหม่ก่อน)
-  const NEEDS = r => !r.deleted && OPEN.includes(r.status);
+  const NEEDS = r => !r.deleted && (r.status === 'pending' || r.status === 'assign' || r.status === 'waiting');
   const RANK = r => NEEDS(r) ? 0 : (!r.deleted && r.status === 'assigned') ? 1 : 2;
   function card(r) {
     const st = ST[r.status] || ST.pending;
@@ -125,13 +125,13 @@
     else if (r.status === 'checked') info = `โดย <b>${esc(r.checked_by || '-')}</b> ${fmtTime(r.checked_at)}`;
     else if (r.assign_note) info = esc(r.assign_note);
     let acts = '';
-    const checkBtn = `<button type="button" class="adj-btn ok" onclick="window.adjCheck(${r.id})"><span class="material-icons">done</span>ตรวจสอบแล้ว</button>`;
-    if (canReview() && r.deleted) { if (r.status !== 'checked' && r.status !== 'done') acts = checkBtn; }
-    else if (canReview()) {
-      if (r.status === 'pending') acts = `${checkBtn}<button type="button" class="adj-btn go" onclick="window.adjAssign(${r.id})"><span class="material-icons">send</span>มอบหมายงาน</button>`;
+    if (canReview() && !r.deleted) {
+      if (r.status === 'pending') acts = `<button type="button" class="adj-btn ok" onclick="window.adjCheck(${r.id})"><span class="material-icons">done</span>ตรวจสอบแล้ว</button><button type="button" class="adj-btn go" onclick="window.adjAssign(${r.id})"><span class="material-icons">send</span>มอบหมายงาน</button>`;
       else if (r.status === 'checked') acts = `<button type="button" class="adj-btn" onclick="window.adjUndo(${r.id})"><span class="material-icons">undo</span>กลับเป็นรอตรวจ</button>`;
       else if (r.status === 'assign' || r.status === 'waiting') acts = `<button type="button" class="adj-btn" onclick="window.adjAssign(${r.id})"><span class="material-icons">person_search</span>เปลี่ยนคน</button><button type="button" class="adj-btn" onclick="window.adjUndo(${r.id})"><span class="material-icons">close</span>ยกเลิก</button>`;
       else if (r.status === 'assigned') acts = `<button type="button" class="adj-btn" onclick="window.adjAssign(${r.id})"><span class="material-icons">forward</span>มอบหมายใหม่</button>`;
+    } else if (canReview() && r.deleted && r.status !== 'checked' && r.status !== 'done') {
+      acts = `<button type="button" class="adj-btn ok" onclick="window.adjCheck(${r.id})"><span class="material-icons">done</span>ตรวจสอบแล้ว</button>`;
     }
     return `<div class="adj-item ${r.deleted ? 'del' : ''}" data-st="${esc(r.status)}">
       <div class="c-time">${fmtTime(r.msg_time)}</div>
@@ -161,14 +161,13 @@
     if (!shown.length) { box.innerHTML = `<div class="adj-empty">${_rows.length ? 'ไม่มีรายการในตัวกรองนี้' : 'ยังไม่มีเลขในวันนี้'}</div>`; return; }
     const SEC = [ '🔔 ต้องจัดการ', '📌 กำลังดำเนินการ', '✔️ จบแล้ว' ];
     const ranks = new Set(shown.map(RANK));
-    const cards = shown.map(card);
-    box.classList.toggle('noact', !canReview() || !cards.some((c => c.includes('adj-btn'))));   // ไม่มีปุ่มสักแถว → ไม่ต้องเว้นคอลัมน์ปุ่ม
+    box.classList.toggle('noact', !canReview() || !shown.some((r => card(r).includes('adj-btn'))));   // ไม่มีปุ่มสักแถว → ไม่ต้องเว้นคอลัมน์ปุ่ม
     let html = HEAD, last = -1;
-    shown.forEach(((r, i) => {
+    shown.forEach((r => {
       const k = RANK(r);
       if (ranks.size > 1 && k !== last) html += `<div class="adj-sec r${k}">${SEC[k]} <span>${shown.filter((x => RANK(x) === k)).length}</span></div>`;
       last = k;
-      html += cards[i];
+      html += card(r);
     }));
     box.innerHTML = html;
   };
@@ -227,7 +226,7 @@
     const out = [];
     defs.forEach((d => {
       if (!d || !d.id || d.active === false) return;
-      const suf = window.shiftSuffix(d.id);
+      const suf = String(d.id).replace(/^กะ/, '');
       const o = toMin(S['open_time_' + suf]), c = toMin(S['close_time_' + suf]);
       if (o == null || c == null) return;
       const night = c <= o;
@@ -363,7 +362,7 @@
   // คืนค่าที่จะเก็บ (มี - นำหน้าเสมอ) · ไม่ถูกต้อง → ''
   const cleanChat = v => {
     const s = String(v || '').replace(/\s+/g, '');
-    if (/^-\d{9,}$/.test(s)) return s;
+    if (/^-100\d{10,}$/.test(s) || /^-\d{9,}$/.test(s)) return s;
     if (/^100\d{10,}$/.test(s)) return '-' + s;           // ลืมใส่ - หน้าเลขซูเปอร์กรุ๊ป
     return '';
   };
