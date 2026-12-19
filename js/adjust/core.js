@@ -22,7 +22,7 @@
   };
   const TALLY = [
     [ 'all', 'ทั้งหมด' ], [ 'pending', '🟡 รอตรวจ' ], [ 'waiting', '⏳ รอคนว่าง' ], [ 'assigned', '📌 มอบหมายแล้ว' ],
-    [ 'done', '✅ ดำเนินการแล้ว' ], [ 'checked', '⚪ ตรวจสอบแล้ว' ], [ 'edited', '✏️ แก้ไขแล้ว' ], [ 'deleted', '🗑️ ข้อความถูกลบ' ]
+    [ 'done', '✅ ดำเนินการแล้ว' ], [ 'checked', '⚪ ตรวจสอบแล้ว' ], [ 'wrong', '⚠️ ส่งผิดกลุ่ม' ], [ 'edited', '✏️ แก้ไขแล้ว' ], [ 'deleted', '🗑️ ข้อความถูกลบ' ]
   ];
   let _rows = [];
   let _groups = [];
@@ -87,13 +87,14 @@
       return true;
     }));
   }
-  const inTally = (r, k) => k === 'all' ? true : k === 'edited' ? !!r.edited : k === 'deleted' ? !!r.deleted : !r.deleted && stOf(r) === k;
+  const isWrong = r => !!r.wrong_web;              // มีการส่งผิดกลุ่ม (ยังค้าง หรือเป็นประวัติหลังส่งถูกแล้ว)
+  const inTally = (r, k) => k === 'all' ? true : k === 'wrong' ? isWrong(r) : k === 'edited' ? !!r.edited : k === 'deleted' ? !!r.deleted : !r.deleted && stOf(r) === k;
   function renderTally(list) {
     const box = $('adjTally');
     if (!box) return;
     box.innerHTML = TALLY.map((([k, l]) => {
       const n = list.filter((r => inTally(r, k))).length;
-      if (!n && (k === 'edited' || k === 'deleted') && _filter !== k) return '';      // ไม่มี = ไม่ต้องโชว์
+      if (!n && (k === 'wrong' || k === 'edited' || k === 'deleted') && _filter !== k) return '';      // ไม่มี = ไม่ต้องโชว์
       return `<button type="button" class="adj-t ${_filter === k ? 'on' : ''} ${n ? '' : 'zero'}" onclick="window.adjSetFilter('${k}')"><span class="l">${l}</span><span class="n">${n}</span></button>`;
     })).join('');
   }
@@ -111,8 +112,19 @@
     const chips = [ `<span class="adj-chip ${st.cls}">${st.label}</span>` ];
     if (r.edited) chips.push(`<span class="adj-chip edit">✏️ แก้ไข${r.edited_after === 'assigned' ? 'หลังมอบหมาย' : r.edited_after === 'checked' ? 'หลังตรวจ' : 'แล้ว'}</span>`);
     if (r.deleted) chips.push(`<span class="adj-chip bad">🗑️ ข้อความถูกลบ</span>`);
-    const wrongWeb = r.status === 'done' && r.done_web && r.web && String(r.done_web).toLowerCase() !== String(r.web).toLowerCase();
-    if (wrongWeb) chips.push(`<span class="adj-chip bad">⚠️ ส่งไปปลายทางของ ${esc(r.done_web)}</span>`);
+    const wrongWeb = isWrong(r);
+    const wrongOpen = wrongWeb && r.status !== 'done';  // ยังไม่ได้ส่งให้ถูกกลุ่ม
+    if (wrongWeb) chips.push(wrongOpen ? `<span class="adj-chip bad">⚠️ ส่งผิดกลุ่ม</span>` : `<span class="adj-chip pending">⚠️ เคยส่งผิดกลุ่ม</span>`);
+    let wrongBox = '';
+    if (wrongWeb) {
+      const g = _groups.find((x => normChat(x.chat_id) === normChat(r.wrong_chat_id)));
+      const gName = g && g.name ? `<b>${esc(g.name)}</b> ของเว็บ <b>${esc(r.wrong_web)}</b>` : `ของเว็บ <b>${esc(r.wrong_web)}</b>`;
+      const head = wrongOpen
+        ? `เลขนี้เป็นของเว็บ <b>${esc(r.web)}</b> แต่ถูก Forward ไปกลุ่ม ${gName} — <b>ยังไม่ถือว่าดำเนินการ</b> ต้อง Forward ไปกลุ่มของ ${esc(r.web)}`
+        : `เคยส่งผิดกลุ่ม: Forward ไปกลุ่ม ${gName} ก่อน แล้วจึงส่งไปกลุ่มของ ${esc(r.web)} ถูกต้อง`;
+      const del = r.wrong_deleted_at ? `<div class="adj-wdel">🗑️ ข้อความที่ส่งผิดถูกลบออกจากกลุ่ม${g && g.name ? ` ${esc(g.name)}` : ` ของเว็บ ${esc(r.wrong_web)}`} แล้ว · ${fmtTime(r.wrong_deleted_at)}</div>` : '';
+      wrongBox = `<div class="adj-wrong ${wrongOpen ? '' : 'past'}">${head}<div class="adj-when">ส่งโดย ${esc(r.wrong_by || '-')} ${fmtTime(r.wrong_at)}${r.wrong_link && !r.wrong_deleted_at ? ` · <a href="${esc(r.wrong_link)}" target="_blank" rel="noopener">ดูข้อความ</a>` : ''}</div>${del}</div>`;
+    }
     const sub = [];                                     // ใต้เลข: ออเดอร์ / เลขเดิม / คำเตือน
     if (r.order_no) sub.push(`ออเดอร์ <code>${esc(r.order_no)}</code>`);
     if (r.edited && r.edited_from && r.edited_from !== r.ref) sub.push(`เดิม <code>${esc(r.edited_from)}</code>`);
@@ -124,6 +136,7 @@
     else if (r.status === 'assign' || r.status === 'waiting') info = `${r.assign_note ? esc(r.assign_note) : 'รอบอทส่งให้คนรับผิดชอบ…'}${r.assign_by ? ` · กดโดย ${esc(r.assign_by)}` : ''}`;
     else if (r.status === 'checked') info = `โดย <b>${esc(r.checked_by || '-')}</b> ${fmtTime(r.checked_at)}`;
     else if (r.assign_note) info = esc(r.assign_note);
+    info = wrongBox + info;
     let acts = '';
     if (canReview() && !r.deleted) {
       if (r.status === 'pending') acts = `<button type="button" class="adj-btn ok" onclick="window.adjCheck(${r.id})"><span class="material-icons">done</span>ตรวจสอบแล้ว</button><button type="button" class="adj-btn go" onclick="window.adjAssign(${r.id})"><span class="material-icons">send</span>มอบหมายงาน</button>`;
@@ -133,7 +146,7 @@
     } else if (canReview() && r.deleted && r.status !== 'checked' && r.status !== 'done') {
       acts = `<button type="button" class="adj-btn ok" onclick="window.adjCheck(${r.id})"><span class="material-icons">done</span>ตรวจสอบแล้ว</button>`;
     }
-    return `<div class="adj-item ${r.deleted ? 'del' : ''}" data-st="${esc(r.status)}">
+    return `<div class="adj-item ${r.deleted ? 'del' : ''} ${wrongOpen ? 'wrong' : ''}" data-st="${esc(r.status)}">
       <div class="c-time">${fmtTime(r.msg_time)}</div>
       <div class="c-web"><span class="adj-chip web">${esc(window.teamEmoji ? window.teamEmoji(r.web) : '')} ${esc(r.web || '-')}</span></div>
       <div class="c-ref"><div class="flex items-center gap-1 min-w-0">${ref}<button type="button" class="adj-copy" title="คัดลอกเลข" onclick="window.adjCopy(${r.id})"><span class="material-icons">content_copy</span></button></div>${sub.length ? `<div class="adj-sub2">${sub.join(' · ')}</div>` : ''}</div>
