@@ -33,7 +33,6 @@
   let _tab = 'list';
   let _sub = null;
   let _reloadTimer = null;
-  let _users = null;
 
   const fmtTime = t => {
     if (!t) return '';
@@ -281,6 +280,7 @@
   async function dutyFor(web) {
     const names = new Map;
     const w = String(web || '').toLowerCase();
+    if (!w) return [];
     for (const s of activeShifts()) {
       const { data } = await appDB.from('settings').select('key, value').like('key', `duty_roster_%_${s.date}_${s.id}`);
       (data || []).forEach((row => {
@@ -299,10 +299,8 @@
     return [ ...names.values() ];
   }
   async function usersWithDiscord() {
-    if (_users) return _users;
     const { data } = await appDB.from('users').select('username, discord_id, allowed_shift, department').not('discord_id', 'is', null).order('username');
-    _users = (data || []).filter((u => String(u.discord_id || '').trim()));
-    return _users;
+    return (data || []).filter((u => String(u.discord_id || '').trim()));
   }
   // ตัวเลือกคนในหน้าต่างมอบหมายงาน: กดเลือก · ค้นหาชื่อ · Enter = เลือกคนแรกที่เจอ
   window._adjPick = function(el) {
@@ -338,6 +336,7 @@
     if (!r) return;
     let duty = [], users = [];
     try { [ duty, users ] = await Promise.all([ dutyFor(r.web), usersWithDiscord() ]); } catch (e) {}
+    const hasDiscord = new Set(users.map((u => String(u.username).toLowerCase())));
     if (_depts.length) {                               // เลือกแผนกที่รับงานไว้ → แสดงเฉพาะคนในแผนกนั้น
       const ok = new Set(_depts.map((d => d.toLowerCase())));
       users = users.filter((u => ok.has(String(u.department || '').trim().toLowerCase())));
@@ -346,7 +345,7 @@
     const dutyOpts = duty.map((d => byName.get(d.name.toLowerCase()))).filter(Boolean);
     const dutyIds = new Set(dutyOpts.map((u => String(u.discord_id))));
     const others = users.filter((u => !dutyIds.has(String(u.discord_id))));
-    const cur = String(r.assign_to || '');
+    const cur = users.some((u => String(u.discord_id) === String(r.assign_to || ''))) ? String(r.assign_to) : '';   // คนเดิมไม่อยู่ในรายชื่อ → เริ่มที่อัตโนมัติ
     const initials = n => esc(String(n || '?').trim().slice(0, 2).toUpperCase());
     const row = (u, duty) => `<button type="button" class="adjp-row ${cur === String(u.discord_id) ? 'on' : ''}" data-id="${esc(u.discord_id)}" data-name="${esc(String(u.username).toLowerCase())}" onclick="window._adjPick(this)">
         <span class="adjp-av ${duty ? 'duty' : ''}">${initials(u.username)}</span>
@@ -398,7 +397,7 @@
           <div class="adjp-empty" id="adjPickEmpty">ไม่พบชื่อนี้</div>
         </div>
         <div class="adjp-note">ไม่มีคนว่าง → ขึ้น "⏳ รอคนว่าง" แล้วบอทส่งให้เองเมื่อมีคนว่าง · เลือกคนเอง: ส่งเข้าห้องที่เขาอยู่ (ต้องอยู่ห้องทำงานและไม่ได้พัก)
-          ${duty.length && !dutyOpts.length ? '<br><b>มีชื่อในตารางหน้าที่ แต่ยังไม่ได้ใส่ Discord ID</b>' : ''}
+          ${duty.length && !dutyOpts.length ? (duty.some((d => hasDiscord.has(d.name.toLowerCase()))) ? '<br><b>คนที่เข้าเวรเว็บนี้ไม่ได้อยู่ในแผนกที่รับงานปรับยอด</b> (ตั้งค่า → แผนกที่รับงานปรับยอด)' : '<br><b>มีชื่อในตารางหน้าที่ แต่ยังไม่ได้ใส่ Discord ID</b>') : ''}
           ${!duty.length ? `<br><b>ตอนนี้ไม่มีใครถูกจัดหน้าที่เว็บ ${esc(r.web || '')}</b> — โหมดอัตโนมัติจะรอจนกว่าจะมีคน` : ''}</div>
       </div>`,
       showCancelButton: true,
