@@ -1166,7 +1166,7 @@
 
     // ---- draft bar
     const gl = $('rosterGenLabel');
-    if (gl) gl.textContent = 'จัดหน้าที่หลัก';
+    if (gl) gl.textContent = window.deptIsTrainer(S.dept) ? 'จัดหน้าที่' : 'จัดหน้าที่หลัก';
 
     // ---- ตาราง
     const wrap = $('rosterTableWrap');

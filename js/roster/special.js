@@ -225,14 +225,15 @@
     })).join('');
     const sum = tasks.length ? `${tasks.length} งาน · <b class="ok">ครบ ${full}</b>${miss ? ` · <b class="miss">ยังขาด ${miss}</b>` : ''}` : 'ยังไม่มีงาน';
     const auto = tab().specialAuto !== false;
+    const one = window.deptIsTrainer(S().dept);
     const R = rules();
     const ruleTxt = auto ? [ gapDays() > 0 ? `เว้นซ้ำ ${gapDays()} วัน` : 'ไม่เลี่ยงซ้ำ', R.multiMain ? 'หลักหลายงานได้' : '', R.keep ? '' : 'สุ่ม = ล้างแล้วสุ่มใหม่' ].filter(Boolean).join(' · ') : '';
     box.innerHTML = `
       <div class="rsp-head">
         <span class="rsp-ic"><span class="material-icons">star</span></span>
-        <div><div class="ttl">หน้าที่ประจำ / พิเศษ</div><div class="sub">${sum}${ruleTxt && isAdmin ? ' · ' + ruleTxt : ''}${auto && isAdmin ? ' · สุ่มอัตโนมัติเมื่อกดจัดหน้าที่หลัก' : ''}</div></div>
+        <div><div class="ttl">หน้าที่ประจำ / พิเศษ</div><div class="sub">${sum}${ruleTxt && isAdmin ? ' · ' + ruleTxt : ''}${auto && isAdmin ? ` · สุ่มอัตโนมัติเมื่อกด${one ? 'จัดหน้าที่' : 'จัดหน้าที่หลัก'}` : ''}</div></div>
         <span class="sp"></span>
-        ${isAdmin ? `${auto ? `<button type="button" class="rs-btn sm" onclick="rsImpRandom()" title="${R.keep ? 'เติมคนให้ครบทุกงาน (ไม่ลบคนที่ใส่ไว้แล้ว)' : 'ล้างแล้วสุ่มใหม่ทั้งชุด (คน 🔒 ยังอยู่)'}"><span class="material-icons">casino</span>สุ่มลงงาน</button>` : ''}${Object.keys(I.assign).length ? `<button type="button" class="rs-btn sm" onclick="rsImpClearAll()" title="เอาคนออกจากทุกงาน (คน 🔒 ยังอยู่)"><span class="material-icons">backspace</span>ล้างทั้งหมด</button>` : ''}<button type="button" class="rs-btn sm primary" onclick="rsImpAdd()"><span class="material-icons">add</span>เพิ่มงาน</button>` : ''}
+        ${isAdmin ? `${auto && !one ? `<button type="button" class="rs-btn sm" onclick="rsImpRandom()" title="${R.keep ? 'เติมคนให้ครบทุกงาน (ไม่ลบคนที่ใส่ไว้แล้ว)' : 'ล้างแล้วสุ่มใหม่ทั้งชุด (คน 🔒 ยังอยู่)'}"><span class="material-icons">casino</span>สุ่มลงงาน</button>` : ''}${Object.keys(I.assign).length ? `<button type="button" class="rs-btn sm" onclick="rsImpClearAll()" title="เอาคนออกจากทุกงาน (คน 🔒 ยังอยู่)"><span class="material-icons">backspace</span>ล้างทั้งหมด</button>` : ''}<button type="button" class="rs-btn sm primary" onclick="rsImpAdd()"><span class="material-icons">add</span>เพิ่มงาน</button>` : ''}
       </div>
       ${tasks.length ? `<div class="rsp-grid">${cards}</div>` : `<div class="rsp-empty">ยังไม่มีงานประจำของแผนกนี้ในกะนี้${isAdmin ? ' — กด "เพิ่มงาน" แล้วค่อย "สุ่มลงงาน" หรือเลือกคนเอง' : ''}</div>`}`;
   };
