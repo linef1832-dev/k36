@@ -3020,9 +3020,9 @@
     const now = supsOfUser(ro, uid).filter((w => !mains.includes(w)));
     const T = teams();
     let pickedSet = now.slice();
-    const list = T.filter((t => !mains.includes(t))).map((t => {
+    const list = T.map((t => {
       const members = (ro[t] || []).filter((x => !isPh(x)));
-      return teamCard(t, { ok: canDo(uid, t), ago: daysAgo(uid, t), sec: now.includes(t), count: members.length, max: 0, names: members.map((x => x.username)) });
+      return teamCard(t, { ok: canDo(uid, t), ago: daysAgo(uid, t), main: mains.includes(t), sec: now.includes(t), count: members.length, max: 0, names: members.map((x => x.username)) });
     })).join('');
     const head = `<div style="font-size:15px;font-weight:900">หน้าที่รองของ ${esc(u.username)}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">หลัก ${esc(mains.length ? mains.join(' · ') : (primary || '-'))}${now.length ? ' · รองตอนนี้ ' + esc(now.join(' · ')) : ''}${multi ? ' · เลือกได้หลายเว็บ' : ''}</div>`;
     const r = await Swal.fire({
@@ -3664,15 +3664,16 @@
   // การ์ดเลือกเว็บ (ใช้ร่วมกันในกล่องย้าย/หน้าที่รอง/กลับมาทำงาน)
   function teamCard(t, o) {
     // o: {uid, cur:bool, sec:bool, ok:bool, ago, count, max, names:[]}
-    const dis = !o.ok;
+    const dis = !o.ok && !o.main;
     const full = o.max > 0 && o.count >= o.max;
     let sub = '';
-    if (dis) sub = '<span class="x">ไม่มีสิทธิ์</span>';
+    if (o.main) sub = '';
+    else if (dis) sub = '<span class="x">ไม่มีสิทธิ์</span>';
     else if (o.ago !== Infinity && o.ago <= gapFor(t)) sub = `<span class="x">เพิ่งทำ ${agoText(o.ago)}</span>`;
     else if (o.max > 0) sub = full ? `<span class="f">${o.count}/${o.max} เต็ม</span>` : `<span class="g">${o.count}/${o.max} ว่าง ${o.max - o.count}</span>`;
     const who = o.names && o.names.length ? `<div class="who">${o.names.map(esc).join(' · ')}</div>` : '';
-    const tag = o.cur ? '<span class="tag">อยู่ตรงนี้</span>' : (o.sec ? '<span class="tag sec">รองตอนนี้</span>' : '');
-    return `<button type="button" data-t="${esc(t)}" class="rs-pick rs-card${dis ? ' dis' : ''}${o.cur ? ' cur' : ''}${full && !dis ? ' full' : ''}" ${dis ? 'disabled' : ''}><div class="top"><b>${esc(t)}</b>${tag}</div><div class="sub">${sub}</div>${who}</button>`;
+    const tag = o.main ? '<span class="tag main">หลักตอนนี้</span>' : o.cur ? '<span class="tag">อยู่ตรงนี้</span>' : (o.sec ? '<span class="tag sec">รองตอนนี้</span>' : '');
+    return `<button type="button" data-t="${esc(t)}" class="rs-pick rs-card${dis ? ' dis' : ''}${o.main ? ' main' : ''}${o.cur ? ' cur' : ''}${full && !dis ? ' full' : ''}" ${dis || o.main ? 'disabled' : ''}><div class="top"><b>${esc(t)}</b>${tag}</div><div class="sub">${sub}</div>${who}</button>`;
   }
   // ข้อความสถานะการบันทึกในแถบหัวตาราง — นิ่ง ๆ ไม่เด้งใส่หน้า
   function setSaveMark(state) {
