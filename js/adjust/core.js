@@ -43,6 +43,10 @@
     return (day === today ? '' : `${pad(d.getDate())}/${pad(d.getMonth() + 1)} `) + `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
   const stOf = r => r.status === 'assign' ? 'waiting' : r.status;
+  let _loadSeq = 0;
+  let _warn = [];
+  // ลิงก์ที่กดได้ต้องเป็นของ Telegram เท่านั้น (ตารางนี้เขียนได้จากข้างนอก)
+  const cleanLinks = r => { [ 'msg_link', 'done_link', 'wrong_link' ].forEach((k => { if (r[k] && !/^https:\/\/t\.me\//i.test(String(r[k]))) r[k] = null; })); return r; };
   const refMissing = r => r.edited && r.text != null && !String(r.text).includes(r.ref);
 
   // ---------------------------------------------------------------- โหลดข้อมูล
@@ -51,13 +55,20 @@
     const start = new Date(dv + 'T00:00:00'), end = new Date(dv + 'T00:00:00');
     end.setDate(end.getDate() + 1);
     const out = new Map;
+    const seq = ++_loadSeq;
+    const warn = [];
     const day = await appDB.from('adjust_refs').select('*').gte('msg_time', start.toISOString()).lt('msg_time', end.toISOString()).order('msg_time', { ascending: false }).limit(1000);
+    if (seq !== _loadSeq) return;                       // มีการโหลดรอบใหม่กว่าแล้ว → ทิ้งคำตอบรอบนี้
     if (day.error) throw day.error;
-    (day.data || []).forEach((r => out.set(r.id, r)));
+    (day.data || []).forEach((r => out.set(r.id, cleanLinks(r))));
+    if ((day.data || []).length >= 1000) warn.push('วันนี้มีเกิน 1,000 รายการ — แสดงเฉพาะ 1,000 รายการล่าสุด');
     if (!$('adjOpenAll') || $('adjOpenAll').checked) {
       const open = await appDB.from('adjust_refs').select('*').in('status', OPEN).eq('deleted', false).order('msg_time', { ascending: false }).limit(1000);
-      if (!open.error) (open.data || []).forEach((r => out.set(r.id, r)));
+      if (seq !== _loadSeq) return;
+      if (open.error) warn.push('โหลดงานค้างจากวันก่อนไม่ได้ — รายการอาจไม่ครบ ลองเปลี่ยนวันที่หรือรีเฟรชอีกครั้ง');
+      else (open.data || []).forEach((r => out.set(r.id, cleanLinks(r))));
     }
+    _warn = warn;
     _rows = [ ...out.values() ].sort(((a, b) => String(b.msg_time || '').localeCompare(String(a.msg_time || ''))));
   }
   async function loadConfig() {
@@ -105,7 +116,7 @@
   }
   // ลำดับในตาราง: ต้องจัดการก่อน → กำลังดำเนินการ → จบแล้ว (ในกลุ่มเดียวกัน ใหม่ก่อน)
   const NEEDS = r => !r.deleted && (r.status === 'pending' || r.status === 'assign' || r.status === 'waiting');
-  const RANK = r => NEEDS(r) ? 0 : (!r.deleted && r.status === 'assigned') ? 1 : 2;
+  const RANK = r => NEEDS(r) || (isWrong(r) && !r.deleted && r.status !== 'done') ? 0 : (!r.deleted && r.status === 'assigned') ? 1 : 2;
   function card(r) {
     const st = ST[r.status] || ST.pending;
     const ref = r.msg_link
@@ -180,16 +191,18 @@
       .map(((r, i) => [ r, i ])).sort(((a, b) => RANK(a[0]) - RANK(b[0]) || a[1] - b[1])).map((x => x[0]));
     const box = $('adjList');
     if (!box) return;
-    if (!shown.length) { box.innerHTML = `<div class="adj-empty">${_rows.length ? 'ไม่มีรายการในตัวกรองนี้' : 'ยังไม่มีเลขในวันนี้'}</div>`; return; }
+    const warnHtml = _warn.map((w => `<div style="margin:0 0 8px;padding:7px 10px;border-radius:8px;border:1px solid rgba(245,158,11,.35);background:rgba(245,158,11,.07);color:var(--k-amber-tx);font-size:12px;font-weight:700">⚠️ ${esc(w)}</div>`)).join('');
+    if (!shown.length) { box.innerHTML = `${warnHtml}<div class="adj-empty">${_rows.length ? 'ไม่มีรายการในตัวกรองนี้' : 'ยังไม่มีเลขในวันนี้'}</div>`; return; }
     const SEC = [ '🔔 ต้องจัดการ', '📌 กำลังดำเนินการ', '✔️ จบแล้ว' ];
     const ranks = new Set(shown.map(RANK));
-    box.classList.toggle('noact', !canReview() || !shown.some((r => card(r).includes('adj-btn'))));   // ไม่มีปุ่มสักแถว → ไม่ต้องเว้นคอลัมน์ปุ่ม
-    let html = HEAD, last = -1;
-    shown.forEach((r => {
+    const cards = shown.map(card);
+    box.classList.toggle('noact', !canReview() || !cards.some((c => c.includes('adj-btn'))));   // ไม่มีปุ่มสักแถว → ไม่ต้องเว้นคอลัมน์ปุ่ม
+    let html = warnHtml + HEAD, last = -1;
+    shown.forEach(((r, i) => {
       const k = RANK(r);
       if (ranks.size > 1 && k !== last) html += `<div class="adj-sec r${k}">${SEC[k]} <span>${shown.filter((x => RANK(x) === k)).length}</span></div>`;
       last = k;
-      html += card(r);
+      html += cards[i];
     }));
     box.innerHTML = html;
   };
@@ -219,17 +232,25 @@
     const n = payload && payload.new;
     if (n && n.id != null) {
       const r = _rows.find((x => x.id === n.id));
-      if (r) { Object.assign(r, n); window.adjRender(); }
+      if (r) { Object.assign(r, cleanLinks(n)); window.adjRender(); }
     }
     scheduleReload();
   };
 
   const rowById = id => _rows.find((r => r.id === id));
   async function patch(id, data, okMsg) {
-    const { error } = await appDB.from('adjust_refs').update(data).eq('id', id);
-    if (error) { Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error'); return false; }
-    if (okMsg) Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: okMsg, showConfirmButton: false, timer: 1600 });
     const r = rowById(id);
+    // เขียนเฉพาะเมื่อสถานะยังเป็นแบบที่เห็นบนจอ (กันทับสถานะที่บอท/คนอื่นเพิ่งเปลี่ยน) · assign กับ waiting บอทสลับเองได้ ถือเป็นกลุ่มเดียวกัน
+    let q = appDB.from('adjust_refs').update(data).eq('id', id);
+    if (r) q = q.in('status', OPEN.includes(r.status) && r.status !== 'pending' ? [ 'assign', 'waiting' ] : [ r.status ]);
+    const { data: done, error } = await q.select('id');
+    if (error) { Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error'); return false; }
+    if (!(done || []).length) {
+      Swal.fire('รายการนี้เพิ่งถูกเปลี่ยน', 'สถานะของเลขนี้เปลี่ยนไปแล้ว (บอทหรือคนอื่นเพิ่งทำ) — โหลดข้อมูลล่าสุดให้แล้ว กรุณาตรวจอีกครั้ง', 'info');
+      window.adjReload();
+      return false;
+    }
+    if (okMsg) Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: okMsg, showConfirmButton: false, timer: 1600 });
     if (r) Object.assign(r, data);
     window.adjRender();
     return true;
