@@ -67,6 +67,7 @@
       appDB.from('settings').select('key, value').in('key', [ 'adjust_prefixes', 'adjust_depts', 'departments' ])
     ]);
     if (g.error) throw g.error;
+    if (p.error) throw p.error;
     _groups = g.data || [];
     const conf = {};
     ((p && p.data) || []).forEach((r => { conf[r.key] = r.value; }));
@@ -544,12 +545,18 @@
   window.adjToggleDept = async function(id) {
     if (!canSettings()) return;
     const k = String(id || '').toLowerCase();
-    const next = _depts.some((d => d.toLowerCase() === k)) ? _depts.filter((d => d.toLowerCase() !== k)) : [ ..._depts, String(id) ];
+    const has = () => _depts.some((d => d.toLowerCase() === k));
+    const turnOn = !has();
+    if (!await freshConfig()) return;
+    const next = turnOn ? (has() ? _depts : [ ..._depts, String(id) ]) : _depts.filter((d => d.toLowerCase() !== k));
     const { error } = await appDB.from('settings').upsert({ key: 'adjust_depts', value: JSON.stringify(next) });
     if (error) return Swal.fire('บันทึกไม่สำเร็จ', esc(error.message), 'error');
     _depts = next;
     renderSettings();
   };
+  async function freshConfig() {
+    try { await loadConfig(); return true; } catch (e) { Swal.fire('บันทึกไม่สำเร็จ', esc(e.message || e), 'error'); return false; }
+  }
   async function savePrefixes(list) {
     const { error } = await appDB.from('settings').upsert({ key: 'adjust_prefixes', value: JSON.stringify(list) });
     if (error) { Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error'); return false; }
@@ -557,20 +564,22 @@
     renderSettings();
     return true;
   }
-  window.adjAddPrefix = function() {
+  window.adjAddPrefix = async function() {
     if (!canSettings()) return;
     const el = $('adjNewPrefix');
     const v = String((el && el.value) || '').trim();
     if (!v) return;
     if (/\s/.test(v)) return Swal.fire('ใช้ไม่ได้', 'ตัวขึ้นต้นห้ามมีเว้นวรรค', 'warning');
-    if (_prefixes.includes(v)) return Swal.fire('มีแล้ว', `"${v}" อยู่ในรายการแล้ว`, 'info');
-    savePrefixes([ ..._prefixes, v ]).then((ok => { if (ok && el) el.value = ''; }));
+    if (!await freshConfig()) return;
+    if (_prefixes.includes(v)) { renderSettings(); return Swal.fire('มีแล้ว', `"${esc(v)}" อยู่ในรายการแล้ว`, 'info'); }
+    if (await savePrefixes([ ..._prefixes, v ]) && el) el.value = '';
   };
   window.adjDelPrefix = async function(i) {
     if (!canSettings()) return;
     const p = _prefixes[i];
+    if (p == null) return;
     const c = await Swal.fire({ title: `ลบตัวขึ้นต้น "${esc(p)}"?`, text: 'บอทจะเลิกเก็บเลขที่ขึ้นต้นแบบนี้ (เลขที่เก็บไว้แล้วยังอยู่)', icon: 'warning', showCancelButton: true, confirmButtonText: 'ลบ', cancelButtonText: 'ยกเลิก' });
-    if (c.isConfirmed) savePrefixes(_prefixes.filter(((_, j) => j !== i)));
+    if (c.isConfirmed && await freshConfig()) savePrefixes(_prefixes.filter((x => x !== p)));
   };
   window.adjAddGroup = async function(web, kind) {
     if (!canSettings()) return;
