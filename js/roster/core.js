@@ -3673,7 +3673,7 @@
     else if (o.max > 0) sub = full ? `<span class="f">${o.count}/${o.max} เต็ม</span>` : `<span class="g">${o.count}/${o.max} ว่าง ${o.max - o.count}</span>`;
     const who = o.names && o.names.length ? `<div class="who">${o.names.map(esc).join(' · ')}</div>` : '';
     const tag = o.main ? '<span class="tag main">หลักตอนนี้</span>' : o.cur ? '<span class="tag">อยู่ตรงนี้</span>' : (o.sec ? '<span class="tag sec">รองตอนนี้</span>' : '');
-    return `<button type="button" data-t="${esc(t)}" class="rs-pick rs-card${dis ? ' dis' : ''}${o.main ? ' main' : ''}${o.cur ? ' cur' : ''}${full && !dis ? ' full' : ''}" ${dis || o.main ? 'disabled' : ''}><div class="top"><b>${esc(t)}</b>${tag}</div><div class="sub">${sub}</div>${who}</button>`;
+    return `<button type="button" data-t="${esc(t)}" class="rs-pick rs-card${dis ? ' dis' : ''}${o.main ? ' main' : ''}${o.cur ? ' cur' : ''}${o.sec && !o.main && !o.cur ? ' sec' : ''}${full && !dis ? ' full' : ''}" ${dis || o.main ? 'disabled' : ''}><div class="top"><b>${esc(t)}</b>${tag}</div><div class="sub">${sub}</div>${who}</button>`;
   }
   // ข้อความสถานะการบันทึกในแถบหัวตาราง — นิ่ง ๆ ไม่เด้งใส่หน้า
   function setSaveMark(state) {
