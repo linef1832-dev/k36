@@ -3027,7 +3027,7 @@
     const head = `<div style="font-size:15px;font-weight:900">หน้าที่รองของ ${esc(u.username)}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">หลัก ${esc(mains.length ? mains.join(' · ') : (primary || '-'))}${now.length ? ' · รองตอนนี้ ' + esc(now.join(' · ')) : ''}${multi ? ' · เลือกได้หลายเว็บ' : ''}</div>`;
     const r = await Swal.fire({
       title: head,
-      html: `<div class="${PICK_CSS}">${list}</div><button type="button" data-t="" class="rs-pick rs-wide soft">ลบหน้าที่รองทั้งหมด</button>`,
+      html: `<div class="${PICK_CSS} sec">${list}</div><button type="button" data-t="" class="rs-pick rs-wide soft">ลบหน้าที่รองทั้งหมด</button>`,
       background: '#0b1120', showConfirmButton: multi, confirmButtonText: 'บันทึก', confirmButtonColor: '#16a34a', showCancelButton: true, cancelButtonText: multi ? 'ยกเลิก' : 'ปิด', cancelButtonColor: '#475569',
       customClass: { popup: 'rounded-3xl border border-slate-700' },
       didOpen: (el) => {
