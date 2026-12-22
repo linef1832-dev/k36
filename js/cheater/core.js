@@ -322,6 +322,10 @@
     save: save
   };
 
+  document.addEventListener('keydown', (ev => {
+    if (ev.key === 'Escape' && _draft && !_busy && $('chModal') && !Swal.isVisible()) ACTIONS.close();
+  }));
+
   function bind(root) {
     if (_bound === root) return;
     _bound = root;
@@ -345,7 +349,6 @@
     root.addEventListener('keydown', (ev => {
       const el = ev.target;
       if (ev.key === 'Enter' && el.dataset.add && _draft) { ev.preventDefault(); if (el.value.trim()) addValues(el.dataset.add, el.value); }
-      if (ev.key === 'Escape' && _draft && !_busy) ACTIONS.close();
       if ((ev.key === 'Enter' || ev.key === ' ') && el.matches('.ch-it') && !_busy) { ev.preventDefault(); ACTIONS.view(el); }
     }));
     root.addEventListener('paste', (ev => {
