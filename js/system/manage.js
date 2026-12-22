@@ -874,35 +874,13 @@ window.renderUserTableDirectly = function() {
     startIndex = (userCurrentPage - 1) * parseInt(userRowsPerPage);
     paginatedUsers = filteredUsers.slice(startIndex, startIndex + parseInt(userRowsPerPage));
   }
-  const deptDefs = window.getDepts();
   let html = '';
   // แผงแก้ไขขวา: คนที่เลือกไม่อยู่ในหน้านี้ → เลือกคนแรกของหน้าแทน
   if (!paginatedUsers.some((u => String(u.id) === String(window._udSelId)))) window._udSelId = paginatedUsers.length ? String(paginatedUsers[0].id) : null;
-  window._udCtl = {};
   paginatedUsers.forEach(((u, index) => {
     const displayIndex = startIndex + index + 1;
     const currentDep = window.normDept(u.department);
-    let depColor = currentDep === 'NEW' ? 'text-emerald-400' : window.deptTextClass(currentDep);
-    let depBadge = `<select onchange="updateUserDepartment(${u.id}, this.value)" class="bg-slate-900 ${depColor} text-[10px] p-1.5 rounded-md border border-slate-700 font-bold outline-none cursor-pointer hover:bg-slate-950 shadow-inner text-center w-[60px]">`;
-    if (currentDep === 'NEW') {
-      depBadge += `<option value="NEW" selected class="text-white">NEW</option>`;
-    }
-    deptDefs.forEach((dd => {
-      depBadge += `<option value="${dd.id}" ${currentDep === dd.id ? 'selected' : ''} class="text-white">${dd.label}</option>`;
-    }));
-    if (!window.isDeptId(currentDep) && currentDep !== 'NEW') depBadge += `<option value="${currentDep}" selected class="text-white">${currentDep} (ไม่ใช้แล้ว)</option>`;
-    depBadge += `</select>`;
-    const teamBadge = `<button class="bg-indigo-900/50 text-indigo-300 text-xs px-2.5 py-1 rounded-md font-bold hover:bg-indigo-800 transition border border-indigo-700/50 shadow-inner" onclick="updateUserTeam('${u.id}', '${window.escapeJsAttr(u.team || '')}')">${window.escapeHtml(u.team || '-')}</button>`;
     let shiftColor = window.isShiftId(u.allowed_shift) ? window.shiftTextClass(u.allowed_shift).replace('-500', '-400') : 'text-gray-400';
-    let shiftSelect = `<select onchange="updateUserShift(this, ${u.id}, this.value)" class="bg-slate-900 ${shiftColor} text-xs p-1.5 rounded-md border border-slate-700 font-bold outline-none cursor-pointer hover:bg-slate-950 shadow-inner text-center">`;
-    [ 'all', ...window.getShiftIds('users') ].forEach((opt => {
-      shiftSelect += `<option value="${opt}" ${u.allowed_shift === opt ? 'selected' : ''} class="text-white">${opt === 'all' ? 'all' : window.escapeHtml(window.shiftLabel(opt))}</option>`;
-    }));
-    if (u.allowed_shift && u.allowed_shift !== 'all' && !window.getShiftIds('users').includes(u.allowed_shift)) shiftSelect += `<option value="${window.escapeHtml(u.allowed_shift)}" selected class="text-white">${window.escapeHtml(window.shiftLabel(u.allowed_shift))} (ไม่ใช้แล้ว)</option>`;
-    shiftSelect += `</select>`;
-    const checkType = u.check_type || 'team';
-    const typeBadge = `<button class="${checkType === 'shift' ? 'bg-fuchsia-900/40 text-fuchsia-400 border-fuchsia-800/50' : 'bg-emerald-900/40 text-emerald-400 border-emerald-800/50'} text-[10px] px-2 py-1 rounded-md font-bold hover:opacity-80 border shadow-inner transition" onclick="updateCheckType(this, ${u.id}, '${checkType}')">${checkType === 'shift' ? 'เน้นกะ' : 'เน้นทีม'}</button>`;
-    const pinDisplay = u.has_pin ? `<div class="flex items-center justify-center gap-1 group"><span class="font-mono text-amber-400 font-bold bg-amber-900/20 px-2 py-1 rounded-md border border-amber-700/50 tracking-widest text-xs" title="ตั้ง PIN แล้ว">••••••</span><button onclick="resetUserPin(${u.id}, '${window.escapeJsAttr(u.username)}')" class="text-slate-500 hover:text-red-400 p-1 bg-slate-800 rounded-md transition opacity-0 group-hover:opacity-100" title="ล้างรหัสผ่านให้ตั้งใหม่"><span class="material-icons text-[14px]">lock_reset</span></button></div>` : `<div class="flex items-center justify-center gap-1 group"><span class="text-slate-500 text-[10px] italic bg-slate-800 px-2 py-1 rounded-md">ยังไม่ตั้ง</span><button onclick="resetUserPin(${u.id}, '${window.escapeJsAttr(u.username)}')" class="text-slate-500 hover:text-green-400 p-1 bg-slate-800 rounded-md transition opacity-0 group-hover:opacity-100" title="รีเซ็ต"><span class="material-icons text-[14px]">refresh</span></button></div>`;
     const avatarColors = [ {
       bg: '#1e3a5f',
       color: '#60a5fa'
@@ -948,7 +926,6 @@ window.renderUserTableDirectly = function() {
                     </div>
                 </td>
             </tr>`;
-    window._udCtl[String(u.id)] = { depBadge: depBadge, teamBadge: teamBadge, shiftSelect: shiftSelect, typeBadge: typeBadge };
   }));
   if (paginatedUsers.length === 0) {
     html = `<tr><td colspan="3" class="text-center p-10 text-gray-400">ไม่พบรายชื่อพนักงานตามเงื่อนไขที่ค้นหา</td></tr>`;
@@ -1083,7 +1060,6 @@ window.renderUserDetail = function() {
   const teamBtn = `<button type="button" class="ud-in" style="text-align:left;display:flex;align-items:center;justify-content:space-between" onclick="updateUserTeam('${ea(String(u.id))}', '${ea(u.team || '')}')"><span>${esc(u.team || '- ไม่สังกัดทีม -')}</span><span class="material-icons" style="font-size:16px;opacity:.6">edit</span></button>`;
   const ct = u.check_type || 'team';
   const seg = `<div class="ud-seg"><button type="button" class="${ct === 'team' ? 'on' : ''}" ${ct === 'team' ? 'disabled' : `onclick="Promise.resolve(updateCheckType(this, ${u.id}, '${ct}')).then(()=>window.renderUserTableDirectly())"`}>เน้นทีม</button><button type="button" class="${ct === 'shift' ? 'on' : ''}" ${ct === 'shift' ? 'disabled' : `onclick="Promise.resolve(updateCheckType(this, ${u.id}, '${ct}')).then(()=>window.renderUserTableDirectly())"`}>เน้นกะ</button></div>`;
-  const ro = (v, c) => v ? `<div class="ud-ro" title="${esc(v)}">${esc(v)}<span class="material-icons" style="font-size:14px;margin-left:auto;cursor:pointer;opacity:.7;color:${c}" title="ก็อป" onclick="navigator.clipboard&&navigator.clipboard.writeText('${ea(String(v))}');Swal.fire({toast:true,position:'top-end',icon:'success',title:'ก็อปแล้ว',showConfirmButton:false,timer:1200})">content_copy</span></div>` : `<div class="ud-ro" style="font-family:inherit;font-style:italic;color:var(--k-mute3)">ยังไม่มี</div>`;
   const shLbl = u.allowed_shift === 'all' || !u.allowed_shift ? 'ทุกกะ' : window.shiftLabel(u.allowed_shift);
   const tagSrc = document.getElementById('editTag');
   const tagList = tagSrc ? Array.from(tagSrc.options).map((o => [ o.value, o.textContent ])) : [ [ '', '— ไม่ระบุ —' ], [ 'ONLINE', 'ONLINE' ], [ 'TEMP', 'TEMP' ], [ 'ONSITE', 'ONSITE' ] ];
@@ -1130,8 +1106,6 @@ window.renderPaginationControls = function(totalUsers, totalPages) {
     paginationBox = document.getElementById('userPaginationControls');
   }
   if (totalUsers === 0) totalPages = 1;
-  let startCount = userRowsPerPage === 'all' ? 1 : (userCurrentPage - 1) * parseInt(userRowsPerPage) + 1;
-  let endCount = userRowsPerPage === 'all' ? totalUsers : Math.min(userCurrentPage * parseInt(userRowsPerPage), totalUsers);
   paginationBox.innerHTML = `\n        <div class="flex items-center gap-3">\n            <span class="font-bold">แสดง:</span>\n           <select onchange="userRowsPerPage = this.value; userCurrentPage = 1; window.renderUserTableDirectly();" class="bg-slate-800 border border-slate-600 text-white rounded p-1 outline-none font-bold">\n                <option value="5" ${userRowsPerPage == 5 ? 'selected' : ''}>5</option>\n                <option value="10" ${userRowsPerPage == 10 ? 'selected' : ''}>10</option>\n                <option value="50" ${userRowsPerPage == 50 ? 'selected' : ''}>50</option>\n                <option value="100" ${userRowsPerPage == 100 ? 'selected' : ''}>100</option>\n                <option value="all" ${userRowsPerPage === 'all' ? 'selected' : ''}>ทั้งหมด</option>\n            </select>\n        </div>\n        <div class="flex items-center gap-2">\n            <button onclick="if(userCurrentPage > 1) { userCurrentPage--; window.renderUserTableDirectly(); }" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold transition disabled:opacity-30 disabled:cursor-not-allowed" ${userCurrentPage === 1 ? 'disabled' : ''}>◀ ก่อนหน้า</button>\n            <span class="text-white font-bold px-3">หน้า ${userCurrentPage} / ${totalPages}</span>\n            <button onclick="if(userCurrentPage < ${totalPages}) { userCurrentPage++; window.renderUserTableDirectly(); }" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold transition disabled:opacity-30 disabled:cursor-not-allowed" ${userCurrentPage >= totalPages ? 'disabled' : ''}>ถัดไป ▶</button>\n        </div>\n    `;
 };
 
