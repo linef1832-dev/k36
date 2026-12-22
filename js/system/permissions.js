@@ -295,6 +295,20 @@ const PERM_GROUPS = [ {
     isSub: true
   } ]
 }, {
+  id: 'page_cheater',
+  name: 'ข้อมูลคนโกง (IP / FP)',
+  icon: 'gpp_bad',
+  theme: 'red',
+  items: [ {
+    id: 'cheater',
+    name: 'เข้าหน้าข้อมูลคนโกง (ดูและค้นหา)',
+    isSub: false
+  }, {
+    id: 'cheater_edit',
+    name: 'เพิ่ม / แก้ไข / ลบ ข้อมูลคนโกง',
+    isSub: true
+  } ]
+}, {
   id: 'page_roster',
   name: 'จัดหน้าที่ / เวร',
   icon: 'view_agenda',
