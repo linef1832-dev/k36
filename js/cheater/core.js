@@ -93,6 +93,7 @@
     const list = filtered();
     $('chCount').textContent = _q ? `พบ ${list.length} จาก ${_rows.length} คน` : `${_rows.length} คน`;
     $('chAdd').classList.toggle('hidden', !canEdit());
+    $('cheaterPage').style.setProperty('--ch-act', canEdit() ? '146px' : '0px');
     if (!list.length) {
       box.innerHTML = `<div class="ch-empty"><span class="material-icons">${_q ? 'search_off' : 'verified_user'}</span>${_q ? 'ไม่พบข้อมูลที่ตรงกับคำค้น' : 'ยังไม่มีข้อมูลคนโกง'}</div>`;
       return;
