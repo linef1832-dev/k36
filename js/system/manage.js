@@ -821,6 +821,11 @@ window._udPicked = function() {
   const live = new Set((window.GLOBAL_USER_LIST || []).map((u => String(u.id))));
   return window._udChk = window._udChk.filter((id => live.has(id)));
 };
+window.udToggleOnly = function() {
+  window._udOnly = !window._udOnly && window._udPicked().length > 0;
+  userCurrentPage = 1;
+  window.renderUserTableDirectly();
+};
 window._udClearChecks = function() {
   window._udChk = [];
   document.querySelectorAll('.user-check').forEach((x => x.checked = false));
@@ -828,8 +833,11 @@ window._udClearChecks = function() {
 };
 window._udSyncChecks = function() {
   const n = window._udPicked().length;
+  if (!n && window._udOnly) { window._udOnly = false; window.renderUserTableDirectly(); return; }
   const lbl = document.getElementById('udPickCount');
-  if (lbl) lbl.textContent = n ? `ที่เลือก ${n} คน` : 'ที่เลือก';
+  if (lbl) lbl.textContent = !n ? 'ที่เลือก' : window._udOnly ? `กำลังดูที่ติ๊ก ${n} คน · กดดูทั้งหมด` : `ที่เลือก ${n} คน · กดดูเฉพาะที่ติ๊ก`;
+  const btn = document.getElementById('udPickBtn');
+  if (btn) { btn.disabled = !n; btn.classList.toggle('on', n > 0); btn.setAttribute('aria-pressed', window._udOnly ? 'true' : 'false'); }
   const c = Array.from(document.querySelectorAll('.user-check'));
   const all = document.getElementById('udPickAll');
   if (all) all.checked = c.length > 0 && c.every((x => x.checked));
@@ -843,7 +851,9 @@ window.renderUserTableDirectly = function() {
   const inputSearch = document.getElementById('searchUser') ? document.getElementById('searchUser').value.toLowerCase() : '';
   const shiftFilter = document.getElementById('filterUserShift') ? document.getElementById('filterUserShift').value : 'all';
   const deptFilter = document.getElementById('filterUserDept') ? document.getElementById('filterUserDept').value : 'all';
+  const only = window._udOnly ? window._udChk || [] : null;
   let filteredUsers = GLOBAL_USER_LIST.filter((u => {
+    if (only) return only.includes(String(u.id));
     const matchName = u.username.toLowerCase().includes(inputSearch);
     const matchShift = shiftFilter === 'all' || u.allowed_shift === shiftFilter;
     const matchDept = deptFilter === 'all' || window.normDept(u.department) === deptFilter;

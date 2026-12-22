@@ -483,7 +483,7 @@
                         <input type="text" id="searchUser" onkeyup="searchEmployee()" placeholder="ค้นหาชื่อพนักงาน" class="ap-in">
                     </div>
                     <div class="ap-bulk" title="ใช้กับคนที่ติกไว้ในตาราง">
-                        <span class="ap-bulk-l"><span class="material-icons" style="font-size:15px">checklist</span><span id="udPickCount">ที่เลือก</span></span>
+                        <button type="button" id="udPickBtn" class="ap-bulk-l" onclick="udToggleOnly()" disabled title="กดเพื่อดูเฉพาะคนที่ติ๊กไว้ / กดอีกครั้งเพื่อดูทั้งหมด"><span class="material-icons" style="font-size:15px">checklist</span><span id="udPickCount">ที่เลือก</span></button><style>#udPickBtn{background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 8px;font-family:inherit;cursor:default}#udPickBtn.on{cursor:pointer;color:var(--k-gold);border-color:var(--k-gold)}#udPickBtn.on:hover,#udPickBtn[aria-pressed="true"]{background:var(--k-gold);color:var(--k-gold-ink)}</style>
                         <select id="moveTargetShift" class="ap-in" data-shift-options="users" data-shift-blank="ย้ายกะไป…" data-shift-short="1"><option value="">ย้ายกะไป…</option></select>
                         <button onclick="moveSelectedUsers()" class="ap-btn sm">ย้ายกะ</button>
                         <span class="ap-sep"></span>
