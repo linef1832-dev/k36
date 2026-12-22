@@ -29,6 +29,8 @@
   const clone = r => Object.assign(blank(), r, { ips: [ ...r.ips || [] ], fps: [ ...r.fps || [] ], images: [ ...r.images || [] ] });
   const pathOf = url => { const i = String(url).indexOf(IMG_MARK); return i < 0 ? null : decodeURIComponent(String(url).slice(i + IMG_MARK.length)); };
 
+  const tokens = (kind, text) => [ ...new Set(String(text).split(/[\s,;]+/).filter(Boolean).map((raw => kind === 'ips' ? raw.toLowerCase() : raw))) ];
+
   function isIp(v) {
     const p = v.split('.');
     if (p.length === 4 && p.every((x => /^\d{1,3}$/.test(x) && Number(x) <= 255))) return true;
@@ -102,7 +104,7 @@
       const list = r[kind];
       if (!list.length) return '';
       const hit = _q ? list.find((v => v.toLowerCase().includes(_q))) : null;
-      return `<code class="ch-tag${hit ? ' hit' : ''}">${kind === 'fps' ? 'FP ' : ''}${esc(hit || list[0])}</code>${list.length > 1 ? `<span class="ch-tag more">+${list.length - 1} ${KIND[kind].label}</span>` : ''}`;
+      return `<code class="ch-tag${kind === 'ips' ? ' ip' : ''}${hit ? ' hit' : ''}">${kind === 'fps' ? 'FP ' : ''}${esc(hit || list[0])}</code>${list.length > 1 ? `<span class="ch-tag more">+${list.length - 1} ${KIND[kind].label}</span>` : ''}`;
     };
     const tools = canEdit() ? id => `<span class="ch-acts"><button type="button" class="ch-btn sm" data-act="edit" data-id="${id}"><span class="material-icons">edit</span>แก้ไข</button><button type="button" class="ch-btn sm danger" data-act="del" data-id="${id}"><span class="material-icons">delete_outline</span>ลบ</button></span>` : () => '';
     box.innerHTML = list.slice(0, LIST_CAP).map((r => `<div class="ch-it" role="button" tabindex="0" data-act="view" data-id="${r.id}" aria-label="ดูรายละเอียด ${esc(r.username)}"><b>${esc(r.username)}</b><span class="ch-c">${r.site ? `<span class="ch-site">${esc(r.site)}</span>` : ''}</span><span class="ch-tags">${tag('ips', r)}${tag('fps', r)}${r.images.length ? `<span class="ch-tag more"><span class="material-icons">photo</span>${r.images.length}</span>` : ''}</span><span class="ch-why">${esc(r.reason)}</span>${tools(r.id)}</div>`)).join('') + (list.length > LIST_CAP ? `<div class="ch-more">แสดง ${LIST_CAP} จาก ${list.length} คน พิมพ์ค้นหาเพื่อกรอง</div>` : '');
@@ -119,7 +121,7 @@
       const others = dupOf(kind, v);
       return `<span class="ch-chip${others.length ? ' dup' : ''}"><button type="button" class="ch-val" data-act="copy" data-kind="${kind}" data-i="${i}" title="กดเพื่อคัดลอก">${esc(v)}</button>${dupTag(others)}<button type="button" class="ch-x" data-act="rm" data-kind="${kind}" data-i="${i}" aria-label="ลบ ${esc(v)}"><span class="material-icons">close</span></button></span>`;
     })).join('');
-    return `<div class="ch-f"><label>${KIND[kind].label} <i>${list.length} ตัว</i></label><div class="ch-chips">${items}</div><input class="ch-in ch-addin" data-add="${kind}" placeholder="${KIND[kind].hint}" autocomplete="off" spellcheck="false"></div>`;
+    return `<div class="ch-f"><label>${KIND[kind].label} <i>${list.length} ตัว</i></label><div class="ch-chips">${items}</div><input class="ch-in ch-addin" data-add="${kind}" placeholder="${KIND[kind].hint}" autocomplete="off" spellcheck="false" aria-describedby="chMsg_${kind}"><p class="ch-msg" id="chMsg_${kind}" aria-live="polite"></p></div>`;
   }
 
   function editHtml() {
@@ -164,8 +166,22 @@
     _shown = _draft;
     $('chModal').classList.toggle('hidden', !_draft);
     box.innerHTML = !_draft ? '' : _mode === 'edit' ? editHtml() : viewHtml();
-    box.querySelectorAll('[data-add]').forEach((el => el.value = typed[el.dataset.add] || ''));
+    box.querySelectorAll('[data-add]').forEach((el => { el.value = typed[el.dataset.add] || ''; markDup(el); }));
     syncBar();
+  }
+
+  function markDup(input) {
+    const kind = input.dataset.add;
+    const typed = new Set(tokens(kind, input.value).map((v => keyOf(kind, v))));
+    const hits = [];
+    document.querySelectorAll(`#chDetail [data-act="rm"][data-kind="${kind}"]`).forEach((btn => {
+      const v = _draft[kind][Number(btn.dataset.i)];
+      const on = typed.has(keyOf(kind, v));
+      btn.parentElement.classList.toggle('flash', on);
+      if (on) hits.push(v);
+    }));
+    input.classList.toggle('bad', hits.length > 0);
+    $('chMsg_' + kind).textContent = hits.length ? `ใส่ไปแล้วในยูสนี้ เพิ่มซ้ำไม่ได้: ${hits.join(', ')}` : '';
   }
 
   function syncBar() {
@@ -198,19 +214,21 @@
     const list = _draft[kind];
     const have = new Set(list.map((v => keyOf(kind, v))));
     const bad = [], dup = [], over = [];
-    [ ...new Set(String(text).split(/[\s,;]+/).filter(Boolean).map((raw => kind === 'ips' ? raw.toLowerCase() : raw))) ].forEach((v => {
+    tokens(kind, text).forEach((v => {
       if (kind === 'ips' && !isIp(v)) bad.push(v);
       else if (have.has(keyOf(kind, v))) dup.push(v);
       else if (list.length >= MAX_ITEMS) over.push(v);
       else list.push(v);
     }));
     const few = arr => arr.slice(0, 3).join(', ') + (arr.length > 3 ? ` และอีก ${arr.length - 3}` : '');
-    const notes = [ dup.length && `มีในยูสนี้อยู่แล้ว เพิ่มซ้ำไม่ได้: ${few(dup)}`, bad.length && `ไม่ใช่ IP: ${few(bad)}`, over.length && `เกิน ${MAX_ITEMS} ตัว ไม่ได้เพิ่ม: ${few(over)}` ].filter(Boolean);
+    const notes = [ bad.length && `ไม่ใช่ IP: ${few(bad)}`, over.length && `เกิน ${MAX_ITEMS} ตัว ไม่ได้เพิ่ม: ${few(over)}` ].filter(Boolean);
     if (notes.length) toast('warning', notes.join(' · '));
     renderDetail();
-    dup.forEach((v => { const chip = document.querySelector(`#chDetail [data-act="rm"][data-kind="${kind}"][data-i="${list.findIndex((x => keyOf(kind, x) === keyOf(kind, v)))}"]`); if (chip) chip.parentElement.classList.add('flash'); }));
     const again = document.querySelector(`#chDetail [data-add="${kind}"]`);
-    if (again) { again.value = bad.join(' '); again.focus(); }
+    again.value = [ ...dup, ...bad ].join(' ');
+    markDup(again);
+    again.focus();
+    again.select();
     syncBar();
     return bad.length + over.length;
   }
@@ -318,6 +336,7 @@
       const el = ev.target;
       if (el.id === 'chSearch') { _q = el.value.trim().toLowerCase(); renderList(); return; }
       if (el.dataset.f && _draft) _draft[el.dataset.f] = el.value;
+      if (el.dataset.add && _draft) markDup(el);
       if (_draft) syncBar();
     }));
     root.addEventListener('change', (ev => {
