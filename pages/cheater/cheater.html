@@ -81,6 +81,9 @@
 #cheaterPage .ch-chips:empty{display:none}
 #cheaterPage .ch-chip{display:inline-flex;align-items:center;gap:2px;max-width:100%;border-radius:9px;border:1px solid var(--k-line2);background:var(--k-sunk);padding:2px 4px 2px 0}
 #cheaterPage .ch-chip.dup{border-color:var(--k-gold)}
+#cheaterPage .ch-chip.flash{border-color:var(--k-red-tx);background:var(--k-red-bg);animation:chFlash .5s ease-in-out 3}
+@keyframes chFlash{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){#cheaterPage .ch-chip.flash{animation:none}}
 #cheaterPage .ch-val{background:none;border:0;color:var(--k-tx-strong);padding:5px 8px;cursor:pointer;overflow-wrap:anywhere;text-align:left;border-radius:8px}
 #cheaterPage .ch-val:hover{background:var(--k-btn-h)}
 #cheaterPage .ch-dup{font-size:11px;font-weight:800;color:var(--k-gold-tx);padding:0 6px;white-space:nowrap}

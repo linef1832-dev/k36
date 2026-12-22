@@ -197,20 +197,22 @@
   function addValues(kind, text) {
     const list = _draft[kind];
     const have = new Set(list.map((v => keyOf(kind, v))));
-    const bad = [];
-    String(text).split(/[\s,;]+/).filter(Boolean).forEach((raw => {
-      const v = kind === 'ips' ? raw.toLowerCase() : raw;
-      if (kind === 'ips' && !isIp(v)) return bad.push(raw);
-      if (have.has(keyOf(kind, v)) || list.length >= MAX_ITEMS) return;
-      have.add(keyOf(kind, v));
-      list.push(v);
+    const bad = [], dup = [], over = [];
+    [ ...new Set(String(text).split(/[\s,;]+/).filter(Boolean).map((raw => kind === 'ips' ? raw.toLowerCase() : raw))) ].forEach((v => {
+      if (kind === 'ips' && !isIp(v)) bad.push(v);
+      else if (have.has(keyOf(kind, v))) dup.push(v);
+      else if (list.length >= MAX_ITEMS) over.push(v);
+      else list.push(v);
     }));
-    if (bad.length) toast('warning', `ไม่ใช่ IP: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` และอีก ${bad.length - 3}` : ''}`);
+    const few = arr => arr.slice(0, 3).join(', ') + (arr.length > 3 ? ` และอีก ${arr.length - 3}` : '');
+    const notes = [ dup.length && `มีในยูสนี้อยู่แล้ว เพิ่มซ้ำไม่ได้: ${few(dup)}`, bad.length && `ไม่ใช่ IP: ${few(bad)}`, over.length && `เกิน ${MAX_ITEMS} ตัว ไม่ได้เพิ่ม: ${few(over)}` ].filter(Boolean);
+    if (notes.length) toast('warning', notes.join(' · '));
     renderDetail();
+    dup.forEach((v => { const chip = document.querySelector(`#chDetail [data-act="rm"][data-kind="${kind}"][data-i="${list.findIndex((x => keyOf(kind, x) === keyOf(kind, v)))}"]`); if (chip) chip.parentElement.classList.add('flash'); }));
     const again = document.querySelector(`#chDetail [data-add="${kind}"]`);
     if (again) { again.value = bad.join(' '); again.focus(); }
     syncBar();
-    return bad.length;
+    return bad.length + over.length;
   }
 
   async function upload(files) {
