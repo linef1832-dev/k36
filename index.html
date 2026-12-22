@@ -40,7 +40,7 @@
     </script>
     
     <script>
-window._APP_VERSION = "AP400";
+window._APP_VERSION = "AP401";
 </script>
     <script>
 (function(v) {
@@ -274,18 +274,12 @@ function toggleSubMenu(menuId, iconId) {
                     <button onclick="showPage('roster')" class="nm-menu-title border-b border-[#1a273a]">
                         <div class="flex items-center"><span class="material-icons nm-menu-icon text-indigo-300">view_agenda</span> จัดหน้าที่ / เวร</div>
                     </button>
-                    <div class="menu-section-header" data-sec="ยอดตรวจสอบ" onclick="toggleMenuSection(this)"
+                    <div class="menu-section-header" data-sec="งานOD" onclick="toggleMenuSection(this)"
                         style="margin:9px 8px 4px;padding:9px 11px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);cursor:pointer;display:flex;align-items:center;gap:10px;user-select:none;transition:all .15s"
-                        onmouseover="this.style.borderColor='#34d39955';this.style.background='#34d3990d'"
-                        onmouseout="this.style.borderColor='rgba(255,255,255,0.06)';this.style.background='rgba(255,255,255,0.03)'"><span class="sec-chip" style="width:27px;height:27px;border-radius:9px;background:linear-gradient(135deg,#34d39930,#34d39910);border:1px solid #34d39955;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 0 10px #34d39922"><span class="material-icons" style="font-size:15px;color:#34d399">fact_check</span></span><span class="sec-label" style="flex:1;font-size:12.5px;font-weight:800;color:#dfe6f0;letter-spacing:0.03em">ยอด & ตรวจสอบ</span><span class="material-icons sec-chev" style="font-size:16px;transition:transform .2s;color:#5d6b82">expand_more</span></div>
+                        onmouseover="this.style.borderColor='#22d3ee55';this.style.background='#22d3ee0d'"
+                        onmouseout="this.style.borderColor='rgba(255,255,255,0.06)';this.style.background='rgba(255,255,255,0.03)'"><span class="sec-chip" style="width:27px;height:27px;border-radius:9px;background:linear-gradient(135deg,#22d3ee30,#22d3ee10);border:1px solid #22d3ee55;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 0 10px #22d3ee22"><span class="material-icons" style="font-size:15px;color:#22d3ee">headset_mic</span></span><span class="sec-label" style="flex:1;font-size:12.5px;font-weight:800;color:#dfe6f0;letter-spacing:0.03em">งาน OD</span><span class="material-icons sec-chev" style="font-size:16px;transition:transform .2s;color:#5d6b82">expand_more</span></div>
                     <button onclick="showPage('summary')" class="nm-menu-title border-b border-[#1a273a]">
                         <div class="flex items-center"><span class="material-icons nm-menu-icon text-purple-400">query_stats</span> สรุปยอดทำรายการ</div>
-                    </button>
-                    <button onclick="showPage('slip_check');" class="nm-menu-title border-b border-[#1a273a]">
-                        <div class="flex items-center"><span class="material-icons nm-menu-icon text-blue-500">qr_code_scanner</span> ตรวจสอบสลิป </div>
-                    </button>
-                    <button onclick="showPage('adjust')" class="nm-menu-title border-b border-[#1a273a]">
-                        <div class="flex items-center"><span class="material-icons nm-menu-icon text-sky-400">account_balance_wallet</span> ปรับยอดเข้าบริษัท</div>
                     </button>
                     <button onclick="showPage('cheater')" class="nm-menu-title border-b border-[#1a273a]">
                         <div class="flex items-center"><span class="material-icons nm-menu-icon text-rose-400">gpp_bad</span> ข้อมูลคนโกง</div>
@@ -293,6 +287,28 @@ function toggleSubMenu(menuId, iconId) {
                     <button onclick="showPage('withdrawal_report')" class="nm-menu-title border-b border-[#1a273a]">
                         <div class="flex items-center"><span class="material-icons nm-menu-icon text-emerald-400">receipt_long</span> รับเคส Telegram</div>
                     </button>
+                    <button onclick="showPage('sop')" class="nm-menu-title border-b border-[#1a273a]">
+                        <div class="flex items-center w-full"><span class="material-icons nm-menu-icon text-rose-400">rule_folder</span> คู่มือการทำงาน (OD)
+                            <span id="sopUnreadBadge" class="hidden ml-auto bg-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-md animate-pulse" title="OD ใหม่ที่ยังไม่อ่าน">0</span>
+                        </div>
+                    </button>
+                    <div class="menu-section-header" data-sec="งานAM" onclick="toggleMenuSection(this)"
+                        style="margin:9px 8px 4px;padding:9px 11px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);cursor:pointer;display:flex;align-items:center;gap:10px;user-select:none;transition:all .15s"
+                        onmouseover="this.style.borderColor='#f472b655';this.style.background='#f472b60d'"
+                        onmouseout="this.style.borderColor='rgba(255,255,255,0.06)';this.style.background='rgba(255,255,255,0.03)'"><span class="sec-chip" style="width:27px;height:27px;border-radius:9px;background:linear-gradient(135deg,#f472b630,#f472b610);border:1px solid #f472b655;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 0 10px #f472b622"><span class="material-icons" style="font-size:15px;color:#f472b6">account_balance</span></span><span class="sec-label" style="flex:1;font-size:12.5px;font-weight:800;color:#dfe6f0;letter-spacing:0.03em">งาน AM</span><span class="material-icons sec-chev" style="font-size:16px;transition:transform .2s;color:#5d6b82">expand_more</span></div>
+                    <button onclick="showPage('slip_check');" class="nm-menu-title border-b border-[#1a273a]">
+                        <div class="flex items-center"><span class="material-icons nm-menu-icon text-blue-500">qr_code_scanner</span> ตรวจสอบสลิป </div>
+                    </button>
+                    <button onclick="showPage('adjust')" class="nm-menu-title border-b border-[#1a273a]">
+                        <div class="flex items-center"><span class="material-icons nm-menu-icon text-sky-400">account_balance_wallet</span> ปรับยอดเข้าบริษัท</div>
+                    </button>
+                    <button onclick="showPage('gallery')" class="nm-menu-title border-b border-[#1a273a]">
+                        <div class="flex items-center"><span class="material-icons nm-menu-icon text-pink-500">photo_library</span> คลังรูปภาพ</div>
+                    </button>
+                    <div class="menu-section-header" data-sec="ยอดตรวจสอบ" onclick="toggleMenuSection(this)"
+                        style="margin:9px 8px 4px;padding:9px 11px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);cursor:pointer;display:flex;align-items:center;gap:10px;user-select:none;transition:all .15s"
+                        onmouseover="this.style.borderColor='#34d39955';this.style.background='#34d3990d'"
+                        onmouseout="this.style.borderColor='rgba(255,255,255,0.06)';this.style.background='rgba(255,255,255,0.03)'"><span class="sec-chip" style="width:27px;height:27px;border-radius:9px;background:linear-gradient(135deg,#34d39930,#34d39910);border:1px solid #34d39955;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 0 10px #34d39922"><span class="material-icons" style="font-size:15px;color:#34d399">fact_check</span></span><span class="sec-label" style="flex:1;font-size:12.5px;font-weight:800;color:#dfe6f0;letter-spacing:0.03em">ยอด & ตรวจสอบ</span><span class="material-icons sec-chev" style="font-size:16px;transition:transform .2s;color:#5d6b82">expand_more</span></div>
                     <button onclick="showPage('fine')" class="nm-menu-title border-b border-[#1a273a]">
                         <div class="flex items-center"><span class="material-icons nm-menu-icon text-red-500">gavel</span> ระบบใบปรับ</div>
                     </button>
@@ -302,16 +318,10 @@ function toggleSubMenu(menuId, iconId) {
                     <button onclick="showPage('ip_check')" class="nm-menu-title border-b border-[#1a273a]">
                         <div class="flex items-center"><span class="material-icons nm-menu-icon text-cyan-400">public</span> ตรวจสอบ IP พนักงาน</div>
                     </button>
-                    <button onclick="showPage('break_audit')" class="nm-menu-title border-b border-[#1a273a]">
-                        <div class="flex items-center"><span class="material-icons nm-menu-icon text-amber-400">timer</span> ตรวจเวลาลุกจากที่นั่ง</div>
-                    </button>
                     <div class="menu-section-header" data-sec="คลังเครื่องมือ" onclick="toggleMenuSection(this)"
                         style="margin:9px 8px 4px;padding:9px 11px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);cursor:pointer;display:flex;align-items:center;gap:10px;user-select:none;transition:all .15s"
                         onmouseover="this.style.borderColor='#c084fc55';this.style.background='#c084fc0d'"
                         onmouseout="this.style.borderColor='rgba(255,255,255,0.06)';this.style.background='rgba(255,255,255,0.03)'"><span class="sec-chip" style="width:27px;height:27px;border-radius:9px;background:linear-gradient(135deg,#c084fc30,#c084fc10);border:1px solid #c084fc55;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 0 10px #c084fc22"><span class="material-icons" style="font-size:15px;color:#c084fc">widgets</span></span><span class="sec-label" style="flex:1;font-size:12.5px;font-weight:800;color:#dfe6f0;letter-spacing:0.03em">คลัง & เครื่องมือ</span><span class="material-icons sec-chev" style="font-size:16px;transition:transform .2s;color:#5d6b82">expand_more</span></div>
-                    <button onclick="showPage('gallery')" class="nm-menu-title border-b border-[#1a273a]">
-                        <div class="flex items-center"><span class="material-icons nm-menu-icon text-pink-500">photo_library</span> คลังรูปภาพ</div>
-                    </button>
                     <button onclick="showPage('logo_editor')" class="nm-menu-title border-b border-[#1a273a]">
                         <div class="flex items-center"><span class="material-icons nm-menu-icon text-fuchsia-400">photo_filter</span> แต่งรูป / โลโก้</div>
                     </button>
@@ -326,11 +336,6 @@ function toggleSubMenu(menuId, iconId) {
                     </button>
                     <button onclick="showPage('telegram')" class="nm-menu-title border-b border-[#1a273a]">
                         <div class="flex items-center"><span class="material-icons nm-menu-icon text-sky-400">near_me</span> กลุ่มงาน Telegram</div>
-                    </button>
-                    <button onclick="showPage('sop')" class="nm-menu-title border-b border-[#1a273a]">
-                        <div class="flex items-center w-full"><span class="material-icons nm-menu-icon text-rose-400">rule_folder</span> คู่มือการทำงาน (OD)
-                            <span id="sopUnreadBadge" class="hidden ml-auto bg-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-md animate-pulse" title="OD ใหม่ที่ยังไม่อ่าน">0</span>
-                        </div>
                     </button>
                     <div class="menu-section-header" data-sec="ระบบบอท" onclick="toggleMenuSection(this)"
                         style="margin:9px 8px 4px;padding:9px 11px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);cursor:pointer;display:flex;align-items:center;gap:10px;user-select:none;transition:all .15s"

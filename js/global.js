@@ -316,7 +316,6 @@ window.teamsChanged = function() {
   else if (pg === 'sheet') call('initCalculator');
   else if (pg === 'gallery') call('fetchGalleryImages');
   else if (pg === 'breaktable') call('btRender');
-  else if (pg === 'break_audit') call('baCompute');
   else if (pg === 'telegram') call('initTelegramApp');
   else if (pg === 'od_config') call('odCfg_renderWebs');
   window.dispatchEvent(new CustomEvent('k36:teams-changed'));
@@ -482,7 +481,6 @@ window.deptsChanged = function() {
   else if (pg === 'leave') call('initLeaveTable');
   else if (pg === 'swap') { call('swapRenderDeptButtons'); call('fetchPublicSwapSchedule'); }
   else if (pg === 'breaktable') call('btRender');
-  else if (pg === 'break_audit') call('baCompute');
   else if (pg === 'staff_record') call('srRenderTopicGroups');
   window.dispatchEvent(new CustomEvent('k36:depts-changed'));
 };
@@ -584,7 +582,6 @@ window.shiftsChanged = function(opts) {
     call('refreshTimeSlots'); call('_myTodayRefresh');
   } else if (pg === 'roster') call('initRoster');
   else if (pg === 'breaktable') call('initBreakTable');
-  else if (pg === 'break_audit') call('initBreakAudit');
   else if (pg === 'leave') { call('renderLeaveShiftInputs'); call('loadLeaveSettings'); }
   else if (pg === 'swap') { call('swapRenderPairButtons'); call('swapSyncPairUI'); }
   else if (pg === 'summary') call('renderSummaryDashboard');
@@ -1498,7 +1495,6 @@ const PAGE_SCRIPTS = {
   bell: [ 'bell/core' ],
   oa_chat: [ 'oa_chat/core' ],
   breaktable: [ 'breaktable/core' ],
-  break_audit: [ 'break_audit/core' ],
   staff_record: [ 'staff_record/core' ],
   leave: [ 'leave/core', 'leave/table', 'leave/controls', 'swap/core', 'swap/view', 'swap/admin', 'swap/extras' ],
   swap: [ 'leave/core', 'leave/table', 'leave/controls', 'swap/core', 'swap/view', 'swap/admin', 'swap/extras' ],
@@ -1947,8 +1943,6 @@ async function showPage(pageName) {
           if (typeof initOdCenterApp === 'function') await initOdCenterApp();
         } else if (pageName === 'breaktable') {
           if (typeof initBreakTable === 'function') await initBreakTable();
-        } else if (pageName === 'break_audit') {
-          if (typeof initBreakAudit === 'function') await initBreakAudit();
         } else if (pageName === 'leave') {
           if (typeof initLeaveTable === 'function') await initLeaveTable();
         } else if (pageName === 'gallery') {
