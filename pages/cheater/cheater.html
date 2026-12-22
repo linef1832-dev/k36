@@ -7,6 +7,23 @@
 #cheaterPage .ch-logo .material-icons{font-size:24px}
 #cheaterPage .ch-title{margin:0;font-size:21px;font-weight:900;color:var(--k-tx-strong)}
 #cheaterPage .ch-card{background:var(--k-panel);border:1px solid var(--k-line);border-radius:18px;box-shadow:var(--k-shadow);min-width:0}
+#cheaterPage .ch-check{padding:14px;display:flex;flex-direction:column;gap:10px}
+#cheaterPage .ch-ck-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;font-weight:700;color:var(--k-mute)}
+#cheaterPage .ch-ck-h>.material-icons{color:var(--k-gold-tx);font-size:20px}
+#cheaterPage .ch-ck-h b{font-size:14.5px;font-weight:900;color:var(--k-tx-strong)}
+#cheaterPage .ch-ck-h .ch-btn{margin-left:auto}
+#cheaterPage #chCheck{min-height:58px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+#cheaterPage .ch-ck-out{display:flex;flex-direction:column;gap:4px}
+#cheaterPage .ch-ck-out:empty{display:none}
+#cheaterPage .ch-sum{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:4px 2px 6px;font-size:12.5px;font-weight:700;color:var(--k-mute)}
+#cheaterPage .ch-sum b{font-size:15px;font-weight:900}
+#cheaterPage .ch-sum b.bad,#cheaterPage .ch-res.bad>.material-icons{color:var(--k-red-tx)}
+#cheaterPage .ch-sum b.ok,#cheaterPage .ch-res.ok>.material-icons{color:var(--k-green-tx)}
+#cheaterPage .ch-res{display:grid;grid-template-columns:auto minmax(0,5fr) minmax(0,7fr);gap:10px;align-items:center;padding:7px 10px;border-radius:10px;border:1px solid var(--k-line);background:var(--k-sunk)}
+#cheaterPage .ch-res.bad{border-color:var(--k-red-line);background:var(--k-red-bg)}
+#cheaterPage .ch-res code{overflow-wrap:anywhere;color:var(--k-tx-strong);font-weight:700}
+#cheaterPage .ch-who{display:flex;flex-wrap:wrap;gap:6px;font-size:12.5px;font-weight:700;color:var(--k-mute)}
+#cheaterPage .ch-who .ch-tag{max-width:none}
 #cheaterPage .ch-tools{display:flex;gap:8px;padding:14px;border-bottom:1px solid var(--k-line)}
 #cheaterPage .ch-search{flex:1;min-width:0;position:relative}
 #cheaterPage .ch-search .material-icons{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--k-mute)}
@@ -116,6 +133,11 @@
     <div>
       <h1 class="ch-title">ข้อมูลคนโกง</h1>
     </div>
+  </div>
+  <div class="ch-card ch-check">
+    <div class="ch-ck-h"><span class="material-icons">policy</span><b>เช็กด่วน</b><span>วาง IP / FP / ยูส หลายตัวพร้อมกันได้ เว้นวรรคหรือขึ้นบรรทัดใหม่คั่น</span><button type="button" id="chCheckClear" class="ch-btn sm hidden" data-act="clearcheck"><span class="material-icons">close</span>ล้าง</button></div>
+    <textarea id="chCheck" class="ch-in" rows="2" placeholder="เช่น 49.229.219.68 096e53f8ce1873ef5617bd1dd1551366 noo2312" autocomplete="off" spellcheck="false" aria-label="เช็กด่วนว่าเคยโกงไหม"></textarea>
+    <div id="chCheckOut" class="ch-ck-out" aria-live="polite"></div>
   </div>
   <div class="ch-card">
     <div class="ch-tools">

@@ -7,10 +7,11 @@
   const FIELDS = [ 'username', 'site', 'ips', 'fps', 'reason', 'images' ];
   const KIND = { ips: { label: 'IP', max: 60, hint: 'วาง IP แล้วกด Enter (วางหลายตัวพร้อมกันได้)' }, fps: { label: 'FP', max: 300, hint: 'วาง FP แล้วกด Enter (วางหลายตัวพร้อมกันได้)' } };
   const IMG_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-  const MAX_ITEMS = 100, MAX_IMAGES = 12, LIST_CAP = 200;
+  const MAX_ITEMS = 100, MAX_IMAGES = 12, LIST_CAP = 200, CHECK_CAP = 200;
 
   let _rows = [];
-  let _owners = { ips: new Map, fps: new Map };
+  let _owners = { ips: new Map, fps: new Map, any: new Map };
+  let _check = '';
   let _sel = null;
   let _mode = 'view';
   let _draft = null;
@@ -53,17 +54,18 @@
   }
 
   function index(rows) {
-    const own = { ips: new Map, fps: new Map };
+    const own = { ips: new Map, fps: new Map, any: new Map };
+    const note = (map, k, r) => { if (!map.has(k)) map.set(k, new Set); map.get(k).add(r); };
     rows.forEach((r => {
+      note(own.any, r.username.toLowerCase(), r);
       r._h = [ r.username, r.site, r.reason, ...r.ips, ...r.fps ].join('\n').toLowerCase();
       [ 'ips', 'fps' ].forEach((kind => r[kind].forEach((v => {
-        const k = keyOf(kind, v);
-        if (!own[kind].has(k)) own[kind].set(k, []);
-        own[kind].get(k).push(r);
+        note(own[kind], keyOf(kind, v), r);
+        note(own.any, v.toLowerCase(), r);
       }))));
     }));
     rows.forEach((r => {
-      r._dups = [ ...new Set([ 'ips', 'fps' ].flatMap((kind => r[kind].flatMap((v => own[kind].get(keyOf(kind, v)))))).filter((o => o !== r))) ];
+      r._dups = [ ...new Set([ 'ips', 'fps' ].flatMap((kind => r[kind].flatMap((v => [ ...own[kind].get(keyOf(kind, v)) ]))))) ].filter((o => o !== r));
     }));
     return own;
   }
@@ -116,7 +118,7 @@
     box.innerHTML = list.slice(0, LIST_CAP).map(((r, i) => `<div class="ch-it" role="button" tabindex="0" data-act="view" data-id="${r.id}" aria-label="ดูรายละเอียด ${esc(r.username)}"><span class="ch-n">${i + 1}</span><span class="ch-u"><button type="button" class="ch-x" data-act="copyuser" data-id="${r.id}" title="คัดลอกยูส" aria-label="คัดลอกยูส ${esc(r.username)}"><span class="material-icons">content_copy</span></button><b>${esc(r.username)}</b></span><span class="ch-c">${r.site ? `<span class="ch-site">${esc(r.site)}</span>` : ''}</span><span class="ch-tags">${tag('ips', r)}${tag('fps', r)}${r.images.length ? `<span class="ch-tag more"><span class="material-icons">photo</span>${r.images.length}</span>` : ''}</span><span class="ch-same">${same(r)}</span><span class="ch-why">${esc(r.reason)}</span>${tools(r.id)}</div>`)).join('') + (list.length > LIST_CAP ? `<div class="ch-more">แสดง ${LIST_CAP} จาก ${list.length} คน พิมพ์ค้นหาเพื่อกรอง</div>` : '');
   }
 
-  const dupOf = (kind, v) => (_owners[kind].get(keyOf(kind, v)) || []).filter((r => r.id !== _draft.id));
+  const dupOf = (kind, v) => [ ...(_owners[kind].get(keyOf(kind, v)) || []) ].filter((r => r.id !== _draft.id));
   const dupTag = others => others.length ? `<span class="ch-dup" title="${esc(others.map((r => r.username + (r.site ? ` (${r.site})` : ''))).join(', '))}">ซ้ำกับ ${esc(others[0].username)}${others.length > 1 ? ` +${others.length - 1}` : ''}</span>` : '';
   const fmtTime = t => t ? new Date(t).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : '';
   const closeBtn = `<button type="button" class="ch-x big" data-act="close" aria-label="ปิด"><span class="material-icons">close</span></button>`;
@@ -195,7 +197,19 @@
     if (save) save.disabled = _busy || !dirty();
   }
 
+  function renderCheck() {
+    const box = $('chCheckOut');
+    if (!box) return;
+    const list = tokens('', _check).slice(0, CHECK_CAP);
+    $('chCheckClear').classList.toggle('hidden', !list.length);
+    if (!list.length) { box.innerHTML = ''; return; }
+    const res = list.map((t => [ t, [ ...(_owners.any.get(t.toLowerCase()) || []) ] ]));
+    const found = res.filter((([ , who ]) => who.length)).length;
+    box.innerHTML = `<div class="ch-sum"><b class="${found ? 'bad' : 'ok'}">เคยโกง ${found} ตัว</b><span>ไม่พบ ${list.length - found} ตัว · เช็กทั้งหมด ${list.length} ตัว</span></div>` + res.map((([ t, who ]) => `<div class="ch-res ${who.length ? 'bad' : 'ok'}"><span class="material-icons">${who.length ? 'gpp_bad' : 'check_circle'}</span><code>${esc(t)}</code><span class="ch-who">${who.length ? who.map((r => `<button type="button" class="ch-tag same" data-act="view" data-id="${r.id}">${esc(r.username)}${r.site ? ` · ${esc(r.site)}` : ''}</button>`)).join('') : 'ไม่พบในรายการคนโกง'}</span></div>`)).join('');
+  }
+
   function render() {
+    renderCheck();
     renderList();
     renderDetail();
   }
@@ -324,6 +338,7 @@
     del: el => remove(Number(el.dataset.id)),
     close: () => go(null, 'view'),
     refresh: () => reload(true),
+    clearcheck: () => { _check = ''; $('chCheck').value = ''; renderCheck(); $('chCheck').focus(); },
     copyuser: el => copyText(_rows.find((r => r.id === Number(el.dataset.id))).username),
     copy: el => copyText(_draft[el.dataset.kind][Number(el.dataset.i)]),
     copyall: el => copyText(_draft[el.dataset.kind].join('\n')),
@@ -349,6 +364,7 @@
     root.addEventListener('input', (ev => {
       const el = ev.target;
       if (el.id === 'chSearch') { _q = el.value.trim().toLowerCase(); renderList(); return; }
+      if (el.id === 'chCheck') { _check = el.value; renderCheck(); return; }
       if (el.dataset.f && _draft) _draft[el.dataset.f] = el.value;
       if (el.dataset.add && _draft) markDup(el);
       if (_draft) syncBar();
@@ -377,6 +393,7 @@
     bind(root);
     const s = $('chSearch');
     if (s) s.value = _q;
+    $('chCheck').value = _check;
     render();
     await reload(true);
   };
