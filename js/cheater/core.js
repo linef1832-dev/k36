@@ -307,7 +307,10 @@
   function bind(root) {
     if (_bound === root) return;
     _bound = root;
+    let downOnBackdrop = false;
+    root.addEventListener('mousedown', (ev => { downOnBackdrop = ev.target.id === 'chModal'; }));
     root.addEventListener('click', (ev => {
+      if (ev.target.id === 'chModal') { if (downOnBackdrop && !_busy) ACTIONS.close(); return; }
       const el = ev.target.closest('[data-act]');
       if (el && root.contains(el) && !el.disabled && !_busy) ACTIONS[el.dataset.act](el);
     }));
