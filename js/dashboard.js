@@ -1860,12 +1860,11 @@ window._renderMyTodayNow = async function() {
   const _hcNowShift = (() => {
     try {
       const h = (typeof window.serverNow === 'function' ? window.serverNow() : new Date).getHours();
-      const s = (window.getShifts ? window.getShifts('dashboard') : []).find((d => { const o = parseInt(d.open || '0', 10), c = parseInt(d.close || '0', 10); return d.night ? h >= o || h < c : h >= o && h < c; }));
-      return s ? s.id : '';
-    } catch (e) { return ''; }
+      return (window.getShifts ? window.getShifts('dashboard') : []).filter((d => { const o = parseInt(d.open || '0', 10), c = parseInt(d.close || '0', 10); return d.night ? h >= o || h < c : h >= o && h < c; })).map((d => d.id));
+    } catch (e) { return []; }
   })();
   const _hcSk = v => String(v || '').replace('กะ', '').trim();
-  const isOnNow = u => !!_hcNowShift && window.isShiftId(u.allowed_shift) && _hcSk(u.allowed_shift) === _hcSk(_hcNowShift);
+  const isOnNow = u => window.isShiftId(u.allowed_shift) && _hcNowShift.some((id => _hcSk(id) === _hcSk(u.allowed_shift)));
   if (!document.getElementById('hcCardCss')) {
     const st = document.createElement('style');
     st.id = 'hcCardCss';
