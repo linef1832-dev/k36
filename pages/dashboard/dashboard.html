@@ -483,7 +483,7 @@
                         <input type="text" id="searchUser" onkeyup="searchEmployee()" placeholder="ค้นหาชื่อพนักงาน" class="ap-in">
                     </div>
                     <div class="ap-bulk" title="ใช้กับคนที่ติกไว้ในตาราง">
-                        <span class="ap-bulk-l"><span class="material-icons" style="font-size:15px">checklist</span>ที่เลือก</span>
+                        <span class="ap-bulk-l"><span class="material-icons" style="font-size:15px">checklist</span><span id="udPickCount">ที่เลือก</span></span>
                         <select id="moveTargetShift" class="ap-in" data-shift-options="users" data-shift-blank="ย้ายกะไป…" data-shift-short="1"><option value="">ย้ายกะไป…</option></select>
                         <button onclick="moveSelectedUsers()" class="ap-btn sm">ย้ายกะ</button>
                         <span class="ap-sep"></span>
@@ -501,7 +501,7 @@
                         <table class="ap-tbl ud-list w-full text-sm text-left border-collapse whitespace-nowrap">
                             <thead>
                                 <tr>
-                                    <th class="w-10 text-center"><input type="checkbox" onchange="toggleSelectAll(this)" class="w-4 h-4 rounded cursor-pointer" title="เลือกทั้งหมดในหน้านี้"></th>
+                                    <th class="w-10 text-center"><input type="checkbox" id="udPickAll" onchange="toggleSelectAll(this)" class="w-4 h-4 rounded cursor-pointer" title="เลือกทั้งหมดในหน้านี้"></th>
                                     <th class="text-center" style="width:40px">#</th>
                                     <th>พนักงาน <span style="font-weight:600;opacity:.7">· กดชื่อเพื่อแก้ไขทางขวา</span></th>
                                 </tr>

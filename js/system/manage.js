@@ -812,9 +812,29 @@ async function fetchUsers(forceRefresh = false) {
 }
 
 window._udKeepChecks = function() {
-  const c = document.querySelectorAll('.user-check');
-  if (c.length) window._udChk = Array.from(c).filter((x => x.checked)).map((x => String(x.value)));
+  const set = new Set(window._udChk || []);
+  document.querySelectorAll('.user-check').forEach((x => { if (x.checked) set.add(String(x.value)); else set.delete(String(x.value)); }));
+  window._udChk = Array.from(set);
 };
+window._udPicked = function() {
+  window._udKeepChecks();
+  const live = new Set((window.GLOBAL_USER_LIST || []).map((u => String(u.id))));
+  return window._udChk = window._udChk.filter((id => live.has(id)));
+};
+window._udClearChecks = function() {
+  window._udChk = [];
+  document.querySelectorAll('.user-check').forEach((x => x.checked = false));
+  window._udSyncChecks();
+};
+window._udSyncChecks = function() {
+  const n = window._udPicked().length;
+  const lbl = document.getElementById('udPickCount');
+  if (lbl) lbl.textContent = n ? `ที่เลือก ${n} คน` : 'ที่เลือก';
+  const c = Array.from(document.querySelectorAll('.user-check'));
+  const all = document.getElementById('udPickAll');
+  if (all) all.checked = c.length > 0 && c.every((x => x.checked));
+};
+document.addEventListener('change', (ev => { if (ev.target.matches && ev.target.matches('.user-check')) window._udSyncChecks(); }));
 
 window.renderUserTableDirectly = function() {
   const box = document.getElementById('userTableBody');
@@ -919,7 +939,8 @@ window.renderUserTableDirectly = function() {
   }
   box.innerHTML = html;
   const keep = window._udChk || [];
-  if (keep.length) box.querySelectorAll('.user-check').forEach((cb => cb.checked = keep.includes(String(cb.value))));
+  box.querySelectorAll('.user-check').forEach((cb => cb.checked = keep.includes(String(cb.value))));
+  window._udSyncChecks();
   window.renderUserDetail();
   const totalBadge = document.getElementById('userTotalBadge');
   if (totalBadge) totalBadge.textContent = totalUsers === GLOBAL_USER_LIST.length ? `${GLOBAL_USER_LIST.length} คน` : `พบ ${totalUsers} จาก ${GLOBAL_USER_LIST.length} คน`;
@@ -977,9 +998,7 @@ window.selectUserDetail = function(id) {
 };
 
 window.udDeleteOne = function(id) {
-  // ใช้ระบบลบเดิม (ยืนยัน + log) โดยติกเฉพาะคนนี้
-  document.querySelectorAll('.user-check').forEach((cb => cb.checked = String(cb.value) === String(id)));
-  if (typeof deleteSelectedUsers === 'function') deleteSelectedUsers();
+  if (typeof deleteSelectedUsers === 'function') deleteSelectedUsers(id);
 };
 
 // บันทึกทีละช่องจากแผงขวา (ชื่อ / Discord / Telegram / TAG) — เงื่อนไขเดียวกับหน้าต่างแก้ไขเดิม (saveEditUser)

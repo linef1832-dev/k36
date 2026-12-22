@@ -991,13 +991,14 @@ window.updateUserShift = async function(selectEl, id, newShift) {
 
 function toggleSelectAll(source) {
   document.querySelectorAll('.user-check').forEach((cb => cb.checked = source.checked));
+  window._udSyncChecks();
 }
 
 async function moveSelectedUsers() {
   if (!window.sysRequireAdmin()) return;
   const target = document.getElementById('moveTargetShift').value;
   if (!target) return Swal.fire('!', 'เลือกกะปลายทางก่อน', 'warning');
-  const ids = Array.from(document.querySelectorAll('.user-check:checked')).map((cb => cb.value));
+  const ids = window._udPicked();
   if (ids.length === 0) return Swal.fire('!', 'เลือกพนักงานก่อน', 'warning');
   Swal.fire({
     title: 'ยืนยันการย้ายกะ?',
@@ -1021,7 +1022,7 @@ async function moveSelectedUsers() {
       if (shErr) return Swal.fire('ย้ายกะไม่สำเร็จ', shErr.message, 'error');
       if (Array.isArray(shRows) && shRows.length < ids.length) Swal.fire('ย้ายได้บางส่วน', `ย้ายสำเร็จ ${shRows.length}/${ids.length} คน (บางคนอาจไม่มีสิทธิ์แก้)`, 'warning');
       await logAction('ย้ายกะ', `ย้าย ${ids.length} คน ไป ${target}`);
-      toggleSelectAll({ checked: false });
+      window._udClearChecks();
       fetchUsers();
       Swal.fire({
         title: 'สำเร็จ!',
@@ -1037,7 +1038,7 @@ async function moveSelectedUsersTeam() {
   if (!window.sysRequireAdmin()) return;
   const target = document.getElementById('moveTargetTeam').value;
   if (!target) return Swal.fire('!', 'เลือกทีมปลายทางก่อน', 'warning');
-  const ids = Array.from(document.querySelectorAll('.user-check:checked')).map((cb => cb.value));
+  const ids = window._udPicked();
   if (ids.length === 0) return Swal.fire('!', 'เลือกพนักงานก่อน', 'warning');
   Swal.fire({
     title: 'ยืนยันการย้ายทีม?',
@@ -1061,7 +1062,7 @@ async function moveSelectedUsersTeam() {
       if (tErr) return Swal.fire('ย้ายทีมไม่สำเร็จ', tErr.message, 'error');
       if (Array.isArray(tRows) && tRows.length < ids.length) Swal.fire('ย้ายได้บางส่วน', `ย้ายสำเร็จ ${tRows.length}/${ids.length} คน (บางคนอาจไม่มีสิทธิ์แก้)`, 'warning');
       await logAction('ย้ายทีม', `ย้าย ${ids.length} คน ไปทีม ${target}`);
-      toggleSelectAll({ checked: false });
+      window._udClearChecks();
       fetchUsers();
       Swal.fire({
         title: 'สำเร็จ!',
@@ -1073,13 +1074,14 @@ async function moveSelectedUsersTeam() {
   }));
 }
 
-async function deleteSelectedUsers() {
+async function deleteSelectedUsers(onlyId) {
   if (!window.sysRequireAdmin()) return;
-  const ids = Array.from(document.querySelectorAll('.user-check:checked')).map((cb => cb.value));
+  const ids = onlyId != null ? [ String(onlyId) ] : window._udPicked();
+  const names = ids.map((id => (window.GLOBAL_USER_LIST.find((u => String(u.id) === id)) || {}).username || id));
   if (ids.length === 0) return Swal.fire('!', 'เลือกรายชื่อก่อน', 'warning');
   Swal.fire({
     title: 'ยืนยันการลบ?',
-    text: `คุณต้องการลบ ${ids.length} รายชื่อที่เลือกใช่หรือไม่?`,
+    html: `<div>ลบ ${ids.length} คนนี้ถาวร กู้คืนไม่ได้</div><div style="max-height:40vh;overflow:auto;margin-top:8px;font-weight:800">${names.map((n => window.escapeHtml(n))).join('<br>')}</div>`,
     icon: 'warning',
     showCancelButton: true,
     confirmButtonColor: '#d33',
@@ -1095,8 +1097,8 @@ async function deleteSelectedUsers() {
       const {data: dRows, error: dErr} = await appDB.from('users').delete().in('id', ids).select('id');
       if (dErr) return Swal.fire('ลบไม่สำเร็จ', dErr.message, 'error');
       const nDel = Array.isArray(dRows) ? dRows.length : ids.length;
-      await logAction('ลบพนักงาน', `ลบพนักงาน ${nDel} คน`);
-      toggleSelectAll({ checked: false });
+      await logAction('ลบพนักงาน', `ลบพนักงาน ${nDel} คน: ${names.join(', ')}`);
+      window._udClearChecks();
       fetchUsers();
       if (nDel < ids.length) Swal.fire('ลบได้บางส่วน', `ลบสำเร็จ ${nDel}/${ids.length} คน (บางคนอาจไม่มีสิทธิ์ลบ)`, 'warning'); else Swal.fire('ลบสำเร็จ', 'ลบรายชื่อเรียบร้อยแล้ว', 'success');
     }
