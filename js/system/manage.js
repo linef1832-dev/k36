@@ -796,6 +796,7 @@ async function fetchUsers(forceRefresh = false) {
       ascending: false
     });
     const box = document.getElementById('userTableBody');
+    window._udKeepChecks();
     if (box) box.innerHTML = '';
     GLOBAL_USER_LIST = data || [];
     if (typeof populateAdminDeptSelects === 'function') populateAdminDeptSelects();
@@ -810,9 +811,15 @@ async function fetchUsers(forceRefresh = false) {
   }
 }
 
+window._udKeepChecks = function() {
+  const c = document.querySelectorAll('.user-check');
+  if (c.length) window._udChk = Array.from(c).filter((x => x.checked)).map((x => String(x.value)));
+};
+
 window.renderUserTableDirectly = function() {
   const box = document.getElementById('userTableBody');
   if (!box || GLOBAL_USER_LIST.length === 0) return;
+  window._udKeepChecks();
   const inputSearch = document.getElementById('searchUser') ? document.getElementById('searchUser').value.toLowerCase() : '';
   const shiftFilter = document.getElementById('filterUserShift') ? document.getElementById('filterUserShift').value : 'all';
   const deptFilter = document.getElementById('filterUserDept') ? document.getElementById('filterUserDept').value : 'all';
@@ -911,6 +918,8 @@ window.renderUserTableDirectly = function() {
     html = `<tr><td colspan="3" class="text-center p-10 text-gray-400">ไม่พบรายชื่อพนักงานตามเงื่อนไขที่ค้นหา</td></tr>`;
   }
   box.innerHTML = html;
+  const keep = window._udChk || [];
+  if (keep.length) box.querySelectorAll('.user-check').forEach((cb => cb.checked = keep.includes(String(cb.value))));
   window.renderUserDetail();
   const totalBadge = document.getElementById('userTotalBadge');
   if (totalBadge) totalBadge.textContent = totalUsers === GLOBAL_USER_LIST.length ? `${GLOBAL_USER_LIST.length} คน` : `พบ ${totalUsers} จาก ${GLOBAL_USER_LIST.length} คน`;

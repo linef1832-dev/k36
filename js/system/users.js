@@ -1021,6 +1021,7 @@ async function moveSelectedUsers() {
       if (shErr) return Swal.fire('ย้ายกะไม่สำเร็จ', shErr.message, 'error');
       if (Array.isArray(shRows) && shRows.length < ids.length) Swal.fire('ย้ายได้บางส่วน', `ย้ายสำเร็จ ${shRows.length}/${ids.length} คน (บางคนอาจไม่มีสิทธิ์แก้)`, 'warning');
       await logAction('ย้ายกะ', `ย้าย ${ids.length} คน ไป ${target}`);
+      toggleSelectAll({ checked: false });
       fetchUsers();
       Swal.fire({
         title: 'สำเร็จ!',
@@ -1060,6 +1061,7 @@ async function moveSelectedUsersTeam() {
       if (tErr) return Swal.fire('ย้ายทีมไม่สำเร็จ', tErr.message, 'error');
       if (Array.isArray(tRows) && tRows.length < ids.length) Swal.fire('ย้ายได้บางส่วน', `ย้ายสำเร็จ ${tRows.length}/${ids.length} คน (บางคนอาจไม่มีสิทธิ์แก้)`, 'warning');
       await logAction('ย้ายทีม', `ย้าย ${ids.length} คน ไปทีม ${target}`);
+      toggleSelectAll({ checked: false });
       fetchUsers();
       Swal.fire({
         title: 'สำเร็จ!',
@@ -1094,6 +1096,7 @@ async function deleteSelectedUsers() {
       if (dErr) return Swal.fire('ลบไม่สำเร็จ', dErr.message, 'error');
       const nDel = Array.isArray(dRows) ? dRows.length : ids.length;
       await logAction('ลบพนักงาน', `ลบพนักงาน ${nDel} คน`);
+      toggleSelectAll({ checked: false });
       fetchUsers();
       if (nDel < ids.length) Swal.fire('ลบได้บางส่วน', `ลบสำเร็จ ${nDel}/${ids.length} คน (บางคนอาจไม่มีสิทธิ์ลบ)`, 'warning'); else Swal.fire('ลบสำเร็จ', 'ลบรายชื่อเรียบร้อยแล้ว', 'success');
     }
