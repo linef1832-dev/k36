@@ -1081,7 +1081,7 @@ async function deleteSelectedUsers(onlyId) {
   if (ids.length === 0) return Swal.fire('!', 'เลือกรายชื่อก่อน', 'warning');
   Swal.fire({
     title: 'ยืนยันการลบ?',
-    html: `<div>ลบ ${ids.length} คนนี้ถาวร กู้คืนไม่ได้</div><div style="max-height:40vh;overflow:auto;margin-top:8px;font-weight:800">${names.map((n => window.escapeHtml(n))).join('<br>')}</div>`,
+    html: `<div>ลบ <b style="color:#f87171">${ids.length} คน</b> นี้ถาวร กู้คืนไม่ได้</div><div style="max-height:40vh;overflow:auto;margin-top:10px;text-align:left;border:1px solid var(--k-line);border-radius:10px;background:var(--k-sunk)">${names.map(((n, i) => `<div style="display:flex;align-items:center;gap:10px;padding:7px 12px;${i ? 'border-top:1px solid var(--k-line);' : ''}"><span style="flex:none;width:26px;text-align:right;font-size:12px;font-weight:800;color:var(--k-mute);font-variant-numeric:tabular-nums">${i + 1}</span><b style="color:var(--k-tx-strong)">${window.escapeHtml(n)}</b></div>`)).join('')}</div>`,
     icon: 'warning',
     showCancelButton: true,
     confirmButtonColor: '#d33',
