@@ -2401,7 +2401,7 @@ window._warmRoster = async function() {
 window._warmupAllPages = async function() {
   if (window._warmedUp) return;
   window._warmedUp = true;
-  const names = [ ...new Set([ ...typeof PAGE_SCRIPTS !== 'undefined' ? Object.keys(PAGE_SCRIPTS) : [], 'dashboard', 'announcement' ]) ];
+  const names = [ ...new Set([ ...typeof PAGE_SCRIPTS !== 'undefined' ? Object.keys(PAGE_SCRIPTS) : [], 'dashboard' ]) ];
   await window._warmRoster();
   for (const n of names) {
     if (window._currentPageName === n) continue;
