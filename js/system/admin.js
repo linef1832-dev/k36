@@ -200,6 +200,14 @@ window._forceLogoutNow = function(byWhom) {
   }));
 };
 
+window.forceLogoutUsers = async function(list) {
+  if (!list.length) return;
+  const stamp = String(Date.now());
+  const {error: error} = await appDB.from('settings').upsert(list.map((u => ({ key: `force_logout_${u.id}`, value: stamp }))), { onConflict: 'key' });
+  if (error) throw error;
+  await Promise.all(list.map((u => _broadcastBoard('force_logout', { user_id: u.id, username: u.username, by: currentUser.username }))));
+};
+
 window.kickUserOut = async function(userId, username) {
   if (!canPerm('admin_users')) return Swal.fire('ไม่มีสิทธิ์', 'ต้องมีสิทธิ์ จัดการผู้ใช้', 'error');
   if (String(userId) === String(currentUser.id)) return Swal.fire('ไม่ได้', 'เตะตัวเองไม่ได้ ใช้ปุ่มออกจากระบบแทน', 'warning');
@@ -214,18 +222,7 @@ window.kickUserOut = async function(userId, username) {
   });
   if (!ask.isConfirmed) return;
   try {
-    const {error: foErr} = await appDB.from('settings').upsert({
-      key: `force_logout_${userId}`,
-      value: String(Date.now())
-    }, {
-      onConflict: 'key'
-    });
-    if (foErr) throw foErr;
-    await _broadcastBoard('force_logout', {
-      user_id: userId,
-      username: username,
-      by: currentUser.username
-    });
+    await window.forceLogoutUsers([ { id: userId, username: username } ]);
     if (typeof logAction === 'function') await logAction('เตะออกจากระบบ', `เตะ ${username} ออกจากระบบ`);
     Swal.fire({
       toast: true,

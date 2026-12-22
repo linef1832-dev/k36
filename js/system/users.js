@@ -1109,6 +1109,12 @@ async function deleteSelectedUsers(onlyId) {
       const {data: dRows, error: dErr} = await appDB.from('users').delete().in('id', ids).select('id');
       if (dErr) return Swal.fire('ลบไม่สำเร็จ', dErr.message, 'error');
       const nDel = Array.isArray(dRows) ? dRows.length : ids.length;
+      const goneIds = Array.isArray(dRows) ? dRows.map((r => String(r.id))) : ids;
+      try {
+        await window.forceLogoutUsers(goneIds.map((id => ({ id: id, username: names[ids.indexOf(id)] }))));
+      } catch (e) {
+        console.warn('[deleteSelectedUsers] force logout', e);
+      }
       await logAction('ลบพนักงาน', `ลบพนักงาน ${nDel} คน: ${names.join(', ')}`);
       window._udClearChecks();
       fetchUsers();
