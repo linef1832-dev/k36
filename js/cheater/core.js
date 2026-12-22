@@ -12,6 +12,7 @@
   let _rows = [];
   let _owners = { ips: new Map, fps: new Map };
   let _sel = null;
+  let _mode = 'view';
   let _draft = null;
   let _base = '';
   let _q = '';
@@ -23,7 +24,7 @@
   const keyOf = (kind, v) => kind === 'ips' ? String(v).toLowerCase() : String(v);
   const snap = d => JSON.stringify(FIELDS.map((f => d[f])));
   const pending = () => Array.from(document.querySelectorAll('#chDetail [data-add]')).some((el => el.value.trim()));
-  const dirty = () => !!_draft && (snap(_draft) !== _base || pending());
+  const dirty = () => !!_draft && _mode === 'edit' && (snap(_draft) !== _base || pending());
   const blank = () => ({ id: null, updated_at: null, username: '', site: '', ips: [], fps: [], reason: '', images: [] });
   const clone = r => Object.assign(blank(), r, { ips: [ ...r.ips || [] ], fps: [ ...r.fps || [] ], images: [ ...r.images || [] ] });
   const pathOf = url => { const i = String(url).indexOf(IMG_MARK); return i < 0 ? null : decodeURIComponent(String(url).slice(i + IMG_MARK.length)); };
@@ -66,11 +67,11 @@
     _base = d ? snap(d) : '';
   }
 
-  function pick(id) {
-    _sel = id;
+  function open(id, mode) {
     const row = _rows.find((r => r.id === id));
     setDraft(id === 'new' ? blank() : row ? clone(row) : null);
-    if (!_draft) _sel = null;
+    _sel = _draft ? id : null;
+    _mode = _draft && mode === 'edit' && canEdit() ? 'edit' : 'view';
   }
 
   async function leaveDraft() {
@@ -102,18 +103,56 @@
       const hit = _q ? list.find((v => v.toLowerCase().includes(_q))) : null;
       return `<code class="ch-tag${hit ? ' hit' : ''}">${kind === 'fps' ? 'FP ' : ''}${esc(hit || list[0])}</code>${list.length > 1 ? `<span class="ch-tag more">+${list.length - 1} ${KIND[kind].label}</span>` : ''}`;
     };
-    box.innerHTML = list.slice(0, LIST_CAP).map((r => `<button type="button" class="ch-it" data-act="pick" data-id="${r.id}"><b>${esc(r.username)}</b><span class="ch-c">${r.site ? `<span class="ch-site">${esc(r.site)}</span>` : ''}</span><span class="ch-tags">${tag('ips', r)}${tag('fps', r)}${r.images.length ? `<span class="ch-tag more"><span class="material-icons">photo</span>${r.images.length}</span>` : ''}</span><span class="ch-why">${esc(r.reason)}</span></button>`)).join('') + (list.length > LIST_CAP ? `<div class="ch-more">แสดง ${LIST_CAP} จาก ${list.length} คน พิมพ์ค้นหาเพื่อกรอง</div>` : '');
+    const tools = canEdit() ? id => `<span class="ch-acts"><button type="button" class="ch-btn sm" data-act="edit" data-id="${id}"><span class="material-icons">edit</span>แก้ไข</button><button type="button" class="ch-btn sm danger" data-act="del" data-id="${id}"><span class="material-icons">delete_outline</span>ลบ</button></span>` : () => '';
+    box.innerHTML = list.slice(0, LIST_CAP).map((r => `<div class="ch-it" role="button" tabindex="0" data-act="view" data-id="${r.id}" aria-label="ดูรายละเอียด ${esc(r.username)}"><b>${esc(r.username)}</b><span class="ch-c">${r.site ? `<span class="ch-site">${esc(r.site)}</span>` : ''}</span><span class="ch-tags">${tag('ips', r)}${tag('fps', r)}${r.images.length ? `<span class="ch-tag more"><span class="material-icons">photo</span>${r.images.length}</span>` : ''}</span><span class="ch-why">${esc(r.reason)}</span>${tools(r.id)}</div>`)).join('') + (list.length > LIST_CAP ? `<div class="ch-more">แสดง ${LIST_CAP} จาก ${list.length} คน พิมพ์ค้นหาเพื่อกรอง</div>` : '');
   }
 
-  function chips(kind, edit) {
+  const dupOf = (kind, v) => (_owners[kind].get(keyOf(kind, v)) || []).filter((r => r.id !== _draft.id));
+  const dupTag = others => others.length ? `<span class="ch-dup" title="${esc(others.map((r => r.username + (r.site ? ` (${r.site})` : ''))).join(', '))}">ซ้ำกับ ${esc(others[0].username)}${others.length > 1 ? ` +${others.length - 1}` : ''}</span>` : '';
+  const fmtTime = t => t ? new Date(t).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : '';
+  const closeBtn = `<button type="button" class="ch-x big" data-act="close" aria-label="ปิด"><span class="material-icons">close</span></button>`;
+
+  function chips(kind) {
     const list = _draft[kind];
     const items = list.map(((v, i) => {
-      const others = (_owners[kind].get(keyOf(kind, v)) || []).filter((r => r.id !== _draft.id));
-      const dup = others.length ? `<span class="ch-dup" title="${esc(others.map((r => r.username + (r.site ? ` (${r.site})` : ''))).join(', '))}">ซ้ำกับ ${esc(others[0].username)}${others.length > 1 ? ` +${others.length - 1}` : ''}</span>` : '';
-      return `<span class="ch-chip${others.length ? ' dup' : ''}"><button type="button" class="ch-val" data-act="copy" data-kind="${kind}" data-i="${i}" title="กดเพื่อคัดลอก">${esc(v)}</button>${dup}${edit ? `<button type="button" class="ch-x" data-act="rm" data-kind="${kind}" data-i="${i}" aria-label="ลบ ${esc(v)}"><span class="material-icons">close</span></button>` : ''}</span>`;
+      const others = dupOf(kind, v);
+      return `<span class="ch-chip${others.length ? ' dup' : ''}"><button type="button" class="ch-val" data-act="copy" data-kind="${kind}" data-i="${i}" title="กดเพื่อคัดลอก">${esc(v)}</button>${dupTag(others)}<button type="button" class="ch-x" data-act="rm" data-kind="${kind}" data-i="${i}" aria-label="ลบ ${esc(v)}"><span class="material-icons">close</span></button></span>`;
     })).join('');
-    const add = edit ? `<input class="ch-in ch-addin" data-add="${kind}" placeholder="${KIND[kind].hint}" autocomplete="off" spellcheck="false">` : '';
-    return `<div class="ch-f"><label>${KIND[kind].label} <i>${list.length} ตัว</i></label><div class="ch-chips">${items || (edit ? '' : '<span class="ch-none">ไม่มี</span>')}</div>${add}</div>`;
+    return `<div class="ch-f"><label>${KIND[kind].label} <i>${list.length} ตัว</i></label><div class="ch-chips">${items}</div><input class="ch-in ch-addin" data-add="${kind}" placeholder="${KIND[kind].hint}" autocomplete="off" spellcheck="false"></div>`;
+  }
+
+  function editHtml() {
+    const d = _draft;
+    const sites = [ ...new Set([ ...window.TEAM_LIST || [], d.site ].filter(Boolean)) ];
+    const imgs = d.images.map(((u, i) => `<span class="ch-img"><a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="รูปหลักฐาน ${i + 1}" loading="lazy"></a><button type="button" class="ch-x" data-act="rmimg" data-i="${i}" aria-label="ลบรูป ${i + 1}"><span class="material-icons">close</span></button></span>`)).join('');
+    return `
+      <div class="ch-dh"><span class="ch-av"><span class="material-icons">${d.id ? 'edit' : 'person_add'}</span></span><div class="ch-dt"><b>${d.id ? `แก้ไข ${esc(d.username)}` : 'เพิ่มคนโกงใหม่'}</b><span>กรอกข้อมูลแล้วกดบันทึก</span></div>${closeBtn}</div>
+      <div class="ch-two">
+        <div class="ch-f"><label for="chUser">ยูสของคนโกง</label><input id="chUser" class="ch-in" data-f="username" maxlength="100" value="${esc(d.username)}" autocomplete="off"></div>
+        <div class="ch-f"><label for="chSite">เว็บที่โกง</label><select id="chSite" class="ch-in" data-f="site"><option value="">ไม่ระบุเว็บ</option>${sites.map((s => `<option value="${esc(s)}"${s === d.site ? ' selected' : ''}>${esc(s)}</option>`)).join('')}</select></div>
+      </div>
+      ${chips('ips')}
+      ${chips('fps')}
+      <div class="ch-f"><label for="chReason">เหตุผล / หมายเหตุ</label><textarea id="chReason" class="ch-in" data-f="reason" rows="3" maxlength="2000">${esc(d.reason)}</textarea></div>
+      <div class="ch-f"><label>รูปหลักฐาน <i>${d.images.length}/${MAX_IMAGES} รูป</i></label><div class="ch-imgs">${imgs}${d.images.length < MAX_IMAGES ? `<label class="ch-up"><span class="material-icons">add_photo_alternate</span>เพิ่มรูป<input type="file" id="chFile" accept="image/jpeg,image/png,image/webp" multiple hidden></label>` : ''}</div></div>
+      <div class="ch-bar"><span class="ch-sp"></span><button type="button" class="ch-btn" data-act="close">ยกเลิก</button><button type="button" class="ch-btn gold" data-act="save" id="chSave"><span class="material-icons">save</span>บันทึก</button></div>`;
+  }
+
+  function viewList(kind, icon) {
+    const list = _draft[kind];
+    const rows = list.map(((v, i) => `<li><span class="ch-n">${i + 1}</span><code>${esc(v)}</code>${dupTag(dupOf(kind, v))}<button type="button" class="ch-x" data-act="copy" data-kind="${kind}" data-i="${i}" aria-label="คัดลอก ${esc(v)}" title="คัดลอก"><span class="material-icons">content_copy</span></button></li>`)).join('');
+    return `<section class="ch-sec"><h3><span class="material-icons">${icon}</span>${KIND[kind].label}<i>${list.length}</i>${list.length > 1 ? `<button type="button" class="ch-btn sm" data-act="copyall" data-kind="${kind}"><span class="material-icons">content_copy</span>คัดลอกทั้งหมด</button>` : ''}</h3>${list.length ? `<ol class="ch-vals">${rows}</ol>` : '<p class="ch-none">ไม่มี</p>'}</section>`;
+  }
+
+  function viewHtml() {
+    const d = _draft;
+    const imgs = d.images.map(((u, i) => `<a class="ch-img" href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="รูปหลักฐาน ${i + 1}" loading="lazy"></a>`)).join('');
+    return `
+      <div class="ch-dh"><span class="ch-av"><span class="material-icons">gpp_bad</span></span><div class="ch-dt"><b>${esc(d.username)}${d.site ? `<span class="ch-site">${esc(d.site)}</span>` : ''}</b><span>บันทึกโดย ${esc(d.created_by || '-')} ${fmtTime(d.created_at)} · แก้ล่าสุด ${esc(d.updated_by || '-')} ${fmtTime(d.updated_at)}</span></div>${closeBtn}</div>
+      ${d.reason ? `<div class="ch-note"><span class="material-icons">report</span><p>${esc(d.reason)}</p></div>` : ''}
+      <div class="ch-secs">${viewList('ips', 'lan')}${viewList('fps', 'fingerprint')}</div>
+      ${imgs ? `<section class="ch-sec"><h3><span class="material-icons">photo_library</span>รูปหลักฐาน<i>${d.images.length}</i></h3><div class="ch-imgs">${imgs}</div></section>` : ''}
+      <div class="ch-bar">${canEdit() ? `<button type="button" class="ch-btn danger" data-act="del" data-id="${d.id}"><span class="material-icons">delete_outline</span>ลบ</button><button type="button" class="ch-btn" data-act="edit" data-id="${d.id}"><span class="material-icons">edit</span>แก้ไข</button>` : ''}<span class="ch-sp"></span><button type="button" class="ch-btn gold" data-act="close">ปิด</button></div>`;
   }
 
   function renderDetail() {
@@ -123,26 +162,7 @@
     if (_shown === _draft) box.querySelectorAll('[data-add]').forEach((el => typed[el.dataset.add] = el.value));
     _shown = _draft;
     $('chModal').classList.toggle('hidden', !_draft);
-    if (!_draft) {
-      box.innerHTML = '';
-      return;
-    }
-    const d = _draft, edit = canEdit(), ro = edit ? '' : ' disabled';
-    const sites = [ ...new Set([ ...window.TEAM_LIST || [], d.site ].filter(Boolean)) ];
-    const row = _rows.find((r => r.id === d.id));
-    const fmt = t => t ? new Date(t).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : '';
-    const imgs = d.images.map(((u, i) => `<span class="ch-img"><a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="รูปหลักฐาน ${i + 1}" loading="lazy"></a>${edit ? `<button type="button" class="ch-x" data-act="rmimg" data-i="${i}" aria-label="ลบรูป ${i + 1}"><span class="material-icons">close</span></button>` : ''}</span>`)).join('');
-    box.innerHTML = `
-      <div class="ch-dh"><span class="ch-av"><span class="material-icons">gpp_bad</span></span><div class="ch-dt"><b>${d.id ? esc(d.username) : 'เพิ่มคนโกงใหม่'}</b><span>${row ? `บันทึกโดย ${esc(row.created_by || '-')} · แก้ล่าสุด ${esc(row.updated_by || '-')} ${fmt(row.updated_at)}` : 'กรอกข้อมูลแล้วกดบันทึก'}</span></div><button type="button" class="ch-x big" data-act="close" aria-label="ปิด"><span class="material-icons">close</span></button></div>
-      <div class="ch-two">
-        <div class="ch-f"><label for="chUser">ยูสของคนโกง</label><input id="chUser" class="ch-in" data-f="username" maxlength="100" value="${esc(d.username)}" autocomplete="off"${ro}></div>
-        <div class="ch-f"><label for="chSite">เว็บที่โกง</label><select id="chSite" class="ch-in" data-f="site"${ro}><option value="">ไม่ระบุเว็บ</option>${sites.map((s => `<option value="${esc(s)}"${s === d.site ? ' selected' : ''}>${esc(s)}</option>`)).join('')}</select></div>
-      </div>
-      ${chips('ips', edit)}
-      ${chips('fps', edit)}
-      <div class="ch-f"><label for="chReason">เหตุผล / หมายเหตุ</label><textarea id="chReason" class="ch-in" data-f="reason" rows="3" maxlength="2000"${ro}>${esc(d.reason)}</textarea></div>
-      <div class="ch-f"><label>รูปหลักฐาน <i>${d.images.length}/${MAX_IMAGES} รูป</i></label><div class="ch-imgs">${imgs || (edit ? '' : '<span class="ch-none">ไม่มี</span>')}${edit && d.images.length < MAX_IMAGES ? `<label class="ch-up"><span class="material-icons">add_photo_alternate</span>เพิ่มรูป<input type="file" id="chFile" accept="image/jpeg,image/png,image/webp" multiple hidden></label>` : ''}</div></div>
-      ${edit ? `<div class="ch-bar">${d.id ? `<button type="button" class="ch-btn danger" data-act="del"><span class="material-icons">delete_outline</span>ลบรายการนี้</button>` : ''}<span class="ch-sp"></span><button type="button" class="ch-btn" data-act="close">ยกเลิก</button><button type="button" class="ch-btn gold" data-act="save" id="chSave"><span class="material-icons">save</span>บันทึก</button></div>` : ''}`;
+    box.innerHTML = !_draft ? '' : _mode === 'edit' ? editHtml() : viewHtml();
     box.querySelectorAll('[data-add]').forEach((el => el.value = typed[el.dataset.add] || ''));
     syncBar();
   }
@@ -164,7 +184,7 @@
       const rows = await api('k36_cheater_list');
       _rows = Array.isArray(rows) ? rows : [];
       _owners = index(_rows);
-      if (!keepDraft || !dirty()) pick(_sel);
+      if (!keepDraft || !dirty()) open(_sel, _mode);
     } catch (e) {
       toast('error', e.message);
     } finally {
@@ -242,16 +262,16 @@
     }
   }
 
-  async function remove() {
-    const d = _draft;
-    if (_busy || !d || !d.id) return;
-    const ask = await Swal.fire({ icon: 'warning', title: `ลบ ${esc(d.username)}?`, text: 'ลบถาวร รวม IP FP และรูปหลักฐานทั้งหมด กู้คืนไม่ได้', showCancelButton: true, confirmButtonColor: '#d33', confirmButtonText: 'ลบเลย', cancelButtonText: 'ยกเลิก' });
+  async function remove(id) {
+    const row = _rows.find((r => r.id === id));
+    if (_busy || !row || !await leaveDraft()) return;
+    const ask = await Swal.fire({ icon: 'warning', title: `ลบ ${esc(row.username)}?`, text: 'ลบถาวร รวม IP FP และรูปหลักฐานทั้งหมด กู้คืนไม่ได้', showCancelButton: true, confirmButtonColor: '#d33', confirmButtonText: 'ลบเลย', cancelButtonText: 'ยกเลิก' });
     if (!ask.isConfirmed) return;
     _busy = true;
     syncBar();
     try {
-      const gone = await api('k36_cheater_delete', { p_id: d.id });
-      await dropImages([ ...new Set([ ...gone.images, ...d.images ]) ]);
+      const gone = await api('k36_cheater_delete', { p_id: id });
+      await dropImages(gone.images);
       if (typeof logAction === 'function') logAction('ข้อมูลคนโกง', `ลบ ${gone.username}${gone.site ? ` (${gone.site})` : ''}`).catch((() => {}));
       setDraft(null);
       _sel = null;
@@ -265,16 +285,20 @@
     }
   }
 
+  const copyText = text => navigator.clipboard.writeText(text).then((() => toast('success', 'คัดลอกแล้ว')), (() => toast('error', 'คัดลอกไม่สำเร็จ')));
+  const go = async (id, mode) => { if ((id !== _sel || mode !== _mode) && await leaveDraft()) { open(id, mode); render(); } };
   const ACTIONS = {
-    pick: async el => { const id = Number(el.dataset.id); if (id !== _sel && await leaveDraft()) { pick(id); render(); } },
-    add: async () => { if (_sel !== 'new' && await leaveDraft()) { pick('new'); render(); const u = $('chUser'); if (u) u.focus(); } },
+    view: el => go(Number(el.dataset.id), 'view'),
+    edit: el => go(Number(el.dataset.id), 'edit'),
+    add: async () => { await go('new', 'edit'); const u = $('chUser'); if (u && _sel === 'new') u.focus(); },
+    del: el => remove(Number(el.dataset.id)),
+    close: () => go(null, 'view'),
     refresh: () => reload(true),
-    copy: el => { const v = _draft[el.dataset.kind][Number(el.dataset.i)]; navigator.clipboard.writeText(v).then((() => toast('success', 'คัดลอกแล้ว')), (() => toast('error', 'คัดลอกไม่สำเร็จ'))); },
+    copy: el => copyText(_draft[el.dataset.kind][Number(el.dataset.i)]),
+    copyall: el => copyText(_draft[el.dataset.kind].join('\n')),
     rm: el => { _draft[el.dataset.kind].splice(Number(el.dataset.i), 1); renderDetail(); },
     rmimg: async el => { const [ u ] = _draft.images.splice(Number(el.dataset.i), 1); if (!JSON.parse(_base)[FIELDS.indexOf('images')].includes(u)) await dropImages([ u ]); renderDetail(); },
-    close: async () => { if (await leaveDraft()) { pick(null); render(); } },
-    save: save,
-    del: remove
+    save: save
   };
 
   function bind(root) {
@@ -297,6 +321,7 @@
       const el = ev.target;
       if (ev.key === 'Enter' && el.dataset.add && _draft) { ev.preventDefault(); if (el.value.trim()) addValues(el.dataset.add, el.value); }
       if (ev.key === 'Escape' && _draft && !_busy) ACTIONS.close();
+      if ((ev.key === 'Enter' || ev.key === ' ') && el.matches('.ch-it') && !_busy) { ev.preventDefault(); ACTIONS.view(el); }
     }));
     root.addEventListener('paste', (ev => {
       const el = ev.target;

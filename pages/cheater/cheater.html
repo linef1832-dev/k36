@@ -25,10 +25,14 @@
 #cheaterPage .ch-btn.danger:hover:not(:disabled){background:var(--k-red-bg-h)}
 #cheaterPage .ch-btn.icon{width:38px;padding:0}
 #cheaterPage .ch-count{padding:8px 16px;font-size:12px;font-weight:800;color:var(--k-mute);border-bottom:1px solid var(--k-line)}
-#cheaterPage .ch-cols,#cheaterPage .ch-it{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr) minmax(0,6fr) minmax(0,4fr);gap:12px;align-items:center}
+#cheaterPage .ch-cols,#cheaterPage .ch-it{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr) minmax(0,6fr) minmax(0,4fr) auto;gap:12px;align-items:center}
 #cheaterPage .ch-cols{padding:8px 20px;font-size:11.5px;font-weight:800;color:var(--k-mute);border-bottom:1px solid var(--k-line)}
 #cheaterPage .ch-list{padding:8px;display:flex;flex-direction:column;gap:2px}
-#cheaterPage .ch-it{width:100%;text-align:left;padding:10px 12px;border-radius:12px;border:0;background:transparent;color:var(--k-tx);font:inherit;cursor:pointer}
+#cheaterPage .ch-it{padding:10px 12px;border-radius:12px;cursor:pointer}
+#cheaterPage .ch-it:focus-visible{outline:2px solid var(--k-gold);outline-offset:-2px}
+#cheaterPage .ch-acts{display:flex;gap:6px}
+#cheaterPage .ch-btn.sm{height:30px;padding:0 10px;font-size:12px;border-radius:8px}
+#cheaterPage .ch-btn.sm .material-icons{font-size:15px}
 #cheaterPage .ch-it:hover{background:var(--k-btn-h)}
 #cheaterPage .ch-it b{font-size:14px;font-weight:900;color:var(--k-tx-strong);overflow-wrap:anywhere}
 #cheaterPage .ch-tags{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
@@ -39,7 +43,22 @@
 #cheaterPage .ch-why{font-size:12.5px;font-weight:700;color:var(--k-tx3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #cheaterPage .ch-modal{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;padding:5vh 16px;overflow:auto}
 #cheaterPage .ch-modal.hidden{display:none}
-#cheaterPage .ch-sheet{width:100%;max-width:680px}
+#cheaterPage .ch-sheet{width:100%;max-width:720px}
+#cheaterPage .ch-dt b .ch-site{margin-left:8px;vertical-align:middle}
+#cheaterPage .ch-note{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--k-red-bg);border:1px solid var(--k-red-line);color:var(--k-red-tx)}
+#cheaterPage .ch-note p{margin:0;font-size:13.5px;font-weight:700;line-height:1.6;color:var(--k-tx-strong);white-space:pre-wrap;overflow-wrap:anywhere}
+#cheaterPage .ch-secs{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px;align-items:start}
+#cheaterPage .ch-sec{border:1px solid var(--k-line);border-radius:14px;background:var(--k-sunk);min-width:0}
+#cheaterPage .ch-sec h3{display:flex;align-items:center;gap:8px;margin:0;padding:10px 12px;font-size:13px;font-weight:900;color:var(--k-tx-strong);border-bottom:1px solid var(--k-line)}
+#cheaterPage .ch-sec h3>.material-icons{color:var(--k-gold-tx)}
+#cheaterPage .ch-sec h3 i{font-style:normal;font-size:11.5px;font-weight:800;padding:1px 8px;border-radius:999px;background:var(--k-panel);border:1px solid var(--k-line2);color:var(--k-tx3)}
+#cheaterPage .ch-sec h3 .ch-btn{margin-left:auto}
+#cheaterPage .ch-sec>.ch-none,#cheaterPage .ch-sec>.ch-imgs{margin:0;padding:12px}
+#cheaterPage .ch-vals{list-style:none;margin:0;padding:4px}
+#cheaterPage .ch-vals li{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 8px;border-radius:9px}
+#cheaterPage .ch-vals li:hover{background:var(--k-btn-h)}
+#cheaterPage .ch-vals code{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--k-tx-strong);font-weight:700}
+#cheaterPage .ch-n{flex:none;width:20px;text-align:right;font-size:11.5px;font-weight:800;color:var(--k-mute);font-variant-numeric:tabular-nums}
 #cheaterPage .ch-x.big{width:34px;height:34px;margin-left:auto}
 #cheaterPage .ch-x.big .material-icons{font-size:20px}
 #cheaterPage .ch-site{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--k-red-bg);color:var(--k-red-tx);border:1px solid var(--k-red-line)}
@@ -79,7 +98,7 @@
 #cheaterPage .ch-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--k-line)}
 #cheaterPage .ch-sp{flex:1}
 #cheaterPage button:focus-visible,#cheaterPage .ch-up:focus-within{outline:2px solid var(--k-gold);outline-offset:2px}
-@media (max-width:760px){#cheaterPage .ch-cols{display:none}#cheaterPage .ch-it{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}#cheaterPage .ch-tags,#cheaterPage .ch-why{grid-column:1/-1}#cheaterPage .ch-two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){#cheaterPage .ch-cols{display:none}#cheaterPage .ch-it{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}#cheaterPage .ch-tags,#cheaterPage .ch-why,#cheaterPage .ch-acts{grid-column:1/-1}#cheaterPage .ch-secs{grid-template-columns:minmax(0,1fr)}#cheaterPage .ch-two{grid-template-columns:minmax(0,1fr)}}
 </style>
   <div class="ch-head">
     <span class="ch-logo"><span class="material-icons">gpp_bad</span></span>
@@ -95,7 +114,7 @@
       <button type="button" id="chAdd" class="ch-btn gold hidden" data-act="add"><span class="material-icons">add</span>เพิ่มคนโกง</button>
     </div>
     <div id="chCount" class="ch-count">กำลังโหลด…</div>
-    <div class="ch-cols"><span>ยูส</span><span>เว็บ</span><span>IP / FP</span><span>เหตุผล</span></div>
+    <div class="ch-cols"><span>ยูส</span><span>เว็บ</span><span>IP / FP</span><span>เหตุผล</span><span></span></div>
     <div id="chList" class="ch-list"></div>
   </div>
   <div id="chModal" class="ch-modal hidden" role="dialog" aria-modal="true" aria-label="รายละเอียดคนโกง"><div class="ch-card ch-sheet"><div id="chDetail" class="ch-detail"></div></div></div>
