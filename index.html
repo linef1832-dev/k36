@@ -40,7 +40,7 @@
     </script>
     
     <script>
-window._APP_VERSION = "AP402";
+window._APP_VERSION = "AP403";
 </script>
     <script>
 (function(v) {
@@ -287,6 +287,9 @@ function toggleSubMenu(menuId, iconId) {
                     <button onclick="showPage('gallery')" class="nm-menu-title border-b border-[#1a273a]">
                         <div class="flex items-center"><span class="material-icons nm-menu-icon text-pink-500">photo_library</span> คลังรูปภาพ</div>
                     </button>
+                    <button onclick="showPage('oa_chat')" data-need-admin="1" class="nm-menu-title border-b border-[#1a273a]">
+                        <div class="flex items-center"><span class="material-icons nm-menu-icon text-green-400">forum</span> ตรวจนับแชท LINE OA</div>
+                    </button>
                     <div class="menu-section-header" data-sec="งานOD" onclick="toggleMenuSection(this)"
                         style="margin:9px 8px 4px;padding:9px 11px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);cursor:pointer;display:flex;align-items:center;gap:10px;user-select:none;transition:all .15s"
                         onmouseover="this.style.borderColor='#22d3ee55';this.style.background='#22d3ee0d'"
@@ -359,9 +362,6 @@ function toggleSubMenu(menuId, iconId) {
                     </button>
                     <button onclick="showPage('bell')" data-need-admin="1" class="nm-menu-title border-b border-[#1a273a]">
                         <div class="flex items-center"><span class="material-icons nm-menu-icon text-amber-400">notifications_active</span> กระดิ่งเรียกพนักงาน</div>
-                    </button>
-                    <button onclick="showPage('oa_chat')" data-need-admin="1" class="nm-menu-title border-b border-[#1a273a]">
-                        <div class="flex items-center"><span class="material-icons nm-menu-icon text-green-400">forum</span> ตรวจนับแชท LINE OA</div>
                     </button>
                 </div> 
 
