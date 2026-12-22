@@ -593,6 +593,31 @@ function _permSaveSel() {
   } catch (e) {}
 }
 
+window._permDeptBusy = function() {
+  if (!window.sysRequireAdmin()) return true;
+  if (!window.permUI.dirty && !window._dl.dirty) return false;
+  Swal.fire('มีการแก้ไขค้างอยู่', 'บันทึกหรือยกเลิกสิทธิ์เมนู / รายการแผนกที่แก้ค้างไว้ก่อน', 'warning');
+  return true;
+};
+window._permDeptSave = async function() {
+  if (!window._dl.dirty) return;
+  await window.saveDeptList();
+  if (window._dl.dirty) window.discardDeptList();
+};
+window.permDeptAdd = async function() {
+  if (window._permDeptBusy()) return;
+  await window.addDept();
+  await window._permDeptSave();
+};
+window.permDeptDel = async function(dept) {
+  if (window._permDeptBusy()) return;
+  window.discardDeptList();
+  const i = window._dlWork().findIndex((d => d._orig === dept));
+  const b = document.querySelector(`#deptListContainer .dl-row[data-i="${i}"] button[data-act="del"]`);
+  if (!b) return;
+  b.click();
+  await window._permDeptSave();
+};
 window.permSwitch = async function(dept) {
   if (window.permUI.dirty) {
     const r = await Swal.fire({
@@ -823,7 +848,7 @@ window.renderPermsTable = function() {
   depts.forEach((dept => {
     const active = dept === permUI.dept;
     const cnt = (MENU_PERMS[dept] || []).length;
-    deptList += `\n            <div class="pm-dept ${active ? 'active' : ''}" onclick="permSwitch('${dept}')" title="ตั้งสิทธิ์ของแผนก ${window.deptLabel(dept)} (${dept})">\n                <span class="pm-dn">${window.deptLabel(dept)}</span>\n                <span class="pm-dc">${cnt}</span>\n            </div>`;
+    deptList += `\n            <div class="pm-dept ${active ? 'active' : ''}" onclick="permSwitch('${dept}')" title="ตั้งสิทธิ์ของแผนก ${window.deptLabel(dept)} (${dept})">\n                <span class="pm-dn">${window.deptLabel(dept)}</span>${active ? `<button type="button" class="pm-ddel" title="ลบแผนก ${window.deptLabel(dept)}" aria-label="ลบแผนก ${window.deptLabel(dept)}" onclick="event.stopPropagation();permDeptDel('${dept}')"><span class="material-icons">delete_outline</span></button>` : ''}\n                <span class="pm-dc">${cnt}</span>\n            </div>`;
   }));
   let copyOpts = '<option value="">คัดลอกสิทธิ์จากแผนกอื่น…</option>';
   Object.keys(MENU_PERMS).sort().forEach((k => {
@@ -848,7 +873,7 @@ window.renderPermsTable = function() {
         #permBuilderRoot .pm-cell{display:flex;justify-content:center;cursor:pointer}
         #permBuilderRoot .pm-mx-f{display:flex;flex-wrap:wrap;gap:4px;padding:7px 8px;border-top:1px solid var(--k-line);background:var(--k-panel2)}
         #permBuilderRoot .pm-tools{display:flex;gap:4px}
-        @media (max-width:1100px){ #permBuilderRoot .pm-wrap{grid-template-columns:1fr} #permBuilderRoot .pm-side{position:static;flex-direction:row;flex-wrap:wrap} #permBuilderRoot .pm-side-h{width:100%} #permBuilderRoot .pm-add{width:100%} #permBuilderRoot #permGroupsGrid{column-count:1} }\n    </style>\n\n    <div class="pm-wrap">\n        <aside class="pm-side">\n            <div class="pm-side-h">① เลือกแผนก <span style="font-weight:600">(ตัวเลข = สิทธิ์ที่เปิด)</span></div>\n            ${deptList}\n        </aside>\n\n        <div style="min-width:0">\n            <div class="pm-top">\n                <div class="pm-now">\n                    <b>② สิทธิ์ของแผนก <span>${permUI.dept}</span></b>\n                    <div class="pm-meter"><i><em id="permTotalBar" style="width:${pct}%"></em></i> เปิดอยู่ <b id="permTotalCnt" style="color:var(--k-tx-strong)">${permUI.draft.length}</b> / ${allItems} รายการ</div>\n                </div>\n                <div class="pm-search"><span class="material-icons">search</span><input type="text" class="pm-in" placeholder="ค้นหาเมนู เช่น วันหยุด, Discord" oninput="permFilter(this.value)"></div>\n                <select id="permCopySelect" class="pm-in" onchange="permCopyFrom(this.value)" title="เอาสิทธิ์ของแผนกอื่นมาเป็นฐาน แล้วค่อยปรับ">${copyOpts}</select>\n                <div class="pm-tools"><button type="button" class="pm-link" onclick="permCollapseAll(true)"><span class="material-icons">unfold_less</span>ย่อทั้งหมด</button><button type="button" class="pm-link" onclick="permCollapseAll(false)"><span class="material-icons">unfold_more</span>ขยายทั้งหมด</button></div>\n            </div>\n\n            <div id="permGroupsGrid"></div>\n\n            <div class="perm-savebar">\n                <div class="pm-sv-l">\n                    <span id="permDirtyHint" style="display:none;"><span class="material-icons" style="font-size:16px">edit_note</span> ยังไม่ได้บันทึก</span>\n                    <span>③ มีผลกับ <b>ทุกคนในแผนก ${permUI.dept}</b></span>\n                </div>\n                <button id="permSaveBtn" onclick="saveMenuPerms()"><span class="material-icons" style="font-size:18px">save</span> บันทึกสิทธิ์</button>\n            </div>\n        </div>\n    </div>`;
+        @media (max-width:1100px){ #permBuilderRoot .pm-wrap{grid-template-columns:1fr} #permBuilderRoot .pm-side{position:static;flex-direction:row;flex-wrap:wrap} #permBuilderRoot .pm-side-h{width:100%} #permBuilderRoot .pm-add{width:100%} #permBuilderRoot #permGroupsGrid{column-count:1} }\n    </style>\n\n    <style>#permBuilderRoot .pm-ddel{flex:none;width:26px;height:26px;display:grid;place-items:center;border:0;border-radius:7px;background:rgba(27,20,6,.12);color:inherit;cursor:pointer;padding:0}#permBuilderRoot .pm-ddel:hover{background:#dc2626;color:#fff}#permBuilderRoot .pm-ddel .material-icons{font-size:17px}#permBuilderRoot .pm-dadd{display:flex;align-items:center;justify-content:center;gap:4px;height:38px;margin-top:4px;border:1px dashed var(--k-line2);border-radius:10px;background:transparent;color:var(--k-tx2);font:inherit;font-size:12.5px;font-weight:800;cursor:pointer}#permBuilderRoot .pm-dadd:hover{background:var(--k-btn-h);color:var(--k-tx-strong)}#permBuilderRoot .pm-dadd .material-icons{font-size:17px}</style>\n    <div class="pm-wrap">\n        <aside class="pm-side">\n            <div class="pm-side-h">① เลือกแผนก <span style="font-weight:600">(ตัวเลข = สิทธิ์ที่เปิด)</span></div>\n            ${deptList}\n            <button type="button" class="pm-dadd" onclick="permDeptAdd()"><span class="material-icons">add</span>เพิ่มแผนก</button>\n        </aside>\n\n        <div style="min-width:0">\n            <div class="pm-top">\n                <div class="pm-now">\n                    <b>② สิทธิ์ของแผนก <span>${permUI.dept}</span></b>\n                    <div class="pm-meter"><i><em id="permTotalBar" style="width:${pct}%"></em></i> เปิดอยู่ <b id="permTotalCnt" style="color:var(--k-tx-strong)">${permUI.draft.length}</b> / ${allItems} รายการ</div>\n                </div>\n                <div class="pm-search"><span class="material-icons">search</span><input type="text" class="pm-in" placeholder="ค้นหาเมนู เช่น วันหยุด, Discord" oninput="permFilter(this.value)"></div>\n                <select id="permCopySelect" class="pm-in" onchange="permCopyFrom(this.value)" title="เอาสิทธิ์ของแผนกอื่นมาเป็นฐาน แล้วค่อยปรับ">${copyOpts}</select>\n                <div class="pm-tools"><button type="button" class="pm-link" onclick="permCollapseAll(true)"><span class="material-icons">unfold_less</span>ย่อทั้งหมด</button><button type="button" class="pm-link" onclick="permCollapseAll(false)"><span class="material-icons">unfold_more</span>ขยายทั้งหมด</button></div>\n            </div>\n\n            <div id="permGroupsGrid"></div>\n\n            <div class="perm-savebar">\n                <div class="pm-sv-l">\n                    <span id="permDirtyHint" style="display:none;"><span class="material-icons" style="font-size:16px">edit_note</span> ยังไม่ได้บันทึก</span>\n                    <span>③ มีผลกับ <b>ทุกคนในแผนก ${permUI.dept}</b></span>\n                </div>\n                <button id="permSaveBtn" onclick="saveMenuPerms()"><span class="material-icons" style="font-size:18px">save</span> บันทึกสิทธิ์</button>\n            </div>\n        </div>\n    </div>`;
   _permRenderGroups();
 };
 
