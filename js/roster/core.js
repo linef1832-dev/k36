@@ -2674,6 +2674,18 @@
     gbDraw();
   };
 
+  function gbWantSame() { const v = teams().map((t => GB.want[t] || 0)); return v.length && v.every((x => x === v[0])) ? v[0] : null; }
+  window._gbWantAll = function(d) {
+    if (!GB || GB.step !== 1) return;
+    const T = teams(), same = gbWantSame(), vals = T.map((t => GB.want[t] || 0));
+    if (same === 1 && d < 0) return gbNote('ต่ำสุดเว็บละ 1 คน ลดอีกไม่ได้');
+    const n = Math.max(1, (same !== null ? same : d > 0 ? Math.min.apply(null, vals) : Math.max.apply(null, vals)) + d);
+    let capped = 0;
+    T.forEach((t => { const v = Math.max(1, Math.min(n, gbElig(t))); if (v < n) capped++; GB.want[t] = v; GB.touched[t] = 1; }));
+    GB.msg = capped ? `ตั้งทุกเว็บเป็น ${n} คน — ${capped} เว็บมีคนที่ทำได้ไม่ถึง จึงตั้งเท่าที่มี` : '';
+    gbDraw();
+  };
+
   // ───── ขั้นที่ 2: ย้ายชื่อด้วยมือ (ลาก หรือ จิ้มชื่อ) — แก้ในร่างเท่านั้น ยังไม่บันทึก ─────
   // to = '' → เอาออกจากเว็บ (ยังอยู่ในคนที่มาทำงาน แต่ไม่ได้ลงเว็บไหน)
   function gbPut(uid, from, to) {
@@ -2785,11 +2797,14 @@
         </div>`;
       }
     }
+    const oldRows = box.querySelector('.gb-rows'), keepTop = oldRows ? oldRows.scrollTop : 0;
+    const same = st1 ? gbWantSame() : null;
     box.innerHTML = `
       <div class="gb-top">
         <span>คนมาวันนี้ <b>${S.active.length}</b> คน</span>
         <span class="gb-sum${useMulti() || (st1 ? ready : tot === S.active.length) ? '' : ' warn'}">${useMulti() ? `ช่องทั้งหมด ${tot} ช่อง` : st1 ? `ตั้งไว้ ${tot}/${need}` : `ลงเว็บแล้ว ${tot}/${S.active.length}`}</span>
         ${GB.from ? `<span class="gb-src">คำนวณจากตารางจริง ${GB.from} วันหลังสุด</span>` : '<span class="gb-src">ยังไม่มีตารางย้อนหลัง — แบ่งเท่า ๆ กัน</span>'}
+        ${st1 ? `<span class="gb-all">ตั้งทุกเว็บ เว็บละ<span class="gb-q"><button type="button" onclick="_gbWantAll(-1)">−</button><b>${same === null ? '–' : same}</b><button type="button" onclick="_gbWantAll(1)">+</button></span>คน</span>` : ''}
       </div>
       ${pick}
       <div class="gb-rows">${rows}</div>
@@ -2804,6 +2819,8 @@
         ? 'กด + − ตั้งจำนวนคนที่ต้องการต่อเว็บ (ปรับเว็บไหนก็ขยับแค่เว็บนั้น) · รวมให้เท่ากับคนที่มาแล้วกด "สุ่มรายชื่อ"'
         : 'จิ้มชื่อเพื่อย้าย หรือลากชื่อไปวางเว็บอื่น · ลากลงแถบล่างเพื่อเอาออก/เปลี่ยนเป็นไม่มาทำงาน'))}</div>
       ${st1 ? '' : '<div class="gb-back"><button type="button" onclick="_gbBack()">← กลับไปแก้จำนวนคน</button></div>'}`;
+    const newRows = box.querySelector('.gb-rows');
+    if (newRows && keepTop) newRows.scrollTop = keepTop;
     box.dataset.ready = ready ? '1' : '0';
     // ตั้งจำนวนไม่ครบ = กด "สุ่มรายชื่อ" ไม่ได้
     try {
