@@ -5,7 +5,7 @@
   const BUCKET = 'staff_images';
   const IMG_MARK = `/storage/v1/object/public/${BUCKET}/`;
   const FIELDS = [ 'username', 'site', 'ips', 'fps', 'reason', 'images' ];
-  const KIND = { ips: { label: 'IP', hint: 'วาง IP แล้วกด Enter (วางหลายตัวพร้อมกันได้)' }, fps: { label: 'FP', hint: 'วาง FP แล้วกด Enter (วางหลายตัวพร้อมกันได้)' } };
+  const KIND = { ips: { label: 'IP', max: 60, hint: 'วาง IP แล้วกด Enter (วางหลายตัวพร้อมกันได้)' }, fps: { label: 'FP', max: 300, hint: 'วาง FP แล้วกด Enter (วางหลายตัวพร้อมกันได้)' } };
   const IMG_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
   const MAX_ITEMS = 100, MAX_IMAGES = 12, LIST_CAP = 200;
 
@@ -17,6 +17,7 @@
   let _base = '';
   let _q = '';
   let _busy = false;
+  let _status = 'กำลังโหลด…';
   let _shown = null;
   let _bound = null;
 
@@ -96,11 +97,12 @@
     const box = $('chList');
     if (!box) return;
     const list = filtered();
-    $('chCount').textContent = _q ? `พบ ${list.length} จาก ${_rows.length} คน` : `${_rows.length} คน`;
+    const wait = _status && !_rows.length;
+    $('chCount').textContent = wait ? _status : _q ? `พบ ${list.length} จาก ${_rows.length} คน` : `${_rows.length} คน`;
     $('chAdd').classList.toggle('hidden', !canEdit());
     $('cheaterPage').style.setProperty('--ch-act', canEdit() ? '146px' : '0px');
     if (!list.length) {
-      box.innerHTML = `<div class="ch-empty"><span class="material-icons">${_q ? 'search_off' : 'verified_user'}</span>${_q ? 'ไม่พบข้อมูลที่ตรงกับคำค้น' : 'ยังไม่มีข้อมูลคนโกง'}</div>`;
+      box.innerHTML = `<div class="ch-empty"><span class="material-icons">${wait ? 'hourglass_empty' : _q ? 'search_off' : 'verified_user'}</span>${wait ? esc(_status) : _q ? 'ไม่พบข้อมูลที่ตรงกับคำค้น' : 'ยังไม่มีข้อมูลคนโกง'}</div>`;
       return;
     }
     const tag = (kind, r) => {
@@ -189,7 +191,7 @@
   }
 
   function syncBar() {
-        const save = $('chSave');
+    const save = $('chSave');
     if (save) save.disabled = _busy || !dirty();
   }
 
@@ -205,8 +207,10 @@
       const rows = await api('k36_cheater_list');
       _rows = Array.isArray(rows) ? rows : [];
       _owners = index(_rows);
+      _status = '';
       if (!keepDraft || !dirty()) open(_sel, _mode);
     } catch (e) {
+      _status = `โหลดข้อมูลไม่สำเร็จ: ${e.message}`;
       toast('error', e.message);
     } finally {
       if (btn) btn.disabled = false;
@@ -219,13 +223,13 @@
     const have = new Set(list.map((v => keyOf(kind, v))));
     const bad = [], dup = [], over = [];
     tokens(kind, text).forEach((v => {
-      if (kind === 'ips' && !isIp(v)) bad.push(v);
+      if (v.length > KIND[kind].max || kind === 'ips' && !isIp(v)) bad.push(v);
       else if (have.has(keyOf(kind, v))) dup.push(v);
       else if (list.length >= MAX_ITEMS) over.push(v);
       else list.push(v);
     }));
     const few = arr => arr.slice(0, 3).join(', ') + (arr.length > 3 ? ` และอีก ${arr.length - 3}` : '');
-    const notes = [ bad.length && `ไม่ใช่ IP: ${few(bad)}`, over.length && `เกิน ${MAX_ITEMS} ตัว ไม่ได้เพิ่ม: ${few(over)}` ].filter(Boolean);
+    const notes = [ bad.length && `${kind === 'ips' ? 'ไม่ใช่ IP' : 'ยาวเกินไป'}: ${few(bad)}`, over.length && `เกิน ${MAX_ITEMS} ตัว ไม่ได้เพิ่ม: ${few(over)}` ].filter(Boolean);
     if (notes.length) toast('warning', notes.join(' · '));
     renderDetail();
     const again = document.querySelector(`#chDetail [data-add="${kind}"]`);
@@ -268,6 +272,7 @@
     const d = _draft;
     const typed = Object.keys(KIND).map((kind => [ kind, (document.querySelector(`#chDetail [data-add="${kind}"]`) || {}).value || '' ]));
     if (typed.map((([ kind, text ]) => text.trim() ? addValues(kind, text) : 0)).some(Boolean)) return;
+    if (snap(d) === _base) return;
     const before = new Set(JSON.parse(_base)[FIELDS.indexOf('images')]);
     _busy = true;
     syncBar();
@@ -328,7 +333,7 @@
   };
 
   document.addEventListener('keydown', (ev => {
-    if (ev.key === 'Escape' && _draft && !_busy && $('chModal') && !Swal.isVisible()) ACTIONS.close();
+    if (ev.key === 'Escape' && _draft && !_busy && $('chModal') && !document.querySelector('.swal2-popup:not(.swal2-toast)')) ACTIONS.close();
   }));
 
   function bind(root) {
