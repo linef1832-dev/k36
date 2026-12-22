@@ -756,6 +756,10 @@ async function addUsersBulk() {
   const telegramId = (document.getElementById('newTelegramId')?.value || '').trim();
   // ID เป็นของคนเดียว → เพิ่มหลายชื่อพร้อมกันแล้วใส่ ID = ทุกคนได้ ID เดียวกัน (ซ้ำ)
   if ((discordId || telegramId) && names.length > 1) return Swal.fire('ID ซ้ำกัน', 'ใส่ Discord ID / Telegram ID ได้เฉพาะตอนเพิ่มทีละ 1 คน — เพิ่มหลายคนให้เว้นว่างไว้ แล้วค่อยใส่ ID ทีละคน', 'warning');
+  const lows = names.map((n => n.toLowerCase()));
+  const have = new Set(GLOBAL_USER_LIST.map((u => String(u.username || '').toLowerCase())));
+  const dupNames = [ ...new Set(names.filter(((n, i) => have.has(lows[i]) || lows.indexOf(lows[i]) !== i))) ];
+  if (dupNames.length) return Swal.fire('ชื่อซ้ำ', `ชื่อนี้มีอยู่แล้วหรือใส่ซ้ำกัน: ${window.escapeHtml(dupNames.join(', '))}`, 'warning');
   const dup = await window.k36IdDupMessage({ discord_id: discordId, telegram_id: telegramId }, null);
   if (dup) return Swal.fire('ID ซ้ำกับพนักงานคนอื่น', dup, 'warning');
   Swal.fire({
@@ -792,9 +796,10 @@ async function fetchUsers(forceRefresh = false) {
   if (isFetchingUsers) return;
   isFetchingUsers = true;
   try {
-    const {data: data} = await appDB.from('users').select('*').order('created_at', {
+    const {data: data, error: error} = await appDB.from('users').select('*').order('created_at', {
       ascending: false
     });
+    if (error) throw error;
     const box = document.getElementById('userTableBody');
     window._udKeepChecks();
     if (box) box.innerHTML = '';
@@ -806,6 +811,7 @@ async function fetchUsers(forceRefresh = false) {
     }));
   } catch (e) {
     console.error("Fetch User Error:", e);
+    if (document.getElementById('userTableBody') && typeof Swal !== 'undefined' && !Swal.isVisible()) Swal.fire({ toast: true, position: 'top-end', icon: 'error', title: 'โหลดรายชื่อพนักงานไม่สำเร็จ (ยังแสดงรายชื่อเดิม)', showConfirmButton: false, timer: 4000 });
   } finally {
     isFetchingUsers = false;
   }
@@ -1034,6 +1040,10 @@ window.udSaveField = async function(id, field, el) {
       return;
     }
   }
+  if (field === 'username') {
+    const ask = await Swal.fire({ icon: 'warning', title: `เปลี่ยนชื่อ ${window.escapeHtml(user.username)} เป็น ${window.escapeHtml(v)}?`, text: 'เวรที่จัดไว้ ประวัติพัก ค่าปรับ และประวัติอื่นที่บันทึกด้วยชื่อเดิม จะยังเป็นชื่อเดิม ไม่ถูกเปลี่ยนตาม', showCancelButton: true, confirmButtonText: 'เปลี่ยนชื่อ', cancelButtonText: 'ยกเลิก' });
+    if (!ask.isConfirmed) { el.value = user.username || ''; return; }
+  }
   el.disabled = true;
   const {error: error} = await appDB.from('users').update({ [field]: val }).eq('id', id);
   el.disabled = false;
@@ -1050,6 +1060,9 @@ window.udSaveField = async function(id, field, el) {
 window.renderUserDetail = function() {
   const box = document.getElementById('userDetailPanel');
   if (!box) return;
+  const typing = document.activeElement;
+  if (typing && typing.tagName === 'INPUT' && box.contains(typing) && typing.value !== typing.defaultValue && box.dataset.uid === String(window._udSelId)) return;
+  box.dataset.uid = String(window._udSelId || '');
   const esc = window.escapeHtml, ea = window.escapeJsAttr;
   const u = (typeof GLOBAL_USER_LIST !== 'undefined' ? GLOBAL_USER_LIST : []).find((x => String(x.id) === String(window._udSelId)));
   if (!u) {
@@ -1150,6 +1163,7 @@ function fastRecalculateStats() {
 window.updateUserDepartment = async function(id, newDept) {
   if (!window.sysRequireAdmin()) return;
   const user = GLOBAL_USER_LIST.find((u => String(u.id) === String(id)));
+  const prevDept = user ? user.department : null;
   if (user) user.department = newDept;
   if (typeof fastRecalculateStats === 'function') fastRecalculateStats();
   const selectEl = document.querySelector(`select[onchange*="updateUserDepartment(${id}"]`);
@@ -1157,14 +1171,15 @@ window.updateUserDepartment = async function(id, newDept) {
     selectEl.classList.remove('text-blue-400', 'text-pink-400', 'text-teal-400');
     selectEl.classList.remove('text-indigo-400', 'text-emerald-400'); selectEl.classList.add(newDept === 'NEW' ? 'text-emerald-400' : window.deptTextClass(newDept));
   }
-  appDB.from('users').update({
+  const {error: error} = await appDB.from('users').update({
     department: newDept
-  }).eq('id', id).then((({error: error}) => {
-    if (error) {
-      Swal.fire('เกิดข้อผิดพลาด', error.message, 'error');
-      if (typeof fetchUsers === 'function') fetchUsers();
-    }
-  }));
+  }).eq('id', id);
+  if (error) {
+    if (user) user.department = prevDept;
+    if (typeof fastRecalculateStats === 'function') fastRecalculateStats();
+    window.renderUserTableDirectly();
+    return Swal.fire('เกิดข้อผิดพลาด', error.message, 'error');
+  }
   const Toast = Swal.mixin({
     toast: true,
     position: 'top-end',
@@ -1173,7 +1188,7 @@ window.updateUserDepartment = async function(id, newDept) {
   });
   Toast.fire({
     icon: 'success',
-    title: `ย้ายไปแผนก ${newDept} แล้ว`
+    title: `ย้ายไปแผนก ${newDept === 'NEW' ? 'NEW' : window.deptLabel(newDept)} แล้ว`
   });
 };
 
