@@ -121,7 +121,7 @@ window.k36SetToken = function(t) {
     sessionStorage.removeItem('k36_hdr');
   } catch (e) {}
   window._k36ProbeP = null;
-  window._k36ProbeTries = 0;
+  window._k36ProbeFailAt = 0;
   if (t) window.k36Probe();
 };
 
@@ -132,8 +132,7 @@ window.k36Probe = function() {
     if (sessionStorage.getItem('k36_hdr') === tok.slice(0, 12)) return Promise.resolve(true);
   } catch (e) {}
   if (window._k36ProbeP) return window._k36ProbeP;
-  if ((window._k36ProbeTries || 0) >= 3) return Promise.resolve(false);
-  window._k36ProbeTries = (window._k36ProbeTries || 0) + 1;
+  if (Date.now() - (window._k36ProbeFailAt || 0) < 15e3) return Promise.resolve(false);
   const p = (async () => {
     try {
       const res = await fetch(DB_URL + '/rest/v1/rpc/k36_ping', {
@@ -141,17 +140,15 @@ window.k36Probe = function() {
         headers: { apikey: DB_KEY, Authorization: 'Bearer ' + DB_KEY, 'Content-Type': 'application/json', 'x-k36-token': tok },
         body: '{}'
       });
-      if (!res.ok) return false;
-      const j = await res.json();
+      const j = res.ok ? await res.json() : null;
       if (j && j.hdr === true && j.uid === true) {
         try { sessionStorage.setItem('k36_hdr', tok.slice(0, 12)); } catch (e) {}
         return true;
       }
-      return false;
-    } catch (e) {
-      window._k36ProbeP = null;
-      return false;
-    }
+    } catch (e) {}
+    window._k36ProbeP = null;
+    window._k36ProbeFailAt = Date.now();
+    return false;
   })();
   window._k36ProbeP = p;
   return p;
