@@ -223,7 +223,7 @@ window.toggleLeaveTable = async function(dateStr, action, targetUserId, targetUs
       if (_xx && _xx.length) return Swal.fire({
         icon: 'error',
         title: 'ลงหยุดวันนี้ไม่ได้',
-        text: `วันที่ ${dateStr} ติดกับวันสลับกะ (XX) วันที่ ${_xx.map((r => String(r.leave_date).slice(0, 10))).join(', ')} ห้ามลงหยุดวันก่อนและวันหลังวัน XX`
+        text: 'ไม่สามารถลงติดกับวันสลับกะได้'
       });
     }
   }
