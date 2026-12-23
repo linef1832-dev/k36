@@ -216,6 +216,16 @@ window.toggleLeaveTable = async function(dateStr, action, targetUserId, targetUs
       timer: 1800,
       showConfirmButton: false
     });
+    if (action === 'add' && (typeToSave === 'X' || typeToSave === 'Table-Booking')) {
+      const _near = [ -1, 1 ].map((o => { const t = new Date(dateStr + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + o); return t.toISOString().slice(0, 10); }));
+      const {data: _xx, error: _xxErr} = await appDB.from('leave_requests').select('leave_date').eq('user_id', targetUserId).eq('reason', 'XX').in('leave_date', _near);
+      if (_xxErr) return Swal.fire('ตรวจกติกาไม่สำเร็จ', 'เช็กวันสลับกะ (XX) ไม่ได้ ลองใหม่อีกครั้ง: ' + _xxErr.message, 'error');
+      if (_xx && _xx.length) return Swal.fire({
+        icon: 'error',
+        title: 'ลงหยุดวันนี้ไม่ได้',
+        text: `วันที่ ${dateStr} ติดกับวันสลับกะ (XX) วันที่ ${_xx.map((r => String(r.leave_date).slice(0, 10))).join(', ')} ห้ามลงหยุดวันก่อนและวันหลังวัน XX`
+      });
+    }
   }
   if (action === 'remove') {
     const result = await Swal.fire({
