@@ -220,7 +220,14 @@ window.toggleLeaveTable = async function(dateStr, action, targetUserId, targetUs
       const _near = [ -1, 1 ].map((o => { const t = new Date(dateStr + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + o); return t.toISOString().slice(0, 10); }));
       const {data: _xx, error: _xxErr} = await appDB.from('leave_requests').select('leave_date').eq('user_id', targetUserId).eq('reason', 'XX').in('leave_date', _near);
       if (_xxErr) return Swal.fire('ตรวจกติกาไม่สำเร็จ', 'เช็กวันสลับกะ (XX) ไม่ได้ ลองใหม่อีกครั้ง: ' + _xxErr.message, 'error');
-      if (_xx && _xx.length) return Swal.fire({
+      const _xxDays = (_xx || []).map((r => String(r.leave_date).slice(0, 10)));
+      let _blocked = _xxDays.includes(_near[1]);
+      if (!_blocked && _xxDays.includes(_near[0])) {
+        const {data: _tk, error: _tkErr} = await appDB.from('scheduled_tasks').select('payload').eq('task_type', 'individual_shift_update').eq('payload->>user_id', String(targetUserId)).gte('scheduled_for', new Date(_near[0] + 'T00:00:00').toISOString()).lt('scheduled_for', new Date(dateStr + 'T00:00:00').toISOString());
+        if (_tkErr) return Swal.fire('ตรวจกติกาไม่สำเร็จ', 'เช็กแผนสลับกะไม่ได้ ลองใหม่อีกครั้ง: ' + _tkErr.message, 'error');
+        _blocked = !(_tk || []).some((t => t.payload && window.shiftIsNight(t.payload.target_shift)));
+      }
+      if (_blocked) return Swal.fire({
         icon: 'error',
         title: 'ลงหยุดวันนี้ไม่ได้',
         text: 'ไม่สามารถลงติดกับวันสลับกะได้'

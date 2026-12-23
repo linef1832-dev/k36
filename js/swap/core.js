@@ -300,7 +300,7 @@ function getTodayStrLocal() {
 
 const SWAP_LEAVE_OFFSETS = {
   NtoM: [ -2, -1, 0, 1 ],
-  MtoN: [ -1, 0, 1 ]
+  MtoN: [ -1, 0 ]
 };
 
 function getSwapBlockDates(targetDateStr, direction) {
@@ -322,7 +322,7 @@ window._swListDir = function(listKey) {
 };
 
 function getSwapConflictMsg(direction) {
-  return direction === 'MtoN' ? 'พนักงานมีวันหยุดชนหรือติดกับวันสลับกะ (วันก่อนหน้า วันสลับกะ หรือวันถัดไป)' : 'พนักงานมีวันหยุดชนหรือติดกับวันพักสลับกะ (2 วันก่อนหน้า ถึงวันถัดไปของวันเข้ากะใหม่)';
+  return direction === 'MtoN' ? 'พนักงานมีวันหยุดชนกับวันสลับกะ หรือวันก่อนหน้า (เข้ากะดึก: หยุดวันถัดไปได้ แต่หยุดวันก่อนหน้าไม่ได้)' : 'พนักงานมีวันหยุดชนหรือติดกับวันพักสลับกะ (2 วันก่อนหน้า ถึงวันถัดไปของวันเข้ากะใหม่)';
 }
 
 window.generateSwapPlan = async function() {
