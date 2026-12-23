@@ -162,7 +162,7 @@
       if (r.status === 'pending') acts = `<button type="button" class="adj-btn ok" onclick="window.adjCheck(${r.id})"><span class="material-icons">done</span>ตรวจสอบแล้ว</button><button type="button" class="adj-btn go" onclick="window.adjAssign(${r.id})"><span class="material-icons">send</span>มอบหมายงาน</button>`;
       else if (r.status === 'checked') acts = `<button type="button" class="adj-btn" onclick="window.adjUndo(${r.id})"><span class="material-icons">undo</span>กลับเป็นรอตรวจ</button>`;
       else if (r.status === 'assign' || r.status === 'waiting') acts = `<button type="button" class="adj-btn" onclick="window.adjAssign(${r.id})"><span class="material-icons">person_search</span>เปลี่ยนคน</button><button type="button" class="adj-btn" onclick="window.adjUndo(${r.id})"><span class="material-icons">close</span>ยกเลิก</button>`;
-      else if (r.status === 'assigned') acts = `<button type="button" class="adj-btn" onclick="window.adjAssign(${r.id})"><span class="material-icons">forward</span>มอบหมายใหม่</button>`;
+      else if (r.status === 'assigned') acts = `<button type="button" class="adj-btn ok" onclick="window.adjCheckAssigned(${r.id})"><span class="material-icons">done</span>ตรวจสอบแล้ว</button><button type="button" class="adj-btn" onclick="window.adjAssign(${r.id})"><span class="material-icons">forward</span>มอบหมายใหม่</button>`;
     } else if (canReview() && r.deleted && r.status !== 'checked' && r.status !== 'done') {
       acts = `<button type="button" class="adj-btn ok" onclick="window.adjCheck(${r.id})"><span class="material-icons">done</span>ตรวจสอบแล้ว</button>`;
     }
@@ -258,6 +258,20 @@
   window.adjCheck = function(id) {
     if (!canReview()) return;
     return patch(id, { status: 'checked', checked_by: me(), checked_at: new Date().toISOString(), assign_note: null }, 'ตรวจสอบแล้ว');
+  };
+  // มอบหมายไปแล้วแต่ไม่ต้อง Forward (เช่น หักเครดิต) → ปิดงานเอง · บอทลบข้อความมอบหมายใน Discord ให้ (cleanup_closed)
+  window.adjCheckAssigned = async function(id) {
+    if (!canReview()) return;
+    const r = rowById(id);
+    if (!r) return;
+    const who = r.assigned_name || r.assigned_to || '-';
+    const res = await Swal.fire({
+      title: 'ตรวจสอบแล้ว?',
+      html: `<div style="text-align:left;line-height:1.7">เลข <code>${esc(r.ref)}</code><br>มอบหมายให้ <b>${esc(who)}</b> อยู่ — ใช้เมื่อเลขนี้<b>ไม่ต้อง Forward</b> (เช่น หักเครดิต)<br><span style="color:var(--k-mute)">ข้อความมอบหมายใน Discord จะถูกลบ</span></div>`,
+      icon: 'question', showCancelButton: true, confirmButtonText: 'ตรวจสอบแล้ว', cancelButtonText: 'ยกเลิก'
+    });
+    if (!res.isConfirmed) return;
+    return window.adjCheck(id);
   };
   window.adjUndo = function(id) {
     if (!canReview()) return;
