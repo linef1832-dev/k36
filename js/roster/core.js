@@ -570,7 +570,7 @@
     applyRotation(raw.rows.concat(raw.xs || []));
     if (typeof window.rsImpApply === 'function') window.rsImpApply(raw.rows);
     if (typeof window.rsSupApply === 'function') window.rsSupApply(raw.rows);
-    if (typeof window.rsRefApply === 'function') window.rsRefApply(raw.rows);
+    if (typeof window.rsRefApply === 'function') window.rsRefApply(raw.rows.concat(raw.xs || []));
   }
   // ---- ดึงข้อมูลแท็บ/วัน/กะข้างเคียงไว้ล่วงหน้า → สลับแล้วขึ้นทันที
   function withCtx(ctx, fn) { const k = [ S.dept, S.shift, S.date ]; S.dept = ctx.dept; S.shift = ctx.shift; S.date = ctx.date; try { return fn(); } finally { S.dept = k[0]; S.shift = k[1]; S.date = k[2]; } }
@@ -712,6 +712,7 @@
   // แผนกที่นับเว้นซ้ำเป็น "วันทำงาน" + ตั้งเว้นซ้ำแยกรายเว็บได้ (แผนกอื่นใช้แบบเดิม: วันตามปฏิทิน ค่าเดียวทุกเว็บ)
   const WORKDAY_DEPTS = [ 'AM', 'OD' ];
   const workdayMode = dept => WORKDAY_DEPTS.includes(dept || S.dept);
+  window.rsWorkday = workdayMode;
 
   function applyRotation(data) {
     return workdayMode() ? applyRotationWorkday(data) : applyRotationCalendar(data);

@@ -12,6 +12,8 @@
   const num = (v, d, max) => { const n = parseInt(v); return isNaN(n) || n < 0 ? d : Math.min(max, n); };
   const cfgOf = dept => { const c = D.cfg[dept] || {}; return { web: String(c.web || ''), want: num(c.want, 0, 20), gap: num(c.gap, 3, BACK) }; };
   const cur = () => cfgOf(S().dept);
+  const workday = dept => typeof window.rsWorkday === 'function' && !!window.rsWorkday(dept || S().dept);
+  const unit = dept => workday(dept) ? 'วันทำงาน' : 'วัน';
   const night = () => typeof window.shiftIsNight === 'function' && window.shiftIsNight(S().shift);
   const on = () => !!S().dept && night() && !!cur().web;
   const addDays = (d, n) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
@@ -34,10 +36,20 @@
     if (!s.dept || !s.date || !s.shift || !night()) return;
     const log = parse(by[logKey()], {});
     D.list = cleanList((log[s.date] || {}).list);
+    const worked = {}, pre = `duty_roster_${s.dept}_`;
+    if (workday()) (rows || []).forEach((r => {
+      const d = String(r.key).startsWith(pre) ? String(r.key).substr(pre.length, 10) : '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || String(r.key).charAt(pre.length + 10) !== '_' || d >= s.date) return;
+      const ro = parse(r.value, {});
+      Object.keys(ro).forEach((t => { if (t.charAt(0) !== '_' && Array.isArray(ro[t])) ro[t].forEach((u => { if (u && u.id != null) (worked[u.id] = worked[u.id] || new Set()).add(d); })); }));
+    }));
     Object.keys(log).forEach((d => {
-      const ago = daysBetween(d, s.date);
-      if (ago < 1 || ago > BACK) return;
-      cleanList((log[d] || {}).list).forEach((x => { if (!(D.hist[x.id] <= ago)) D.hist[x.id] = ago; }));
+      const days = daysBetween(d, s.date);
+      if (days < 1 || days > BACK) return;
+      cleanList((log[d] || {}).list).forEach((x => {
+        const ago = workday() ? [ ...(worked[x.id] || []) ].filter((w => w > d)).length + 1 : days;
+        if (!(D.hist[x.id] <= ago)) D.hist[x.id] = ago;
+      }));
     }));
   };
 
@@ -124,7 +136,7 @@
     try {
       await persist(next, 'สุ่มใหม่');
       if (typeof window.rosterRender === 'function') window.rosterRender(); else window.rsRefRender();
-      if (next.length < cur().want) Swal().fire({ icon: 'info', title: `ได้ ${next.length} จาก ${cur().want} คน`, text: `คนที่ดึงได้ไม่พอ — ต้องมาจากเว็บที่มีหลัก+รองรวม ${MIN_WEB} คนขึ้นไป เว็บละ 1 คน และพ้นช่วงเว้น ${cur().gap} วันแล้ว` });
+      if (next.length < cur().want) Swal().fire({ icon: 'info', title: `ได้ ${next.length} จาก ${cur().want} คน`, text: `คนที่ดึงได้ไม่พอ — ต้องมาจากเว็บที่มีหลัก+รองรวม ${MIN_WEB} คนขึ้นไป เว็บละ 1 คน และพ้นช่วงเว้น ${cur().gap} ${unit()}แล้ว` });
     } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
   };
 
@@ -139,7 +151,7 @@
     if (!on() || !c.want && !D.list.length) { el.classList.add('hidden'); el.innerHTML = ''; return; }
     el.classList.remove('hidden');
     const s = S(), short = D.list.length < c.want;
-    const sub = !s.saved ? 'รอจัดหน้าที่หลักและบันทึกก่อน' : !D.list.length ? 'ยังไม่มีคน — กด "สุ่มใหม่" หรือจัดหน้าที่หลักใหม่' : `${D.list.length}${short ? '/' + c.want : ''} คน · เว้น ${c.gap} วัน${short ? ' · คนที่ดึงได้ยังไม่พอ' : ''}`;
+    const sub = !s.saved ? 'รอจัดหน้าที่หลักและบันทึกก่อน' : !D.list.length ? 'ยังไม่มีคน — กด "สุ่มใหม่" หรือจัดหน้าที่หลักใหม่' : `${D.list.length}${short ? '/' + c.want : ''} คน · เว้น ${c.gap} ${unit()}${short ? ' · คนที่ดึงได้ยังไม่พอ' : ''}`;
     el.innerHTML = `<div class="rsp-head">
         <span class="rsp-ic sup">${ICON}</span>
         <div><div class="ttl">แนะนำเพื่อน ${esc(c.web)}</div><div class="sub">${sub}</div></div>
@@ -170,7 +182,7 @@
           <div class="ttl">งานแนะนำเพื่อน (เฉพาะกะดึก)</div>
           <div class="desc">สุ่มคนมาทำเป็นกล่องแยกเหนือตาราง · ดึงได้เฉพาะจากเว็บที่มีหลัก+รองรวม ${MIN_WEB} คนขึ้นไป เว็บละ 1 คน · จำนวนคนตั้งในกล่อง "จัดหน้าที่หลัก" · ตัวเลขด้านขวา = ทำแล้วต้องเว้นกี่วันถึงวนกลับมา</div>
         </div>
-        <div class="ctl"><select class="rs-ctl" style="width:auto;margin-right:8px" onchange="rsRefCfgSet('${escJ(dept)}','web',this.value)">${opts}</select><span class="q"><button type="button" onclick="rsRefCfgSet('${escJ(dept)}','gap',-1)">−</button><b id="rsRefGapV">${c.gap}</b><button type="button" onclick="rsRefCfgSet('${escJ(dept)}','gap',1)">+</button></span><span class="unit">วัน</span></div>
+        <div class="ctl"><select class="rs-ctl" style="width:auto;margin-right:8px" onchange="rsRefCfgSet('${escJ(dept)}','web',this.value)">${opts}</select><span class="q"><button type="button" onclick="rsRefCfgSet('${escJ(dept)}','gap',-1)">−</button><b id="rsRefGapV">${c.gap}</b><button type="button" onclick="rsRefCfgSet('${escJ(dept)}','gap',1)">+</button></span><span class="unit">${unit(dept)}</span></div>
       </div>`;
   };
   window.rsRefCfgSet = function(dept, field, v) {
