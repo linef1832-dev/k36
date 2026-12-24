@@ -61,13 +61,18 @@
     const keep = (fresh ? [] : D.list).filter((x => people[x.id] && people[x.id].from)).slice(0, c.want).map((x => ({ id: x.id, name: people[x.id].name, from: people[x.id].from })));
     keep.forEach((x => people[x.id].webs.forEach((w => used.add(w)))));
     const cand = Object.values(people).filter((p => p.from && !keep.some((k => k.id === p.id)) && !(D.hist[p.id] <= c.gap)));
-    for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ cand[i], cand[j] ] = [ cand[j], cand[i] ]; }
-    cand.forEach((p => {
-      if (keep.length >= c.want || [ ...p.webs ].some((w => used.has(w)))) return;
-      keep.push({ id: p.id, name: p.name, from: p.from });
-      p.webs.forEach((w => used.add(w)));
-    }));
-    return keep;
+    let best = keep;
+    for (let n = 0; n < 300 && best.length < c.want; n++) {
+      const out = keep.slice(), u = new Set(used);
+      for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ cand[i], cand[j] ] = [ cand[j], cand[i] ]; }
+      cand.forEach((p => {
+        if (out.length >= c.want || [ ...p.webs ].some((w => u.has(w)))) return;
+        out.push({ id: p.id, name: p.name, from: p.from });
+        p.webs.forEach((w => u.add(w)));
+      }));
+      if (out.length > best.length) best = out;
+    }
+    return best;
   }
   window._rsRefTest = { pool: pool, draw: draw, D: D };
 
