@@ -132,6 +132,10 @@
     const id = String(uid), has = D.list.find((x => x.id === id));
     const p = pool(S().draft || S().saved, S().sups)[id];
     if (!has && !p) return;
+    if (has) {
+      const a = await Swal().fire({ icon: 'warning', title: `ลบ ${has.name} ออกจากแนะนำเพื่อน?`, text: 'วันนี้จะไม่ถูกสุ่มกลับมาอีก · คนอื่นไม่ถูกแตะ', showCancelButton: true, confirmButtonText: 'ลบ', cancelButtonText: 'ไม่', confirmButtonColor: '#ef4444' });
+      if (!a.isConfirmed) return;
+    }
     try {
       if (has) { D.skip = D.skip.filter((x => x !== id)).concat(id); await persist(D.list.filter((x => x.id !== id)), `เอา ${has.name} ออก`); }
       else { D.skip = D.skip.filter((x => x !== id)); await persist(D.list.concat({ id: id, name: p.name, from: p.from || p.main, manual: true }), `เพิ่ม ${p.name} เอง`); }
@@ -178,7 +182,7 @@
         <span class="sp"></span>
         ${admin() ? `<button type="button" class="rs-btn sm" onclick="rsRefReroll()"${s.draft ? ' disabled title="บันทึกตารางเวรก่อน"' : ''}><span class="material-icons">casino</span>สุ่มใหม่</button>` : ''}
       </div>
-      ${D.list.length ? `<div class="rs-suplist"><div class="rs-suprowp"><div class="pair"><b>${esc(c.web)}</b><span class="n">${D.list.length} คน</span></div><div class="sl">${D.list.map((x => `<span class="rs-supchip sm" title="มาจากเว็บ ${esc(x.from)}${x.manual ? ' · เพิ่มเอง' : ''}">${esc(x.name)}${admin() ? `<i class="material-icons" style="cursor:pointer" title="เอาออก" onclick="rsRefToggle('${escJ(x.id)}')">close</i>` : ''}</span>`)).join('')}</div></div></div>` : ''}`;
+      ${D.list.length ? `<div class="rs-suplist"><div class="rs-suprowp"><div class="pair"><b>${esc(c.web)}</b><span class="n">${D.list.length} คน</span></div><div class="sl">${D.list.map((x => `<span class="rs-supchip sm" title="มาจากเว็บ ${esc(x.from)}${x.manual ? ' · เพิ่มเอง' : ''}">${esc(x.name)}${admin() ? `<i class="material-icons" style="cursor:pointer;color:#ef4444;font-size:14px" title="ลบออก" onclick="rsRefToggle('${escJ(x.id)}')">delete</i>` : ''}</span>`)).join('')}</div></div></div>` : ''}`;
   };
 
   window.rsRefWantHtml = function() {
