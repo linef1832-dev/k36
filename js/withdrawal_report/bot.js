@@ -25,7 +25,7 @@ async function _loadBotStatus() {
     (data || []).forEach((r => {
       map[r.key] = r.value;
     }));
-    const token = map[BOT_SETTING_KEY] || await window.k36Secret(BOT_SETTING_KEY) || '';
+    const token = map[BOT_SETTING_KEY] || '';
     const chatId = map[CHATID_SETTING_KEY] || '';
     const inp1 = document.getElementById('botTokenInput');
     const inp2 = document.getElementById('botChatIdInput');
