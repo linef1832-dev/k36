@@ -1208,7 +1208,7 @@ window.submitChangePin = async function(e) {
     if (error) throw error;
     if (!res || !res.ok) {
       Swal.close();
-      if (res && res.reason === 'wrong_old_pin') return Swal.fire('ผิดพลาด', 'PIN เดิมไม่ถูกต้อง', 'error');
+      if (res && res.reason === 'wrong_old_pin') return Swal.fire('ผิดพลาด', res.locked_sec > 0 ? `ใส่ PIN ผิดเกิน 5 ครั้ง ลองใหม่ในอีก ${Math.ceil(res.locked_sec / 60)} นาที` : 'PIN เดิมไม่ถูกต้อง', 'error');
       return Swal.fire('ผิดพลาด', 'เปลี่ยน PIN ไม่สำเร็จ', 'error');
     }
     currentUser.has_pin = true;
@@ -1274,7 +1274,7 @@ window.resetUserPin = async function(id, username) {
       if (error) {
         Swal.fire('Error', error.message, 'error');
       } else if (!res || !res.ok) {
-        Swal.fire('ไม่สำเร็จ', res && res.reason === 'wrong_admin_pin' ? 'PIN ของคุณไม่ถูกต้อง' : 'คุณไม่มีสิทธิ์รีเซ็ต PIN', 'error');
+        Swal.fire('ไม่สำเร็จ', res && res.reason === 'wrong_admin_pin' ? res.locked_sec > 0 ? `ใส่ PIN ผิดเกิน 5 ครั้ง ลองใหม่ในอีก ${Math.ceil(res.locked_sec / 60)} นาที` : 'PIN ของคุณไม่ถูกต้อง' : 'คุณไม่มีสิทธิ์รีเซ็ต PIN', 'error');
       } else {
         if (typeof fetchUsers === 'function') fetchUsers();
         Swal.fire({
