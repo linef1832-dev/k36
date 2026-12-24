@@ -174,15 +174,16 @@
     const c = cur();
     if (!on() || !c.want && !D.list.length) { el.classList.add('hidden'); el.innerHTML = ''; return; }
     el.classList.remove('hidden');
-    const s = S(), short = D.list.length < c.want;
-    const sub = !s.saved ? 'รอจัดหน้าที่หลักและบันทึกก่อน' : !D.list.length ? 'ยังไม่มีคน — กด "สุ่มใหม่" หรือจัดหน้าที่หลักใหม่' : `${D.list.length}${short ? '/' + c.want : ''} คน · เว้น ${c.gap} ${unit()}${short ? ` · ยังขาด ${c.want - D.list.length} คน` : ''}${D.skip.length ? ` · ลบออกวันนี้ ${D.skip.length} คน (ไม่สุ่มซ้ำ)` : ''}`;
+    const s = S(), n = D.list.length, short = n < c.want;
+    const sub = !s.saved ? 'รอจัดหน้าที่หลักและบันทึกก่อน' : !n ? 'ยังไม่มีคน — กด "สุ่มใหม่" หรือจัดหน้าที่หลักใหม่' : `เว้น ${c.gap} ${unit()}${short ? ` · ยังขาด ${c.want - n} คน` : ''}${D.skip.length ? ` · ลบออกวันนี้ ${D.skip.length} คน (ไม่สุ่มซ้ำ)` : ''}`;
+    const card = x => `<div class="rs-refcard" title="${x.manual ? 'เพิ่มเอง' : 'สุ่มได้'}"><span class="rs-av">${esc(String(x.name).trim().slice(0, 2).toUpperCase())}</span><div class="who"><b>${esc(x.name)}</b><small>จาก ${esc(x.from || '-')}${x.manual ? ' · เพิ่มเอง' : ''}</small></div>${admin() ? `<button type="button" class="del" title="ลบออก" onclick="rsRefToggle('${escJ(x.id)}')"><span class="material-icons">delete</span></button>` : ''}</div>`;
     el.innerHTML = `<div class="rsp-head">
         <span class="rsp-ic sup">${ICON}</span>
-        <div><div class="ttl">แนะนำเพื่อน ${esc(c.web)}</div><div class="sub">${sub}</div></div>
+        <div><div class="ttl">แนะนำเพื่อน ${esc(c.web)}${s.saved && c.want ? `<span class="rs-refbdg${short ? ' miss' : ''}">${n}/${c.want} คน</span>` : ''}</div><div class="sub">${sub}</div></div>
         <span class="sp"></span>
         ${admin() ? `<button type="button" class="rs-btn sm" onclick="rsRefReroll()"${s.draft ? ' disabled title="บันทึกตารางเวรก่อน"' : ''}><span class="material-icons">casino</span>สุ่มใหม่</button>` : ''}
       </div>
-      ${D.list.length ? `<div class="rs-suplist"><div class="rs-suprowp"><div class="pair"><b>${esc(c.web)}</b><span class="n">${D.list.length} คน</span></div><div class="sl">${D.list.map((x => `<span class="rs-supchip sm" title="มาจากเว็บ ${esc(x.from)}${x.manual ? ' · เพิ่มเอง' : ''}">${esc(x.name)}${admin() ? `<i class="material-icons" style="cursor:pointer;color:#ef4444;font-size:14px" title="ลบออก" onclick="rsRefToggle('${escJ(x.id)}')">delete</i>` : ''}</span>`)).join('')}</div></div></div>` : ''}`;
+      ${n ? `<div class="rs-refgrid">${D.list.map(card).join('')}</div>` : ''}`;
   };
 
   window.rsRefWantHtml = function() {
