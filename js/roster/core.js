@@ -903,8 +903,6 @@
     $('rosterModeTag').textContent = (admin ? 'จัดหน้าที่ ' : 'ดูหน้าที่ ') + (currentTab().label || S.dept);
     const sb = $('rosterSettingsBtn');
     if (sb) sb.style.display = admin ? '' : 'none';
-    const secB = $('rosterSecBtn');
-    if (secB) secB.style.display = useSecondary() ? '' : 'none';
   }
 
   function renderTabs() {
@@ -1578,7 +1576,7 @@
           <div class="bd">
             <div class="ttl">ใช้หน้าที่รอง (ไปช่วยเว็บอื่น)</div>
             <div class="desc">ให้แต่ละคนมีเว็บรองอีก 1 เว็บ นอกจากเว็บหลัก</div>
-            <div class="ex">เปิดแล้ว: มีปุ่ม "จัดหน้าที่รอง" · แสดงหน้าที่รองในตาราง · เวลาพักคิดโควตาแยก หลัก/รอง ของแต่ละเว็บ</div>
+            <div class="ex">เปิดแล้ว: กด "จัดหน้าที่หลัก" แล้วจัดหน้าที่รองให้พร้อมกัน · แสดงหน้าที่รองในตาราง · เวลาพักคิดโควตาแยก หลัก/รอง ของแต่ละเว็บ</div>
           </div>
           <div class="ctl"><label class="sw big"><input type="checkbox" id="rsxUseSec" ${t.secondary ? 'checked' : ''}><i></i></label></div>
         </div>
@@ -2957,7 +2955,7 @@
     if (go && made && S.draft) {
       // ไม่เขียนทับค่ากลางของทั้งกะ — ตัวเลขที่ปรับเป็นของวันนั้นเท่านั้น
       T.forEach((t => { const n = (S.draft[t] || []).filter((x => !isPh(x))).length; S.quota[t] = { min: Math.max(1, n), target: Math.max(1, n) }; }));
-      if (useSecondary() && typeof window.rsRefOn === 'function' && window.rsRefOn()) { buildSecondary(S.draft); S.draft._secAssigned = true; }
+      if (useSecondary()) { buildSecondary(S.draft); S.draft._secAssigned = true; }
       await window.rosterSaveDraft({ silent: false });
     } else {
       // ยกเลิก = เหมือนไม่เคยกดจัด ตารางกลับไปเป็นของที่บันทึกไว้ และตัวเลขกลับเป็นค่าเดิม
@@ -3007,28 +3005,6 @@
     }));
     return stat;
   }
-
-  window.rosterAssignSecondary = async function() {
-    if (!window.rosterIsAdmin()) return Swal.fire('ไม่มีสิทธิ์', 'เฉพาะผู้จัดเวรของแท็บนี้เท่านั้น', 'warning');
-    if (!useSecondary()) return Swal.fire('แท็บนี้ปิดหน้าที่รองอยู่', 'เปิดได้ที่ ตั้งค่า → ตัวเลือกการสุ่ม → ใช้หน้าที่รอง', 'info');
-    if (!current()) return Swal.fire('ยังไม่ได้จัดหน้าที่หลัก', 'กด "จัดหน้าที่หลัก" ให้ทุกคนมีเว็บหลักก่อน แล้วค่อยจัดหน้าที่รอง', 'info');
-    const d = workingCopy();
-    const hasAny = teams().some((t => (d[t] || []).some((u => !isPh(u) && u.secondary_team))));
-    if (hasAny) {
-      const ok = await Swal.fire({ icon: 'question', title: 'จัดหน้าที่รองใหม่ทั้งหมด?', text: 'หน้าที่รองที่มีอยู่จะถูกจัดใหม่ และบันทึกให้ทันที', showCancelButton: true, confirmButtonText: 'จัดใหม่', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b8901f' });
-      if (!ok.isConfirmed) return;
-      teams().forEach((t => (d[t] || []).forEach((u => { if (!isPh(u)) u.secondary_team = null; }))));
-    }
-    if (!S.rotation) await loadRotation();
-    const stat = buildSecondary(d);
-    d._summary = '';
-    d._secAssigned = true;
-    render();
-    await window.rosterAutoSave();   // บันทึกเองเหมือนทุกอย่าง ไม่ต้องไปกดปุ่มที่ไม่มีแล้ว
-    const msg = `เติมเว็บที่ยังไม่มีคนช่วย ${stat.phase1} · กระจายเพิ่ม ${stat.phase2}`
-      + (stat.none.length ? ` · ${stat.none.length} คนหาเว็บช่วยไม่ได้ (สิทธิ์/เว้นซ้ำ/พักชน)` : '');
-    Swal.fire({ icon: 'success', title: 'จัดหน้าที่รองแล้ว', text: msg, timer: 2200, showConfirmButton: false });
-  };
 
   window.rosterSetSecondary = async function(uid) {
     if (!window.rosterIsAdmin()) return;
