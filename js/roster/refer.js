@@ -8,7 +8,7 @@
   const admin = () => typeof window.rosterIsAdmin === 'function' && window.rosterIsAdmin();
   const CFG_KEY = 'duty_refer_cfg', BACK = 30, MIN_WEB = 3;
   const ICON = '<span class="material-icons rs-supico">person_add</span>';
-  const D = { cfg: {}, list: [], hist: {} };
+  const D = { cfg: {}, list: [], skip: [], hist: {} };
   const num = (v, d, max) => { const n = parseInt(v); return isNaN(n) || n < 0 ? d : Math.min(max, n); };
   const cfgOf = dept => { const c = D.cfg[dept] || {}; return { web: String(c.web || ''), want: num(c.want, 0, 20), gap: num(c.gap, 3, BACK) }; };
   const cur = () => cfgOf(S().dept);
@@ -20,7 +20,7 @@
   const logKey = () => { const s = S(); return `duty_refer_${s.dept}_${s.shift}`; };
   const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
   const parse = (v, d) => { try { const x = JSON.parse(v); return x && typeof x === 'object' ? x : d; } catch (e) { return d; } };
-  const cleanList = raw => (Array.isArray(raw) ? raw : []).filter((x => x && x.id != null && x.name)).map((x => ({ id: String(x.id), name: String(x.name), from: String(x.from || '') })));
+  const cleanList = raw => (Array.isArray(raw) ? raw : []).filter((x => x && x.id != null && x.name)).map((x => Object.assign({ id: String(x.id), name: String(x.name), from: String(x.from || '') }, x.manual ? { manual: true } : {})));
 
   window.rsRefKeys = function() {
     const s = S(), keys = [ CFG_KEY ];
@@ -31,11 +31,12 @@
     const by = {};
     (rows || []).forEach((r => { by[r.key] = r.value; }));
     D.cfg = parse(by[CFG_KEY], {});
-    D.list = []; D.hist = {};
+    D.list = []; D.skip = []; D.hist = {};
     const s = S();
     if (!s.dept || !s.date || !s.shift || !night()) return;
     const log = parse(by[logKey()], {});
     D.list = cleanList((log[s.date] || {}).list);
+    D.skip = ((log[s.date] || {}).skip || []).map(String);
     const worked = {}, pre = `duty_roster_${s.dept}_`;
     if (workday()) (rows || []).forEach((r => {
       const d = String(r.key).startsWith(pre) ? String(r.key).substr(pre.length, 10) : '';
@@ -70,9 +71,11 @@
   }
   function draw(roster, sups, fresh, rnd) {
     const c = cur(), people = pool(roster, sups), used = new Set();
-    const keep = (fresh ? [] : D.list).filter((x => people[x.id] && people[x.id].from)).slice(0, c.want).map((x => ({ id: x.id, name: people[x.id].name, from: people[x.id].from })));
+    const manual = D.list.filter((x => x.manual && people[x.id])).map((x => ({ id: x.id, name: people[x.id].name, from: people[x.id].from || people[x.id].main, manual: true })));
+    const auto = (fresh ? [] : D.list).filter((x => !x.manual && people[x.id] && people[x.id].from)).slice(0, c.want).map((x => ({ id: x.id, name: people[x.id].name, from: people[x.id].from })));
+    const keep = manual.concat(auto);
     keep.forEach((x => people[x.id].webs.forEach((w => used.add(w)))));
-    const cand = Object.values(people).filter((p => p.from && !keep.some((k => k.id === p.id)) && !(D.hist[p.id] <= c.gap)));
+    const cand = Object.values(people).filter((p => p.from && !keep.some((k => k.id === p.id)) && !D.skip.includes(p.id) && !(D.hist[p.id] <= c.gap)));
     let best = keep;
     for (let n = 0; n < 300 && best.length < c.want; n++) {
       const out = keep.slice(), u = new Set(used);
@@ -105,13 +108,14 @@
     const { data } = await appDB.from('settings').select('value').eq('key', logKey()).maybeSingle();
     const log = parse(data && data.value, {}), oldest = addDays(s.date, -BACK - 5);
     Object.keys(log).forEach((d => { if (d < oldest) delete log[d]; }));
-    log[s.date] = { web: c.web, list: list };
+    log[s.date] = { web: c.web, list: list, skip: D.skip };
     const { error } = await appDB.from('settings').upsert([ { key: logKey(), value: JSON.stringify(log) } ]);
     if (error) throw error;
     try { await appDB.from('system_logs').insert([ { action_type: 'สุ่มแนะนำเพื่อน', performed_by: me() && me().username || '', target_details: `${detail} ${c.web} (แผนก ${s.dept}, กะ ${s.shift}, วัน ${s.date}): ${list.map((x => `${x.name} จาก ${x.from}`)).join(', ') || '-'}` } ]); } catch (e) {}
     if (typeof window.debouncedBroadcast === 'function') window.debouncedBroadcast('duty-updates', 'force_reload', 300);
   }
   const same = (a, b) => a.length === b.length && a.every(((x, i) => x.id === b[i].id && x.from === b[i].from));
+  const repaint = () => { if (typeof window.rosterRender === 'function') window.rosterRender(); else window.rsRefRender(); };
 
   window.rsRefAfterRosterSave = async function(clean) {
     if (!on()) return '';
@@ -122,7 +126,23 @@
   };
   window.rsRefOn = on;
   window.rsRefCount = () => on() ? D.list.length : 0;
-  window.rsRefClear = async function() { if (D.list.length) await persist([], 'ล้าง'); };
+  window.rsRefClear = async function() { if (D.list.length || D.skip.length) { D.skip = []; await persist([], 'ล้าง'); } };
+  window.rsRefToggle = async function(uid) {
+    if (!admin() || !on()) return;
+    const id = String(uid), has = D.list.find((x => x.id === id));
+    const p = pool(S().draft || S().saved, S().sups)[id];
+    if (!has && !p) return;
+    try {
+      if (has) { D.skip = D.skip.filter((x => x !== id)).concat(id); await persist(D.list.filter((x => x.id !== id)), `เอา ${has.name} ออก`); }
+      else { D.skip = D.skip.filter((x => x !== id)); await persist(D.list.concat({ id: id, name: p.name, from: p.from || p.main, manual: true }), `เพิ่ม ${p.name} เอง`); }
+      repaint();
+    } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
+  };
+  window.rsRefMoveHtml = function(uid) {
+    if (!on()) return '';
+    const has = D.list.some((x => x.id === String(uid)));
+    return `<button type="button" data-t="__refer__" class="rs-pick rs-wide"><span class="material-icons" style="font-size:16px">${has ? 'person_remove' : 'person_add'}</span>${has ? 'เอาออกจาก' : 'ให้ทำ'}แนะนำเพื่อน ${esc(cur().web)}</button>`;
+  };
   window.rsRefReroll = async function() {
     if (!admin() || !on()) return;
     const s = S();
@@ -135,7 +155,7 @@
     const next = draw(s.saved, s.sups, true, Math.random);
     try {
       await persist(next, 'สุ่มใหม่');
-      if (typeof window.rosterRender === 'function') window.rosterRender(); else window.rsRefRender();
+      repaint();
       if (next.length < cur().want) Swal().fire({ icon: 'info', title: `ได้ ${next.length} จาก ${cur().want} คน`, text: `คนที่ดึงได้ไม่พอ — ต้องมาจากเว็บที่มีหลัก+รองรวม ${MIN_WEB} คนขึ้นไป เว็บละ 1 คน และพ้นช่วงเว้น ${cur().gap} ${unit()}แล้ว` });
     } catch (e) { Swal().fire('บันทึกไม่สำเร็จ', e.message || String(e), 'error'); }
   };
@@ -158,7 +178,7 @@
         <span class="sp"></span>
         ${admin() ? `<button type="button" class="rs-btn sm" onclick="rsRefReroll()"${s.draft ? ' disabled title="บันทึกตารางเวรก่อน"' : ''}><span class="material-icons">casino</span>สุ่มใหม่</button>` : ''}
       </div>
-      ${D.list.length ? `<div class="rs-suplist"><div class="rs-suprowp"><div class="pair"><b>${esc(c.web)}</b><span class="n">${D.list.length} คน</span></div><div class="sl">${D.list.map((x => `<span class="rs-supchip sm" title="มาจากเว็บ ${esc(x.from)}">${esc(x.name)}</span>`)).join('')}</div></div></div>` : ''}`;
+      ${D.list.length ? `<div class="rs-suplist"><div class="rs-suprowp"><div class="pair"><b>${esc(c.web)}</b><span class="n">${D.list.length} คน</span></div><div class="sl">${D.list.map((x => `<span class="rs-supchip sm" title="มาจากเว็บ ${esc(x.from)}${x.manual ? ' · เพิ่มเอง' : ''}">${esc(x.name)}${admin() ? `<i class="material-icons" style="cursor:pointer" title="เอาออก" onclick="rsRefToggle('${escJ(x.id)}')">close</i>` : ''}</span>`)).join('')}</div></div></div>` : ''}`;
   };
 
   window.rsRefWantHtml = function() {

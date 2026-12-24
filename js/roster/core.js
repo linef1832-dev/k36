@@ -3710,13 +3710,14 @@
     const absentBtn = (opts.allowAbsent ? `<button type="button" data-t="__absent__" class="rs-pick rs-wide danger"><span class="material-icons" style="font-size:16px">event_busy</span>เปลี่ยนสถานะเป็น ไม่มาวันนี้ (หยุด/ลา)</button>` : '');
     const r = await Swal.fire({
       title: `<div style="font-size:15px;font-weight:900">${esc(opts.title || ('ย้าย ' + u.username + ' ไปเว็บ'))}</div><div style="font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px">${opts.note ? opts.note : (whereNow ? whereNow : (fromTeam ? 'ตอนนี้อยู่ ' + esc(fromTeam) : 'ยังไม่ได้ลงเว็บ'))}</div>`,
-      html: `${histHtml(uid)}<div class="${PICK_CSS}">${list}</div>${unassignBtn}${absentBtn}`,
+      html: `${histHtml(uid)}<div class="${PICK_CSS}">${list}</div>${unassignBtn}${opts.allowUnassign && typeof window.rsRefMoveHtml === 'function' ? window.rsRefMoveHtml(uid) : ''}${absentBtn}`,
       background: '#0b1120', showConfirmButton: false, showCancelButton: true, cancelButtonText: opts.cancelText || 'ปิด', cancelButtonColor: '#475569',
       allowOutsideClick: !opts.required, allowEscapeKey: !opts.required,
       customClass: { popup: 'rounded-3xl border border-slate-700' },
       didOpen: (el) => { el.querySelectorAll('.rs-pick').forEach((b => b.addEventListener('click', (() => { Swal.close({ isConfirmed: true, value: b.dataset.t }); })))); }
     });
     if (!r || !r.isConfirmed || !r.value) return null;
+    if (r.value === '__refer__') { await window.rsRefToggle(uid); return null; }
     return r.value;
   }
 
