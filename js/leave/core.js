@@ -260,8 +260,8 @@ window.leaveMarkDirty = function(on) {
 window.bindLeaveSettingInputs = function() {
   [ ...window.LEAVE_SETTING_INPUT_IDS, ...window.lvShiftInputIds() ].forEach((id => {
     const el = document.getElementById(id);
-    if (!el || el.dataset.dirtyBound) return;
-    el.dataset.dirtyBound = '1';
+    if (!el || el._dirtyBound) return;
+    el._dirtyBound = true;
     const mark = () => {
       if (el.id !== 'setForceOpen') window.leaveMarkDirty(true);
     };

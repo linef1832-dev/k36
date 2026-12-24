@@ -796,8 +796,8 @@ window.noteZoomFit = function() {
 window._noteZoomBind = function() {
   const bind = () => {
     const wrap = document.getElementById('noteTableWrap');
-    if (!wrap || wrap.dataset.nzBound) return !!wrap;
-    wrap.dataset.nzBound = '1';
+    if (!wrap || wrap._nzBound) return !!wrap;
+    wrap._nzBound = true;
     wrap.addEventListener('wheel', (e => {
       if (!e.ctrlKey && !e.metaKey) return;
       const tb = document.getElementById('noteToolbar');
