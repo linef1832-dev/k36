@@ -522,6 +522,7 @@
     for (let i = 1; i <= 30; i++) keys.push(`duty_roster_${S.dept}_${addDays(S.date, -i)}_${S.shift}`);
     if (typeof window.rsImpKeys === 'function') keys.push(...window.rsImpKeys());
     if (typeof window.rsSupKeys === 'function') keys.push(...window.rsSupKeys());
+    if (typeof window.rsRefKeys === 'function') keys.push(...window.rsRefKeys());
     if (typeof window.dutyMultiSupKey === 'function') keys.push(window.dutyMultiSupKey(S.dept, S.date, S.shift));
     return keys;
   }
@@ -569,6 +570,7 @@
     applyRotation(raw.rows.concat(raw.xs || []));
     if (typeof window.rsImpApply === 'function') window.rsImpApply(raw.rows);
     if (typeof window.rsSupApply === 'function') window.rsSupApply(raw.rows);
+    if (typeof window.rsRefApply === 'function') window.rsRefApply(raw.rows);
   }
   // ---- ดึงข้อมูลแท็บ/วัน/กะข้างเคียงไว้ล่วงหน้า → สลับแล้วขึ้นทันที
   function withCtx(ctx, fn) { const k = [ S.dept, S.shift, S.date ]; S.dept = ctx.dept; S.shift = ctx.shift; S.date = ctx.date; try { return fn(); } finally { S.dept = k[0]; S.shift = k[1]; S.date = k[2]; } }
@@ -1163,6 +1165,7 @@
     } else mb.classList.add('hidden');
     if (typeof window.rsImpRender === 'function') window.rsImpRender();
     if (typeof window.rsSupRender === 'function') window.rsSupRender();
+    if (typeof window.rsRefRender === 'function') window.rsRefRender();
 
     // ---- draft bar
     const gl = $('rosterGenLabel');
@@ -1216,7 +1219,7 @@
     const style = opts.dim ? ' style="opacity:.35"' : '';
     const held = !u.group_cover && opts.held && opts.held > 1 ? `<em class="xn">×${opts.held}</em>` : '';
     const bk = opts.noBreak ? '' : breakChips(u.username, 'in');
-    const sup = typeof window.rsSupTagsOf === 'function' && !opts.noSup ? window.rsSupTagsOf(u.id) : '';
+    const sup = (typeof window.rsSupTagsOf === 'function' && !opts.noSup ? window.rsSupTagsOf(u.id) : '') + (typeof window.rsRefTagOf === 'function' && !opts.noSup ? window.rsRefTagOf(u.id) : '');
     const warn = clash ? '<em class="xw" title="อยู่กับคู่ของตัวเอง">คู่</em>' : '';
     const lk = team && u.id && lockedWebOf(u.id) === team ? `<em class="xl" title="${esc(lockNote(u.id))}">🔒</em>` : '';
     const drag = admin && !opts.noClick && u.id ? ` draggable="true" data-uid="${esc(String(u.id))}" data-from="${esc(team || '')}"` : '';
@@ -1569,6 +1572,7 @@
           </div>
           <div class="ctl"><span class="q"><button type="button" data-gap="-1">−</button><b id="rsxGapV">${g}</b><button type="button" data-gap="1">+</button></span><span class="unit">วัน</span><input type="hidden" id="rsxGap" value="${g}"></div>
         </div>
+        ${typeof window.rsRefSetHtml === 'function' ? window.rsRefSetHtml(D.cfg, webs.filter((w => !hideOf(D.cfg).includes(w)))) : ''}
         <div class="card${t.groupCover ? ' off' : ''}" id="rsxSecCard">
           <div class="ic"><span class="material-icons">group_add</span></div>
           <div class="bd">
@@ -2804,7 +2808,7 @@
         <span>คนมาวันนี้ <b>${S.active.length}</b> คน</span>
         <span class="gb-sum${useMulti() || (st1 ? ready : tot === S.active.length) ? '' : ' warn'}">${useMulti() ? `ช่องทั้งหมด ${tot} ช่อง` : st1 ? `ตั้งไว้ ${tot}/${need}` : `ลงเว็บแล้ว ${tot}/${S.active.length}`}</span>
         ${GB.from ? `<span class="gb-src">คำนวณจากตารางจริง ${GB.from} วันหลังสุด</span>` : '<span class="gb-src">ยังไม่มีตารางย้อนหลัง — แบ่งเท่า ๆ กัน</span>'}
-        ${st1 ? `<span class="gb-all">ตั้งทุกเว็บ เว็บละ<span class="gb-q"><button type="button" onclick="_gbWantAll(-1)">−</button><b>${same === null ? '–' : same}</b><button type="button" onclick="_gbWantAll(1)">+</button></span>คน</span>` : ''}
+        ${st1 ? `<span class="gb-all">ตั้งทุกเว็บ เว็บละ<span class="gb-q"><button type="button" onclick="_gbWantAll(-1)">−</button><b>${same === null ? '–' : same}</b><button type="button" onclick="_gbWantAll(1)">+</button></span>คน</span>${typeof window.rsRefWantHtml === 'function' ? window.rsRefWantHtml() : ''}` : ''}
       </div>
       ${pick}
       <div class="gb-rows">${rows}</div>
@@ -3544,6 +3548,7 @@
       // ซัพพอร์ตข้ามเว็บ: คนในเว็บเปลี่ยน → จัดช่วงช่วยใหม่ให้ทุกคู่ (ไม่ลบ) แล้วบอกว่าเปลี่ยนอะไร
       let supMsg = '';
       if (typeof window.rsSupAfterRosterSave === 'function') { try { supMsg = await window.rsSupAfterRosterSave(clean); } catch (e) { console.warn('[roster] support after save', e); } }
+      if (typeof window.rsRefAfterRosterSave === 'function') { try { const refMsg = await window.rsRefAfterRosterSave(clean); if (refMsg) impMsg = impMsg ? impMsg + ' · ' + refMsg : refMsg; } catch (e) { console.warn('[roster] refer after save', e); } }
       if (opts.silent) setSaveMark('ok');
       else if (supMsg) Swal.fire({ icon: 'info', title: 'บันทึกแล้ว · จัดช่วงซัพพอร์ตใหม่ให้ตามเวรใหม่', html: `<div style="text-align:left;font-size:12.5px;line-height:1.7">${supMsg}</div>${impMsg ? `<div style="margin-top:8px;color:var(--k-mute);font-size:12px">${esc(impMsg)}</div>` : ''}`, confirmButtonText: 'ตกลง' });
       else Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', text: impMsg, timer: impMsg ? 2200 : 1100, showConfirmButton: false });
