@@ -6,7 +6,7 @@ async function fetchTelegramBotConfig() {
     let _tgRaw = await window.getSettingCached('telegram_bot_config');
     if (!_tgRaw) {
       const {data: _dbTg} = await appDB.from('settings').select('value').eq('key', 'telegram_bot_config').maybeSingle();
-      _tgRaw = _dbTg?.value ?? null;
+      _tgRaw = _dbTg?.value || await window.k36Secret('telegram_bot_config') || null;
     }
     if (_tgRaw) {
       globalTelegramConfig = JSON.parse(_tgRaw);
@@ -87,6 +87,7 @@ window.saveTelegramConfig = async function(e) {
       value: JSON.stringify(config)
     } ]);
     if (_wErr) throw _wErr;
+    await window.k36Secret('telegram_bot_config', JSON.stringify(config));
     globalTelegramConfig = config;
     renderTelegramBotConfig();
     Swal.fire({

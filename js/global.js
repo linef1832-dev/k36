@@ -107,6 +107,18 @@ window.serverNow = function() {
 
 const DB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV2dXpsaWhoYmljbXV2cGp3d2xuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg1Nzk0OTIsImV4cCI6MjEwNDE1NTQ5Mn0.QZdqTS3c9rsMBdRVyakqAPYwQULhzff7hBrvM3zqAUA';
 
+window.k36Secret = async function(key, value) {
+  try {
+    const tok = window.k36Token();
+    if (!tok) return null;
+    const set = arguments.length > 1;
+    const {data: data, error: error} = await appDB.rpc(set ? 'k36_secret_set' : 'k36_secret_get', set ? { p_token: tok, p_key: key, p_value: value } : { p_token: tok, p_key: key });
+    return error ? null : data;
+  } catch (e) {
+    return null;
+  }
+};
+
 window.k36Token = function() {
   try {
     return sessionStorage.getItem('k36_tok') || '';

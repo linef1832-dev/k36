@@ -25,7 +25,7 @@ async function _loadBotStatus() {
     (data || []).forEach((r => {
       map[r.key] = r.value;
     }));
-    const token = map[BOT_SETTING_KEY] || '';
+    const token = map[BOT_SETTING_KEY] || await window.k36Secret(BOT_SETTING_KEY) || '';
     const chatId = map[CHATID_SETTING_KEY] || '';
     const inp1 = document.getElementById('botTokenInput');
     const inp2 = document.getElementById('botChatIdInput');
@@ -119,6 +119,7 @@ window.saveBotSettings = async function() {
       value: chatId
     } ]);
     if (saveErr) throw saveErr;
+    await window.k36Secret(BOT_SETTING_KEY, token);
     const now = (new Date).toLocaleString('th-TH');
     const sSaved = document.getElementById('sBot_saved');
     if (sSaved) sSaved.textContent = now;
@@ -150,6 +151,7 @@ window.disconnectBot = async function() {
   if (!res.isConfirmed) return;
   const {error: delErr} = await appDB.from('settings').delete().in('key', [ BOT_SETTING_KEY, CHATID_SETTING_KEY ]);
   if (delErr) return Swal.fire('ยกเลิกไม่สำเร็จ', delErr.message, 'error');
+  await window.k36Secret(BOT_SETTING_KEY, null);
   document.getElementById('botTokenInput').value = '';
   document.getElementById('botChatIdInput').value = '';
   _setBotStatusUI(false, null, '');

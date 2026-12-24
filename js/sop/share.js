@@ -135,8 +135,9 @@ window._sopTelegramConfig = {
 window.sop_loadTelegramConfig = async function() {
   try {
     const {data: data} = await appDB.from('settings').select('value').eq('key', 'sop_telegram_config').single();
-    if (data && data.value) {
-      window._sopTelegramConfig = JSON.parse(data.value);
+    const raw = data && data.value || await window.k36Secret('sop_telegram_config');
+    if (raw) {
+      window._sopTelegramConfig = JSON.parse(raw);
     }
   } catch (e) {
     console.warn('No telegram config yet');
@@ -150,6 +151,7 @@ window.sop_saveTelegramConfig = async function() {
     value: JSON.stringify(window._sopTelegramConfig)
   } ]);
   if (_saveRes148 && _saveRes148.error) throw new Error('บันทึกไม่สำเร็จ: ' + (_saveRes148.error.message || _saveRes148.error));
+  await window.k36Secret('sop_telegram_config', JSON.stringify(window._sopTelegramConfig));
 };
 
 window.sop_telegramSettings = async function() {
