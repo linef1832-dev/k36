@@ -103,6 +103,9 @@
     await persist(next, 'สุ่มหลังบันทึกเวร');
     return `แนะนำเพื่อน ${cur().web}: ${next.map((x => x.name)).join(', ') || '-'}`;
   };
+  window.rsRefOn = on;
+  window.rsRefCount = () => on() ? D.list.length : 0;
+  window.rsRefClear = async function() { if (D.list.length) await persist([], 'ล้าง'); };
   window.rsRefReroll = async function() {
     if (!admin() || !on()) return;
     const s = S();

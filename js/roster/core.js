@@ -2957,6 +2957,7 @@
     if (go && made && S.draft) {
       // ไม่เขียนทับค่ากลางของทั้งกะ — ตัวเลขที่ปรับเป็นของวันนั้นเท่านั้น
       T.forEach((t => { const n = (S.draft[t] || []).filter((x => !isPh(x))).length; S.quota[t] = { min: Math.max(1, n), target: Math.max(1, n) }; }));
+      if (useSecondary() && typeof window.rsRefOn === 'function' && window.rsRefOn()) { buildSecondary(S.draft); S.draft._secAssigned = true; }
       await window.rosterSaveDraft({ silent: false });
     } else {
       // ยกเลิก = เหมือนไม่เคยกดจัด ตารางกลับไปเป็นของที่บันทึกไว้ และตัวเลขกลับเป็นค่าเดิม
@@ -3579,9 +3580,11 @@
     const nImp = typeof window.rsImpCountAll === 'function' ? window.rsImpCountAll() : 0;
     const nRoom = Object.keys(S.rooms || {}).length;
     const nSup = typeof window.rsSupCountAll === 'function' ? window.rsSupCountAll() : 0;
+    const nRef = typeof window.rsRefCount === 'function' ? window.rsRefCount() : 0;
     const items = [
       { k: 'main', ic: 'event_note', t: 'หน้าที่หลัก (ตารางเวร)', n: nMain, unit: 'คน', on: true },
       { k: 'sec', ic: 'group_add', t: 'หน้าที่รอง / S', n: nSec, unit: 'คน', on: true },
+      { k: 'ref', ic: 'person_add', t: 'แนะนำเพื่อน', n: nRef, unit: 'คน', on: true },
       { k: 'imp', ic: 'star', t: 'หน้าที่พิเศษ', n: nImp, unit: 'คน', on: false },
       { k: 'room', ic: 'meeting_room', t: 'ห้อง Discord', n: nRoom, unit: 'เว็บ', on: false },
       { k: 'sup', ic: 'swap_horiz', t: 'ซัพพอร์ตข้ามเว็บ', n: nSup, unit: 'คู่', on: false }
@@ -3616,6 +3619,7 @@
       }
       if (pick.includes('room')) { del.push(roomKey()); if (window.deptMode(S.dept) === 'od') del.push(`duty_od_rooms_${S.date}_${S.shift}`); done.push('ห้อง Discord'); }
       if (pick.includes('sup') && typeof window.rsSupKeys === 'function') { (window.rsSupKeys() || []).forEach((k => del.push(k))); done.push('ซัพพอร์ตข้ามเว็บ'); }
+      if (pick.includes('ref') && typeof window.rsRefClear === 'function') { await window.rsRefClear(); done.push('แนะนำเพื่อน'); }
       if (pick.includes('imp') && typeof window.rsImpClearQuiet === 'function') { (await window.rsImpClearQuiet() || []).forEach((k => del.push(k))); done.push('หน้าที่พิเศษ'); }
       if (ups.length) { const { error } = await appDB.from('settings').upsert(ups); if (error) throw error; }
       for (const k of del) { const { error } = await appDB.from('settings').delete().eq('key', k); if (error) throw error; }
