@@ -658,10 +658,10 @@ window.k36SettingsSub = function(name, keysFn, handler, opts) {
   if (opts.page && typeof window.registerPageSubscription === 'function') window.registerPageSubscription(sub.ch);
   return sub;
 };
-window.k36SettingsSubRefresh = function(name) {
+window.k36SettingsSubRefresh = function(name, onlyFallback) {
   Object.keys(window._k36SetSubs).forEach((n => {
     const sub = window._k36SetSubs[n];
-    if (!sub || name && n !== name) return;
+    if (!sub || name && n !== name || onlyFallback && !sub.fallback) return;
     // ช่องของหน้า: ออกจากหน้าแล้ว (ถูกปิดไปแล้ว) → ลืมไป ไม่ต่อใหม่
     if (sub.opts.page && !(sub.ch && window._pageSubscriptions && window._pageSubscriptions.has(sub.ch))) {
       delete window._k36SetSubs[n];
@@ -673,7 +673,7 @@ window.k36SettingsSubRefresh = function(name) {
   }));
 };
 if (!window._k36SetSubTimer) {
-  window._k36SetSubTimer = setInterval((() => { if (!document.hidden) window.k36SettingsSubRefresh(); }), 2 * 60 * 1e3);
+  window._k36SetSubTimer = setInterval((() => window.k36SettingsSubRefresh(null, document.hidden)), 2 * 60 * 1e3);
   document.addEventListener('visibilitychange', (() => { if (!document.hidden) window.k36SettingsSubRefresh(); }));
   window.addEventListener('k36:shifts-changed', (() => window.k36SettingsSubRefresh()));
   window.addEventListener('k36:teams-changed', (() => window.k36SettingsSubRefresh()));
