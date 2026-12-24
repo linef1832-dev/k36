@@ -5,7 +5,7 @@
   const BUCKET = 'staff_images';
   const IMG_MARK = `/storage/v1/object/public/${BUCKET}/`;
   const FIELDS = [ 'username', 'site', 'ips', 'fps', 'reason', 'images' ];
-  const KIND = { ips: { label: 'IP', max: 60, hint: 'วาง IP แล้วกด Enter (วางหลายตัวพร้อมกันได้)' }, fps: { label: 'FP', max: 300, hint: 'วาง FP แล้วกด Enter (วางหลายตัวพร้อมกันได้)' } };
+  const KIND = { ips: { label: 'IP', max: 60, hint: 'วาง IP แล้วกด Enter (วางทั้งก้อนจากหน้าประวัติได้ ระบบดึงเฉพาะ IP)' }, fps: { label: 'FP', max: 300, hint: 'วาง FP แล้วกด Enter (วางหลายตัวพร้อมกันได้)' } };
   const IMG_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
   const MAX_ITEMS = 100, MAX_IMAGES = 12, LIST_CAP = 200, CHECK_CAP = 200;
 
@@ -36,7 +36,7 @@
   function isIp(v) {
     const p = v.split('.');
     if (p.length === 4 && p.every((x => /^\d{1,3}$/.test(x) && Number(x) <= 255))) return true;
-    return /^[0-9a-f:.]+$/i.test(v) && (v.match(/:/g) || []).length >= 2;
+    return /^[0-9a-f:.]+$/i.test(v) && (v.includes('::') ? !v.includes(':::') : /^[0-9a-f:]+$/i.test(v) && v.split(':').length === 8);
   }
 
   async function api(fn, args) {
@@ -232,12 +232,15 @@
     }
   }
 
-  function addValues(kind, text) {
+  function addValues(kind, text, loose) {
     const list = _draft[kind];
     const have = new Set(list.map((v => keyOf(kind, v))));
     const bad = [], dup = [], over = [];
+    const was = list.length;
+    let skip = 0;
     tokens(kind, text).forEach((v => {
-      if (v.length > KIND[kind].max || kind === 'ips' && !isIp(v)) bad.push(v);
+      if (loose && kind === 'ips' && !isIp(v) && !/^\d+(\.\d+){2,}$/.test(v)) skip++;
+      else if (v.length > KIND[kind].max || kind === 'ips' && !isIp(v)) bad.push(v);
       else if (have.has(keyOf(kind, v))) dup.push(v);
       else if (list.length >= MAX_ITEMS) over.push(v);
       else list.push(v);
@@ -245,6 +248,7 @@
     const few = arr => arr.slice(0, 3).join(', ') + (arr.length > 3 ? ` และอีก ${arr.length - 3}` : '');
     const notes = [ bad.length && `${kind === 'ips' ? 'ไม่ใช่ IP' : 'ยาวเกินไป'}: ${few(bad)}`, over.length && `เกิน ${MAX_ITEMS} ตัว ไม่ได้เพิ่ม: ${few(over)}` ].filter(Boolean);
     if (notes.length) toast('warning', notes.join(' · '));
+    else if (skip) toast(list.length > was ? 'success' : 'warning', list.length > was ? `เพิ่ม IP ${list.length - was} ตัว (ข้ามข้อความอื่น ${skip} คำ)` : dup.length ? 'IP ที่วางมีอยู่ในยูสนี้แล้วทั้งหมด' : 'ไม่พบ IP ในข้อความที่วาง');
     renderDetail();
     const again = document.querySelector(`#chDetail [data-add="${kind}"]`);
     again.value = [ ...dup, ...bad ].join(' ');
@@ -383,7 +387,7 @@
       const text = (ev.clipboardData || window.clipboardData).getData('text');
       if (!/[\s,;]/.test(text.trim())) return;
       ev.preventDefault();
-      addValues(el.dataset.add, el.value + ' ' + text);
+      addValues(el.dataset.add, el.value + ' ' + text, true);
     }));
   }
 
