@@ -242,8 +242,8 @@ window.odCfg_tplPick = function(k) {
 
 function odCfg_bindDirtyOnce() {
   const app = document.getElementById('odConfigApp');
-  if (!app || app.dataset.dirtyBound) return;
-  app.dataset.dirtyBound = '1';
+  if (!app || app._dirtyBound) return;
+  app._dirtyBound = true;
   const mark = e => {
     if (e.target && e.target.closest && !e.target.closest('#odCfgHistSection, #odCfgEditModal') && e.target.id !== 'odCfgAdminKey' && !String(e.target.id || '').startsWith('odCfgHist')) odCfg_markDirty();
   };
@@ -463,8 +463,8 @@ window.initOdConfig = async function(opts = {}) {
     odCfgHist_initDates();
     const bindOnce = (id, ev, fn) => {
       const el = document.getElementById(id);
-      if (el && !el.dataset.bound) {
-        el.dataset.bound = '1';
+      if (el && !el._bound) {
+        el._bound = true;
         el.addEventListener(ev, fn);
       }
     };
@@ -473,6 +473,8 @@ window.initOdConfig = async function(opts = {}) {
     bindOnce('odCfgHistSearch', 'keydown', (e => {
       if (e.key === 'Enter') odCfgHist_load();
     }));
+    bindOnce('odCfgHistFrom', 'change', (() => odCfgHist_load()));
+    bindOnce('odCfgHistTo', 'change', (() => odCfgHist_load()));
     bindOnce('odCfgHistStatus', 'change', (() => odCfgHist_load()));
     bindOnce('odCfgHistForm', 'change', (() => odCfgHist_load()));
     odCfgHist_load({
