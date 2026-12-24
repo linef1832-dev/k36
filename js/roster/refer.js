@@ -175,7 +175,7 @@
     if (!on() || !c.want && !D.list.length) { el.classList.add('hidden'); el.innerHTML = ''; return; }
     el.classList.remove('hidden');
     const s = S(), short = D.list.length < c.want;
-    const sub = !s.saved ? 'รอจัดหน้าที่หลักและบันทึกก่อน' : !D.list.length ? 'ยังไม่มีคน — กด "สุ่มใหม่" หรือจัดหน้าที่หลักใหม่' : `${D.list.length}${short ? '/' + c.want : ''} คน · เว้น ${c.gap} ${unit()}${short ? ' · คนที่ดึงได้ยังไม่พอ' : ''}`;
+    const sub = !s.saved ? 'รอจัดหน้าที่หลักและบันทึกก่อน' : !D.list.length ? 'ยังไม่มีคน — กด "สุ่มใหม่" หรือจัดหน้าที่หลักใหม่' : `${D.list.length}${short ? '/' + c.want : ''} คน · เว้น ${c.gap} ${unit()}${short ? ` · ยังขาด ${c.want - D.list.length} คน` : ''}${D.skip.length ? ` · ลบออกวันนี้ ${D.skip.length} คน (ไม่สุ่มซ้ำ)` : ''}`;
     el.innerHTML = `<div class="rsp-head">
         <span class="rsp-ic sup">${ICON}</span>
         <div><div class="ttl">แนะนำเพื่อน ${esc(c.web)}</div><div class="sub">${sub}</div></div>
