@@ -28,6 +28,7 @@
   let _groups = [];
   let _prefixes = [];
   let _depts = [];          // แผนกที่รับงานปรับยอด (ว่าง = ทุกแผนก)
+  let _shifts = [];         // กะที่เปิดใช้งาน (ว่าง = ทุกกะ)
   let _deptDefs = [];       // รายชื่อแผนกจากตั้งค่าระบบ [{id,label}]
   let _filter = 'all';
   let _tab = 'list';
@@ -74,7 +75,7 @@
   async function loadConfig() {
     const [g, p] = await Promise.all([
       appDB.from('adjust_groups').select('*').order('id'),
-      appDB.from('settings').select('key, value').in('key', [ 'adjust_prefixes', 'adjust_depts', 'departments' ])
+      appDB.from('settings').select('key, value').in('key', [ 'adjust_prefixes', 'adjust_depts', 'adjust_shifts', 'departments' ])
     ]);
     if (g.error) throw g.error;
     if (p.error) throw p.error;
@@ -84,6 +85,7 @@
     const arr = v => { try { const x = typeof v === 'string' ? JSON.parse(v || '[]') : v; return Array.isArray(x) ? x : []; } catch (e) { return []; } };
     _prefixes = arr(conf.adjust_prefixes).map((x => String(x).trim())).filter(Boolean);
     _depts = arr(conf.adjust_depts).map((x => String(x).trim())).filter(Boolean);
+    _shifts = arr(conf.adjust_shifts).map((x => String(x).trim())).filter(Boolean);
     _deptDefs = arr(conf.departments).filter((d => d && d.id)).map((d => ({ id: String(d.id), label: String(d.label || d.id) })));
   }
   function webList() {
@@ -478,6 +480,21 @@
       const st = $('adjDeptState');
       if (st) st.innerHTML = sel.size ? `บอทมอบหมายงานให้เฉพาะ <b>${defs.filter((d => sel.has(d.id.toLowerCase()))).map((d => esc(d.label))).join(', ')}</b>` : 'ตอนนี้: <b>ทุกแผนก</b> (ยังไม่ได้เลือก)';
     }
+    const sb = $('adjShifts');
+    if (sb) {
+      const defs = (typeof window.getShifts === 'function' ? window.getShifts('adjust') : []) || [];
+      const list = defs.map((x => ({ id: x.id, label: x.label || x.id })));
+      _shifts.forEach((x => { if (!list.some((d => d.id === x))) list.push({ id: x, label: x }); }));
+      const on = new Set(_shifts);
+      sb.innerHTML = list.map((d => `<button type="button" class="adj-dchip ${on.has(d.id) ? 'on' : ''}" ${edit ? '' : 'disabled'} data-id="${esc(d.id)}" onclick="window.adjToggleShift(this.dataset.id)"><span class="material-icons">${on.has(d.id) ? 'check_box' : 'check_box_outline_blank'}</span>${esc(d.label)}</button>`)).join('')
+        || '<span class="text-xs" style="color:var(--k-mute)">ยังไม่มีรายชื่อกะ (ตั้งค่าระบบ → กะ)</span>';
+      const st = $('adjShiftState');
+      if (st) {
+        const off = list.filter((d => !on.has(d.id)));
+        st.innerHTML = !on.size ? 'ตอนนี้: <b>ทุกกะ</b> (ยังไม่ได้เลือก)'
+          : `เปิด <b>${list.filter((d => on.has(d.id))).map((d => esc(d.label))).join(', ')}</b>${off.length ? ` · ปิด <b style="color:var(--k-amber-tx)">${off.map((d => esc(d.label))).join(', ')}</b>` : ''}`;
+      }
+    }
     const gb = $('adjGroups');
     if (!gb) return;
     const listed = typeof TEAM_LIST !== 'undefined' ? TEAM_LIST : [];
@@ -576,6 +593,23 @@
       }
     });
   }
+  window.adjToggleShift = async function(id) {
+    if (!canSettings()) return;
+    const k = String(id || '');
+    if (!k) return;
+    const has = () => _shifts.indexOf(k) >= 0;
+    const turnOn = !has();
+    if (!await freshConfig()) return;
+    const next = turnOn ? (has() ? _shifts : [ ..._shifts, k ]) : _shifts.filter((d => d !== k));
+    // ปิดครบทุกกะ = ไม่เลือกเลย = ทุกกะ → กันเข้าใจผิดว่าปิดทั้งระบบ
+    if (!turnOn && !next.length) {
+      return Swal.fire('ปิดทุกกะไม่ได้', 'ต้องเปิดอย่างน้อย 1 กะ (ไม่เลือกเลย = ทุกกะ)', 'warning');
+    }
+    const { error } = await appDB.from('settings').upsert({ key: 'adjust_shifts', value: JSON.stringify(next) });
+    if (error) return Swal.fire('บันทึกไม่สำเร็จ', esc(error.message), 'error');
+    _shifts = next;
+    renderSettings();
+  };
   window.adjToggleDept = async function(id) {
     if (!canSettings()) return;
     const k = String(id || '').toLowerCase();
