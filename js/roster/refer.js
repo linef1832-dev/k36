@@ -69,7 +69,7 @@
     Object.values(people).forEach((p => { p.from = ok(p.main) ? p.main : [ ...p.webs ].find(ok) || ''; }));
     return people;
   }
-  function draw(roster, sups, fresh, rnd) {
+  function draw(roster, sups, fresh, rnd, noFill) {
     const c = cur(), people = pool(roster, sups), used = new Set();
     const manual = D.list.filter((x => x.manual && people[x.id])).map((x => ({ id: x.id, name: people[x.id].name, from: people[x.id].from || people[x.id].main, manual: true })));
     const auto = (fresh ? [] : D.list).filter((x => !x.manual && people[x.id] && people[x.id].from)).slice(0, c.want).map((x => ({ id: x.id, name: people[x.id].name, from: people[x.id].from })));
@@ -77,7 +77,7 @@
     keep.forEach((x => people[x.id].webs.forEach((w => used.add(w)))));
     const cand = Object.values(people).filter((p => p.from && !keep.some((k => k.id === p.id)) && !D.skip.includes(p.id) && !(D.hist[p.id] <= c.gap)));
     let best = keep;
-    for (let n = 0; n < 300 && best.length < c.want; n++) {
+    for (let n = 0; n < 300 && !noFill && best.length < c.want; n++) {
       const out = keep.slice(), u = new Set(used);
       for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ cand[i], cand[j] ] = [ cand[j], cand[i] ]; }
       cand.forEach((p => {
@@ -119,14 +119,19 @@
 
   window.rsRefAfterRosterSave = async function(clean) {
     if (!on()) return '';
-    const next = draw(clean, S().sups, false, Math.random);
+    const next = draw(clean, S().sups, false, Math.random, D.skip.length > 0);
     if (same(next, D.list)) return '';
     await persist(next, 'สุ่มหลังบันทึกเวร');
     return `แนะนำเพื่อน ${cur().web}: ${next.map((x => x.name)).join(', ') || '-'}`;
   };
   window.rsRefOn = on;
   window.rsRefCount = () => on() ? D.list.length : 0;
-  window.rsRefClear = async function() { if (D.list.length || D.skip.length) { D.skip = []; await persist([], 'ล้าง'); } };
+  window.rsRefClear = async function() {
+    if (!D.list.length && !D.skip.length) return false;
+    D.skip = [];
+    await persist([], 'ล้าง');
+    return true;
+  };
   window.rsRefToggle = async function(uid) {
     if (!admin() || !on()) return;
     const id = String(uid), has = D.list.find((x => x.id === id));
@@ -175,7 +180,7 @@
     if (!on() || !c.want && !D.list.length) { el.classList.add('hidden'); el.innerHTML = ''; return; }
     el.classList.remove('hidden');
     const s = S(), n = D.list.length, short = n < c.want;
-    const sub = !s.saved ? 'รอจัดหน้าที่หลักและบันทึกก่อน' : !n ? 'ยังไม่มีคน — กด "สุ่มใหม่" หรือจัดหน้าที่หลักใหม่' : `เว้น ${c.gap} ${unit()}${short ? ` · ยังขาด ${c.want - n} คน` : ''}${D.skip.length ? ` · ลบออกวันนี้ ${D.skip.length} คน (ไม่สุ่มซ้ำ)` : ''}`;
+    const sub = !s.saved ? 'รอจัดหน้าที่หลักและบันทึกก่อน' : !n ? 'ยังไม่มีคน — กด "สุ่มใหม่" หรือจัดหน้าที่หลักใหม่' : `เว้น ${c.gap} ${unit()}${short ? ` · ยังขาด ${c.want - n} คน${D.skip.length ? ' (กด "สุ่มใหม่" เพื่อเติม)' : ''}` : ''}${D.skip.length ? ` · ลบออกวันนี้ ${D.skip.length} คน (ไม่สุ่มซ้ำ)` : ''}`;
     const card = x => `<div class="rs-refcard" title="${x.manual ? 'เพิ่มเอง' : 'สุ่มได้'}"><span class="rs-av">${esc(String(x.name).trim().slice(0, 2).toUpperCase())}</span><div class="who"><b>${esc(x.name)}</b><small>จาก ${esc(x.from || '-')}${x.manual ? ' · เพิ่มเอง' : ''}</small></div>${admin() ? `<button type="button" class="del" title="ลบออก" onclick="rsRefToggle('${escJ(x.id)}')"><span class="material-icons">delete</span></button>` : ''}</div>`;
     el.innerHTML = `<div class="rsp-head">
         <span class="rsp-ic sup">${ICON}</span>

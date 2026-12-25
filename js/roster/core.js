@@ -3596,7 +3596,7 @@
       }
       if (pick.includes('room')) { del.push(roomKey()); if (window.deptMode(S.dept) === 'od') del.push(`duty_od_rooms_${S.date}_${S.shift}`); done.push('ห้อง Discord'); }
       if (pick.includes('sup') && typeof window.rsSupKeys === 'function') { (window.rsSupKeys() || []).forEach((k => del.push(k))); done.push('ซัพพอร์ตข้ามเว็บ'); }
-      if (nRef && (pick.includes('ref') || pick.includes('main') || pick.includes('sec')) && typeof window.rsRefClear === 'function') { await window.rsRefClear(); done.push('แนะนำเพื่อน'); }
+      if ((pick.includes('ref') || pick.includes('main') || pick.includes('sec')) && typeof window.rsRefClear === 'function' && await window.rsRefClear()) done.push('แนะนำเพื่อน');
       if (pick.includes('imp') && typeof window.rsImpClearQuiet === 'function') { (await window.rsImpClearQuiet() || []).forEach((k => del.push(k))); done.push('หน้าที่พิเศษ'); }
       if (ups.length) { const { error } = await appDB.from('settings').upsert(ups); if (error) throw error; }
       for (const k of del) { const { error } = await appDB.from('settings').delete().eq('key', k); if (error) throw error; }
