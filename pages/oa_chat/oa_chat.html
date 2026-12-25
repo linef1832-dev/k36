@@ -39,6 +39,10 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 <span>อ่านไม่ตอบ</span>
             </button>
+            <button data-t="typo" onclick="oa_setTab('typo')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/><path d="M3 22c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0"/></svg>
+                <span>คำผิด</span>
+            </button>
         </div>
         
         <div class="oa-panel oa-fp">
@@ -158,10 +162,98 @@
             </div>
         </div>
 
+        <!-- แท็บ "คำผิด": ข้อความที่พนักงานส่งออกไปทั้งที่ยังมีคำผิด (ข้อมูลจากส่วนเสริม Chrome นับแชท ≥3.6.0 → ตาราง oa_typos) -->
+        <div id="oaViewTypo" style="display:none" class="space-y-4">
+            <div class="oa-panel oa-actf">
+                <div class="oa-actf-top">
+                    <div class="oa-search-wrap oa-actf-search">
+                        <span class="material-icons oa-search-ic">search</span>
+                        <input id="oaTypoSearch" oninput="oa_renderTypo()" placeholder="ค้นหาชื่อพนักงาน / ลูกค้า / คำที่ผิด" class="oa-search-in">
+                    </div>
+                    <button type="button" class="oa-hbtn" onclick="oa_loadTypo(true)" title="โหลดใหม่"><span class="material-icons">refresh</span>โหลดใหม่</button>
+                </div>
+                <div class="oa-fbox oa-actf-box oa-read-datebox">
+                    <div class="oa-flabel"><span class="material-icons">event</span>ช่วงวันที่</div>
+                    <div class="oa-read-dates">
+                        <div class="oa-read-daterange">
+                            <label class="oa-read-datefield"><span>จาก</span><input type="date" id="oaTypoFrom" onchange="oa_typoDateChanged('from')"></label>
+                            <span class="oa-read-datesep">→</span>
+                            <label class="oa-read-datefield"><span>ถึง</span><input type="date" id="oaTypoTo" onchange="oa_typoDateChanged('to')"></label>
+                        </div>
+                        <div class="oa-read-quick" id="oaTypoQuick">
+                            <button type="button" class="oa-chip" data-from="0" data-to="0" onclick="oa_typoQuickRange(0, 0)">วันนี้</button>
+                            <button type="button" class="oa-chip" data-from="1" data-to="1" onclick="oa_typoQuickRange(1, 1)">เมื่อวาน</button>
+                            <button type="button" class="oa-chip" data-from="6" data-to="0" onclick="oa_typoQuickRange(6, 0)">7 วัน</button>
+                            <button type="button" class="oa-chip" data-from="29" data-to="0" onclick="oa_typoQuickRange(29, 0)">30 วัน</button>
+                        </div>
+                        <span class="oa-read-datenote">นับตามวันที่ส่ง · วันทำงานตัดที่ 08:00</span>
+                    </div>
+                </div>
+                <div class="oa-fbox oa-actf-box">
+                    <div class="oa-flabel"><span class="material-icons">language</span>เว็บ</div>
+                    <div id="oaTypoSites" class="oa-chipwrap"></div>
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="oa-kpi"><div class="oa-kpi-n" id="oaTypoMsgs" style="color:#dc2626">–</div><div class="oa-kpi-l">ข้อความที่ส่งไปพร้อมคำผิด</div></div>
+                    <div class="oa-kpi"><div class="oa-kpi-n" id="oaTypoWords" style="color:#d97706">–</div><div class="oa-kpi-l">คำผิดทั้งหมด</div></div>
+                    <div class="oa-kpi"><div class="oa-kpi-n" id="oaTypoStaff" style="color:#64748b">–</div><div class="oa-kpi-l">พนักงานที่พิมพ์ผิด</div></div>
+                </div>
+            </div>
+            <div class="oa-typo-two">
+                <div class="oa-panel p-0 overflow-hidden">
+                    <div class="px-4 py-3 border-b border-gray-100 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 flex items-center justify-between"><span>รายพนักงาน</span><span class="text-xs font-normal text-slate-400">กดชื่อเพื่อดูเฉพาะคนนั้น</span></div>
+                    <div id="oaTypoByStaff" class="oa-typo-staff"></div>
+                </div>
+                <div class="oa-panel p-0 overflow-hidden">
+                    <div class="px-4 py-3 border-b border-gray-100 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200">คำที่ผิดบ่อย</div>
+                    <div id="oaTypoTop" class="oa-typo-top"></div>
+                </div>
+            </div>
+            <div class="oa-panel p-0 overflow-hidden">
+                <div class="px-4 py-3 border-b border-gray-100 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 flex items-center justify-between gap-2 flex-wrap">
+                    <span id="oaTypoTitle">ข้อความที่ส่งไปพร้อมคำผิด</span>
+                    <span id="oaTypoUpd" class="text-xs font-normal text-slate-400"></span>
+                </div>
+                <div id="oaTypoList" class="divide-y divide-gray-50 dark:divide-slate-700/50"><div class="text-center text-slate-400 py-10 text-sm">กำลังโหลด...</div></div>
+            </div>
+        </div>
+
     </div>
 </div>
 
 <style>
+    /* แท็บ คำผิด */
+    #oaApp .oa-typo-two { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; }
+    @media (max-width:860px){ #oaApp .oa-typo-two { grid-template-columns:1fr; } }
+    #oaApp .oa-typo-staff, #oaApp .oa-typo-top { max-height:320px; overflow:auto; }
+    #oaApp .ty-srow { display:flex; align-items:center; gap:10px; width:100%; padding:9px 16px; border:0; border-bottom:1px solid var(--k-line); background:transparent; text-align:left; cursor:pointer; color:var(--k-tx); font:inherit; }
+    #oaApp .ty-srow:hover { background:var(--k-sunk); }
+    #oaApp .ty-srow.on { background:rgba(220,38,38,.07); box-shadow:inset 3px 0 0 #dc2626; }
+    #oaApp .ty-rank { width:24px; text-align:center; font-weight:900; color:var(--k-mute); font-size:12.5px; flex:none; }
+    #oaApp .ty-sname { font-weight:800; font-size:13.5px; color:var(--k-tx-strong); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    #oaApp .ty-swords { display:flex; gap:4px; flex-wrap:wrap; flex:1; min-width:0; justify-content:flex-end; }
+    #oaApp .ty-swords span { font-size:11px; font-weight:700; padding:1px 7px; border-radius:6px; background:var(--k-sunk); color:var(--k-tx2); white-space:nowrap; }
+    #oaApp .ty-n { flex:none; min-width:42px; text-align:right; font-weight:900; font-size:15px; color:#dc2626; font-variant-numeric:tabular-nums; }
+    #oaApp .ty-n small { display:block; font-size:10px; font-weight:700; color:var(--k-mute); }
+    #oaApp .oa-typo-top { display:flex; flex-wrap:wrap; gap:6px; padding:12px 14px; align-content:flex-start; }
+    #oaApp .ty-word { display:inline-flex; align-items:center; gap:5px; padding:4px 9px; border-radius:9px; background:var(--k-sunk); border:1px solid var(--k-line); font-size:12.5px; cursor:pointer; color:var(--k-tx); font-family:inherit; }
+    #oaApp .ty-word:hover { border-color:var(--k-line4); }
+    #oaApp .ty-word s { color:#dc2626; text-decoration:none; font-weight:800; }
+    #oaApp .ty-word b { color:#059669; font-weight:800; }
+    #oaApp .ty-word i { font-style:normal; font-size:10.5px; font-weight:900; padding:0 6px; border-radius:999px; background:#fee2e2; color:#dc2626; }
+    .dark #oaApp .ty-word i { background:rgba(220,38,38,.2); color:#fca5a5; }
+    #oaApp .ty-card { padding:12px 16px; border-left:4px solid #fca5a5; }
+    #oaApp .ty-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12.5px; color:var(--k-mute); }
+    #oaApp .ty-head b { color:var(--k-tx-strong); font-size:13.5px; }
+    #oaApp .ty-head .ty-chat { color:var(--k-tx2); font-weight:700; }
+    #oaApp .ty-head .ty-time { margin-left:auto; font:700 11.5px ui-monospace,Consolas; color:#94a3b8; }
+    #oaApp .ty-msg { margin-top:7px; padding:9px 12px; border-radius:12px; background:var(--k-sunk); color:var(--k-tx); font-size:14px; line-height:1.7; white-space:pre-wrap; word-break:break-word; }
+    #oaApp .ty-msg mark { background:rgba(239,68,68,.18); color:inherit; border-radius:3px; padding:0 1px; text-decoration:underline wavy #dc2626; text-decoration-thickness:1px; text-underline-offset:4px; }
+    #oaApp .ty-fixes { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
+    #oaApp .ty-fixes span { font-size:12px; padding:2px 8px; border-radius:7px; background:var(--k-panel); border:1px solid var(--k-line2); }
+    #oaApp .ty-fixes s { color:#dc2626; text-decoration:none; font-weight:800; } #oaApp .ty-fixes b { color:#059669; }
+    #oaApp .ty-more { display:block; width:100%; padding:12px; border:0; background:transparent; color:#059669; font-weight:800; cursor:pointer; font-family:inherit; }
+    #oaApp .ty-more:hover { background:var(--k-sunk); }
 
     #oaApp { --oa-line:6,199,85; }
     #oaApp .oa-head { position:relative; overflow:hidden; border-radius:20px; border:1px solid var(--k-line); background:radial-gradient(120% 140% at 0% 0%, rgba(var(--oa-line),.13), transparent 55%), var(--k-panel); box-shadow:var(--k-shadow); }
