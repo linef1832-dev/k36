@@ -209,6 +209,33 @@
                     <div id="oaTypoTop" class="oa-typo-top"></div>
                 </div>
             </div>
+            <!-- จัดการคำ: หัวหน้าเพิ่มเอง → ส่วนเสริมทุกเครื่องดึงไปใช้ภายใน 10 นาที (ตาราง spell_words) -->
+            <div class="oa-panel p-0 overflow-hidden">
+                <button type="button" class="ty-mhead" onclick="oa_toggleSpell()">
+                    <span class="material-icons">spellcheck</span><b>จัดการคำ</b><span class="ty-msub" id="oaSpellSum">คำที่ถูก / คู่คำผิด ที่เพิ่มเอง · ทุกเครื่องใช้ได้ภายใน 10 นาที</span><span class="material-icons ty-chev" id="oaSpellChev">expand_more</span>
+                </button>
+                <div id="oaSpellBox" class="ty-mbox" style="display:none">
+                    <div class="ty-mcol">
+                        <div class="ty-mtitle">✅ คำที่ถูก <small>ไม่ต้องเตือน เช่น ชื่อเว็บ ชื่อโปร ศัพท์ทีม</small></div>
+                        <form class="ty-mform" onsubmit="event.preventDefault(); oa_addSpell('ok')">
+                            <input id="oaSpOk" class="ty-in" placeholder="พิมพ์คำ (ใส่หลายคำคั่นด้วยเว้นวรรคได้)" autocomplete="off">
+                            <button class="ty-btn">เพิ่ม</button>
+                        </form>
+                        <div id="oaSpOkList" class="ty-chips"></div>
+                    </div>
+                    <div class="ty-mcol">
+                        <div class="ty-mtitle">❌ คำผิด → คำที่ถูก <small>เช่น ไปดุ → ไปดู · คำผิดที่บังเอิญเป็นคำจริงก็ใส่ได้</small></div>
+                        <form class="ty-mform" onsubmit="event.preventDefault(); oa_addSpell('typo')">
+                            <input id="oaSpBad" class="ty-in" placeholder="คำผิด" autocomplete="off" style="flex:1">
+                            <span class="ty-arrow">→</span>
+                            <input id="oaSpFix" class="ty-in" placeholder="คำที่ถูก" autocomplete="off" style="flex:1">
+                            <label class="ty-sure" title="ติ๊ก = แน่ใจว่าผิด (แดง) · ไม่ติ๊ก = อาจผิด (ส้ม)"><input type="checkbox" id="oaSpSure" checked>แน่ใจ</label>
+                            <button class="ty-btn">เพิ่ม</button>
+                        </form>
+                        <div id="oaSpBadList" class="ty-chips"></div>
+                    </div>
+                </div>
+            </div>
             <div class="oa-panel p-0 overflow-hidden">
                 <div class="px-4 py-3 border-b border-gray-100 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 flex items-center justify-between gap-2 flex-wrap">
                     <span id="oaTypoTitle">ข้อความที่ส่งไปพร้อมคำผิด</span>
@@ -252,6 +279,32 @@
     #oaApp .ty-fixes { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
     #oaApp .ty-fixes span { font-size:12px; padding:2px 8px; border-radius:7px; background:var(--k-panel); border:1px solid var(--k-line2); }
     #oaApp .ty-fixes s { color:#dc2626; text-decoration:none; font-weight:800; } #oaApp .ty-fixes b { color:#059669; }
+    #oaApp .ty-mhead { display:flex; align-items:center; gap:8px; width:100%; padding:13px 16px; border:0; background:transparent; cursor:pointer; color:var(--k-tx-strong); font:inherit; text-align:left; }
+    #oaApp .ty-mhead:hover { background:var(--k-sunk); }
+    #oaApp .ty-mhead .material-icons { font-size:19px; color:#059669; }
+    #oaApp .ty-mhead b { font-size:14.5px; }
+    #oaApp .ty-msub { flex:1; font-size:12px; color:var(--k-mute); }
+    #oaApp .ty-chev { color:var(--k-mute)!important; transition:transform .15s; }
+    #oaApp .ty-mbox { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; padding:4px 16px 16px; border-top:1px solid var(--k-line); }
+    @media (max-width:860px){ #oaApp .ty-mbox { grid-template-columns:1fr; } }
+    #oaApp .ty-mcol { min-width:0; }
+    #oaApp .ty-mtitle { font-weight:800; font-size:13.5px; margin:12px 0 8px; color:var(--k-tx-strong); }
+    #oaApp .ty-mtitle small { display:block; font-weight:600; font-size:11.5px; color:var(--k-mute); margin-top:2px; }
+    #oaApp .ty-mform { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+    #oaApp .ty-in { flex:1; min-width:120px; height:38px; padding:0 11px; border-radius:10px; border:1px solid var(--k-line3); background:var(--k-field); color:var(--k-tx-strong); font:inherit; font-size:13.5px; }
+    #oaApp .ty-arrow { color:var(--k-mute); font-weight:800; }
+    #oaApp .ty-sure { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:700; color:var(--k-tx2); cursor:pointer; white-space:nowrap; }
+    #oaApp .ty-sure input { accent-color:#dc2626; }
+    #oaApp .ty-btn { height:38px; padding:0 16px; border:0; border-radius:10px; background:#059669; color:#fff; font-weight:800; cursor:pointer; font-family:inherit; }
+    #oaApp .ty-btn:hover { background:#047857; } #oaApp .ty-btn:disabled { opacity:.5; cursor:default; }
+    #oaApp .ty-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; max-height:220px; overflow:auto; }
+    #oaApp .ty-chip { display:inline-flex; align-items:center; gap:5px; padding:3px 4px 3px 10px; border-radius:9px; background:var(--k-sunk); border:1px solid var(--k-line); font-size:12.5px; color:var(--k-tx); }
+    #oaApp .ty-chip s { color:#dc2626; text-decoration:none; font-weight:800; } #oaApp .ty-chip b { color:#059669; }
+    #oaApp .ty-chip.soft s { color:#d97706; }
+    #oaApp .ty-chip button { width:22px; height:22px; border:0; border-radius:6px; background:transparent; color:var(--k-mute); cursor:pointer; font-size:13px; }
+    #oaApp .ty-chip button:hover { background:var(--k-red-bg, #fee2e2); color:#dc2626; }
+    #oaApp .ty-okbtn { border:0; background:transparent; color:#059669; font-size:11px; font-weight:800; cursor:pointer; padding:0 0 0 6px; font-family:inherit; }
+    #oaApp .ty-okbtn:hover { text-decoration:underline; }
     #oaApp .ty-more { display:block; width:100%; padding:12px; border:0; background:transparent; color:#059669; font-weight:800; cursor:pointer; font-family:inherit; }
     #oaApp .ty-more:hover { background:var(--k-sunk); }
 

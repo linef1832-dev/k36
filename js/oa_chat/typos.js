@@ -162,12 +162,76 @@ window.oa_renderTypo = function () {
     const card = r => {
         const url = 'https://chat.line.biz/' + encodeURIComponent(r.oa_id) + '/chat/' + encodeURIComponent(r.chat_id);
         const nm = r.chat_name && /[\p{L}\p{N}]/u.test(r.chat_name) ? r.chat_name : ('ไม่ทราบชื่อ · …' + String(r.chat_id).slice(-6));
-        const fixes = oa_typoSpans(r).map(x => `<span><s>${esc(x.word)}</s> → <b>${esc(x.fix)}</b></span>`).join('');
+        const okSet = (window._oaSpell && window._oaSpell.okSet) || new Set();
+        const fixes = oa_typoSpans(r).map(x => `<span><s>${esc(x.word)}</s> → <b>${esc(x.fix)}</b>${okSet.has(x.word) ? '<em class="ty-okbtn" style="color:#94a3b8;font-style:normal">✓ ตั้งว่าถูกแล้ว</em>' : `<button class="ty-okbtn" onclick="oa_spellOk('${oa_jsq(x.word)}')" title="คำนี้ไม่ได้ผิด → ไม่ต้องเตือนอีกทุกเครื่อง">คำนี้ถูก</button>`}</span>`).join('');
         return `<div class="ty-card"><div class="ty-head"><b>${esc(r.username || 'ไม่ทราบชื่อ')}</b><span>ตอบ</span><span class="ty-chat">${esc(nm)}</span><span>· ${esc(r.oa_name || '')}</span>` +
             `<a class="pc-open" href="${esc(url)}" target="_blank" rel="noopener" title="เปิดแชทนี้ใน LINE OA">เปิดแชท</a><span class="ty-time">${tm(r.sent_at)}</span></div>` +
             `<div class="ty-msg">${oa_typoMsgHtml(r)}</div><div class="ty-fixes">${fixes}</div></div>`;
     };
     L.innerHTML = list.slice(0, T.limit).map(card).join('') + (list.length > T.limit ? `<button class="ty-more" onclick="oa_typoMore()">ดูเพิ่ม (เหลืออีก ${list.length - T.limit} ข้อความ)</button>` : '');
+};
+
+// ---------- จัดการคำ (ตาราง spell_words) ----------
+// kind='ok' = คำที่ถูก (ไม่ต้องเตือน) · kind='typo' = คำผิด → คำที่ถูก (sure=false = เตือนส้ม)
+// ส่วนเสริม Chrome นับแชท ≥3.7.0 ดึงไปใช้ทุก 10 นาที
+window._oaSpell = window._oaSpell || { rows: [], loaded: false, okSet: new Set() };
+const oa_spellMe = () => { try { return (window.currentUser && (window.currentUser.username || window.currentUser.name)) || (typeof currentUser !== 'undefined' && currentUser && (currentUser.username || currentUser.name)) || ''; } catch (e) { return ''; } };
+window.oa_toggleSpell = function () {
+    const b = document.getElementById('oaSpellBox'), c = document.getElementById('oaSpellChev'); if (!b) return;
+    const open = b.style.display === 'none'; b.style.display = open ? '' : 'none'; if (c) c.style.transform = open ? 'rotate(180deg)' : '';
+    if (open) oa_loadSpell();
+};
+window.oa_loadSpell = async function () {
+    const P = window._oaSpell;
+    try {
+        const { data, error } = await window.appDB.from('spell_words').select('id, kind, word, fix, sure, created_by, created_at').order('id', { ascending: false }).limit(5000);
+        if (error) throw error;
+        P.rows = data || []; P.loaded = true; P._err = null;
+    } catch (e) { P._err = e && (e.message || String(e)); }
+    P.okSet = new Set(P.rows.filter(r => r.kind === 'ok').map(r => r.word));
+    oa_renderSpell();
+    if (window._oa && window._oa.tab === 'typo') oa_renderTypo();
+};
+function oa_renderSpell() {
+    const P = window._oaSpell, esc = oa_esc;
+    const ok = P.rows.filter(r => r.kind === 'ok'), bad = P.rows.filter(r => r.kind === 'typo');
+    const sum = document.getElementById('oaSpellSum');
+    if (sum) sum.textContent = P._err ? 'โหลดไม่ได้: ' + P._err : `คำที่ถูก ${ok.length} · คู่คำผิด ${bad.length} · ทุกเครื่องใช้ได้ภายใน 10 นาที`;
+    const by = r => r.created_by ? ' title="เพิ่มโดย ' + esc(r.created_by) + '"' : '';
+    const L1 = document.getElementById('oaSpOkList');
+    if (L1) L1.innerHTML = ok.length ? ok.map(r => `<span class="ty-chip"${by(r)}>${esc(r.word)}<button onclick="oa_delSpell(${r.id})" title="ลบ">✕</button></span>`).join('') : '<span class="text-xs text-slate-400">ยังไม่มี</span>';
+    const L2 = document.getElementById('oaSpBadList');
+    if (L2) L2.innerHTML = bad.length ? bad.map(r => `<span class="ty-chip ${r.sure === false ? 'soft' : ''}"${by(r)}><s>${esc(r.word)}</s> → <b>${esc(r.fix)}</b>${r.sure === false ? ' <small style="color:#d97706">(ส้ม)</small>' : ''}<button onclick="oa_delSpell(${r.id})" title="ลบ">✕</button></span>`).join('') : '<span class="text-xs text-slate-400">ยังไม่มี</span>';
+}
+async function oa_spellUpsert(rows) {
+    const { error } = await window.appDB.from('spell_words').upsert(rows, { onConflict: 'kind,word' });
+    if (error) { oa_alert('บันทึกไม่ได้', error.message, 'error'); return false; }
+    await oa_loadSpell(); return true;
+}
+window.oa_addSpell = async function (kind) {
+    const me = oa_spellMe();
+    if (kind === 'ok') {
+        const el = document.getElementById('oaSpOk'); const words = [...new Set(String(el.value || '').split(/[\s,]+/).map(s => s.trim()).filter(Boolean))];
+        if (!words.length) return;
+        if (await oa_spellUpsert(words.map(w => ({ kind: 'ok', word: w, fix: '', sure: true, created_by: me })))) el.value = '';
+    } else {
+        const b = document.getElementById('oaSpBad'), f = document.getElementById('oaSpFix'), s = document.getElementById('oaSpSure');
+        const word = String(b.value || '').trim(), fix = String(f.value || '').trim();
+        if (!word || !fix) { oa_alert('ใส่ให้ครบ', 'ต้องมีทั้งคำผิดและคำที่ถูก', 'warning'); return; }
+        if (word === fix) { oa_alert('คำเหมือนกัน', 'คำผิดกับคำที่ถูกต้องไม่เหมือนกัน', 'warning'); return; }
+        if (await oa_spellUpsert([{ kind: 'typo', word, fix, sure: !!(s && s.checked), created_by: me }])) { b.value = ''; f.value = ''; if (s) s.checked = true; b.focus(); }
+    }
+};
+window.oa_delSpell = async function (id) {
+    const { error } = await window.appDB.from('spell_words').delete().eq('id', id);
+    if (error) { oa_alert('ลบไม่ได้', error.message, 'error'); return; }
+    oa_loadSpell();
+};
+// ปุ่ม "คำนี้ถูก" บนรายการคำผิด → เพิ่มเป็นคำที่ถูก (ทุกเครื่องไม่เตือนคำนี้อีก)
+window.oa_spellOk = async function (word) {
+    const ok = window.Swal ? (await Swal.fire({ icon: 'question', title: 'ตั้ง "' + word + '" เป็นคำที่ถูก?', text: 'ทุกเครื่องจะไม่เตือนคำนี้อีก (มีผลภายใน 10 นาที)', showCancelButton: true, confirmButtonText: 'ใช่ คำนี้ถูก', cancelButtonText: 'ยกเลิก' })).isConfirmed : confirm('ตั้ง "' + word + '" เป็นคำที่ถูก?');
+    if (!ok) return;
+    await oa_spellUpsert([{ kind: 'ok', word, fix: '', sure: true, created_by: oa_spellMe() }]);
 };
 
 // โหลดใหม่ทุก 1 นาที เฉพาะตอนเปิดแท็บนี้อยู่และหน้าจอไม่ได้ซ่อน
