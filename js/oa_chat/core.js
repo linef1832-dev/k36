@@ -1039,7 +1039,7 @@ window.oa_setTab = function(tb) {
   if (vt) vt.style.display = tb === 'typo' ? '' : 'none';
   const fp = document.querySelector('#oaApp .oa-fp');
   if (fp) fp.style.display = tb === 'act' || tb === 'read' || tb === 'typo' ? 'none' : '';
-  if (tb === 'typo' && typeof oa_loadTypo === 'function') oa_loadTypo(true);
+  if (tb === 'typo' && typeof oa_loadTypo === 'function') { oa_loadTypo(true); if (typeof oa_loadSpell === 'function') oa_loadSpell(); }
   if (tb === 'act') oa_loadAct();
   if (tb === 'read') { window._oaRead._stale = false; oa_loadRead(true); }
   if (typeof oa_syncReadSub === 'function') oa_syncReadSub();
