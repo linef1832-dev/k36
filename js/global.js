@@ -1502,7 +1502,7 @@ window.cleanupPageIntervals = function() {
 
 const PAGE_SCRIPTS = {
   bell: [ 'bell/core' ],
-  oa_chat: [ 'oa_chat/core' ],
+  oa_chat: [ 'oa_chat/core', 'oa_chat/typos' ],
   breaktable: [ 'breaktable/core' ],
   staff_record: [ 'staff_record/core' ],
   leave: [ 'leave/core', 'leave/table', 'leave/controls', 'swap/core', 'swap/view', 'swap/admin', 'swap/extras' ],

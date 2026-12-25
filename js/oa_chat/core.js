@@ -1032,12 +1032,14 @@ window.oa_setTab = function(tb) {
   if (tb === 'rank') tb = 'list';
   o.tab = tb;
   document.querySelectorAll('.oa-tabs button').forEach((b => b.classList.toggle('on', b.dataset.t === tb)));
-  const vl = document.getElementById('oaViewList'), va = document.getElementById('oaViewAct'), vd = document.getElementById('oaViewRead');
+  const vl = document.getElementById('oaViewList'), va = document.getElementById('oaViewAct'), vd = document.getElementById('oaViewRead'), vt = document.getElementById('oaViewTypo');
   if (vl) vl.style.display = tb === 'list' ? '' : 'none';
   if (va) va.style.display = tb === 'act' ? '' : 'none';
   if (vd) vd.style.display = tb === 'read' ? '' : 'none';
+  if (vt) vt.style.display = tb === 'typo' ? '' : 'none';
   const fp = document.querySelector('#oaApp .oa-fp');
-  if (fp) fp.style.display = tb === 'act' || tb === 'read' ? 'none' : '';
+  if (fp) fp.style.display = tb === 'act' || tb === 'read' || tb === 'typo' ? 'none' : '';
+  if (tb === 'typo' && typeof oa_loadTypo === 'function') oa_loadTypo(true);
   if (tb === 'act') oa_loadAct();
   if (tb === 'read') { window._oaRead._stale = false; oa_loadRead(true); }
   if (typeof oa_syncReadSub === 'function') oa_syncReadSub();
