@@ -4329,6 +4329,14 @@
         const m = moves.find((x => !used.has(x.id) && x.performed_by === g.performed_by && Math.abs(new Date(x.created_at) - new Date(g.created_at)) <= 10000));
         if (m) { used.add(m.id); g._mv = m; }
       }));
+      const keyOf = l => { const d = String(l.target_details || ''); return ((d.match(/\d{4}-\d{2}-\d{2}/) || [ '' ])[0]) + '|' + (SHIFTS.find((x => d.includes(x))) || ''); };
+      const baseOf = {};
+      H.logs.filter((l => !used.has(l.id))).reverse().forEach((l => {
+        const k = keyOf(l), t = l.action_type;
+        if (t === 'ล้างตารางงาน') delete baseOf[k];
+        else if (t === 'จัดหน้าที่หลัก' && !l._mv) { baseOf[k] = l; l._after = []; }
+        else if ((l._mv || t === 'ย้ายหน้าที่') && baseOf[k]) { baseOf[k]._after.push(l); used.add(l.id); }
+      }));
       H.logs = H.logs.filter((l => !used.has(l.id)));
       return H.logs;
     };
@@ -4361,7 +4369,7 @@
       const q = H.q.trim().toLowerCase();
       const base = logs.filter((l => {
         if (H.fDay && String(l.created_at).slice(0, 10) !== H.fDay) return false;
-        if (q && !(String(l.performed_by || '') + ' ' + String(l.target_details || '') + ' ' + String(l._mv && l._mv.target_details || '')).toLowerCase().includes(q)) return false;
+        if (q && !(String(l.performed_by || '') + ' ' + String(l.target_details || '') + ' ' + String(l._mv && l._mv.target_details || '') + ' ' + (l._after || []).map((x => String(x.target_details || '') + ' ' + String(x._mv && x._mv.target_details || ''))).join(' ')).toLowerCase().includes(q)) return false;
         return true;
       }));
       const count = {};
@@ -4372,7 +4380,13 @@
       if (!rows.length) return head + `<div style="padding:24px;text-align:center;font-size:12.5px;color:var(--k-mute2);font-weight:700">ไม่พบรายการ</div>`;
       return head + `<div class="rh-rows">` + rows.map((l => {
         const [col, lb] = tagOf(canon(l.action_type)), t = tidy(l), mv = l._mv ? tidy(l._mv).html : l.action_type === 'ย้ายหน้าที่' ? t.html : '';
-        if (mv) t.html = `<span class="s mv">ย้าย</span><span class="mvt">${mv}</span>` + (l._mv ? `<details class="rh-more" onclick="event.stopPropagation()"><summary>ดูตารางหลังย้าย</summary>${t.html}</details>` : '');
+        if (l._after && l._after.length) {
+          const last = l._after[l._after.length - 1], moved = [];
+          const lines = l._after.slice().reverse().map((x => { const h = tidy(x._mv || x).html; h.replace(/(?:^|, )(\S+)(?= )/g, ((m, n) => { moved.push(n); return m; })); return `<span class="mvl"><small>${esc(fmtTs(x.created_at))} · ${esc(x.performed_by || '-')}</small>${h}</span>`; })).join('');
+          let ro = tidy(last._mv ? last : l).html;
+          [ ...new Set(moved) ].forEach((n => { ro = ro.split('<u>' + esc(n) + ' ').join('<u class="mvd">' + esc(n) + ' ').split('<u>' + esc(n) + '</u>').join('<u class="mvd">' + esc(n) + '</u>'); }));
+          t.html = ro.replace('</span><span class="wg">', ' · ตารางล่าสุดหลังย้าย</span><span class="wg">') + `<span class="rh-mvs"><span class="s mv">ย้ายหลังจัด ${l._after.length} ครั้ง</span>${lines}</span>`;
+        } else if (mv) t.html = `<span class="s mv">ย้าย</span><span class="mvt">${mv}</span>` + (l._mv ? `<details class="rh-more" onclick="event.stopPropagation()"><summary>ดูตารางหลังย้าย</summary>${t.html}</details>` : '');
         return `<div class="rh-row" title="${esc(l.target_details || '')}"><span class="ts">${esc(fmtTs(l.created_at))}</span><b>${esc(l.performed_by || '-')}</b>${H.fType ? '' : `<span class="tag" style="background:${col}">${esc(lb)}</span>`}<span class="dt">${t.html}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</span></div>`;
       })).join('') + `</div>`;
     };
