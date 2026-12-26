@@ -1,5 +1,6 @@
 // 📺 หน้า "เตือนแชร์จอ" — ติ๊กคนที่ไม่ต้องให้บอทแจ้งเตือนตอนไม่แชร์จอ
-// เก็บใน settings key "stream_alert_exempt" = JSON array ของ username (ตัวพิมพ์เล็ก)
+// เก็บใน settings key "stream_alert_exempt" = JSON array ของ username (ตัวพิมพ์เล็ก) ที่บอทอ่าน
+// "stream_alert_ui" = { all, pick } — ติ๊ก "ทุกคน" แล้วส่งรายชื่อทุกคนให้บอท โดยไม่ทับรายคนที่ตั้งไว้ (pick)
 // บอท botlink อ่านค่านี้ทุก ~15 วิ → ติ๊กแล้วมีผลภายในไม่ถึงนาที
 (function() {
   const ACTIVE = 'ds-tab ds-tab-active';
@@ -9,7 +10,9 @@
   const $ = id => document.getElementById(id);
   const esc = v => (typeof window.dsEsc === 'function' ? window.dsEsc(v) : String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
   const can = () => typeof window.canPerm === 'function' && window.canPerm(PERM);
+  const UI_KEY = 'stream_alert_ui';
   let _exempt = new Set();
+  let _all = false;
   let _users = [];
   let _q = '';
   let _onlyExempt = false;
@@ -61,14 +64,19 @@
     try {
       const [users, s] = await Promise.all([
         window.getUsersCached ? window.getUsersCached() : (await appDB.from('users').select('*')).data,
-        appDB.from('settings').select('value').eq('key', KEY).maybeSingle()
+        appDB.from('settings').select('key, value').in('key', [ KEY, UI_KEY ])
       ]);
       _users = (users || []).filter(u => u && u.username && u.discord_id)
         .sort((a, b) => String(a.username).localeCompare(String(b.username)));
-      let list = [];
-      try { list = JSON.parse((s && s.data && s.data.value) || '[]'); } catch (e) {}
-      _exempt = new Set((Array.isArray(list) ? list : []).map(x => String(x).trim().toLowerCase()));
-      render();
+      const by = {};
+      ((s && s.data) || []).forEach(r => { by[r.key] = r.value; });
+      let list = [], ui = null;
+      try { list = JSON.parse(by[KEY] || '[]'); } catch (e) {}
+      try { ui = JSON.parse(by[UI_KEY] || 'null'); } catch (e) {}
+      const bot = (Array.isArray(list) ? list : []).map(x => String(x).trim().toLowerCase());
+      _all = !!(ui && ui.all);
+      _exempt = new Set((ui && Array.isArray(ui.pick) ? ui.pick : bot).map(x => String(x).trim().toLowerCase()));
+      if (_all && botList().some(n => !bot.includes(n))) save(); else render();
     } catch (e) {
       console.error('[StreamAlert] load:', e);
       panel.innerHTML = `<div class="bg-slate-800 p-6 rounded-3xl border border-red-500/40 text-center text-red-400">โหลดไม่สำเร็จ: ${esc(e.message || e)}</div>`;
@@ -85,8 +93,6 @@
       if (!q) return true;
       return n.includes(q) || String(u.department || '').toLowerCase().includes(q) || String(u.team || '').toLowerCase().includes(q);
     });
-    _shown = rows.map(u => String(u.username).toLowerCase());
-    const allOn = _shown.length > 0 && _shown.every(n => _exempt.has(n));
     const body = rows.map(u => {
       const n = String(u.username).toLowerCase();
       const on = _exempt.has(n);
@@ -99,7 +105,7 @@
             <b style="color:var(--k-tx-strong)">${esc(String(u.username).toUpperCase())}</b>
             <span style="font-size:12px;color:var(--k-mute);margin-left:6px">${esc(u.department || '-')} · ${esc(u.allowed_shift || '-')}${u.team ? ' · ' + esc(u.team) : ''}</span>
           </span>
-          <span style="font-size:12px;font-weight:800;color:${on ? '#f59e0b' : 'var(--k-mute)'}">${on ? '🔕 ไม่ต้องเตือน' : '📺 เตือนปกติ'}</span>
+          <span style="font-size:12px;font-weight:800;color:${on ? '#f59e0b' : 'var(--k-mute)'}">${on ? '🔕 ไม่ต้องเตือน' : _all ? '🔕 ปิดเตือนทุกคนอยู่' : '📺 เตือนปกติ'}</span>
         </label>`;
     }).join('') || `<div class="text-center text-gray-500 py-8">ไม่พบพนักงาน</div>`;
     panel.innerHTML = `
@@ -109,13 +115,13 @@
             <h2 style="font-size:18px;font-weight:900;color:var(--k-tx-strong)">📺 เตือนแชร์จอ</h2>
             <div style="font-size:12.5px;color:var(--k-mute)">บอทแท็กเตือนคนที่มีหน้างาน อยู่ห้องทำงาน แต่ไม่แชร์จอเกิน 1 นาที · <b style="color:#f59e0b">ติ๊ก = ไม่ต้องเตือนคนนี้</b></div>
           </div>
-          <span style="padding:5px 12px;border-radius:99px;font-size:12px;font-weight:800;background:color-mix(in srgb,#f59e0b 15%,transparent);color:#f59e0b">ไม่ต้องเตือน ${_exempt.size} คน</span>
+          <span style="padding:5px 12px;border-radius:99px;font-size:12px;font-weight:800;background:color-mix(in srgb,#f59e0b 15%,transparent);color:#f59e0b">${_all ? 'ปิดเตือนทุกคนอยู่ · ตั้งรายคนไว้ ' + _exempt.size + ' คน' : 'ไม่ต้องเตือน ' + _exempt.size + ' คน'}</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">
           <input id="saSearch" value="${esc(_q)}" oninput="window.saSearch(this.value)" placeholder="ค้นหาชื่อ / แผนก / ทีม"
                  style="flex:1;min-width:200px;padding:9px 12px;border-radius:10px;border:1.5px solid var(--k-line2);background:var(--k-field);color:var(--k-tx);font-size:13px;font-weight:600;outline:none">
-          <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:${allOn ? '#f59e0b' : 'var(--k-tx2)'};cursor:pointer;padding:0 10px;border-radius:10px;border:1.5px solid ${allOn ? 'color-mix(in srgb,#f59e0b 45%,transparent)' : 'var(--k-line2)'}">
-            <input type="checkbox" ${allOn ? 'checked' : ''} ${_shown.length ? '' : 'disabled'} onchange="window.saAll(this.checked)" style="width:16px;height:16px;accent-color:#f59e0b;cursor:pointer"> ไม่ต้องเตือนทุกคน${q || _onlyExempt ? 'ที่แสดง' : ''} (${_shown.length})
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:${_all ? '#f59e0b' : 'var(--k-tx2)'};cursor:pointer;padding:0 10px;border-radius:10px;border:1.5px solid ${_all ? 'color-mix(in srgb,#f59e0b 45%,transparent)' : 'var(--k-line2)'}">
+            <input type="checkbox" ${_all ? 'checked' : ''} onchange="window.saAll(this.checked)" style="width:16px;height:16px;accent-color:#f59e0b;cursor:pointer"> ไม่ต้องเตือนทุกคน
           </label>
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--k-mute);cursor:pointer">
             <input type="checkbox" ${_onlyExempt ? 'checked' : ''} onchange="window.saOnlyExempt(this.checked)" style="accent-color:#f59e0b"> แสดงเฉพาะที่ติ๊ก
@@ -127,22 +133,20 @@
     if (inp && document.activeElement !== inp && _q) { inp.focus(); inp.setSelectionRange(_q.length, _q.length); }
   }
 
-  let _saving = Promise.resolve(), _shown = [];
+  let _saving = Promise.resolve();
+  const botList = () => _all ? [ ...new Set(_users.map(u => String(u.username).toLowerCase()).concat([ ..._exempt ])) ] : [ ..._exempt ];
   window.saToggle = function(name, on) {
     if (on) _exempt.add(name); else _exempt.delete(name);
     save();
   };
-  window.saAll = async function(on) {
-    const names = _shown.slice();
-    const a = await Swal.fire({ icon: 'question', title: on ? `ไม่ต้องเตือน ${names.length} คนนี้?` : `กลับไปเตือน ${names.length} คนนี้ตามปกติ?`, text: on ? 'บอทจะไม่แท็กเตือนแชร์จอคนเหล่านี้ จนกว่าจะเอาติ๊กออก' : 'ติ๊กของคนเหล่านี้จะถูกเอาออกทั้งหมด', showCancelButton: true, confirmButtonText: on ? 'ไม่ต้องเตือน' : 'เตือนตามปกติ', cancelButtonText: 'ยกเลิก', background: '#1e293b', color: '#fff' });
-    if (!a.isConfirmed) return render();
-    names.forEach(n => { if (on) _exempt.add(n); else _exempt.delete(n); });
+  window.saAll = function(on) {
+    _all = !!on;
     save();
   };
   function save() {
     render();
     _saving = _saving.then(async () => {
-      const { error } = await appDB.from('settings').upsert([{ key: KEY, value: JSON.stringify([..._exempt].sort()) }]);
+      const { error } = await appDB.from('settings').upsert([{ key: KEY, value: JSON.stringify(botList().sort()) }, { key: UI_KEY, value: JSON.stringify({ all: _all, pick: [..._exempt].sort() }) }]);
       if (error) throw error;
     }).catch(e => {
       console.error('[StreamAlert] save:', e);
