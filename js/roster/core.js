@@ -2299,7 +2299,9 @@
         const rt = result[t] || [];
         for (let i = 0; i < rt.length; i++) {
           const x = rt[i];
-          if (isPh(x) || !x.id || lockedWebOf(x.id) === t) continue;
+          // ช่องของคนช่วยเฝ้าข้ามเว็บ (ซัพพอร์ตข้ามเว็บ) ห้ามสลับ — มันเป็นเงาของคนที่อยู่เว็บอื่น
+          // ถ้าสลับ คนที่ถูกย้ายเข้ามาจะกลายเป็นอยู่ 2 เว็บโดยไม่ติดธง (เห็นชื่อซ้ำในตาราง)
+          if (isPh(x) || !x.id || x.group_cover || lockedWebOf(x.id) === t) continue;
           if (!bad(x.id, t)) continue;                       // คนนี้ไม่ติดอะไร ไม่ต้องยุ่ง
           let done = false;
           for (const v of T) {
@@ -2307,7 +2309,7 @@
             const rv = result[v] || [];
             for (let j = 0; j < rv.length; j++) {
               const y = rv[j];
-              if (isPh(y) || !y.id || lockedWebOf(y.id) === v) continue;
+              if (isPh(y) || !y.id || y.group_cover || lockedWebOf(y.id) === v) continue;
               if (String(y.id) === String(x.id)) continue;
               if (!canDo(x.id, v) || !canDo(y.id, t)) continue;   // ต้องมีสิทธิ์จริงทั้งคู่
               if (inWeb(v, x.id) || inWeb(t, y.id)) continue;     // กันคนซ้ำเว็บเดียวกัน
@@ -2319,7 +2321,7 @@
               const sy = { id: y.id, username: y.username, secondary_team: y.secondary_team || null };
               x.id = sy.id; x.username = sy.username; x.secondary_team = sy.secondary_team;
               y.id = sx.id; y.username = sx.username; y.secondary_team = sx.secondary_team;
-              x.group_cover = false; y.group_cover = false; x._new = true; y._new = true;
+              x._new = true; y._new = true;
               const clashAfter = coupleOn() ? coupleClashSet(result).size : 0;
               if (clashAfter > clashBefore) {                       // คู่แฟนแย่ลง — ย้อนกลับ
                 x.id = sx.id; x.username = sx.username; x.secondary_team = sx.secondary_team;
