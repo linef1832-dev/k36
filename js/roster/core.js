@@ -4336,7 +4336,8 @@
       let html = '';
       if (webs.length > 1 && webs.every(Boolean)) {
         const full = webs.filter((m => m[2].trim() && m[2].trim() !== '-'));
-        html = full.map((m => `<span class="w"><i>${esc(m[1])}</i>${esc(m[2])}</span>`)).join('') + (full.length < webs.length ? `<span class="e">ว่าง ${webs.length - full.length} เว็บ</span>` : '');
+        const people = full.reduce(((n, m) => n + m[2].split(',').filter((x => x.trim())).length), 0);
+        html = `<span class="s">${people} คน · ${full.length} เว็บ${full.length < webs.length ? ` · ว่าง ${webs.length - full.length} เว็บ` : ''}</span><span class="wg">` + full.map((m => `<span class="w"><i>${esc(m[1])}</i><span>${m[2].split(',').map((x => esc(x.trim()).replace(/\s*\((รอง[^)]*)\)/, ' <em>$1</em>'))).filter(Boolean).map((x => `<u>${x}</u>`)).join('')}</span></span>`)).join('') + `</span>`;
       } else {
         html = esc(d.replace(/(\S+): - →/g, '$1 →').replace(/(\S+): (\S+) →/g, '$1 $2 →') || raw || '-');
       }

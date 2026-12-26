@@ -343,9 +343,12 @@ html:not(.dark) .rh-nm.me{color:#6b5210;background:rgba(232,193,90,.22)}
 .rh-row .tag{justify-self:start;margin-top:1px}
 .rh-row .dt{grid-column:-2/-1;min-width:0;color:var(--k-tx2);overflow-wrap:anywhere}
 .rh-row .dt small{display:block;font-size:10.5px;font-weight:700;color:var(--k-mute)}
-.rh-row .dt .w{display:inline-block;margin:0 10px 2px 0}
-.rh-row .dt .w i{font-style:normal;font-weight:900;color:#38bdf8;margin-right:5px}
-.rh-row .dt .e{font-size:11px;color:var(--k-mute)}
+.rh-row .dt .s{font-weight:800;color:var(--k-tx-strong)}
+.rh-row .dt .wg{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 18px;margin:5px 0 3px}
+.rh-row .dt .w{display:grid;grid-template-columns:54px minmax(0,1fr);gap:8px;align-items:start;padding:4px 8px;border-radius:8px;background:var(--k-sunk)}
+.rh-row .dt .w i{font-style:normal;font-weight:900;color:#38bdf8}
+.rh-row .dt .w u{display:block;text-decoration:none;color:var(--k-tx)}
+.rh-row .dt .w em{font-style:normal;font-size:10.5px;color:var(--k-mute);margin-left:4px}
 
 /* ---------- หน้าที่ประจำ / พิเศษ ---------- */
 #rosterPage .rsp{padding:0;overflow:hidden}
