@@ -4310,7 +4310,7 @@
     const LOG_TYPES = [ 'สุ่มแนะนำเพื่อน', 'จัดหน้าที่หลัก', 'จัดหน้าที่รอง', 'สุ่มจัดหน้าที่', 'จัดหน้าที่', 'ย้ายหน้าที่', 'ล้างตารางงาน', 'กู้คืนตารางงาน', 'แจกงานรอง', 'ล้างงานรอง', 'ล็อกอยู่ต่อ', 'จัดซัพพอร์ต', 'รวมห้อง Discord', 'ประเมินงานผู้สอน', 'เปลี่ยนสถานะพนักงาน', 'ตั้งค่าจัดหน้าที่', 'ตั้งค่าแท็บจัดหน้าที่', 'ตั้งค่าสิทธิ์เว็บ (' + H.dept + ')', 'ตั้งค่าเว้นซ้ำเว็บ (' + H.dept + ')' ];
     const TAG = { 'สุ่มแนะนำเพื่อน': ['#8b5cf6', 'แนะนำเพื่อน'], 'จัดหน้าที่หลัก': ['#16a34a', 'จัดหน้าที่หลัก'], 'จัดหน้าที่รอง': ['#0ea5e9', 'จัดหน้าที่รอง'], 'สุ่มจัดหน้าที่': ['#16a34a', 'จัดหน้าที่หลัก'], 'จัดหน้าที่': ['#16a34a', 'จัดหน้าที่'], 'ย้ายหน้าที่': ['#7c3aed', 'ย้ายหน้าที่'], 'ล้างตารางงาน': ['#dc2626', 'ล้างตาราง'], 'กู้คืนตารางงาน': ['#0891b2', 'กู้คืนตาราง'], 'แจกงานรอง': ['#0ea5e9', 'จัดหน้าที่รอง'], 'ล้างงานรอง': ['#0369a1', 'ล้างงานรอง'], 'ล็อกอยู่ต่อ': ['#6366f1', 'ล็อกอยู่ต่อ'], 'จัดซัพพอร์ต': ['#0d9488', 'ซัพพอร์ต'], 'รวมห้อง Discord': ['#4f46e5', 'ห้อง Discord'], 'ประเมินงานผู้สอน': ['#d97706', 'ประเมินผู้สอน'], 'เปลี่ยนสถานะพนักงาน': ['#f59e0b', 'เปลี่ยนสถานะ'] };
     const tagOf = t => TAG[t] || ['#475569', t.replace(/ \(.*\)$/, '')];
-    const ALIAS = { 'สุ่มจัดหน้าที่': 'จัดหน้าที่หลัก', 'แจกงานรอง': 'จัดหน้าที่รอง' };
+    const ALIAS = { 'สุ่มจัดหน้าที่': 'จัดหน้าที่หลัก', 'แจกงานรอง': 'จัดหน้าที่รอง', 'ย้ายหน้าที่': 'จัดหน้าที่หลัก' };
     const canon = t => ALIAS[t] || t;
     const loadLogs = async () => {
       if (H.logs && H.logsDept === H.dept) return H.logs;
@@ -4323,6 +4323,13 @@
         if (/ตั้งค่า/.test(l.action_type)) return true;
         return d.includes(dept) || !/\b(AM|OD|AMQL|ODQL|TRAINER)\b/.test(d);
       }));
+      const moves = H.logs.filter((l => l.action_type === 'ย้ายหน้าที่')), used = new Set();
+      H.logs.forEach((g => {
+        if (g.action_type !== 'จัดหน้าที่หลัก') return;
+        const m = moves.find((x => !used.has(x.id) && x.performed_by === g.performed_by && Math.abs(new Date(x.created_at) - new Date(g.created_at)) <= 10000));
+        if (m) { used.add(m.id); g._mv = m; }
+      }));
+      H.logs = H.logs.filter((l => !used.has(l.id)));
       return H.logs;
     };
     const tidy = l => {
@@ -4354,7 +4361,7 @@
       const q = H.q.trim().toLowerCase();
       const base = logs.filter((l => {
         if (H.fDay && String(l.created_at).slice(0, 10) !== H.fDay) return false;
-        if (q && !(String(l.performed_by || '') + ' ' + String(l.target_details || '')).toLowerCase().includes(q)) return false;
+        if (q && !(String(l.performed_by || '') + ' ' + String(l.target_details || '') + ' ' + String(l._mv && l._mv.target_details || '')).toLowerCase().includes(q)) return false;
         return true;
       }));
       const count = {};
@@ -4364,7 +4371,8 @@
       const head = `<div class="rh-sum">${H.fDay ? esc(fmtShort(H.fDay)) : 'ทุกวัน'} · รวม ${base.length} รายการ จาก ${new Set(base.map((l => l.performed_by || '-'))).size} คน${H.fType ? ` · กำลังดู "${esc(tagOf(H.fType)[1])}" ${rows.length} รายการ — กดที่กล่องเดิมอีกครั้งเพื่อดูทั้งหมด` : ' · กดที่กล่องเพื่อดูเฉพาะหัวข้อนั้น'}</div><div class="rh-tiles">${tiles}</div>`;
       if (!rows.length) return head + `<div style="padding:24px;text-align:center;font-size:12.5px;color:var(--k-mute2);font-weight:700">ไม่พบรายการ</div>`;
       return head + `<div class="rh-rows">` + rows.map((l => {
-        const [col, lb] = tagOf(l.action_type), t = tidy(l);
+        const [col, lb] = tagOf(canon(l.action_type)), t = tidy(l), mv = l._mv ? tidy(l._mv).html : l.action_type === 'ย้ายหน้าที่' ? t.html : '';
+        if (mv) t.html = `<span class="s mv">ย้าย</span><span class="mvt">${mv}</span>` + (l._mv ? `<details class="rh-more" onclick="event.stopPropagation()"><summary>ดูตารางหลังย้าย</summary>${t.html}</details>` : '');
         return `<div class="rh-row" title="${esc(l.target_details || '')}"><span class="ts">${esc(fmtTs(l.created_at))}</span><b>${esc(l.performed_by || '-')}</b>${H.fType ? '' : `<span class="tag" style="background:${col}">${esc(lb)}</span>`}<span class="dt">${t.html}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</span></div>`;
       })).join('') + `</div>`;
     };
