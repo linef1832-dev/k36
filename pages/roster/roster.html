@@ -328,15 +328,24 @@ html:not(.dark) .rh-nm.me{color:#6b5210;background:rgba(232,193,90,.22)}
 .rh-tbl tr.today th.d b{color:#f5e3ae}
 .rh-tbl td.rh-empty{color:var(--k-mute3);font-size:11.5px;font-weight:700;padding:8px 12px;vertical-align:middle;background:rgba(255,255,255,.015)}
 .rh-none{color:var(--k-mute3);font-size:11px}
-.rh-log{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--k-line);border-radius:10px;background:var(--k-panel2);font-size:12px;cursor:pointer;line-height:1.5}
-.rh-log:hover{border-color:var(--k-line3)}
-.rh-log .tag{font-size:10.5px;padding:2px 7px;border-radius:6px;font-weight:900;color:#fff;white-space:nowrap;flex-shrink:0}
-.rh-log b{color:var(--k-tx-strong);white-space:nowrap;flex-shrink:0}
-.rh-log .dt{flex:1;min-width:0;color:var(--k-tx2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rh-log.open{align-items:flex-start;flex-wrap:wrap}
-.rh-log.open .dt{white-space:normal;flex-basis:100%;order:9;padding-top:4px;border-top:1px dashed var(--k-line)}
-.rh-log .ts{font-size:10.5px;color:var(--k-mute);white-space:nowrap;flex-shrink:0;margin-left:auto}
-.rh-log.open .ts{margin-left:auto}
+.rh-sum{font-size:11.5px;font-weight:700;color:var(--k-mute);padding:2px 2px 0}
+.rh-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+.rh-tile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:9px 11px;border:1px solid var(--k-line);border-radius:11px;background:var(--k-panel2);cursor:pointer;text-align:left}
+.rh-tile:hover{border-color:var(--k-line3)}
+.rh-tile.on{border-color:#E8C15A;box-shadow:0 0 0 1px #E8C15A inset}
+.rh-tile b{font-size:20px;font-weight:900;color:var(--k-tx-strong);line-height:1}
+.rh-tile .tag,.rh-row .tag{font-size:10.5px;padding:2px 7px;border-radius:6px;font-weight:900;color:#fff;white-space:nowrap}
+.rh-rows{display:flex;flex-direction:column;border:1px solid var(--k-line);border-radius:11px;background:var(--k-panel2);overflow:hidden}
+.rh-row{display:grid;grid-template-columns:96px 84px auto minmax(0,1fr);gap:4px 10px;align-items:start;padding:8px 11px;border-top:1px solid var(--k-line);font-size:12.5px;line-height:1.5}
+.rh-row:first-child{border-top:0}
+.rh-row .ts{font-size:11px;color:var(--k-mute);white-space:nowrap;padding-top:1px}
+.rh-row b{color:var(--k-tx-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rh-row .tag{justify-self:start;margin-top:1px}
+.rh-row .dt{grid-column:-2/-1;min-width:0;color:var(--k-tx2);overflow-wrap:anywhere}
+.rh-row .dt small{display:block;font-size:10.5px;font-weight:700;color:var(--k-mute)}
+.rh-row .dt .w{display:inline-block;margin:0 10px 2px 0}
+.rh-row .dt .w i{font-style:normal;font-weight:900;color:#38bdf8;margin-right:5px}
+.rh-row .dt .e{font-size:11px;color:var(--k-mute)}
 
 /* ---------- หน้าที่ประจำ / พิเศษ ---------- */
 #rosterPage .rsp{padding:0;overflow:hidden}

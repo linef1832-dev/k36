@@ -4325,20 +4325,41 @@
       }));
       return H.logs;
     };
+    const tidy = l => {
+      const raw = String(l.target_details || '');
+      const date = (raw.match(/\d{4}-\d{2}-\d{2}/) || [])[0] || '';
+      const sh = SHIFTS.find((x => raw.includes(x))) || '';
+      let d = raw.replace(/\s*\([^()]*\d{4}-\d{2}-\d{2}[^()]*\)\s*(:?)/g, '$1 ').replace(/^\S+ \S+ \d{4}-\d{2}-\d{2} — /, '').replace(/แผนก\s+\S+/g, '').trim();
+      if (d.indexOf(l.action_type) === 0) d = d.slice(l.action_type.length);
+      d = d.replace(/^[\s—→:]+/, '').replace(/\s*—\s*\S*\s*$/, (m => /—\s*\S+\s*$/.test(m) && !tabsAll.some((t => m.includes(t.dept))) ? m : '')).replace(/\s{2,}/g, ' ').trim();
+      const webs = d.split(' | ').map((x => x.match(/^(\S+): (.*)$/)));
+      let html = '';
+      if (webs.length > 1 && webs.every(Boolean)) {
+        const full = webs.filter((m => m[2].trim() && m[2].trim() !== '-'));
+        html = full.map((m => `<span class="w"><i>${esc(m[1])}</i>${esc(m[2])}</span>`)).join('') + (full.length < webs.length ? `<span class="e">ว่าง ${webs.length - full.length} เว็บ</span>` : '');
+      } else {
+        html = esc(d.replace(/(\S+): - →/g, '$1 →').replace(/(\S+): (\S+) →/g, '$1 $2 →') || raw || '-');
+      }
+      return { html: html, sub: [ date ? 'เวร ' + fmtShort(date) : '', sh ? window.shiftLabel(sh) : '' ].filter(Boolean).join(' · ') };
+    };
     const logList = () => {
       const logs = H.logs || [];
       const q = H.q.trim().toLowerCase();
-      const rows = logs.filter((l => {
+      const base = logs.filter((l => {
         if (H.fDay && String(l.created_at).slice(0, 10) !== H.fDay) return false;
-        if (H.fType && canon(l.action_type) !== H.fType) return false;
         if (q && !(String(l.performed_by || '') + ' ' + String(l.target_details || '')).toLowerCase().includes(q)) return false;
         return true;
       }));
-      if (!rows.length) return `<div style="padding:24px;text-align:center;font-size:12.5px;color:var(--k-mute2);font-weight:700">ไม่พบรายการ</div>`;
-      return rows.map((l => {
-        const [col, lb] = tagOf(l.action_type);
-        return `<div class="rh-log" onclick="this.classList.toggle('open')"><span class="tag" style="background:${col}">${esc(lb)}</span><b>${esc(l.performed_by || '-')}</b><span class="dt">${esc(l.target_details || '')}</span><span class="ts">${esc(fmtTs(l.created_at))}</span></div>`;
-      })).join('');
+      const count = {};
+      base.forEach((l => { const t = canon(l.action_type); count[t] = (count[t] || 0) + 1; }));
+      const rows = base.filter((l => !H.fType || canon(l.action_type) === H.fType));
+      const tiles = Object.keys(count).sort(((x, y) => count[y] - count[x])).map((t => `<button type="button" class="rh-tile${t === H.fType ? ' on' : ''}" data-ft="${esc(t)}"><span class="tag" style="background:${tagOf(t)[0]}">${esc(tagOf(t)[1])}</span><b>${count[t]}</b></button>`)).join('');
+      const head = `<div class="rh-sum">${H.fDay ? esc(fmtShort(H.fDay)) : 'ทุกวัน'} · รวม ${base.length} รายการ จาก ${new Set(base.map((l => l.performed_by || '-'))).size} คน${H.fType ? ` · กำลังดู "${esc(tagOf(H.fType)[1])}" ${rows.length} รายการ — กดที่กล่องเดิมอีกครั้งเพื่อดูทั้งหมด` : ' · กดที่กล่องเพื่อดูเฉพาะหัวข้อนั้น'}</div><div class="rh-tiles">${tiles}</div>`;
+      if (!rows.length) return head + `<div style="padding:24px;text-align:center;font-size:12.5px;color:var(--k-mute2);font-weight:700">ไม่พบรายการ</div>`;
+      return head + `<div class="rh-rows">` + rows.map((l => {
+        const [col, lb] = tagOf(l.action_type), t = tidy(l);
+        return `<div class="rh-row" title="${esc(l.target_details || '')}"><span class="ts">${esc(fmtTs(l.created_at))}</span><b>${esc(l.performed_by || '-')}</b>${H.fType ? '' : `<span class="tag" style="background:${col}">${esc(lb)}</span>`}<span class="dt">${t.html}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</span></div>`;
+      })).join('') + `</div>`;
     };
     const dayOptions = () => {
       const days = [ ...new Set((H.logs || []).map((l => String(l.created_at).slice(0, 10)))) ].slice(0, 30);
@@ -4388,6 +4409,13 @@
           el.querySelectorAll('.rh-sh').forEach((b => { b.style.cssText = pillStyle(b.dataset.sh === H.shift); }));
         };
         const repaintLog = () => { el.querySelector('#rhLogList').innerHTML = logList(); };
+        el.querySelector('#rhLogList').addEventListener('click', (e => {
+          const t = e.target.closest('[data-ft]');
+          if (!t) return;
+          H.fType = H.fType === t.dataset.ft ? '' : t.dataset.ft;
+          el.querySelector('#rhType').value = H.fType;
+          repaintLog();
+        }));
         el.querySelector('#rhPrev').addEventListener('click', (() => { H.week--; repaintWeek(); }));
         el.querySelector('#rhNext').addEventListener('click', (() => { H.week++; repaintWeek(); }));
         el.querySelector('#rhToday').addEventListener('click', (() => { H.week = 0; repaintWeek(); }));
