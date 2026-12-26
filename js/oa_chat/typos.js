@@ -75,7 +75,7 @@ function oa_typoSpans(r) {
         if (!x || !x.word) return;
         let s = Number(x.start), e = Number(x.end);
         if (!(msg.slice(s, e) === x.word)) { s = msg.indexOf(x.word); e = s + String(x.word).length; }
-        if (s >= 0) spans.push({ s, e, word: x.word, fix: x.fix || '' });
+        if (s >= 0) spans.push({ s, e, word: x.word, fix: x.fix || '', kind: x.kind || '' });
     });
     spans.sort((a, b) => a.s - b.s);
     const clean = []; let last = -1;
@@ -163,7 +163,9 @@ window.oa_renderTypo = function () {
         const url = 'https://chat.line.biz/' + encodeURIComponent(r.oa_id) + '/chat/' + encodeURIComponent(r.chat_id);
         const nm = r.chat_name && /[\p{L}\p{N}]/u.test(r.chat_name) ? r.chat_name : ('ไม่ทราบชื่อ · …' + String(r.chat_id).slice(-6));
         const okSet = (window._oaSpell && window._oaSpell.okSet) || new Set();
-        const fixes = oa_typoSpans(r).map(x => `<span><s>${esc(x.word)}</s> → <b>${esc(x.fix)}</b>${okSet.has(x.word) ? '<em class="ty-okbtn" style="color:#94a3b8;font-style:normal">✓ ตั้งว่าถูกแล้ว</em>' : `<button class="ty-okbtn" onclick="oa_spellOk('${oa_jsq(x.word)}')" title="คำนี้ไม่ได้ผิด → ไม่ต้องเตือนอีกทุกเครื่อง">คำนี้ถูก</button>`}</span>`).join('');
+        // ปุ่ม "คำนี้ถูก" เฉพาะคำที่ตัวตรวจ "เดา" (ไม่มีในคลัง/คำผิดบ่อย) · คำที่ผิดแน่ (ค่ะ/คะ วรรณยุกต์ซ้อน พิมพ์เกิน Shift พลาด) ไม่มีปุ่ม
+        const canOk = x => !x.kind || ['unknown', 'split', 'typo'].includes(x.kind);
+        const fixes = oa_typoSpans(r).map(x => `<span><s>${esc(x.word)}</s> → <b>${esc(x.fix)}</b>${okSet.has(x.word) ? '<em class="ty-okbtn" style="color:#94a3b8;font-style:normal">✓ ตั้งว่าถูกแล้ว</em>' : (canOk(x) ? `<button class="ty-okbtn" onclick="oa_spellOk('${oa_jsq(x.word)}')" title="คำนี้ไม่ได้ผิด → ไม่ต้องเตือนอีกทุกเครื่อง">คำนี้ถูก</button>` : '')}</span>`).join('');
         return `<div class="ty-card"><div class="ty-head"><b>${esc(r.username || 'ไม่ทราบชื่อ')}</b><span>ตอบ</span><span class="ty-chat">${esc(nm)}</span><span>· ${esc(r.oa_name || '')}</span>` +
             `<a class="pc-open" href="${esc(url)}" target="_blank" rel="noopener" title="เปิดแชทนี้ใน LINE OA">เปิดแชท</a><span class="ty-time">${tm(r.sent_at)}</span></div>` +
             `<div class="ty-msg">${oa_typoMsgHtml(r)}</div><div class="ty-fixes">${fixes}</div></div>`;
