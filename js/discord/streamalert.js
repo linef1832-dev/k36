@@ -85,6 +85,8 @@
       if (!q) return true;
       return n.includes(q) || String(u.department || '').toLowerCase().includes(q) || String(u.team || '').toLowerCase().includes(q);
     });
+    _shown = rows.map(u => String(u.username).toLowerCase());
+    const allOn = _shown.length > 0 && _shown.every(n => _exempt.has(n));
     const body = rows.map(u => {
       const n = String(u.username).toLowerCase();
       const on = _exempt.has(n);
@@ -112,6 +114,9 @@
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">
           <input id="saSearch" value="${esc(_q)}" oninput="window.saSearch(this.value)" placeholder="ค้นหาชื่อ / แผนก / ทีม"
                  style="flex:1;min-width:200px;padding:9px 12px;border-radius:10px;border:1.5px solid var(--k-line2);background:var(--k-field);color:var(--k-tx);font-size:13px;font-weight:600;outline:none">
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:${allOn ? '#f59e0b' : 'var(--k-tx2)'};cursor:pointer;padding:0 10px;border-radius:10px;border:1.5px solid ${allOn ? 'color-mix(in srgb,#f59e0b 45%,transparent)' : 'var(--k-line2)'}">
+            <input type="checkbox" ${allOn ? 'checked' : ''} ${_shown.length ? '' : 'disabled'} onchange="window.saAll(this.checked)" style="width:16px;height:16px;accent-color:#f59e0b;cursor:pointer"> ไม่ต้องเตือนทุกคน${q || _onlyExempt ? 'ที่แสดง' : ''} (${_shown.length})
+          </label>
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--k-mute);cursor:pointer">
             <input type="checkbox" ${_onlyExempt ? 'checked' : ''} onchange="window.saOnlyExempt(this.checked)" style="accent-color:#f59e0b"> แสดงเฉพาะที่ติ๊ก
           </label>
@@ -122,9 +127,19 @@
     if (inp && document.activeElement !== inp && _q) { inp.focus(); inp.setSelectionRange(_q.length, _q.length); }
   }
 
-  let _saving = Promise.resolve();
+  let _saving = Promise.resolve(), _shown = [];
   window.saToggle = function(name, on) {
     if (on) _exempt.add(name); else _exempt.delete(name);
+    save();
+  };
+  window.saAll = async function(on) {
+    const names = _shown.slice();
+    const a = await Swal.fire({ icon: 'question', title: on ? `ไม่ต้องเตือน ${names.length} คนนี้?` : `กลับไปเตือน ${names.length} คนนี้ตามปกติ?`, text: on ? 'บอทจะไม่แท็กเตือนแชร์จอคนเหล่านี้ จนกว่าจะเอาติ๊กออก' : 'ติ๊กของคนเหล่านี้จะถูกเอาออกทั้งหมด', showCancelButton: true, confirmButtonText: on ? 'ไม่ต้องเตือน' : 'เตือนตามปกติ', cancelButtonText: 'ยกเลิก', background: '#1e293b', color: '#fff' });
+    if (!a.isConfirmed) return render();
+    names.forEach(n => { if (on) _exempt.add(n); else _exempt.delete(n); });
+    save();
+  };
+  function save() {
     render();
     _saving = _saving.then(async () => {
       const { error } = await appDB.from('settings').upsert([{ key: KEY, value: JSON.stringify([..._exempt].sort()) }]);
@@ -134,7 +149,7 @@
       Swal.fire({ icon: 'error', title: 'บันทึกไม่สำเร็จ', text: String(e.message || e), background: '#1e293b', color: '#fff' });
       load();
     });
-  };
+  }
   window.saSearch = function(v) {
     _q = v || '';
     clearTimeout(window._saT);
