@@ -4333,8 +4333,14 @@
       if (d.indexOf(l.action_type) === 0) d = d.slice(l.action_type.length);
       d = d.replace(/^[\s—→:]+/, '').replace(/\s*—\s*\S*\s*$/, (m => /—\s*\S+\s*$/.test(m) && !tabsAll.some((t => m.includes(t.dept))) ? m : '')).replace(/\s{2,}/g, ' ').trim();
       const webs = d.split(' | ').map((x => x.match(/^(\S+): (.*)$/)));
+      const ref = l.action_type === 'สุ่มแนะนำเพื่อน' && raw.match(/^(.*) (\S+) \(แผนก[^)]*\): (.*)$/);
       let html = '';
-      if (webs.length > 1 && webs.every(Boolean)) {
+      if (ref) {
+        const act = ref[1], who = act.match(/^เอา (.+) ออก$/) || act.match(/^เพิ่ม (.+) เอง$/);
+        const ppl = ref[3].trim() === '-' ? [] : ref[3].split(', ').map((x => x.split(' จาก ')));
+        const label = act === 'ล้าง' ? 'ล้างรายชื่อ' : act === 'สุ่มหลังบันทึกเวร' ? 'สุ่มตอนบันทึกเวร' : who ? (act.indexOf('เอา') === 0 ? 'ลบ ' : 'เพิ่ม ') + who[1] + (act.indexOf('เอา') === 0 ? ' ออก' : ' เอง') : act;
+        html = `<span class="s${act.indexOf('เอา') === 0 || act === 'ล้าง' ? ' del' : act.indexOf('เพิ่ม') === 0 ? ' add' : ''}">${esc(label)}</span><span class="m">${esc(ref[2])} · ${ppl.length ? (who ? (act.indexOf('เอา') === 0 ? 'เหลือ ' : 'รวม ') : '') + ppl.length + ' คน' : 'ไม่มีคน'}</span>${ppl.length ? `<span class="pg">${ppl.map((x => `<span class="p">${esc(x[0])}${x[1] ? `<em>${esc(x[1])}</em>` : ''}</span>`)).join('')}</span>` : ''}`;
+      } else if (webs.length > 1 && webs.every(Boolean)) {
         const full = webs.filter((m => m[2].trim() && m[2].trim() !== '-'));
         const people = full.reduce(((n, m) => n + m[2].split(',').filter((x => x.trim())).length), 0);
         html = `<span class="s">${people} คน · ${full.length} เว็บ${full.length < webs.length ? ` · ว่าง ${webs.length - full.length} เว็บ` : ''}</span><span class="wg">` + full.map((m => `<span class="w"><i>${esc(m[1])}</i><span>${m[2].split(',').map((x => esc(x.trim()).replace(/\s*\((รอง[^)]*)\)/, ' <em>$1</em>'))).filter(Boolean).map((x => `<u>${x}</u>`)).join('')}</span></span>`)).join('') + `</span>`;
