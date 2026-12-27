@@ -327,7 +327,7 @@ async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
     });
     const sup = R[`duty_support_${dept}_${workDate}_${shift}`] || {};
     Object.values(sup).forEach((p: any) => {
-      if (!p || !p.target || !Array.isArray(p.slots) || ![...ctx.channels.values()].some((c) => c.enabled && c.web === p.target)) return;
+      if (!p || !p.target || !Array.isArray(p.slots)) return;
       p.slots.forEach((s: any) => {
         if (!s || !s.name || !(minInShift >= s.start && minInShift < s.end)) return;
         const n = up(s.name);
