@@ -551,6 +551,10 @@ const PERM_GROUPS = [ {
     id: 'oa_chat_export',
     name: 'ดาวน์โหลด CSV แชท LINE OA',
     isSub: true
+  }, {
+    id: 'salesmartly',
+    name: 'เข้าหน้าจัดการ SaleSmartly (บอทกระจายแชท)',
+    isSub: false
   } ]
 } ];
 
