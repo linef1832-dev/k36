@@ -5,7 +5,7 @@
   const BUCKET = 'staff_images';
   const IMG_MARK = `/storage/v1/object/public/${BUCKET}/`;
   const FIELDS = [ 'username', 'site', 'ips', 'fps', 'reason', 'images' ];
-  const KIND = { ips: { label: 'IP', max: 60, hint: 'วาง IP แล้วกด Enter (วางทั้งก้อนจากหน้าประวัติได้ ระบบดึงเฉพาะ IP)' }, fps: { label: 'FP', max: 300, hint: 'วาง FP แล้วกด Enter (วางหลายตัวพร้อมกันได้)' } };
+  const KIND = { ips: { label: 'IP', max: 60, hint: 'วาง IP แล้วกด Enter (วางทั้งก้อนจากหน้าประวัติได้ ระบบดึงเฉพาะ IP)' }, fps: { label: 'FP', max: 300, hint: 'วาง FP แล้วกด Enter (วางหลายตัวพร้อมกันได้ ถ้าเป็น IP ระบบย้ายไปช่อง IP ให้)' } };
   const IMG_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
   const MAX_ITEMS = 100, MAX_IMAGES = 12, LIST_CAP = 200, CHECK_CAP = 200;
 
@@ -23,7 +23,7 @@
   let _bound = null;
 
   const toast = (icon, title) => Swal.fire({ toast: true, position: 'top-end', icon: icon, title: esc(title), showConfirmButton: false, timer: 2600 });
-  const keyOf = (kind, v) => kind === 'ips' ? String(v).toLowerCase() : String(v);
+  const keyOf = (kind, v) => String(v).toLowerCase();
   const snap = d => JSON.stringify(FIELDS.map((f => d[f])));
   const pending = () => Array.from(document.querySelectorAll('#chDetail [data-add]')).some((el => el.value.trim()));
   const dirty = () => !!_draft && _mode === 'edit' && (snap(_draft) !== _base || pending());
@@ -34,9 +34,16 @@
   const tokens = (kind, text) => [ ...new Set(String(text).split(/[\s,;]+/).filter(Boolean).map((raw => kind === 'ips' ? raw.toLowerCase() : raw))) ];
 
   function isIp(v) {
-    const p = v.split('.');
-    if (p.length === 4 && p.every((x => /^\d{1,3}$/.test(x) && Number(x) <= 255))) return true;
-    return /^[0-9a-f:.]+$/i.test(v) && (v.includes('::') ? !v.includes(':::') : /^[0-9a-f:]+$/i.test(v) && v.split(':').length === 8);
+    const is4 = t => { const p = t.split('.'); return p.length === 4 && p.every((x => /^\d{1,3}$/.test(x) && Number(x) <= 255)); };
+    if (is4(v)) return true;
+    if (!v.includes(':') || !/^[0-9a-f:.]+$/i.test(v)) return false;
+    const cut = v.lastIndexOf(':') + 1;
+    const s6 = v.slice(cut).includes('.') ? is4(v.slice(cut)) ? v.slice(0, cut) + '0:0' : '' : v;
+    const halves = s6.split('::');
+    if (!s6 || s6.includes('.') || halves.length > 2) return false;
+    const groups = halves.flatMap((h => h ? h.split(':') : []));
+    if (!groups.length || !groups.every((g => /^[0-9a-f]{1,4}$/i.test(g)))) return false;
+    return halves.length === 2 ? groups.length <= 7 : groups.length === 8;
   }
 
   async function api(fn, args) {
@@ -200,12 +207,13 @@
   function renderCheck() {
     const box = $('chCheckOut');
     if (!box) return;
-    const list = tokens('', _check).slice(0, CHECK_CAP);
+    const all = tokens('', _check);
+    const list = all.slice(0, CHECK_CAP);
     $('chCheckClear').classList.toggle('hidden', !list.length);
     if (!list.length) { box.innerHTML = ''; return; }
     const res = list.map((t => [ t, [ ...(_owners.any.get(t.toLowerCase()) || []) ] ]));
     const found = res.filter((([ , who ]) => who.length)).length;
-    box.innerHTML = `<div class="ch-sum"><b class="${found ? 'bad' : 'ok'}">เคยโกง ${found} ตัว</b><span>ไม่พบ ${list.length - found} ตัว · เช็กทั้งหมด ${list.length} ตัว</span></div>` + res.map((([ t, who ]) => `<div class="ch-res ${who.length ? 'bad' : 'ok'}"><span class="material-icons">${who.length ? 'gpp_bad' : 'check_circle'}</span><code>${esc(t)}</code><span class="ch-who">${who.length ? who.map((r => `<button type="button" class="ch-tag same" data-act="view" data-id="${r.id}">${esc(r.username)}${r.site ? ` · ${esc(r.site)}` : ''}</button>`)).join('') : 'ไม่พบในรายการคนโกง'}</span></div>`)).join('');
+    box.innerHTML = `<div class="ch-sum"><b class="${found ? 'bad' : 'ok'}">เคยโกง ${found} ตัว</b><span>ไม่พบ ${list.length - found} ตัว · เช็กทั้งหมด ${list.length} ตัว${all.length > CHECK_CAP ? ` · <b class="bad">เกิน ${CHECK_CAP} ตัว อีก ${all.length - CHECK_CAP} ตัวยังไม่ได้เช็ก</b>` : ''}</span></div>` + res.map((([ t, who ]) => `<div class="ch-res ${who.length ? 'bad' : 'ok'}"><span class="material-icons">${who.length ? 'gpp_bad' : 'check_circle'}</span><code>${esc(t)}</code><span class="ch-who">${who.length ? who.map((r => `<button type="button" class="ch-tag same" data-act="view" data-id="${r.id}">${esc(r.username)}${r.site ? ` · ${esc(r.site)}` : ''}</button>`)).join('') : 'ไม่พบในรายการคนโกง'}</span></div>`)).join('');
   }
 
   function render() {
@@ -235,11 +243,18 @@
   function addValues(kind, text, loose) {
     const list = _draft[kind];
     const have = new Set(list.map((v => keyOf(kind, v))));
-    const bad = [], dup = [], over = [];
+    const bad = [], dup = [], over = [], moved = [];
+    const L = KIND[kind].label;
     const was = list.length;
     let skip = 0;
     tokens(kind, text).forEach((v => {
-      if (loose && kind === 'ips' && !isIp(v) && !/^\d+(\.\d+){2,}$/.test(v)) skip++;
+      if (kind === 'fps' && isIp(v)) {
+        const ip = v.toLowerCase();
+        if (_draft.ips.some((x => keyOf('ips', x) === ip))) moved.push(ip);
+        else if (_draft.ips.length >= MAX_ITEMS) over.push(v);
+        else { _draft.ips.push(ip); moved.push(ip); }
+      }
+      else if (loose && (kind === 'ips' ? !isIp(v) && !/^\d+(\.\d+){2,}$/.test(v) : !/^[0-9a-f]{16,}$/i.test(v))) skip++;
       else if (v.length > KIND[kind].max || kind === 'ips' && !isIp(v)) bad.push(v);
       else if (have.has(keyOf(kind, v))) dup.push(v);
       else if (list.length >= MAX_ITEMS) over.push(v);
@@ -247,8 +262,10 @@
     }));
     const few = arr => arr.slice(0, 3).join(', ') + (arr.length > 3 ? ` และอีก ${arr.length - 3}` : '');
     const notes = [ bad.length && `${kind === 'ips' ? 'ไม่ใช่ IP' : 'ยาวเกินไป'}: ${few(bad)}`, over.length && `เกิน ${MAX_ITEMS} ตัว ไม่ได้เพิ่ม: ${few(over)}` ].filter(Boolean);
-    if (notes.length) toast('warning', notes.join(' · '));
-    else if (skip) toast(list.length > was ? 'success' : 'warning', list.length > was ? `เพิ่ม IP ${list.length - was} ตัว (ข้ามข้อความอื่น ${skip} คำ)` : dup.length ? 'IP ที่วางมีอยู่ในยูสนี้แล้วทั้งหมด' : 'ไม่พบ IP ในข้อความที่วาง');
+    const mv = moved.length ? `เป็น IP ${moved.length} ตัว ย้ายไปช่อง IP ให้แล้ว` : '';
+    if (notes.length) toast('warning', notes.concat(mv || []).join(' · '));
+    else if (mv) toast('success', mv + (list.length > was ? ` · เพิ่ม ${L} ${list.length - was} ตัว` : '') + (skip ? ` (ข้ามข้อความอื่น ${skip} คำ)` : ''));
+    else if (skip) toast(list.length > was ? 'success' : 'warning', list.length > was ? `เพิ่ม ${L} ${list.length - was} ตัว (ข้ามข้อความอื่น ${skip} คำ)` : dup.length ? `${L} ที่วางมีอยู่ในยูสนี้แล้วทั้งหมด` : `ไม่พบ ${L} ในข้อความที่วาง`);
     renderDetail();
     const again = document.querySelector(`#chDetail [data-add="${kind}"]`);
     again.value = [ ...dup, ...bad ].join(' ');
