@@ -175,7 +175,8 @@ async function syncMembers(cfg: Cfg) {
   return rows.length;
 }
 async function syncChannels(cfg: Cfg) {
-  const list = await ssPaged(cfg, "/api/v2/get-line-list", {}, 5);
+  let list: any[] = [], lineErr = "";
+  try { list = await ssPaged(cfg, "/api/v2/get-line-list", {}, 5); } catch (e) { lineErr = String((e as Error).message || e); }
   const { data: tl } = await db.from("settings").select("value").eq("key", "team_list").maybeSingle();
   const teams: any[] = safeJson(tl && tl.value, []);
   const { data: existing } = await db.from("ss_channels").select("channel_id, web");
@@ -190,7 +191,19 @@ async function syncChannels(cfg: Cfg) {
     const name = c.display_name || c.name || c.remark || String(id);
     return { channel_id: id, name, channel_type: c.channel ?? null, raw: c, web: known.get(String(id)) || guess(name), updated_at: new Date().toISOString() };
   }).filter((r: any) => r.channel_id);
+  // ช่องทางที่ยังมีแชทค้างแต่ไม่อยู่ในรายการไลน์ (เช่น ถอดไลน์ออกไปแล้ว) → เพิ่มไว้ให้ผูกเว็บเองได้
+  const seen = new Set(rows.map((r: any) => String(r.channel_id)));
+  try {
+    const sess = await ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sub_status: 1 }, 3);
+    sess.forEach((s: any) => {
+      const id = String(s.channel_id || "");
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      rows.push({ channel_id: Number(id), name: `ช่องทาง ${id} (พบจากแชทค้าง)`, channel_type: s.channel ?? null, raw: { from: "session_list" }, web: known.get(id) || null, updated_at: new Date().toISOString() });
+    });
+  } catch { /* ไม่เป็นไร */ }
   if (rows.length) await db.from("ss_channels").upsert(rows);
+  if (lineErr && !rows.length) throw new Error(lineErr);
   return rows.length;
 }
 
