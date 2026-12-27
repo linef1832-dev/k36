@@ -94,15 +94,31 @@
     const kpi = (lb, v, cls) => `<div class="ss-kpi"><span>${lb}</span><b class="${cls || ''}">${v}</b></div>`;
     const chip = r => `<span class="ss-chip ${r.ok ? 'ok' : esc(r.why)}" title="${esc(WHY[r.why] || r.why)}">${esc(r.name)}<i>${r.onBreak ? esc(r.onBreak) : r.ok ? '' : esc(WHY[r.why] || r.why)}${r.received ? ' · ' + r.received : ''}</i></span>`;
     const tier = (lb, rows) => rows.length ? `<div class="ss-tier">${lb}</div><div class="ss-chips">${rows.map(chip).join('')}</div>` : '';
-    const webs = (d.webs || []).map((w => {
+    const isOn = w => (chByWeb[w.web] || []).some((x => x.enabled));
+    const state = r => r.ok ? '' : r.onBreak ? 'พัก ' + r.onBreak : WHY[r.why] || r.why;
+    const live = (d.webs || []).filter(isOn).map((w => {
+      const top = Math.max(1, ...w.staff.map((r => r.received || 0)));
+      const sum = w.staff.reduce(((a, r) => a + (r.received || 0)), 0);
+      const ready = w.staff.filter((r => r.ok)).length;
+      const rows = w.staff.map((r => `<div class="ss-pr ${r.ok ? 'ok' : esc(r.why)}"><b title="${esc(r.name)}">${esc(r.name)}</b><span class="ss-bar"><i style="width:${Math.round((r.received || 0) / top * 100)}%"></i></span><em>${r.received || 0}</em><span class="ss-st">${esc(state(r) || 'พร้อมรับ')}</span></div>`)).join('');
+      const back = [ ...w.mentor, ...w.group.filter((g => !w.mentor.some((m => m.name === g.name)))) ];
+      return `<div class="ss-live">
+        <div class="ss-web-h"><b>${esc(w.web)}</b><span class="ss-pill ${ready ? 'on' : 'off'}">${ready ? `พร้อมรับ ${ready} คน` : 'ไม่มีคนพร้อมรับ'}</span><span class="ss-sum">รับแล้ว ${sum.toLocaleString()}</span></div>
+        ${rows || '<div class="ss-note">ไม่มีชื่อพนักงานในตารางหน้าที่กะนี้</div>'}
+        ${back.length ? `<div class="ss-tier">พี่เลี้ยงสำรอง (รับเมื่อไม่มีพนักงานว่าง)</div><div class="ss-chips">${back.map(chip).join('')}</div>` : ''}
+      </div>`;
+    })).join('');
+    const rest = (d.webs || []).filter((w => !isOn(w)));
+    const card = w => {
       const chs = chByWeb[w.web] || [];
-      const on = chs.some((x => x.enabled));
-      return `<div class="ss-web ${on ? '' : 'off'}">
-        <div class="ss-web-h"><b>${esc(w.web)}</b><span class="ss-pill ${on ? 'on' : 'off'}">${on ? 'บอทดูแลไลน์นี้' : chs.length ? 'ปิดอยู่' : 'ยังไม่ผูกไลน์'}</span></div>
+      return `<div class="ss-web off">
+        <div class="ss-web-h"><b>${esc(w.web)}</b><span class="ss-pill off">${chs.length ? 'ปิดอยู่' : 'ยังไม่ผูกไลน์'}</span></div>
         ${tier('พนักงาน (รวมเว็บรอง / ซัพพอร์ต)', w.staff)}${tier('พี่เลี้ยงเว็บ', w.mentor)}${tier('พี่เลี้ยงกลุ่มห้องดิส', w.group)}
         ${!w.staff.length && !w.mentor.length && !w.group.length ? '<div class="ss-note">ไม่มีชื่อในตารางหน้าที่กะนี้</div>' : ''}
       </div>`;
-    })).join('');
+    };
+    const webs = `${live ? `<div class="ss-lives">${live}</div>` : '<div class="ss-note">ยังไม่มีเว็บที่ให้บอทดูแลไลน์ ไปผูกที่แท็บ "ไลน์ ↔ เว็บ"</div>'}
+      ${rest.length ? `<details class="ss-rest" ${S.openRest ? 'open' : ''} ontoggle="window._ss.openRest=this.open"><summary><span class="material-icons">chevron_right</span>เว็บที่บอทยังไม่ดูแล ${rest.length} เว็บ<span class="ss-note">${esc(rest.map((w => w.web)).join(' · '))}</span></summary><div class="ss-webs">${rest.map(card).join('')}</div></details>` : ''}`;
     return `
       ${alerts.map((([k, t]) => `<div class="ss-alert ${k === 'warn' ? 'warn' : ''}"><span class="material-icons">${k === 'warn' ? 'schedule' : 'error'}</span><div>${t}</div></div>`)).join('')}
       <div class="ss-card"><div class="ss-stat">
@@ -117,7 +133,7 @@
         <h3><span class="material-icons">groups</span>ใครรับแชทได้ตอนนี้ (ตามตารางหน้าที่ ${esc(d.workDate || '')} ${esc(d.shift || '')})</h3>
         <div class="ss-legend"><span class="ss-chip ok">ชื่อ<i>พร้อมรับ · ยอดรับ</i></span><span class="ss-chip break">ชื่อ<i>พัก</i></span><span class="ss-chip offline">ชื่อ<i>ออฟไลน์</i></span><span class="ss-chip no_account">ชื่อ<i>ยังไม่มีบัญชี</i></span></div>
         <div style="height:10px"></div>
-        <div class="ss-webs">${webs}</div>
+        ${webs}
       </div>`;
   }
 

@@ -46,6 +46,26 @@
 #ssPage .ss-web-h{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 #ssPage .ss-web-h b{font-size:15px;font-weight:900;color:var(--k-tx-strong)}
 #ssPage .ss-web-h .ss-pill{margin-left:auto}
+#ssPage .ss-lives{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px}
+#ssPage .ss-live{background:var(--k-sunk);border:1px solid #22c55e55;border-radius:14px;padding:13px 14px;min-width:0}
+#ssPage .ss-sum{font-size:12px;font-weight:800;color:var(--k-mute)}
+#ssPage .ss-pr{display:grid;grid-template-columns:minmax(70px,110px) minmax(40px,1fr) 44px minmax(64px,auto);gap:10px;align-items:center;padding:5px 0;font-size:13px}
+#ssPage .ss-pr b{font-weight:900;color:var(--k-tx-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ssPage .ss-pr em{font-style:normal;font-weight:900;color:var(--k-tx-strong);text-align:right;font-variant-numeric:tabular-nums}
+#ssPage .ss-bar{height:8px;border-radius:99px;background:var(--k-line);overflow:hidden}
+#ssPage .ss-bar i{display:block;height:100%;border-radius:99px;background:#22c55e}
+#ssPage .ss-st{font-size:11.5px;font-weight:800;color:var(--k-green-tx);text-align:right;white-space:nowrap}
+#ssPage .ss-pr:not(.ok) b,#ssPage .ss-pr:not(.ok) em{color:var(--k-mute)}
+#ssPage .ss-pr:not(.ok) .ss-bar i{background:var(--k-mute)}
+#ssPage .ss-pr.break .ss-st{color:#f59e0b}
+#ssPage .ss-pr.offline .ss-st{color:var(--k-red-tx)}
+#ssPage .ss-pr.no_account .ss-st,#ssPage .ss-pr.leave .ss-st,#ssPage .ss-pr.not_test_user .ss-st{color:var(--k-mute)}
+#ssPage .ss-rest{margin-top:12px;border:1px solid var(--k-line);border-radius:14px;background:var(--k-sunk)}
+#ssPage .ss-rest summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:11px 14px;cursor:pointer;list-style:none;font-size:13px;font-weight:900;color:var(--k-tx-strong)}
+#ssPage .ss-rest summary::-webkit-details-marker{display:none}
+#ssPage .ss-rest summary .material-icons{font-size:18px;color:var(--k-mute);transition:transform .15s}
+#ssPage .ss-rest[open] summary .material-icons{transform:rotate(90deg)}
+#ssPage .ss-rest .ss-webs{padding:0 12px 12px}
 #ssPage .ss-tier{font-size:11px;font-weight:800;color:var(--k-mute);margin:6px 0 4px}
 #ssPage .ss-chips{display:flex;flex-wrap:wrap;gap:5px}
 #ssPage .ss-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-panel);font-size:12px;font-weight:800;color:var(--k-tx-strong)}
