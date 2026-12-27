@@ -96,11 +96,18 @@ async function setCfg(key: string, value: unknown, by = "") {
   await db.from("ss_config").upsert({ key, value, updated_at: new Date().toISOString(), updated_by: by });
 }
 const SECRET_KEYS = ["ss_api_token", "ss_webhook_token", "ss_ai_token", "ss_cron_secret"];
+// เก็บค่าลับไว้ในหน่วยความจำ 60 วิ (ไม่อ่านฐานข้อมูลทุกครั้งที่เรียก SaleSmartly)
+const secretCache = new Map<string, { v: string; t: number }>();
 async function getSecret(key: string) {
+  const c = secretCache.get(key);
+  if (c && Date.now() - c.t < 60e3) return c.v;
   const { data } = await db.from("k36_secrets").select("value").eq("key", key).maybeSingle();
-  return (data && data.value) || "";
+  const v = (data && data.value) || "";
+  secretCache.set(key, { v, t: Date.now() });
+  return v;
 }
 async function setSecret(key: string, value: string | null, by: string) {
+  secretCache.delete(key);
   if (value === null || value === "") await db.from("k36_secrets").delete().eq("key", key);
   else await db.from("k36_secrets").upsert({ key, value, updated_by: by, updated_at: new Date().toISOString() });
 }
@@ -109,7 +116,7 @@ async function setSecret(key: string, value: string | null, by: string) {
 async function sign(params: Record<string, string>, token: string) {
   const keys = Object.keys(params).filter((k) => params[k] !== undefined && params[k] !== null).sort();
   const str = [token, ...keys.map((k) => `${k}=${params[k]}`)].join("&");
-  return await md5(str);
+  return md5(str);
 }
 async function ssGet(cfg: Cfg, path: string, params: Record<string, string | number>) {
   const token = await getSecret("ss_api_token");
@@ -146,33 +153,46 @@ async function ssPaged(cfg: Cfg, path: string, params: Record<string, string | n
   return out;
 }
 
+// งานพร้อมกันทีละ n (ไม่ยิง SaleSmartly รัวเกิน)
+async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>) {
+  let i = 0;
+  const run = async () => { while (i < items.length) { const x = items[i++]; await fn(x); } };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(n, items.length)) }, run));
+}
+
 // ---------------------------------------------------------------- sync สมาชิก / ไลน์
+// บันทึกเฉพาะคนที่ข้อมูลเปลี่ยน (ไม่เขียนทับทุกคนทุกนาที)
 async function syncMembers(cfg: Cfg) {
   const list = await ssPaged(cfg, "/api/v2/get-member-list", {});
-  const { data: users } = await db.from("users").select("id, username, department");
+  const [{ data: users }, { data: old }] = await Promise.all([
+    db.from("users").select("id, username, department"),
+    db.from("ss_members").select("sys_user_id, nickname, username, k36_user_id, k36_dept, is_bot, member_type, identity_name, online_status, is_del"),
+  ]);
   const byName = new Map((users || []).map((u: any) => [up(u.username), u]));
+  const prev = new Map((old || []).map((r: any) => [Number(r.sys_user_id), r]));
   const botNick = up(cfg.bot_nickname);
-  const rows = list.map((m: any) => {
+  const now = new Date().toISOString();
+  const seen = new Set<number>();
+  const changed: any[] = [];
+  for (const m of list) {
+    if (!m.sys_user_id) continue;
     const nick = String(m.nickname || "").trim();
     const u: any = byName.get(up(nick));
-    return {
-      sys_user_id: m.sys_user_id,
-      nickname: nick,
-      username: up(nick),
-      k36_user_id: u ? u.id : null,
-      k36_dept: u ? up(u.department) : null,
-      is_bot: up(nick) === botNick,
-      member_type: m.type ?? null,
-      identity_name: m.identity_name ?? null,
-      online_status: m.online_status ?? null,
-      is_del: !!m.is_del,
-      updated_at: new Date().toISOString(),
+    const r = {
+      sys_user_id: Number(m.sys_user_id), nickname: nick, username: up(nick),
+      k36_user_id: u ? u.id : null, k36_dept: u ? up(u.department) : null,
+      is_bot: up(nick) === botNick, member_type: m.type ?? null, identity_name: m.identity_name ?? null,
+      online_status: m.online_status ?? null, is_del: !!m.is_del,
     };
-  }).filter((r: any) => r.sys_user_id);
-  if (rows.length) await db.from("ss_members").upsert(rows);
-  const ids = rows.map((r: any) => r.sys_user_id);
-  if (ids.length) await db.from("ss_members").update({ is_del: true }).not("sys_user_id", "in", `(${ids.join(",")})`);
-  return rows.length;
+    seen.add(r.sys_user_id);
+    const p: any = prev.get(r.sys_user_id);
+    const same = p && (Object.keys(r) as (keyof typeof r)[]).every((k) => String(p[k] ?? "") === String(r[k] ?? ""));
+    if (!same) changed.push({ ...r, updated_at: now });
+  }
+  if (changed.length) await db.from("ss_members").upsert(changed);
+  const gone = [...prev.values()].filter((p: any) => !p.is_del && !seen.has(Number(p.sys_user_id))).map((p: any) => p.sys_user_id);
+  if (gone.length && list.length) await db.from("ss_members").update({ is_del: true, updated_at: now }).in("sys_user_id", gone);
+  return { total: list.length, changed: changed.length + gone.length };
 }
 async function syncChannels(cfg: Cfg) {
   let list: any[] = [], lineErr = "";
@@ -208,6 +228,7 @@ async function syncChannels(cfg: Cfg) {
 }
 
 // ---------------------------------------------------------------- บริบท K36 ของ "ตอนนี้"
+type Cnt = { received: number; last_at: string };
 type Ctx = {
   shift: string | null; workDate: string | null; minInShift: number;
   webs: string[];
@@ -220,11 +241,21 @@ type Ctx = {
   userDept: Map<string, string>;
   members: Map<string, any>; bySys: Map<number, any>; bot: any | null;
   channels: Map<number, any>;
+  counts: Map<string, Map<string, Cnt>>;                            // ยอดรับในกะ (โหลดครั้งเดียวต่อเว็บ แล้วนับต่อในหน่วยความจำ)
+  loading: Map<string, Promise<Map<string, Cnt>>>;
+  streak: Map<string, { username: string; n: number }>;
 };
 async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
   const shiftIds: string[] = Array.isArray(cfg.shifts) ? cfg.shifts : ["กะเช้า", "กะดึก"];
   const timeKeys = shiftIds.flatMap((s) => [`open_time_${s.replace(/^กะ/, "")}`, `close_time_${s.replace(/^กะ/, "")}`]);
-  const { data: base } = await db.from("settings").select("key, value").in("key", [...timeKeys, "team_list", "break_web_groups"]);
+  const [{ data: base }, { data: users }, { data: mem }, { data: ch }, { data: brk }] = await Promise.all([
+    db.from("settings").select("key, value").in("key", [...timeKeys, "team_list", "break_web_groups"]),
+    db.from("users").select("id, username, department"),
+    db.from("ss_members").select("*").eq("is_del", false),
+    db.from("ss_channels").select("*"),
+    // คนที่ออกจากที่นั่งอยู่ (BOTLINK) — ไม่มี break_end และเริ่มไม่เกิน 6 ชม.
+    db.from("break_logs").select("staff_name, break_reason, break_start").is("break_end", null).gte("break_start", new Date(now.getTime() - 6 * 3600e3).toISOString()),
+  ]);
   const S: Record<string, string> = {};
   (base || []).forEach((r: any) => { S[r.key] = r.value; });
   const { date: today, min } = bkkParts(now);
@@ -248,13 +279,8 @@ async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
     groups: (shift && groupsAll.AMQL && Array.isArray(groupsAll.AMQL[shift])) ? groupsAll.AMQL[shift] : [],
     onLeave: new Set(), onBreak: new Map(), userDept: new Map(),
     members: new Map(), bySys: new Map(), bot: null, channels: new Map(),
+    counts: new Map(), loading: new Map(), streak: new Map(),
   };
-
-  const [{ data: users }, { data: mem }, { data: ch }] = await Promise.all([
-    db.from("users").select("id, username, department"),
-    db.from("ss_members").select("*").eq("is_del", false),
-    db.from("ss_channels").select("*"),
-  ]);
   const uidName = new Map<string, string>();
   (users || []).forEach((u: any) => { uidName.set(String(u.id), up(u.username)); ctx.userDept.set(up(u.username), up(u.department)); });
   (mem || []).forEach((m: any) => {
@@ -262,10 +288,6 @@ async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
     if (m.is_bot) ctx.bot = m; else if (m.username) ctx.members.set(m.username, m);
   });
   (ch || []).forEach((c: any) => ctx.channels.set(Number(c.channel_id), c));
-
-  // คนที่ออกจากที่นั่งอยู่ (BOTLINK) — ไม่มี break_end และเริ่มไม่เกิน 6 ชม.
-  const { data: brk } = await db.from("break_logs").select("staff_name, break_reason, break_start")
-    .is("break_end", null).gte("break_start", new Date(now.getTime() - 6 * 3600e3).toISOString());
   (brk || []).forEach((b: any) => ctx.onBreak.set(up(b.staff_name), b));
 
   if (!shift || !workDate) return ctx;
@@ -329,16 +351,22 @@ function tiers(ctx: Ctx, web: string) {
   const t3 = uniq(grp.filter((w) => w !== web).flatMap((w) => ctx.amql[w] || [])).filter((n) => !away(n) && !t1.includes(n) && !t2.includes(n));
   return { t1, t2, t3 };
 }
-// คนนี้ "ควรถือแชทของเว็บนี้ต่อ" ไหม (ไม่สนพัก/ออฟไลน์) — ใช้ตอนเช็กโยนแชทค้าง
-function holderKeeps(ctx: Ctx, web: string, name: string) {
-  if (ctx.onLeave.has(name)) return { keep: false, reason: "leave" };
-  const { t1, t2, t3 } = tiers(ctx, web);
-  if (t1.includes(name) || t2.includes(name) || t3.includes(name)) return { keep: true, reason: "" };
-  // ไปซัพพอร์ตเว็บอื่นอยู่ → แชทเว็บหลัก/รองของตัวเองเก็บไว้
-  const own = [...(ctx.am[web] || []), ...(ctx.sec[web] || []), ...(ctx.amql[web] || []), ...(ctx.secQl[web] || [])];
-  if (ctx.supAway.has(name) && own.includes(name)) return { keep: true, reason: "" };
-  const inAny = Object.values(ctx.am).some((a) => a.includes(name)) || Object.values(ctx.amql).some((a) => a.includes(name));
-  return { keep: false, reason: inAny ? "moved_web" : "shift_end" };
+// เว็บที่คนนี้ "ถือแชทต่อได้" ตอนนี้ (ว่าง = ต้องส่งต่อทั้งหมด)
+function allowedWebs(ctx: Ctx, name: string): string[] {
+  if (!ctx.shift || ctx.onLeave.has(name)) return [];
+  const out = new Set<string>();
+  for (const web of ctx.webs) {
+    const { t1, t2, t3 } = tiers(ctx, web);
+    if (t1.includes(name) || t2.includes(name) || t3.includes(name)) out.add(web);
+    // ไปซัพพอร์ตเว็บอื่นอยู่ → แชทเว็บหลัก/รองของตัวเองเก็บไว้
+    const own = [...(ctx.am[web] || []), ...(ctx.sec[web] || []), ...(ctx.amql[web] || []), ...(ctx.secQl[web] || [])];
+    if (ctx.supAway.has(name) && own.includes(name)) out.add(web);
+  }
+  return [...out].sort();
+}
+function handoverReason(ctx: Ctx, name: string, allowed: string[]) {
+  if (ctx.onLeave.has(name)) return "leave";
+  return allowed.length ? "moved_web" : "shift_end";
 }
 function available(ctx: Ctx, cfg: Cfg, name: string) {
   const m = ctx.members.get(name);
@@ -349,23 +377,48 @@ function available(ctx: Ctx, cfg: Cfg, name: string) {
   if (cfg.mode === "test" && !(cfg.test_users || []).map(up).includes(name)) return { ok: false, why: "not_test_user" };
   return { ok: true, why: "" };
 }
+const isTestUser = (cfg: Cfg, name: string) => cfg.mode !== "test" || (cfg.test_users || []).map(up).includes(name);
+
+// ยอดรับของเว็บ (อ่านจากฐานข้อมูลครั้งเดียวต่อรอบ)
+function webCounts(ctx: Ctx, web: string) {
+  if (!ctx.loading.has(web)) ctx.loading.set(web, loadWebCounts(ctx, web));
+  return ctx.loading.get(web)!;
+}
+async function loadWebCounts(ctx: Ctx, web: string) {
+  const [{ data: cnt }, { data: st }] = await Promise.all([
+    db.from("ss_counts").select("username, received, last_at").eq("work_date", ctx.workDate).eq("shift", ctx.shift).eq("web", web),
+    db.from("ss_streak").select("username, n").eq("work_date", ctx.workDate).eq("shift", ctx.shift).eq("web", web).maybeSingle(),
+  ]);
+  const m = new Map<string, Cnt>((cnt || []).map((r: any) => [r.username, { received: r.received || 0, last_at: r.last_at || "" }]));
+  ctx.counts.set(web, m);
+  if (st) ctx.streak.set(web, { username: st.username, n: st.n });
+  return m;
+}
+function noteGiven(ctx: Ctx, web: string, name: string, delta: 1 | -1) {
+  const m = ctx.counts.get(web)!;
+  const c = m.get(name) || { received: 0, last_at: "" };
+  c.received += delta;
+  if (delta > 0) c.last_at = new Date().toISOString();
+  m.set(name, c);
+  if (delta > 0) {
+    const s = ctx.streak.get(web);
+    ctx.streak.set(web, s && s.username === name ? { username: name, n: s.n + 1 } : { username: name, n: 1 });
+  }
+}
 
 // เลือกคน: รับน้อยสุดในกะ → ได้ล่าสุดนานสุด · เพดานรับติดกัน
 async function pick(ctx: Ctx, cfg: Cfg, web: string, exclude: string[] = []) {
   const T = tiers(ctx, web);
   for (const [tier, names] of [["staff", T.t1], ["mentor", T.t2], ["mentor_group", T.t3]] as [string, string[]][]) {
-    const pool = names.filter((n) => !exclude.includes(n) && available(ctx, cfg, n).ok);
-    if (!pool.length) continue;
-    const [{ data: cnt }, { data: st }] = await Promise.all([
-      db.from("ss_counts").select("username, received, last_at").eq("work_date", ctx.workDate).eq("shift", ctx.shift).eq("web", web),
-      db.from("ss_streak").select("username, n").eq("work_date", ctx.workDate).eq("shift", ctx.shift).eq("web", web).maybeSingle(),
-    ]);
-    const C = new Map((cnt || []).map((r: any) => [r.username, r]));
-    const sorted = pool.map((n) => ({ n, rc: (C.get(n) as any)?.received || 0, la: (C.get(n) as any)?.last_at || "" }))
+    const pool_ = names.filter((n) => !exclude.includes(n) && available(ctx, cfg, n).ok);
+    if (!pool_.length) continue;
+    const C = await webCounts(ctx, web);
+    const sorted = pool_.map((n) => ({ n, rc: C.get(n)?.received || 0, la: C.get(n)?.last_at || "" }))
       .sort((a, b) => a.rc - b.rc || (a.la < b.la ? -1 : a.la > b.la ? 1 : 0) || a.n.localeCompare(b.n));
     let chosen = sorted[0];
-    const burst = Number(cfg.burst_max) || 2;
+    const st = ctx.streak.get(web), burst = Number(cfg.burst_max) || 2;
     if (st && st.username === chosen.n && st.n >= burst && sorted.length > 1) chosen = sorted[1];
+    noteGiven(ctx, web, chosen.n, 1);                       // จองไว้ก่อน (ถ้าโยนไม่สำเร็จจะคืน)
     return { name: chosen.n, member: ctx.members.get(chosen.n), tier };
   }
   return null;
@@ -377,19 +430,28 @@ async function openEvent(kind: string, key: string, username: string | null, web
   if (data) await db.from("ss_events").update({ last_seen: new Date().toISOString(), detail }).eq("id", data.id);
   else await db.from("ss_events").insert({ kind, key, username, web, detail });
 }
-async function closeEvents(kind: string, keepKeys: string[]) {
+async function syncEvents(kind: string, want: Map<string, { username: string | null; web: string | null; detail: any }>) {
   const { data } = await db.from("ss_events").select("id, key").eq("kind", kind).is("ended_at", null);
-  const ids = (data || []).filter((r: any) => !keepKeys.includes(r.key)).map((r: any) => r.id);
-  if (ids.length) await db.from("ss_events").update({ ended_at: new Date().toISOString() }).in("id", ids);
+  const open = new Map((data || []).map((r: any) => [r.key, r.id]));
+  const now = new Date().toISOString();
+  const add = [...want.entries()].filter(([k]) => !open.has(k)).map(([key, v]) => ({ kind, key, username: v.username, web: v.web, detail: v.detail }));
+  const close = [...open.entries()].filter(([k]) => !want.has(k)).map(([, id]) => id);
+  if (add.length) await db.from("ss_events").insert(add);
+  if (close.length) await db.from("ss_events").update({ ended_at: now }).in("id", close);
+  const keep = [...open.entries()].filter(([k]) => want.has(k)).map(([, id]) => id);
+  if (keep.length) await db.from("ss_events").update({ last_seen: now }).in("id", keep);
 }
 
 // ---------------------------------------------------------------- โยนแชท
 type Sess = { session_id: string; chat_user_id: string; channel_id: number; sys_user_id: number };
-async function assign(cfg: Cfg, ctx: Ctx, s: Sess, web: string, to: any, tier: string, reason: string, dry: boolean) {
+type Run = { cfg: Cfg; ctx: Ctx; dry: boolean; logs: any[]; deadline: number };
+// เรียก SaleSmartly โยนแชท · กันซ้ำด้วยล็อกต่อแชท · ไม่สำเร็จ = คืนยอดที่จองไว้
+async function assign(R: Run, s: Sess, web: string, to: any, tier: string, reason: string) {
+  const { cfg, ctx, dry } = R;
   const from = ctx.bySys.get(Number(s.sys_user_id));
   const row: any = {
     session_id: s.session_id, chat_user_id: s.chat_user_id, channel_id: s.channel_id, web,
-    work_date: ctx.workDate, shift: ctx.shift, from_sys: s.sys_user_id || 0, from_name: from ? from.nickname : (s.sys_user_id ? String(s.sys_user_id) : "รอมอบหมาย"),
+    work_date: ctx.workDate, shift: ctx.shift, from_sys: s.sys_user_id || 0, from_name: from ? from.nickname : "รอมอบหมาย",
     to_sys: to.sys_user_id, to_name: to.nickname, tier, reason, dry_run: dry, ok: true,
   };
   if (!dry) {
@@ -398,154 +460,278 @@ async function assign(cfg: Cfg, ctx: Ctx, s: Sess, web: string, to: any, tier: s
         session_id: s.session_id, chat_user_id: s.chat_user_id, sys_user_id: s.sys_user_id || 0, assign_sys_user_id: to.sys_user_id,
       });
       if (!to.is_bot) await db.rpc("ss_bump", { p_date: ctx.workDate, p_shift: ctx.shift, p_web: web, p_user: to.username });
-    } catch (e) { row.ok = false; row.error = String((e as Error).message || e); }
+    } catch (e) {
+      row.ok = false; row.error = String((e as Error).message || e).slice(0, 300);
+      if (!to.is_bot) noteGiven(ctx, web, to.username, -1);
+    }
   }
-  await db.from("ss_log").insert(row);
+  R.logs.push(row);
   return row;
 }
+async function lockSession(R: Run, id: string) {
+  if (R.dry) return true;
+  const { data } = await db.rpc("ss_lock", { p_name: `s:${id}`, p_sec: 60 });
+  return data === true;
+}
 // แชทที่ยังไม่มีคนรับ (รอมอบหมาย / อยู่ที่บอท) → หาคนรับ
-async function dispatchNew(cfg: Cfg, ctx: Ctx, s: Sess, reason: string, dry: boolean) {
+async function dispatchNew(R: Run, s: Sess, reason: string) {
+  const { cfg, ctx, dry } = R;
   const ch = ctx.channels.get(Number(s.channel_id));
   if (!ch || !ch.enabled || !ch.web) return { skip: "channel_off" };
   if (!ctx.shift) return { skip: "no_shift" };
+  if (!(await lockSession(R, s.session_id))) return { skip: "locked" };
   const p = await pick(ctx, cfg, ch.web);
   if (!p) {
-    // ไม่มีใครรับได้ → เอาไปไว้ที่บอท (ถ้ายังไม่อยู่) + แจ้งเตือน
-    // โหมดทดสอบ: ไม่ย้ายแชทของคนอื่นไปไว้ที่บอท แค่แจ้งเตือน
-    if (cfg.mode !== "test" && ctx.bot && Number(s.sys_user_id) !== Number(ctx.bot.sys_user_id) && !dry) await assign(cfg, ctx, s, ch.web, ctx.bot, "bot", "no_one_available", false);
-    if (!dry) await openEvent("waiting", s.session_id, null, ch.web, { chat_user_id: s.chat_user_id, channel_id: s.channel_id });
+    // ไม่มีใครรับได้ → เอาไปไว้ที่บอท (ถ้ายังไม่อยู่) + แจ้งเตือน · โหมดทดสอบไม่ย้ายแชทของคนอื่น
+    if (cfg.mode !== "test" && ctx.bot && Number(s.sys_user_id) !== Number(ctx.bot.sys_user_id) && !dry) await assign(R, s, ch.web, ctx.bot, "bot", "no_one_available");
     return { waiting: ch.web };
   }
-  const r = await assign(cfg, ctx, s, ch.web, p.member, p.tier, reason, dry);
-  if (r.ok && !dry) await db.from("ss_events").update({ ended_at: new Date().toISOString() }).eq("kind", "waiting").eq("key", s.session_id).is("ended_at", null);
+  const r = await assign(R, s, ch.web, p.member, p.tier, reason);
   return { to: p.name, tier: p.tier, ok: r.ok, error: r.error };
 }
 // แชทที่คนถืออยู่ → โยนให้คนอื่นในเว็บเดียวกัน
-async function reassignHeld(cfg: Cfg, ctx: Ctx, s: Sess, web: string, holder: string, reason: string, dry: boolean) {
-  const p = await pick(ctx, cfg, web, [holder]);
+async function reassignHeld(R: Run, s: Sess, web: string, holder: string, reason: string) {
+  const { ctx, dry } = R;
+  if (!(await lockSession(R, s.session_id))) return { skip: "locked" };
+  const p = await pick(ctx, R.cfg, web, [holder]);
   if (!p) {
-    if (reason === "away_new_msg") return { kept: "no_one_available" };          // ลูกค้าพิมพ์ใหม่แต่ไม่มีใครว่าง → อยู่ที่เดิม
-    if (ctx.bot && !dry) {                                                        // คนเดิมไม่อยู่แล้ว → ไปรอที่บอท
-      await assign(cfg, ctx, s, web, ctx.bot, "bot", reason, false);
-      await openEvent("waiting", s.session_id, null, web, { chat_user_id: s.chat_user_id, channel_id: s.channel_id, from: holder });
-    }
+    if (reason === "away_new_msg") return { kept: "no_one_available" };   // ลูกค้าพิมพ์ใหม่แต่ไม่มีใครว่าง → อยู่ที่เดิม
+    if (ctx.bot && !dry) await assign(R, s, web, ctx.bot, "bot", reason);  // คนเดิมไม่อยู่แล้ว → ไปรอที่บอท
     return { waiting: web };
   }
-  const r = await assign(cfg, ctx, s, web, p.member, p.tier, reason, dry);
+  const r = await assign(R, s, web, p.member, p.tier, reason);
   return { to: p.name, tier: p.tier, ok: r.ok, error: r.error };
 }
 
-// ---------------------------------------------------------------- tick (ทุก 1 นาที)
-async function tick(cfg: Cfg, dry: boolean) {
-  const out: any = { at: new Date().toISOString(), dry, actions: [] as any[] };
-  await syncMembers(cfg);
-  const ctx = await loadCtx(cfg);
-  out.shift = ctx.shift; out.workDate = ctx.workDate;
-  const enabledCh = [...ctx.channels.values()].filter((c) => c.enabled && c.web);
-  const chIds = new Set(enabledCh.map((c) => Number(c.channel_id)));
+// ---------------------------------------------------------------- รอบตรวจ
+// งาน 1: แชทรอมอบหมาย + แชทที่ค้างที่บอท
+async function stepPending(R: Run, out: any) {
+  const { cfg, ctx } = R;
+  const max = Number(cfg.max_per_tick) || 200;
+  const chIds = new Set([...ctx.channels.values()].filter((c) => c.enabled && c.web).map((c) => Number(c.channel_id)));
+  const queue: any[] = [];
+  const add = (list: any[], onBot: boolean) => list.forEach((s) => {
+    if (chIds.has(Number(s.channel_id)) && s.session_id && !queue.some((q) => q.s.session_id === s.session_id)) queue.push({ s, onBot });
+  });
+  add(await ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sub_status: 1 }, 10), false);
+  if (ctx.bot) add(await ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sys_user_id: ctx.bot.sys_user_id }, 10), true);
+  const waiting = new Map<string, any>();
+  // เลือกคนทีละแชทตามลำดับ (ยุติธรรม) แล้วยิง SaleSmartly พร้อมกันทีละไม่กี่คำขอ
+  const jobs = queue.slice(0, max);
+  await pool(jobs, Number(cfg.parallel) || 4, async ({ s: s0, onBot }) => {
+    if (Date.now() > R.deadline) return;
+    const prev = ctx.bySys.get(Number(s0.sys_user_id));
+    // แชทรอมอบหมาย: SaleSmartly ยังส่ง sys_user_id ของคนที่เคยถือไว้ล่าสุดมาด้วย → ผู้ถือปัจจุบัน = 0
+    const s = { ...s0, sys_user_id: onBot ? Number(s0.sys_user_id) : 0 };
+    const r: any = await dispatchNew(R, s, onBot ? "retry_from_bot" : "unassigned");
+    if (r.skip) return;
+    if (r.waiting) waiting.set(s.session_id, { username: null, web: r.waiting, detail: { chat_user_id: s.chat_user_id, channel_id: s.channel_id } });
+    out.actions.push({ session: s.session_id, from: onBot ? "บอท" : (prev ? `รอมอบหมาย (เคยอยู่กับ ${prev.nickname})` : "รอมอบหมาย"), ...r });
+  });
+  if (!R.dry && queue.length <= max) await syncEvents("waiting", waiting);
+  out.pending = queue.length;
+}
 
-  // ออฟไลน์ผิดเวลา: มีชื่อในตาราง (ชั้นพนักงาน/พี่เลี้ยงเว็บ) ไม่ได้พัก ไม่ได้ลา แต่ออฟไลน์
-  const offKeys: string[] = [];
+// งาน 2: ส่งต่อแชทของคนที่ "เว็บที่ถือได้ลดลง" (เลิกกะ / ลา / ถูกเอาออก / ย้ายเว็บ) — ตรวจเฉพาะคนที่เปลี่ยน + วนตรวจซ้ำทีละไม่กี่คน
+async function stepHandover(R: Run, out: any) {
+  const { cfg, ctx } = R;
+  if (cfg.handover === false) return;
+  const depts: string[] = (cfg.dispatch_depts || ["AM", "AMQL"]).map(up);
+  const shiftKey = `${ctx.workDate || "-"}|${ctx.shift || "-"}`;
+  const people = [...ctx.members.values()].filter((m) => depts.includes(ctx.userDept.get(m.username) || "") && isTestUser(cfg, m.username));
+  const { data: rows } = await db.from("ss_holds").select("*").in("username", people.map((m) => m.username));
+  const H = new Map((rows || []).map((r: any) => [r.username, r]));
+  const upd: any[] = [];
+  const todo: { m: any; allowed: string[] }[] = [];
+  for (const m of people) {
+    const allowed = allowedWebs(ctx, m.username);
+    const h: any = H.get(m.username);
+    const lost = !h || (h.allowed || []).some((w: string) => !allowed.includes(w)) || (h.shift_key !== shiftKey && !allowed.length && (h.held ?? 1) > 0);
+    const pending = !!(h && h.pending) || lost;
+    if (!h || lost || String(h.allowed) !== String(allowed) || h.shift_key !== shiftKey) {
+      upd.push({ username: m.username, allowed, shift_key: shiftKey, pending, checked_at: h ? h.checked_at : null, held: h ? h.held : null, updated_at: new Date().toISOString() });
+    }
+    if (pending) todo.push({ m, allowed });
+  }
+  if (upd.length && !R.dry) await db.from("ss_holds").upsert(upd);
+  // วนตรวจซ้ำคนที่ตรวจไว้นานสุด (กันแชทที่ถูกโอนมือเข้ามาหลุด)
+  const rr = Number(cfg.sweep_rr ?? 2);
+  const oldest = people.filter((m) => !todo.some((t) => t.m.username === m.username))
+    .sort((a, b) => String(H.get(a.username)?.checked_at || "").localeCompare(String(H.get(b.username)?.checked_at || ""))).slice(0, rr);
+  oldest.forEach((m) => todo.push({ m, allowed: allowedWebs(ctx, m.username) }));
+
+  for (const { m, allowed } of todo) {
+    if (Date.now() > R.deadline) break;
+    let list: any[] = [];
+    try { list = await ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sub_status: 0, sys_user_id: m.sys_user_id }, 30); }
+    catch (e) { out.errors.push(String((e as Error).message)); continue; }
+    const move = list.filter((s) => { const c = ctx.channels.get(Number(s.channel_id)); return c && c.enabled && c.web && !allowed.includes(c.web); });
+    const reason = handoverReason(ctx, m.username, allowed);
+    let movedN = 0, retry = 0;
+    await pool(move, Number(cfg.parallel) || 4, async (s) => {
+      if (Date.now() > R.deadline) { retry++; return; }
+      const web = ctx.channels.get(Number(s.channel_id)).web;
+      const r: any = await reassignHeld(R, { ...s, sys_user_id: Number(s.sys_user_id) }, web, m.username, reason);
+      if (r.ok) movedN++;
+      else if (r.skip || r.ok === false) retry++;                 // ล็อกอยู่ / API ล้มเหลว / หมดเวลา → รอบหน้าลองใหม่
+      if (!r.skip) out.actions.push({ session: s.session_id, from: m.username, reason, ...r });
+    });
+    // ไม่มีคนรับ (waiting) = ยังถือไว้ก่อน ไม่วนตรวจทุกนาที · รอสถานะคนเปลี่ยน หรือรอบวนตรวจ
+    if (!R.dry) await db.from("ss_holds").update({ pending: retry > 0, checked_at: new Date().toISOString(), held: list.length - movedN, updated_at: new Date().toISOString() }).eq("username", m.username);
+  }
+}
+
+// งาน 3: คนที่ไปพัก (BOTLINK) — ถ้าลูกค้าพิมพ์ใหม่ระหว่างพัก → โยนให้คนอื่นในเว็บเดียวกัน
+//        ดูจาก msg_last_send_time ของรายชื่อผู้ติดต่อ (เวลาที่ลูกค้าส่งข้อความล่าสุด) เทียบกับเวลาเริ่มพัก
+//        ตรวจเฉพาะคนที่กำลังพัก ทุก 1 นาที · ไม่ต้องใช้ webhook ทุกข้อความ (ค่าใช้จ่ายคงที่ ไม่ขึ้นกับจำนวนแชท)
+async function stepBreaks(R: Run, out: any) {
+  const { cfg, ctx } = R;
+  if (cfg.away_poll === false) return;
+  const depts: string[] = (cfg.dispatch_depts || ["AM", "AMQL"]).map(up);
+  const away = [...ctx.onBreak.keys()].map((n) => ctx.members.get(n)).filter((m) => m && depts.includes(ctx.userDept.get(m.username) || "") && isTestUser(cfg, m.username));
+  for (const m of away as any[]) {
+    if (Date.now() > R.deadline) break;
+    const brStart = Date.parse(String(ctx.onBreak.get(m.username).break_start));
+    if (!brStart) continue;
+    let sess: any[] = [], contacts: any[] = [];
+    try {
+      sess = await ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sub_status: 0, sys_user_id: m.sys_user_id }, 10);
+      const active = sess.filter((s) => { const c = ctx.channels.get(Number(s.channel_id)); return c && c.enabled && c.web; });
+      if (!active.length) continue;                                            // ไม่มีแชทในไลน์ที่บอทดูแล → ไม่ต้องดึงต่อ
+      contacts = await ssPaged(cfg, "/api/v2/get-contact-list", { sys_user_id: m.sys_user_id }, 30);
+      const bySid = new Map(active.map((s) => [String(s.session_id), s]));
+      const hits = contacts.filter((c) => {
+        if (!bySid.has(String(c.session_id))) return false;
+        let t = Number(c.msg_last_send_time || 0);
+        if (t > 1e12) t = Math.floor(t / 1000);
+        return t * 1000 > brStart + 5000;                                      // ลูกค้าส่งหลังเริ่มพัก
+      });
+      for (const c of hits) {
+        if (Date.now() > R.deadline) break;
+        const s = bySid.get(String(c.session_id));
+        const web = ctx.channels.get(Number(s.channel_id)).web;
+        const r: any = await reassignHeld(R, { ...s, sys_user_id: Number(s.sys_user_id) }, web, m.username, "away_new_msg");
+        if (!r.skip && !r.kept) out.actions.push({ session: s.session_id, from: m.username, reason: "away_new_msg", ...r });
+      }
+    } catch (e) { out.errors.push(String((e as Error).message)); }
+  }
+}
+
+// งาน 4: ออฟไลน์ผิดเวลา (มีชื่อในตาราง ไม่ได้พัก ไม่ได้ลา แต่ออฟไลน์)
+async function stepOffline(R: Run) {
+  const { ctx } = R;
+  const want = new Map<string, any>();
   if (ctx.shift) {
-    for (const c of enabledCh) {
+    for (const c of [...ctx.channels.values()].filter((c) => c.enabled && c.web)) {
       const { t1, t2 } = tiers(ctx, c.web);
       for (const n of [...t1, ...t2]) {
         const m = ctx.members.get(n);
         if (!m || ctx.onLeave.has(n) || ctx.onBreak.has(n) || Number(m.online_status) === 1) continue;
         const key = `${ctx.workDate}|${ctx.shift}|${n}`;
-        if (!offKeys.includes(key)) { offKeys.push(key); if (!dry) await openEvent("offline_on_duty", key, n, c.web, { status: m.online_status }); }
+        if (!want.has(key)) want.set(key, { username: n, web: c.web, detail: { status: m.online_status } });
       }
     }
   }
-  if (!dry) await closeEvents("offline_on_duty", offKeys);
+  if (!R.dry) await syncEvents("offline_on_duty", want);
+}
 
-  if (!ctx.shift || !enabledCh.length) return out;
-  const max = Number(cfg.max_per_tick) || 40;
-
-  // 1) แชทที่ยังไม่มีคนรับ + แชทที่อยู่กับบอท
-  const pending: any[] = [];
-  pending.push(...await ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sub_status: 1 }, 5));
-  if (ctx.bot) pending.push(...await ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sys_user_id: ctx.bot.sys_user_id }, 5));
-  for (const s of pending) {
-    if (out.actions.length >= max) break;
-    if (!chIds.has(Number(s.channel_id)) || !s.session_id) continue;
-    const r = await dispatchNew(cfg, ctx, s, Number(s.sys_user_id) ? "retry_from_bot" : "unassigned", dry);
-    if (r && !("skip" in r)) out.actions.push({ session: s.session_id, from: s.sys_user_id, ...r });
-    await sleep(100);
-  }
-
-  // 2) แชทที่คนถืออยู่ แต่คนนั้นไม่ควรถือแล้ว (เลิกกะ / ลา / ถูกเอาออก / ย้ายเว็บ)
-  if (cfg.handover !== false) {
-    const held = await ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sub_status: 0 }, 20);
-    const depts: string[] = (cfg.dispatch_depts || ["AM", "AMQL"]).map(up);
-    for (const s of held) {
-      if (out.actions.length >= max) break;
-      if (!chIds.has(Number(s.channel_id)) || !s.session_id) continue;
-      const m = ctx.bySys.get(Number(s.sys_user_id));
-      if (!m || m.is_bot || !m.username) continue;
-      const dept = ctx.userDept.get(m.username) || "";
-      if (!depts.includes(dept)) continue;                                        // หัวหน้า/แอดมินถือไว้ → ไม่ยุ่ง
-      if (cfg.mode === "test" && !(cfg.test_users || []).map(up).includes(m.username)) continue;
-      const web = ctx.channels.get(Number(s.channel_id)).web;
-      const k = holderKeeps(ctx, web, m.username);
-      if (k.keep) continue;
-      const r = await reassignHeld(cfg, ctx, s, web, m.username, k.reason, dry);
-      out.actions.push({ session: s.session_id, from: m.username, reason: k.reason, ...r });
-      await sleep(100);
+async function tick(cfg: Cfg, dry: boolean, budgetSec?: number) {
+  const t0 = Date.now();
+  const out: any = { at: new Date().toISOString(), dry, actions: [] as any[], errors: [] as string[] };
+  const sync = await syncMembers(cfg);
+  const ctx = await loadCtx(cfg);
+  out.shift = ctx.shift; out.workDate = ctx.workDate; out.membersChanged = sync.changed;
+  const R: Run = { cfg, ctx, dry, logs: [], deadline: t0 + 1000 * (budgetSec ?? (Number(cfg.budget_sec) || 100)) };
+  const hasCh = [...ctx.channels.values()].some((c) => c.enabled && c.web);
+  try {
+    await stepOffline(R);
+    if (ctx.shift && hasCh) {
+      await stepPending(R, out);
+      await stepHandover(R, out);
+      await stepBreaks(R, out);
     }
+  } finally {
+    // บันทึกประวัติทีเดียว
+    for (let i = 0; i < R.logs.length; i += 200) await db.from("ss_log").insert(R.logs.slice(i, i + 200));
   }
+  out.ms = Date.now() - t0;
   return out;
 }
 
 // ---------------------------------------------------------------- webhooks
+// จำเวลา webhook ล่าสุดไว้แสดงในหน้า K36 (เขียนอย่างมากทุก 5 นาที ไม่เขียนทุกข้อความ)
+async function markHook(cfg: Cfg, src: string) {
+  const last = cfg.last_hook && Date.parse(cfg.last_hook.at || "");
+  if (!last || Date.now() - last > 300e3) await setCfg("last_hook", { src, at: new Date().toISOString() });
+}
+// พนักงาน AI "บอทกระจายแชท": SaleSmartly มอบแชทใหม่ให้บอท → โยนให้คนทันที
 async function onAiHook(req: Request, cfg: Cfg) {
   const auth = req.headers.get("authorization") || "";
   const tok = await getSecret("ss_ai_token");
   if (!tok || auth !== `Bearer ${tok}`) return json({ ok: false, error: "unauthorized" }, 401);
   const body = await req.json().catch(() => ({}));
-  await db.from("ss_inbox").insert({ src: "ai", body });
+  await markHook(cfg, "ai");
   if (cfg.enabled !== true) return json({ ok: true, skipped: "disabled" });
   const ev = String(body.event_type || "");
-  if (!["assign", "reassign", "new_message", "collaborator_assign"].includes(ev)) return json({ ok: true, ignored: ev });
-  if (!body.session_id) return json({ ok: true, ignored: "no_session" });
-  // หา channel_id ของแชทนี้จาก session list
-  const d = await ssGet(cfg, "/api/v2/get-session-list", { page: 1, page_size: 10, session_id: body.session_id });
-  const s = ((d && d.list) || [])[0];
-  if (!s) return json({ ok: true, ignored: "session_not_found" });
+  if (!["assign", "reassign", "new_message", "collaborator_assign", "session_transferred"].includes(ev) || !body.session_id) return json({ ok: true, ignored: ev });
+  // แชทไม่ได้อยู่ที่บอทแล้ว (เช่น เราเพิ่งโยนออกไป) → ไม่ต้องทำอะไร ไม่เรียก API
+  const { data: bot } = await db.from("ss_members").select("sys_user_id").eq("is_bot", true).eq("is_del", false).maybeSingle();
+  const cur = Number(body.current_assign_sys_user_id || 0);
+  if (bot && cur && cur !== Number(bot.sys_user_id)) return json({ ok: true, ignored: "not_on_bot" });
+  if (cfg.debug_inbox === true) await db.from("ss_inbox").insert({ src: "ai", body });
+  let chId = Number(body.channel_id || 0), chatUser = String(body.chat_user_id || "");
+  if (!chId || !chatUser) {
+    const d = await ssGet(cfg, "/api/v2/get-session-list", { page: 1, page_size: 10, session_id: body.session_id });
+    const s = ((d && d.list) || [])[0];
+    if (!s) return json({ ok: true, ignored: "session_not_found" });
+    chId = Number(s.channel_id); chatUser = String(s.chat_user_id);
+  }
   const ctx = await loadCtx(cfg);
-  const r = await dispatchNew(cfg, ctx, { ...s, sys_user_id: body.current_assign_sys_user_id || s.sys_user_id }, "new", false);
+  const R: Run = { cfg, ctx, dry: false, logs: [], deadline: Date.now() + 20e3 };
+  const r = await dispatchNew(R, { session_id: body.session_id, chat_user_id: chatUser, channel_id: chId, sys_user_id: cur || (bot ? Number(bot.sys_user_id) : 0) }, "new");
+  if (R.logs.length) await db.from("ss_log").insert(R.logs);
   return json({ ok: true, r });
 }
+// webhook ของโปรเจกต์ (ทางเลือก ไม่จำเป็นต้องเปิด): ทุกข้อความลูกค้า → ตรวจแบบเบาก่อน ส่วนใหญ่จบใน 1–2 คำสั่ง
 async function onProjectHook(req: Request, cfg: Cfg, url: URL) {
   const raw = await req.text();
   let body: any = {};
-  try { body = JSON.parse(raw); } catch { /* form? */ body = Object.fromEntries(new URLSearchParams(raw)); }
-  const data = safeJson<any>(body.data, {});
-  await db.from("ss_inbox").insert({ src: "hook", body: { event: body.event, data, q: Object.fromEntries(url.searchParams) } });
+  try { body = JSON.parse(raw); } catch { body = Object.fromEntries(new URLSearchParams(raw)); }
   if (cfg.enforce_signature === true) {
     const wt = await getSecret("ss_webhook_token");
     const sig = url.searchParams.get("signature") || "";
-    const cand = [await md5(`${wt}&data=${body.data}&event=${body.event}`)];
+    const cand = [md5(`${wt}&data=${body.data}&event=${body.event}`)];
     const ts = url.searchParams.get("timestamp");
-    if (ts) cand.push(await md5(`${wt}&data=${body.data}&event=${body.event}&timestamp=${ts}`));
+    if (ts) cand.push(md5(`${wt}&data=${body.data}&event=${body.event}&timestamp=${ts}`));
     if (!wt || !cand.includes(sig)) return json({ ok: false, error: "bad_signature" }, 401);
   }
-  if (cfg.enabled !== true) return json({ ok: true, skipped: "disabled" });
-  if (String(body.event) !== "message") return json({ ok: true, ignored: body.event });
-  const sessionId = data.chat_session_encrypt_id || "";
-  const channelId = Number(data.channel_id || 0);
-  if (!sessionId || !channelId) return json({ ok: true, ignored: "no_session" });
+  await markHook(cfg, "hook");
+  if (cfg.enabled !== true || String(body.event) !== "message") return json({ ok: true });
+  const data = safeJson<any>(body.data, {});
+  if (cfg.debug_inbox === true) await db.from("ss_inbox").insert({ src: "hook", body: { event: body.event, data } });
+  const sessionId = data.chat_session_encrypt_id || "", channelId = Number(data.channel_id || 0), holderId = Number(data.sys_user_id || 0);
+  if (!sessionId || !channelId) return json({ ok: true });
+  const { data: ch } = await db.from("ss_channels").select("web, enabled").eq("channel_id", channelId).maybeSingle();
+  if (!ch || !ch.enabled || !ch.web) return json({ ok: true });
+  // คนถืออยู่ → สนใจเฉพาะกรณีคนนั้น "กำลังพัก"
+  let holder: any = null;
+  if (holderId) {
+    const { data: h } = await db.from("ss_members").select("username, is_bot").eq("sys_user_id", holderId).maybeSingle();
+    holder = h;
+    if (h && !h.is_bot) {
+      if (!isTestUser(cfg, h.username)) return json({ ok: true });
+      const { data: b } = await db.from("break_logs").select("staff_name").is("break_end", null).ilike("staff_name", h.username)
+        .gte("break_start", new Date(Date.now() - 6 * 3600e3).toISOString()).limit(1);
+      if (!b || !b.length) return json({ ok: true, kept: h.username });
+    }
+  }
   const ctx = await loadCtx(cfg);
-  const ch = ctx.channels.get(channelId);
-  if (!ch || !ch.enabled || !ch.web) return json({ ok: true, ignored: "channel_off" });
-  const s: Sess = { session_id: sessionId, chat_user_id: String(data.chat_user_id), channel_id: channelId, sys_user_id: Number(data.sys_user_id || 0) };
-  const holder = ctx.bySys.get(s.sys_user_id);
-  if (!s.sys_user_id || (holder && holder.is_bot)) return json({ ok: true, r: await dispatchNew(cfg, ctx, s, "new", false) });
-  if (!holder || !holder.username) return json({ ok: true, ignored: "holder_unknown" });
-  if (cfg.mode === "test" && !(cfg.test_users || []).map(up).includes(holder.username)) return json({ ok: true, ignored: "not_test_user" });
-  // คนถือแชทออกจากที่นั่งอยู่ แล้วลูกค้าพิมพ์มาใหม่ → โยนให้คนอื่นในเว็บเดียวกัน
-  if (ctx.onBreak.has(holder.username)) return json({ ok: true, r: await reassignHeld(cfg, ctx, s, ch.web, holder.username, "away_new_msg", false) });
-  return json({ ok: true, kept: holder.username });
+  const R: Run = { cfg, ctx, dry: false, logs: [], deadline: Date.now() + 20e3 };
+  const s: Sess = { session_id: sessionId, chat_user_id: String(data.chat_user_id), channel_id: channelId, sys_user_id: holderId };
+  const r = (!holderId || (holder && holder.is_bot)) ? await dispatchNew(R, s, "new")
+    : holder ? await reassignHeld(R, s, ch.web, holder.username, "away_new_msg") : { ignored: "holder_unknown" };
+  if (R.logs.length) await db.from("ss_log").insert(R.logs);
+  return json({ ok: true, r });
 }
 
 // ---------------------------------------------------------------- admin (หน้า K36)
@@ -563,17 +749,15 @@ async function adminAuth(req: Request) {
 }
 async function status(cfg: Cfg) {
   const ctx = await loadCtx(cfg);
-  const [{ data: ch }, { data: mem }, { data: ev }, { data: log }, { data: cnt }, { data: users }, { data: lastInbox }] = await Promise.all([
-    db.from("ss_channels").select("channel_id, name, web, enabled, updated_at").order("name"),
-    db.from("ss_members").select("sys_user_id, nickname, username, k36_user_id, k36_dept, is_bot, online_status, is_del, updated_at").eq("is_del", false).order("nickname"),
+  const [{ data: ev }, { data: log }, { data: cnt }, { data: users }, { data: sec }] = await Promise.all([
     db.from("ss_events").select("*").or(`ended_at.is.null,started_at.gte.${new Date(Date.now() - 24 * 3600e3).toISOString()}`).order("started_at", { ascending: false }).limit(200),
     db.from("ss_log").select("*").order("at", { ascending: false }).limit(100),
     ctx.workDate ? db.from("ss_counts").select("web, username, received, last_at").eq("work_date", ctx.workDate).eq("shift", ctx.shift) : Promise.resolve({ data: [] }),
     db.from("users").select("username, department").in("department", ["AM", "AMQL", "AMTT"]),
-    db.from("ss_inbox").select("src, at").order("at", { ascending: false }).limit(1),
+    db.from("k36_secrets").select("key").in("key", SECRET_KEYS),
   ]);
   const secrets: Record<string, boolean> = {};
-  for (const k of SECRET_KEYS) secrets[k] = !!(await getSecret(k));
+  SECRET_KEYS.forEach((k) => { secrets[k] = (sec || []).some((r: any) => r.key === k); });
   const webs = ctx.webs.map((web) => {
     const T = tiers(ctx, web);
     const row = (n: string, tier: string) => {
@@ -586,8 +770,9 @@ async function status(cfg: Cfg) {
   const { date, min } = bkkParts();
   return {
     now: { date, min }, shift: ctx.shift, workDate: ctx.workDate,
-    config: cfg, secrets, channels: ch || [], members: mem || [], events: ev || [], log: log || [], webs,
-    k36Users: users || [], bot: ctx.bot, lastWebhook: lastInbox && lastInbox[0],
+    config: cfg, secrets, channels: [...ctx.channels.values()].sort((a, b) => String(a.name).localeCompare(String(b.name))),
+    members: [...ctx.bySys.values()].sort((a, b) => String(a.nickname).localeCompare(String(b.nickname))),
+    events: ev || [], log: log || [], webs, k36Users: users || [], bot: ctx.bot, lastWebhook: cfg.last_hook || null,
   };
 }
 async function onAdmin(req: Request, cfg: Cfg) {
@@ -598,9 +783,11 @@ async function onAdmin(req: Request, cfg: Cfg) {
   try {
     if (op === "status") return json({ ok: true, ...(await status(cfg)) });
     if (op === "config_set") {
-      const allowed = ["enabled", "mode", "test_users", "burst_max", "handover", "enforce_signature", "max_per_tick", "bot_nickname", "project_id", "leave_codes"];
+      const allowed = ["enabled", "mode", "test_users", "burst_max", "handover", "enforce_signature", "max_per_tick", "bot_nickname", "project_id", "leave_codes", "away_poll", "parallel", "budget_sec", "sweep_rr", "debug_inbox"];
       if (!allowed.includes(b.key)) return json({ ok: false, error: "แก้ค่านี้ไม่ได้" }, 400);
       await setCfg(b.key, b.value, me.name);
+      // เปลี่ยนโหมด/รายชื่อทดสอบ → ให้ตรวจแชทที่ถืออยู่ใหม่ทุกคน
+      if (["mode", "test_users", "enabled"].includes(b.key)) await db.from("ss_holds").update({ pending: true }).neq("username", "");
       await db.from("system_logs").insert({ action_type: "ตั้งค่า SaleSmartly", performed_by: me.name, target_details: `${b.key} = ${JSON.stringify(b.value)}` });
       return json({ ok: true });
     }
@@ -620,17 +807,20 @@ async function onAdmin(req: Request, cfg: Cfg) {
       const m = await syncMembers(cfg);
       let c = 0, cErr = "";
       try { c = await syncChannels(cfg); } catch (e) { cErr = String((e as Error).message); }
-      return json({ ok: true, members: m, channels: c, channelError: cErr });
+      return json({ ok: true, members: m.total, channels: c, channelError: cErr });
     }
     if (op === "channel_set") {
       await db.from("ss_channels").update({ web: b.web || null, enabled: !!b.enabled, updated_at: new Date().toISOString() }).eq("channel_id", b.channel_id);
+      await db.from("ss_holds").update({ pending: true }).neq("username", "");
       await db.from("system_logs").insert({ action_type: "ตั้งค่า SaleSmartly", performed_by: me.name, target_details: `ไลน์ ${b.channel_id} → ${b.web || '-'} ${b.enabled ? 'เปิด' : 'ปิด'}` });
       return json({ ok: true });
     }
     if (op === "run_now") {
       const dry = b.dry !== false;
       if (!dry && cfg.enabled !== true) return json({ ok: false, error: "บอทปิดอยู่ ใช้ได้แค่จำลอง" }, 400);
-      return json({ ok: true, result: await tick(cfg, dry) });
+      if (!dry && !(await db.rpc("ss_lock", { p_name: "tick", p_sec: 150 })).data) return json({ ok: false, error: "บอทกำลังทำงานรอบอื่นอยู่ ลองใหม่อีกครั้ง" }, 409);
+      try { return json({ ok: true, result: await tick(cfg, dry, 45) }); }
+      finally { if (!dry) await db.rpc("ss_unlock", { p_name: "tick" }); }
     }
     if (op === "inbox") {
       const { data } = await db.from("ss_inbox").select("*").order("at", { ascending: false }).limit(20);
@@ -643,6 +833,23 @@ async function onAdmin(req: Request, cfg: Cfg) {
 }
 
 // ---------------------------------------------------------------- main
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+async function cronTick(cfg: Cfg) {
+  // กันรอบซ้อน: รอบก่อนยังไม่จบ → ข้าม
+  const { data: got } = await db.rpc("ss_lock", { p_name: "tick", p_sec: 150 });
+  if (!got) return;
+  try {
+    const r = await tick(cfg, false);
+    const h = { last_tick: new Date().toISOString(), last_actions: r.actions.length, pending: r.pending ?? 0, ms: r.ms, shift: r.shift, workDate: r.workDate, errors: r.errors.slice(0, 3), last_purge: cfg.health?.last_purge || null };
+    if (!h.last_purge || Date.now() - Date.parse(h.last_purge) > 3600e3) { await db.rpc("ss_purge"); h.last_purge = new Date().toISOString(); }
+    await setCfg("health", h);
+    await db.from("ss_events").update({ ended_at: new Date().toISOString() }).eq("kind", "bot_error").is("ended_at", null);
+  } catch (e) {
+    await openEvent("bot_error", "tick", null, null, { error: String((e as Error).message || e), at: new Date().toISOString() });
+  } finally {
+    await db.rpc("ss_unlock", { p_name: "tick" });
+  }
+}
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const url = new URL(req.url);
@@ -652,22 +859,19 @@ Deno.serve(async (req) => {
     if (a === "ai") return await onAiHook(req, cfg);
     if (a === "hook") return await onProjectHook(req, cfg, url);
     if (a === "admin") return await onAdmin(req, cfg);
-    if (a === "selftest") {
-      // ตรวจตรรกะจากฝั่งฐานข้อมูล (ไม่เรียก API SaleSmartly · ไม่โยนแชท) — ต้องมีรหัส cron
+    if (a === "selftest" || a === "tick") {
       const sec = await getSecret("ss_cron_secret");
       if (!sec || req.headers.get("x-ss-cron") !== sec) return json({ ok: false }, 401);
-      const st = await status(cfg);
-      return json({ ok: true, shift: st.shift, workDate: st.workDate, now: st.now, webs: st.webs, members: st.members.length, channels: st.channels });
-    }
-    if (a === "tick") {
-      const sec = await getSecret("ss_cron_secret");
-      if (!sec || req.headers.get("x-ss-cron") !== sec) return json({ ok: false }, 401);
-      await setCfg("health", { last_tick: new Date().toISOString() });
+      if (a === "selftest") {
+        const st = await status(cfg);
+        return json({ ok: true, shift: st.shift, workDate: st.workDate, now: st.now, webs: st.webs, members: st.members.length, channels: st.channels });
+      }
       if (cfg.enabled !== true) return json({ ok: true, skipped: "disabled" });
-      const r = await tick(cfg, false);
-      await setCfg("health", { last_tick: new Date().toISOString(), last_actions: r.actions.length, shift: r.shift, workDate: r.workDate });
-      await db.from("ss_inbox").delete().lt("at", new Date(Date.now() - 7 * 864e5).toISOString());
-      return json({ ok: true, actions: r.actions.length });
+      // ตอบ cron ทันที แล้วทำงานต่อเบื้องหลัง (ไม่ติดเวลารอของ pg_net)
+      const job = cronTick(cfg);
+      if (typeof EdgeRuntime !== "undefined" && EdgeRuntime?.waitUntil) { EdgeRuntime.waitUntil(job); return json({ ok: true, started: true }); }
+      await job;
+      return json({ ok: true });
     }
     return json({ ok: true, name: "salesmartly-dispatch" });
   } catch (e) {
