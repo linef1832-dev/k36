@@ -35,12 +35,12 @@
 
   window.initSalesmartly = async function() {
     await window.ssReload();
-    // อัปเดตหน้าสถานะเองทุก 30 วิ ขณะเปิดแท็บสถานะ/ประวัติ (ปิดเองตอนออกจากหน้า)
+    // อัปเดตหน้าสถานะเองทุก 60 วิ ขณะเปิดแท็บสถานะ/ประวัติ (ปิดเองตอนออกจากหน้า)
     if (typeof window.registerPageInterval === 'function') {
       window.registerPageInterval(setInterval((() => {
         if (document.hidden || !$('ssPage') || S.busy) return;
         if (S.tab === 'overview' || S.tab === 'history') window.ssReload();
-      }), 30e3));
+      }), 60e3));
     }
   };
   window.ssReload = async function() {
