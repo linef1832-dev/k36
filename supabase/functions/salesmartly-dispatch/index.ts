@@ -236,6 +236,7 @@ type Ctx = {
   sec: Record<string, string[]>; secQl: Record<string, string[]>;   // เว็บรอง → ชื่อ
   supIn: Record<string, string[]>;                                  // ซัพพอร์ตเข้าเว็บนี้ตอนนี้
   supAway: Set<string>;                                             // คนที่กำลังไปซัพพอร์ตเว็บอื่น
+  supBack: Set<string>;
   groups: string[][];                                               // กลุ่มพี่เลี้ยง (ห้องดิส)
   onLeave: Set<string>; onBreak: Map<string, any>;
   userDept: Map<string, string>;
@@ -275,7 +276,7 @@ async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
   const groupsAll = safeJson<any>(S.break_web_groups, {});
   const ctx: Ctx = {
     shift, workDate, minInShift, webs,
-    am: {}, amql: {}, sec: {}, secQl: {}, supIn: {}, supAway: new Set(),
+    am: {}, amql: {}, sec: {}, secQl: {}, supIn: {}, supAway: new Set(), supBack: new Set(),
     groups: (shift && groupsAll.AMQL && Array.isArray(groupsAll.AMQL[shift])) ? groupsAll.AMQL[shift] : [],
     onLeave: new Set(), onBreak: new Map(), userDept: new Map(),
     members: new Map(), bySys: new Map(), bot: null, channels: new Map(),
@@ -329,8 +330,10 @@ async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
     Object.values(sup).forEach((p: any) => {
       if (!p || !p.target || !Array.isArray(p.slots)) return;
       p.slots.forEach((s: any) => {
-        if (!s || !s.name || !(minInShift >= s.start && minInShift < s.end)) return;
+        if (!s || !s.name || minInShift < s.start) return;
         const n = up(s.name);
+        ctx.supBack.add(n);
+        if (minInShift >= s.end) return;
         (ctx.supIn[p.target] = ctx.supIn[p.target] || []).includes(n) || ctx.supIn[p.target].push(n);
         ctx.supAway.add(n);
       });
@@ -394,11 +397,12 @@ async function loadWebCounts(ctx: Ctx, web: string) {
   if (st) ctx.streak.set(web, { username: st.username, n: st.n });
   return m;
 }
+let pickSeq = 0;
 function noteGiven(ctx: Ctx, web: string, name: string, delta: 1 | -1) {
   const m = ctx.counts.get(web)!;
   const c = m.get(name) || { received: 0, last_at: "" };
   c.received += delta;
-  if (delta > 0) c.last_at = new Date().toISOString();
+  if (delta > 0) c.last_at = new Date().toISOString() + String(++pickSeq).padStart(6, "0");
   m.set(name, c);
   if (delta > 0) {
     const s = ctx.streak.get(web);
@@ -413,7 +417,10 @@ async function pick(ctx: Ctx, cfg: Cfg, web: string, exclude: string[] = []) {
     const pool_ = names.filter((n) => !exclude.includes(n) && available(ctx, cfg, n).ok);
     if (!pool_.length) continue;
     const C = await webCounts(ctx, web);
-    const sorted = pool_.map((n) => ({ n, rc: C.get(n)?.received || 0, la: C.get(n)?.last_at || "" }))
+    const raw = (n: string) => C.get(n)?.received || 0;
+    const rest = pool_.filter((n) => !ctx.supBack.has(n)).map(raw);
+    const level = rest.length ? Math.min(...rest) : Math.max(...pool_.map(raw));
+    const sorted = pool_.map((n) => ({ n, rc: ctx.supBack.has(n) ? Math.max(raw(n), level) : raw(n), la: C.get(n)?.last_at || "" }))
       .sort((a, b) => a.rc - b.rc || (a.la < b.la ? -1 : a.la > b.la ? 1 : 0) || a.n.localeCompare(b.n));
     let chosen = sorted[0];
     const st = ctx.streak.get(web), burst = Number(cfg.burst_max) || 2;
