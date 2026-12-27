@@ -146,7 +146,7 @@
     return `
       <div class="ch-dh"><span class="ch-av"><span class="material-icons">${d.id ? 'edit' : 'person_add'}</span></span><div class="ch-dt"><b>${d.id ? `แก้ไข ${esc(d.username)}` : 'เพิ่มคนโกงใหม่'}</b><span>กรอกข้อมูลแล้วกดบันทึก</span></div>${closeBtn}</div>
       <div class="ch-two">
-        <div class="ch-f"><label for="chUser">ยูสของคนโกง</label><input id="chUser" class="ch-in" data-f="username" maxlength="100" value="${esc(d.username)}" autocomplete="off"></div>
+        <div class="ch-f"><label for="chUser">ยูสของคนโกง</label><input id="chUser" class="ch-in" data-f="username" maxlength="100" value="${esc(d.username)}" autocomplete="off" aria-describedby="chMsg_user"><p class="ch-msg" id="chMsg_user" aria-live="polite"></p></div>
         <div class="ch-f"><label for="chSite">เว็บที่โกง</label><select id="chSite" class="ch-in" data-f="site"><option value="">ไม่ระบุเว็บ</option>${sites.map((s => `<option value="${esc(s)}"${s === d.site ? ' selected' : ''}>${esc(s)}</option>`)).join('')}</select></div>
       </div>
       ${chips('ips')}
@@ -199,9 +199,27 @@
     $('chMsg_' + kind).textContent = hits.length ? `ใส่ไปแล้วในยูสนี้ เพิ่มซ้ำไม่ได้: ${hits.join(', ')}` : '';
   }
 
+  function userDup() {
+    if (!_draft || _mode !== 'edit') return { same: null, other: [] };
+    const u = _draft.username.trim().toLowerCase();
+    const hits = u ? _rows.filter((r => r.id !== _draft.id && r.username.trim().toLowerCase() === u)) : [];
+    const site = _draft.site.trim().toLowerCase();
+    return { same: hits.find((r => r.site.trim().toLowerCase() === site)) || null, other: hits.filter((r => r.site.trim().toLowerCase() !== site)) };
+  }
+
+  function markUser() {
+    const input = $('chUser'), msg = $('chMsg_user');
+    if (!input || !msg) return;
+    const { same, other } = userDup();
+    input.classList.toggle('bad', !!same);
+    msg.style.color = same ? '' : '#f59e0b';
+    msg.textContent = same ? `ยูสนี้มีอยู่แล้ว${same.site ? ` ในเว็บ ${same.site}` : ' (ไม่ระบุเว็บ)'} บันทึกซ้ำไม่ได้` : other.length ? `ยูสนี้มีอยู่แล้วในเว็บ ${other.map((r => r.site || 'ไม่ระบุเว็บ')).join(', ')} (คนละเว็บ ยังบันทึกได้)` : '';
+  }
+
   function syncBar() {
+    markUser();
     const save = $('chSave');
-    if (save) save.disabled = _busy || !dirty();
+    if (save) save.disabled = _busy || !dirty() || !!userDup().same;
   }
 
   function renderCheck() {
@@ -303,7 +321,7 @@
   }
 
   async function save() {
-    if (_busy || !dirty()) return;
+    if (_busy || !dirty() || userDup().same) return;
     const d = _draft;
     const typed = Object.keys(KIND).map((kind => [ kind, (document.querySelector(`#chDetail [data-add="${kind}"]`) || {}).value || '' ]));
     if (typed.map((([ kind, text ]) => text.trim() ? addValues(kind, text) : 0)).some(Boolean)) return;
