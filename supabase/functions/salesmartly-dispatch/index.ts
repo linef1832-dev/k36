@@ -220,6 +220,8 @@ type Ctx = {
   userDept: Map<string, string>;
   members: Map<string, any>; bySys: Map<number, any>; bot: any | null;
   channels: Map<number, any>;
+  sim: Map<string, { received: number; last_at: string }>;   // จำลอง: ยอดรับสมมุติ (ไม่เขียนลงฐานข้อมูล)
+  simStreak: Map<string, { username: string; n: number }>;
 };
 async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
   const shiftIds: string[] = Array.isArray(cfg.shifts) ? cfg.shifts : ["กะเช้า", "กะดึก"];
@@ -248,6 +250,7 @@ async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
     groups: (shift && groupsAll.AMQL && Array.isArray(groupsAll.AMQL[shift])) ? groupsAll.AMQL[shift] : [],
     onLeave: new Set(), onBreak: new Map(), userDept: new Map(),
     members: new Map(), bySys: new Map(), bot: null, channels: new Map(),
+    sim: new Map(), simStreak: new Map(),
   };
 
   const [{ data: users }, { data: mem }, { data: ch }] = await Promise.all([
@@ -360,12 +363,23 @@ async function pick(ctx: Ctx, cfg: Cfg, web: string, exclude: string[] = []) {
       db.from("ss_counts").select("username, received, last_at").eq("work_date", ctx.workDate).eq("shift", ctx.shift).eq("web", web),
       db.from("ss_streak").select("username, n").eq("work_date", ctx.workDate).eq("shift", ctx.shift).eq("web", web).maybeSingle(),
     ]);
-    const C = new Map((cnt || []).map((r: any) => [r.username, r]));
+    const C = new Map<string, any>((cnt || []).map((r: any) => [r.username, { ...r }]));
+    // โหมดจำลอง: บวกยอดสมมุติที่เพิ่งแจกในรอบนี้ เพื่อให้เห็นการสลับคนเหมือนของจริง
+    ctx.sim.forEach((v, k) => {
+      const [w, n] = k.split("|");
+      if (w !== web) return;
+      const c = C.get(n) || { username: n, received: 0, last_at: "" };
+      c.received = (c.received || 0) + v.received;
+      if (v.last_at > (c.last_at || "")) c.last_at = v.last_at;
+      C.set(n, c);
+    });
+    const stSim = ctx.simStreak.get(web);
+    const stEff = stSim || st;
     const sorted = pool.map((n) => ({ n, rc: (C.get(n) as any)?.received || 0, la: (C.get(n) as any)?.last_at || "" }))
       .sort((a, b) => a.rc - b.rc || (a.la < b.la ? -1 : a.la > b.la ? 1 : 0) || a.n.localeCompare(b.n));
     let chosen = sorted[0];
     const burst = Number(cfg.burst_max) || 2;
-    if (st && st.username === chosen.n && st.n >= burst && sorted.length > 1) chosen = sorted[1];
+    if (stEff && stEff.username === chosen.n && stEff.n >= burst && sorted.length > 1) chosen = sorted[1];
     return { name: chosen.n, member: ctx.members.get(chosen.n), tier };
   }
   return null;
@@ -392,7 +406,14 @@ async function assign(cfg: Cfg, ctx: Ctx, s: Sess, web: string, to: any, tier: s
     work_date: ctx.workDate, shift: ctx.shift, from_sys: s.sys_user_id || 0, from_name: from ? from.nickname : (s.sys_user_id ? String(s.sys_user_id) : "รอมอบหมาย"),
     to_sys: to.sys_user_id, to_name: to.nickname, tier, reason, dry_run: dry, ok: true,
   };
-  if (!dry) {
+  if (dry) {
+    if (!to.is_bot) {
+      const k = `${web}|${to.username}`, v = ctx.sim.get(k) || { received: 0, last_at: "" };
+      v.received++; v.last_at = new Date(Date.now() + ctx.sim.size).toISOString(); ctx.sim.set(k, v);
+      const st0 = ctx.simStreak.get(web);
+      ctx.simStreak.set(web, st0 && st0.username === to.username ? { username: to.username, n: st0.n + 1 } : { username: to.username, n: 1 });
+    }
+  } else {
     try {
       await ssPost(cfg, "/api/v2/assign-chat-user", {
         session_id: s.session_id, chat_user_id: s.chat_user_id, sys_user_id: s.sys_user_id || 0, assign_sys_user_id: to.sys_user_id,
@@ -466,11 +487,18 @@ async function tick(cfg: Cfg, dry: boolean) {
   const pending: any[] = [];
   pending.push(...await ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sub_status: 1 }, 5));
   if (ctx.bot) pending.push(...await ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sys_user_id: ctx.bot.sys_user_id }, 5));
-  for (const s of pending) {
+  const seenS = new Set<string>();
+  for (const s0 of pending) {
     if (out.actions.length >= max) break;
-    if (!chIds.has(Number(s.channel_id)) || !s.session_id) continue;
-    const r = await dispatchNew(cfg, ctx, s, Number(s.sys_user_id) ? "retry_from_bot" : "unassigned", dry);
-    if (r && !("skip" in r)) out.actions.push({ session: s.session_id, from: s.sys_user_id, ...r });
+    if (!chIds.has(Number(s0.channel_id)) || !s0.session_id || seenS.has(s0.session_id)) continue;
+    seenS.add(s0.session_id);
+    const onBot = !!ctx.bot && Number(s0.sys_user_id) === Number(ctx.bot.sys_user_id);
+    // แชทรอมอบหมาย: SaleSmartly ยังส่ง sys_user_id ของคนที่เคยถือไว้ล่าสุดมาด้วย → ตอนโยนต้องบอกว่าผู้ถือปัจจุบัน = 0
+    if (!onBot && s0.sub_status !== undefined && Number(s0.sub_status) !== 1) continue;   // มีคนถืออยู่จริง → ไม่ใช่งานของขั้นนี้
+    const prev = ctx.bySys.get(Number(s0.sys_user_id));
+    const s = { ...s0, sys_user_id: onBot ? s0.sys_user_id : 0 };
+    const r = await dispatchNew(cfg, ctx, s, onBot ? "retry_from_bot" : "unassigned", dry);
+    if (r && !("skip" in r)) out.actions.push({ session: s.session_id, from: onBot ? "บอท" : (prev ? `รอมอบหมาย (เคยอยู่กับ ${prev.nickname})` : "รอมอบหมาย"), ...r });
     await sleep(100);
   }
 
