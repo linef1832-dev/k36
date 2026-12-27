@@ -1,0 +1,87 @@
+<div id="ssPage" class="fade-in">
+<style>
+#ssPage{color:var(--k-tx);max-width:1280px;margin:0 auto;padding:22px 20px 40px;display:flex;flex-direction:column;gap:16px}
+#ssPage .material-icons{font-size:18px}
+#ssPage .ss-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#ssPage .ss-logo{width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:var(--k-gold);color:var(--k-gold-ink);flex:none}
+#ssPage .ss-logo .material-icons{font-size:24px}
+#ssPage .ss-title{margin:0;font-size:21px;font-weight:900;color:var(--k-tx-strong)}
+#ssPage .ss-sub{font-size:12.5px;font-weight:700;color:var(--k-mute)}
+#ssPage .ss-head .ss-right{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+#ssPage .ss-card{background:var(--k-panel);border:1px solid var(--k-line);border-radius:18px;box-shadow:var(--k-shadow);padding:16px;min-width:0}
+#ssPage .ss-card h3{margin:0 0 10px;font-size:15px;font-weight:900;color:var(--k-tx-strong);display:flex;align-items:center;gap:8px}
+#ssPage .ss-card h3 .material-icons{color:var(--k-gold-tx)}
+#ssPage .ss-tabs{display:flex;gap:6px;flex-wrap:wrap}
+#ssPage .ss-tab{height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-btn);color:var(--k-tx);font:inherit;font-size:13px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+#ssPage .ss-tab.on{background:var(--k-gold);border-color:var(--k-gold);color:var(--k-gold-ink)}
+#ssPage .ss-tab .ss-badge{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--k-red-tx);color:#fff;font-size:11px;display:inline-flex;align-items:center;justify-content:center}
+#ssPage .ss-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 13px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-btn);color:var(--k-tx-strong);font:inherit;font-size:13px;font-weight:800;cursor:pointer;white-space:nowrap}
+#ssPage .ss-btn:hover:not(:disabled){background:var(--k-btn-h)}
+#ssPage .ss-btn:disabled{opacity:.45;cursor:default}
+#ssPage .ss-btn.gold{background:var(--k-gold);border-color:var(--k-gold);color:var(--k-gold-ink)}
+#ssPage .ss-btn.danger{color:var(--k-red-tx);border-color:var(--k-red-line);background:var(--k-red-bg)}
+#ssPage .ss-btn.sm{height:30px;padding:0 10px;font-size:12px;border-radius:8px}
+#ssPage .ss-in{width:100%;background:var(--k-field);border:1px solid var(--k-line2);border-radius:10px;color:var(--k-tx-strong);font:inherit;font-size:13.5px;font-weight:700;padding:8px 11px;outline:none}
+#ssPage .ss-in:focus{border-color:var(--k-gold)}
+#ssPage select.ss-in{padding:7px 9px}
+#ssPage .ss-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0;border-bottom:1px dashed var(--k-line)}
+#ssPage .ss-row:last-child{border-bottom:0}
+#ssPage .ss-row .ss-lab{flex:0 0 220px;font-size:13px;font-weight:800;color:var(--k-tx-strong)}
+#ssPage .ss-row .ss-lab small{display:block;font-size:11.5px;font-weight:700;color:var(--k-mute);margin-top:2px}
+#ssPage .ss-row .ss-val{flex:1;min-width:220px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#ssPage .ss-stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+#ssPage .ss-kpi{background:var(--k-sunk);border:1px solid var(--k-line);border-radius:14px;padding:10px 12px}
+#ssPage .ss-kpi span{display:block;font-size:11.5px;font-weight:800;color:var(--k-mute)}
+#ssPage .ss-kpi b{display:block;font-size:16px;font-weight:900;color:var(--k-tx-strong);margin-top:3px}
+#ssPage .ok-tx{color:var(--k-green-tx)!important}
+#ssPage .bad-tx{color:var(--k-red-tx)!important}
+#ssPage .warn-tx{color:#f59e0b!important}
+#ssPage .ss-alert{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;border:1px solid var(--k-red-line);background:var(--k-red-bg);font-size:13px;font-weight:700}
+#ssPage .ss-alert.warn{border-color:#f59e0b55;background:#f59e0b14}
+#ssPage .ss-alert .material-icons{color:var(--k-red-tx)}
+#ssPage .ss-alert.warn .material-icons{color:#f59e0b}
+#ssPage .ss-webs{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+#ssPage .ss-web{background:var(--k-sunk);border:1px solid var(--k-line);border-radius:14px;padding:11px 12px}
+#ssPage .ss-web.off{opacity:.6}
+#ssPage .ss-web-h{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+#ssPage .ss-web-h b{font-size:15px;font-weight:900;color:var(--k-tx-strong)}
+#ssPage .ss-web-h .ss-pill{margin-left:auto}
+#ssPage .ss-tier{font-size:11px;font-weight:800;color:var(--k-mute);margin:6px 0 4px}
+#ssPage .ss-chips{display:flex;flex-wrap:wrap;gap:5px}
+#ssPage .ss-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:8px;border:1px solid var(--k-line2);background:var(--k-panel);font-size:12px;font-weight:800;color:var(--k-tx-strong)}
+#ssPage .ss-chip i{font-style:normal;font-size:10.5px;font-weight:800;color:var(--k-mute)}
+#ssPage .ss-chip.ok{border-color:#22c55e66;background:#22c55e14}
+#ssPage .ss-chip.break{border-color:#f59e0b66;background:#f59e0b14}
+#ssPage .ss-chip.offline{border-color:var(--k-red-line);background:var(--k-red-bg)}
+#ssPage .ss-chip.no_account{border-style:dashed;opacity:.65}
+#ssPage .ss-chip.leave{text-decoration:line-through;opacity:.6}
+#ssPage .ss-chip.not_test_user{opacity:.5}
+#ssPage .ss-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:800;border:1px solid var(--k-line2);background:var(--k-panel)}
+#ssPage .ss-pill.on{border-color:#22c55e66;color:var(--k-green-tx)}
+#ssPage .ss-pill.off{color:var(--k-mute)}
+#ssPage table.ss-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+#ssPage table.ss-tbl th{text-align:left;font-size:11.5px;font-weight:800;color:var(--k-mute);padding:7px 8px;border-bottom:1px solid var(--k-line)}
+#ssPage table.ss-tbl td{padding:7px 8px;border-bottom:1px solid var(--k-line);font-weight:700;vertical-align:top}
+#ssPage .ss-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+#ssPage .ss-copy{display:flex;gap:6px;align-items:center;width:100%}
+#ssPage .ss-copy .ss-in{flex:1}
+#ssPage .ss-note{font-size:12px;font-weight:700;color:var(--k-mute);line-height:1.6}
+#ssPage .ss-legend{display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px;font-weight:700;color:var(--k-mute)}
+#ssPage pre.ss-pre{max-height:360px;overflow:auto;background:var(--k-sunk);border:1px solid var(--k-line);border-radius:10px;padding:10px;font-size:11.5px;white-space:pre-wrap}
+@media (max-width:700px){#ssPage .ss-row .ss-lab{flex-basis:100%}}
+</style>
+
+  <div class="ss-head">
+    <div class="ss-logo"><span class="material-icons">alt_route</span></div>
+    <div>
+      <h1 class="ss-title">จัดการ SaleSmartly</h1>
+      <div class="ss-sub" id="ssSub">บอทกระจายแชทตามตารางหน้าที่</div>
+    </div>
+    <div class="ss-right">
+      <button class="ss-btn" onclick="ssReload()"><span class="material-icons">refresh</span>โหลดใหม่</button>
+    </div>
+  </div>
+
+  <div class="ss-tabs" id="ssTabs"></div>
+  <div id="ssBody"><div class="ss-card ss-note">กำลังโหลด…</div></div>
+</div>

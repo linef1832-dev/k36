@@ -1524,7 +1524,8 @@ const PAGE_SCRIPTS = {
   ip_allow: [ 'ip_allow/ip_allow' ],
   slip_check: [ 'slip_check/core', 'slip_check/scan', 'slip_check/history' ],
   adjust: [ 'adjust/core' ],
-  cheater: [ 'cheater/core' ]
+  cheater: [ 'cheater/core' ],
+  salesmartly: [ 'salesmartly/core' ]
 };
 
 window._loadedScripts = {};
@@ -2009,6 +2010,8 @@ async function showPage(pageName) {
           if (typeof initBell === 'function') await initBell();
         } else if (pageName === 'oa_chat') {
           if (typeof initOaChat === 'function') await initOaChat();
+        } else if (pageName === 'salesmartly') {
+          if (typeof window.initSalesmartly === 'function') await window.initSalesmartly();
         } else if (pageName === 'staff_record') {
           if (typeof initStaffRecord === 'function') await initStaffRecord();
         }
