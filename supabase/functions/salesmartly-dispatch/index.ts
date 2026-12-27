@@ -582,43 +582,38 @@ async function stepHandover(R: Run, out: any) {
 }
 
 // งาน 3: คนที่ไปพัก (BOTLINK) — ถ้าลูกค้าพิมพ์ใหม่ระหว่างพัก → โยนให้คนอื่นในเว็บเดียวกัน
-//        ใช้ customer_msg_count ของแต่ละแชท เทียบกับตอนเริ่มพัก (ไม่ต้องรับ webhook ทุกข้อความ)
+//        ดูจาก msg_last_send_time ของรายชื่อผู้ติดต่อ (เวลาที่ลูกค้าส่งข้อความล่าสุด) เทียบกับเวลาเริ่มพัก
+//        ตรวจเฉพาะคนที่กำลังพัก ทุก 1 นาที · ไม่ต้องใช้ webhook ทุกข้อความ (ค่าใช้จ่ายคงที่ ไม่ขึ้นกับจำนวนแชท)
 async function stepBreaks(R: Run, out: any) {
   const { cfg, ctx } = R;
   if (cfg.away_poll === false) return;
   const depts: string[] = (cfg.dispatch_depts || ["AM", "AMQL"]).map(up);
   const away = [...ctx.onBreak.keys()].map((n) => ctx.members.get(n)).filter((m) => m && depts.includes(ctx.userDept.get(m.username) || "") && isTestUser(cfg, m.username));
-  const { data: snaps } = await db.from("ss_break_snap").select("*");
-  const snapBy = new Map((snaps || []).map((r: any) => [r.session_id, r]));
-  // คนที่กลับมาแล้ว → ล้างภาพจำ
-  const awayNames = new Set(away.map((m: any) => m.username));
-  const stale = (snaps || []).filter((r: any) => !awayNames.has(r.username)).map((r: any) => r.session_id);
-  if (stale.length && !R.dry) await db.from("ss_break_snap").delete().in("session_id", stale);
-
   for (const m of away as any[]) {
     if (Date.now() > R.deadline) break;
-    const brStart = String(ctx.onBreak.get(m.username).break_start);
-    let list: any[] = [];
-    try { list = await ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sub_status: 0, sys_user_id: m.sys_user_id }, 10); }
-    catch (e) { out.errors.push(String((e as Error).message)); continue; }
-    const fresh: any[] = [], moved: string[] = [];
-    for (const s of list) {
-      const c = ctx.channels.get(Number(s.channel_id));
-      if (!c || !c.enabled || !c.web) continue;
-      const cmc = Number(s.customer_msg_count || 0);
-      const sn: any = snapBy.get(s.session_id);
-      if (!sn || sn.username !== m.username || Date.parse(sn.break_start) !== Date.parse(brStart)) { fresh.push({ session_id: s.session_id, username: m.username, break_start: brStart, cmc }); continue; }
-      if (cmc > Number(sn.cmc)) {
-        const r: any = await reassignHeld(R, { ...s, sys_user_id: Number(s.sys_user_id) }, c.web, m.username, "away_new_msg");
-        if (!r.skip) out.actions.push({ session: s.session_id, from: m.username, reason: "away_new_msg", ...r });
-        if (r.ok) moved.push(s.session_id);
-        else if (r.kept) fresh.push({ ...sn, cmc });              // ไม่มีใครว่าง → เลื่อนเส้นเทียบ ไม่โยนซ้ำทุกนาที
+    const brStart = Date.parse(String(ctx.onBreak.get(m.username).break_start));
+    if (!brStart) continue;
+    let sess: any[] = [], contacts: any[] = [];
+    try {
+      sess = await ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sub_status: 0, sys_user_id: m.sys_user_id }, 10);
+      const active = sess.filter((s) => { const c = ctx.channels.get(Number(s.channel_id)); return c && c.enabled && c.web; });
+      if (!active.length) continue;                                            // ไม่มีแชทในไลน์ที่บอทดูแล → ไม่ต้องดึงต่อ
+      contacts = await ssPaged(cfg, "/api/v2/get-contact-list", { sys_user_id: m.sys_user_id }, 30);
+      const bySid = new Map(active.map((s) => [String(s.session_id), s]));
+      const hits = contacts.filter((c) => {
+        if (!bySid.has(String(c.session_id))) return false;
+        let t = Number(c.msg_last_send_time || 0);
+        if (t > 1e12) t = Math.floor(t / 1000);
+        return t * 1000 > brStart + 5000;                                      // ลูกค้าส่งหลังเริ่มพัก
+      });
+      for (const c of hits) {
+        if (Date.now() > R.deadline) break;
+        const s = bySid.get(String(c.session_id));
+        const web = ctx.channels.get(Number(s.channel_id)).web;
+        const r: any = await reassignHeld(R, { ...s, sys_user_id: Number(s.sys_user_id) }, web, m.username, "away_new_msg");
+        if (!r.skip && !r.kept) out.actions.push({ session: s.session_id, from: m.username, reason: "away_new_msg", ...r });
       }
-    }
-    if (!R.dry) {
-      if (fresh.length) await db.from("ss_break_snap").upsert(fresh.map((f) => ({ ...f, at: new Date().toISOString() })));
-      if (moved.length) await db.from("ss_break_snap").delete().in("session_id", moved);
-    }
+    } catch (e) { out.errors.push(String((e as Error).message)); }
   }
 }
 
