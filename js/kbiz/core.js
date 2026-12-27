@@ -437,6 +437,21 @@ window.fetchGoogleOcrStatus = async function(manual) {
     };
     paint('vision', b.vision_start, b.vision_used, b.vision_calls, rates.vision);
     paint('gemini', b.gemini_start, b.gemini_used, b.gemini_calls, rates.gemini);
+    const low = [ 'vision', 'gemini' ].filter((k => b[k + '_start'] > 0 && (b[k + '_start'] - (b[k + '_used'] || 0)) / b[k + '_start'] <= .2));
+    const tabBtn = document.querySelector('[data-kb="ocr"]');
+    if (tabBtn) {
+      let dot = tabBtn.querySelector('.ocr-low-dot');
+      if (low.length && !dot) {
+        dot = document.createElement('span');
+        dot.className = 'ocr-low-dot';
+        dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:#ef4444;display:inline-block;margin-left:4px';
+        tabBtn.appendChild(dot);
+      }
+      if (!low.length && dot) dot.remove();
+      tabBtn.title = low.length ? 'เงิน OCR เหลือไม่ถึง 20%: ' + low.map((k => OCR_ENGINE_LABEL[k])).join(', ') : '';
+    }
+    const sec = document.querySelector('[data-kb-sec="ocr"]');
+    if (sec) sec.style.opacity = '';
     window.__ocrHistory = d.history || {};
     window.__ocrToday = d.today;
     window.__ocrRates = rates;
@@ -449,7 +464,9 @@ window.fetchGoogleOcrStatus = async function(manual) {
       } else errEl.classList.add('hidden');
     }
   } catch (e) {
-    badge.innerHTML = '🔴 ติดต่อเซิร์ฟเวอร์ไม่ได้';
+    badge.innerHTML = '🔴 ติดต่อเซิร์ฟเวอร์ไม่ได้ · ตัวเลขด้านล่างเป็นของเก่า';
+    const sec = document.querySelector('[data-kb-sec="ocr"]');
+    if (sec) sec.style.opacity = '.55';
     badge.className = 'bg-red-500/30 px-3 py-2 rounded-xl text-xs font-bold border border-red-300/50';
   }
 };
@@ -522,12 +539,13 @@ window.setOcrBudget = function(which) {
         b.vision_start = num;
         b.vision_used = 0;
         b.vision_calls = 0;
+        b.vision_reset_at = Date.now();
       } else {
         b.gemini_start = num;
         b.gemini_used = 0;
         b.gemini_calls = 0;
+        b.gemini_reset_at = Date.now();
       }
-      b.reset_at = Date.now();
       const {error: error} = await appDB.from('settings').upsert([ {
         key: 'ocr_budget',
         value: JSON.stringify(b)
@@ -569,7 +587,7 @@ window.renderUsage = function() {
     title = 'เมื่อวาน (' + dayShift(1) + ')';
   } else if (usagePeriod === 'all') {
     days = Object.keys(H);
-    title = 'ทั้งหมด (' + days.length + ' วันที่มีข้อมูล)';
+    title = 'ย้อนหลังสูงสุด 90 วัน (' + days.length + ' วันที่มีข้อมูล)';
   } else {
     const n = parseInt(usagePeriod, 10);
     for (let i = 0; i < n; i++) days.push(dayShift(i));
