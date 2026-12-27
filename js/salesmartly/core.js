@@ -111,7 +111,7 @@
       </div>`;
     };
     const all = d.webs || [];
-    const webs = all.length ? `${all.some(isOn) ? `<div class="ss-lives main">${all.filter(isOn).map(webCard).join('')}</div>` : ''}${all.some((w => !isOn(w))) ? `<div class="ss-lives">${all.filter((w => !isOn(w))).map(webCard).join('')}</div>` : ''}` : '<div class="ss-note">ยังไม่มีรายชื่อเว็บ</div>';
+    const webs = all.length ? `<div class="ss-lives">${all.filter(isOn).concat(all.filter((w => !isOn(w)))).map(webCard).join('')}</div>` : '<div class="ss-note">ยังไม่มีรายชื่อเว็บ</div>';
     return `
       ${alerts.map((([k, t]) => `<div class="ss-alert ${k === 'warn' ? 'warn' : ''}"><span class="material-icons">${k === 'warn' ? 'schedule' : 'error'}</span><div>${t}</div></div>`)).join('')}
       <div class="ss-card"><div class="ss-stat">
