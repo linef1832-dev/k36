@@ -50,7 +50,13 @@
 #ssPage .ss-lives.main{grid-template-columns:repeat(auto-fit,minmax(340px,1fr));margin-bottom:12px}
 #ssPage .ss-live{display:flex;flex-direction:column}
 #ssPage .ss-live .ss-tier{margin-top:auto;padding-top:8px}
-#ssPage .ss-prs.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px}
+#ssPage .ss-prs.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:25px;position:relative}
+#ssPage .ss-prs.two::before{content:'';position:absolute;left:50%;top:4px;bottom:4px;width:1px;background:var(--k-line2)}
+#ssPage .ss-pr{border-bottom:1px solid var(--k-line)}
+#ssPage .ss-prs:not(.two) .ss-pr:last-child,#ssPage .ss-prs.two .ss-pr:nth-last-child(-n+2):nth-child(odd),#ssPage .ss-prs.two .ss-pr:nth-last-child(-n+2):nth-child(odd) ~ .ss-pr,#ssPage .ss-prs.two .ss-pr:last-child{border-bottom:0}
+#ssPage .ss-live .ss-web-h{margin:-13px -14px 8px;padding:10px 14px;background:var(--k-panel);border-bottom:1px solid var(--k-line2);border-radius:13px 13px 0 0}
+#ssPage .ss-live .ss-web-h b{font-size:17px;color:var(--k-gold-tx);letter-spacing:.2px}
+#ssPage .ss-live:not(.off) .ss-web-h{border-bottom-color:#22c55e55}
 #ssPage .ss-pr.plain .ss-st{overflow:hidden;text-overflow:ellipsis}
 #ssPage .ss-live{background:var(--k-sunk);border:1px solid #22c55e55;border-radius:14px;padding:13px 14px;min-width:0}
 #ssPage .ss-live.off{border-color:var(--k-line)}
