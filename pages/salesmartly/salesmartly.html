@@ -46,7 +46,12 @@
 #ssPage .ss-web-h{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 #ssPage .ss-web-h b{font-size:15px;font-weight:900;color:var(--k-tx-strong)}
 #ssPage .ss-web-h .ss-pill{margin-left:auto}
-#ssPage .ss-lives{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;align-items:start}
+#ssPage .ss-lives{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+#ssPage .ss-lives.main{grid-template-columns:repeat(auto-fit,minmax(340px,1fr));margin-bottom:12px}
+#ssPage .ss-live{display:flex;flex-direction:column}
+#ssPage .ss-live .ss-tier{margin-top:auto;padding-top:8px}
+#ssPage .ss-prs.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px}
+#ssPage .ss-pr.plain .ss-st{overflow:hidden;text-overflow:ellipsis}
 #ssPage .ss-live{background:var(--k-sunk);border:1px solid #22c55e55;border-radius:14px;padding:13px 14px;min-width:0}
 #ssPage .ss-live.off{border-color:var(--k-line)}
 #ssPage .ss-live .ss-web-h .ss-pill{margin-left:auto}

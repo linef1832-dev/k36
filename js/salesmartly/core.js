@@ -104,12 +104,12 @@
       const back = [ ...w.mentor, ...w.group.filter((g => !w.mentor.some((m => m.name === g.name)))) ];
       return `<div class="ss-live${on ? '' : ' off'}">
         <div class="ss-web-h"><b>${esc(w.web)}</b>${on ? `<span class="ss-pill ${ready ? 'on' : 'off'}">${ready ? `พร้อมรับ ${ready} คน` : 'ไม่มีคนพร้อมรับ'}</span><span class="ss-sum">บอทส่งให้ ${sum.toLocaleString()} แชท</span>` : `<span class="ss-pill off">${chs.length ? 'ปิดอยู่' : 'ยังไม่ผูกไลน์'}</span>`}</div>
-        ${rows || '<div class="ss-note">ไม่มีชื่อพนักงานในตารางหน้าที่กะนี้</div>'}
+        ${rows ? `<div class="ss-prs${on ? '' : ' two'}">${rows}</div>` : '<div class="ss-note">ไม่มีชื่อพนักงานในตารางหน้าที่กะนี้</div>'}
         ${back.length ? `<div class="ss-tier">พี่เลี้ยงสำรอง${on ? ' (รับเมื่อไม่มีพนักงานว่าง)' : ''}</div><div class="ss-chips">${back.map(chip).join('')}</div>` : ''}
       </div>`;
     };
     const all = d.webs || [];
-    const webs = all.length ? `<div class="ss-note" style="margin-bottom:10px">ตัวเลข = จำนวนแชทที่บอทส่งให้คนนั้นในกะนี้ (ไม่ใช่จำนวนที่ตอบแล้ว) · แถบยาว = ได้รับมากเทียบกับเพื่อนในเว็บเดียวกัน</div><div class="ss-lives">${all.filter(isOn).concat(all.filter((w => !isOn(w)))).map(webCard).join('')}</div>` : '<div class="ss-note">ยังไม่มีรายชื่อเว็บ</div>';
+    const webs = all.length ? `<div class="ss-note" style="margin-bottom:10px">ตัวเลข = จำนวนแชทที่บอทส่งให้คนนั้นในกะนี้ (ไม่ใช่จำนวนที่ตอบแล้ว) · แถบยาว = ได้รับมากเทียบกับเพื่อนในเว็บเดียวกัน</div>${all.some(isOn) ? `<div class="ss-lives main">${all.filter(isOn).map(webCard).join('')}</div>` : ''}${all.some((w => !isOn(w))) ? `<div class="ss-lives">${all.filter((w => !isOn(w))).map(webCard).join('')}</div>` : ''}` : '<div class="ss-note">ยังไม่มีรายชื่อเว็บ</div>';
     return `
       ${alerts.map((([k, t]) => `<div class="ss-alert ${k === 'warn' ? 'warn' : ''}"><span class="material-icons">${k === 'warn' ? 'schedule' : 'error'}</span><div>${t}</div></div>`)).join('')}
       <div class="ss-card"><div class="ss-stat">
