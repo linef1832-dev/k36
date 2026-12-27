@@ -33,7 +33,13 @@
     return j;
   }
 
+  const cacheKey = () => 'k36_ss_' + String(typeof window.k36Token === 'function' && window.k36Token() || '').slice(-12);
   window.initSalesmartly = async function() {
+    if (!S.data) try { S.data = JSON.parse(sessionStorage.getItem(cacheKey()) || 'null'); } catch (e) {}
+    if (S.data) {
+      render();
+      if ($('ssSub')) $('ssSub').insertAdjacentHTML('beforeend', ' · <span class="ss-note">กำลังอัปเดต…</span>');
+    }
     await window.ssReload();
     // อัปเดตหน้าสถานะเองทุก 60 วิ ขณะเปิดแท็บสถานะ/ประวัติ (ปิดเองตอนออกจากหน้า)
     if (typeof window.registerPageInterval === 'function') {
@@ -46,8 +52,10 @@
   window.ssReload = async function() {
     try {
       S.data = await call('status');
+      try { sessionStorage.setItem(cacheKey(), JSON.stringify(S.data)); } catch (e) {}
     } catch (e) {
       S.data = null;
+      try { sessionStorage.removeItem(cacheKey()); } catch (e) {}
       $('ssBody') && ($('ssBody').innerHTML = `<div class="ss-card"><div class="ss-alert"><span class="material-icons">error</span><div>โหลดไม่ได้: ${esc(e.message)}<br><span class="ss-note">ต้องมีสิทธิ์ "เข้าหน้าจัดการ SaleSmartly" หรือ "ตั้งค่าระบบ" และต้องล็อกอินใหม่ถ้าเพิ่งได้สิทธิ์</span></div></div></div>`);
       return;
     }
