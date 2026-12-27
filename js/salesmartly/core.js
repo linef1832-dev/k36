@@ -37,6 +37,7 @@
   window.initSalesmartly = async function() {
     if (!S.data) try { S.data = JSON.parse(sessionStorage.getItem(cacheKey()) || 'null'); } catch (e) {}
     if (S.data) {
+      S.stale = true;
       render();
       if ($('ssSub')) $('ssSub').insertAdjacentHTML('beforeend', ' · <span class="ss-note">กำลังอัปเดต…</span>');
     }
@@ -52,6 +53,7 @@
   window.ssReload = async function() {
     try {
       S.data = await call('status');
+      S.stale = false;
       try { sessionStorage.setItem(cacheKey(), JSON.stringify(S.data)); } catch (e) {}
     } catch (e) {
       S.data = null;
@@ -73,18 +75,23 @@
     const tabs = [ [ 'overview', 'dashboard', 'สถานะตอนนี้', waiting.length ], [ 'settings', 'settings', 'ตั้งค่า', 0 ], [ 'channels', 'forum', 'ไลน์ ↔ เว็บ', 0 ], [ 'members', 'badge', 'จับคู่พนักงาน', 0 ], [ 'history', 'history', 'ประวัติ', offline.length ] ];
     $('ssTabs').innerHTML = tabs.map((([k, ic, lb, n]) => `<button class="ss-tab ${S.tab === k ? 'on' : ''}" onclick="ssTab('${k}')"><span class="material-icons">${ic}</span>${lb}${n ? `<span class="ss-badge">${n}</span>` : ''}</button>`)).join('');
     const fn = { overview: overview, settings: settings, channels: channels, members: members, history: history }[S.tab] || overview;
+    const a = document.activeElement;
+    const keep = a && a.id && $('ssBody').contains(a) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
     $('ssBody').innerHTML = fn(d);
+    if (keep && $(keep.id)) {
+      $(keep.id).focus();
+      try { $(keep.id).setSelectionRange(keep.s, keep.e); } catch (e) {}
+    }
+    if (S.tab === 'history') loadLog();
   }
 
   // ---------------------------------------------------------------- สถานะตอนนี้
   function overview(d) {
     const c = d.config || {}, h = c.health || {};
-    const chByWeb = {};
-    (d.channels || []).forEach((x => { if (x.web) (chByWeb[x.web] = chByWeb[x.web] || []).push(x); }));
     const alerts = [];
     if (!d.secrets.ss_api_token) alerts.push([ 'bad', 'ยังไม่ได้ใส่ API Token (แท็บตั้งค่า)' ]);
-    if (c.enabled === true && h.last_tick && Date.now() - new Date(h.last_tick) > 3 * 6e4) alerts.push([ 'bad', `บอทไม่ได้ทำงานมา ${ago(h.last_tick)} — ตรวจงานตั้งเวลา / Edge Function` ]);
-    (d.events || []).filter((e => e.kind === 'bot_error' && !e.ended_at)).forEach((e => alerts.push([ 'bad', `บอทผิดพลาด: ${(e.detail && e.detail.error) || ''} (${ago(e.last_seen)})` ])));
+    if (!S.stale && c.enabled === true && h.last_tick && Date.now() - new Date(h.last_tick) > 3 * 6e4) alerts.push([ 'bad', `บอทไม่ได้ทำงานมา ${ago(h.last_tick)} — ตรวจงานตั้งเวลา / Edge Function` ]);
+    (d.events || []).filter((e => e.kind === 'bot_error' && !e.ended_at)).forEach((e => alerts.push([ 'bad', `บอทผิดพลาด: ${esc((e.detail && e.detail.error) || '')} (${ago(e.last_seen)})` ])));
     const waiting = (d.events || []).filter((e => e.kind === 'waiting' && !e.ended_at));
     if (waiting.length) {
       const by = {};
@@ -92,26 +99,6 @@
       alerts.push([ 'warn', `แชทรอคนรับ ${waiting.length} อัน (${Object.entries(by).map((([w, n]) => `${esc(w)} ${n}`)).join(' · ')}) — หัวหน้ากดรับเองใน SaleSmartly เมนู "สมาชิก AI" หรือ "รอมอบหมาย"` ]);
     }
     const kpi = (lb, v, cls) => `<div class="ss-kpi"><span>${lb}</span><b class="${cls || ''}">${v}</b></div>`;
-    const chip = r => `<span class="ss-chip ${r.ok ? 'ok' : esc(r.why)}" title="${esc(WHY[r.why] || r.why)}">${esc(r.name)}<i>${r.onBreak ? esc(r.onBreak) : r.ok ? '' : esc(WHY[r.why] || r.why)}${r.received ? ' · ' + r.received : ''}</i></span>`;
-    const isOn = w => (chByWeb[w.web] || []).some((x => x.enabled));
-    const state = r => r.ok ? '' : r.onBreak ? 'พัก ' + r.onBreak : WHY[r.why] || r.why;
-    const webCard = w => {
-      const on = isOn(w), chs = chByWeb[w.web] || [];
-      const top = Math.max(1, ...w.staff.map((r => r.received || 0)));
-      const sum = w.staff.reduce(((a, r) => a + (r.received || 0)), 0);
-      const ready = w.staff.filter((r => r.ok)).length;
-      const none = w.staff.filter((r => r.why === 'no_account'));
-      const rows = w.staff.filter((r => r.why !== 'no_account')).map((r => `<div class="ss-pr ${r.ok ? 'ok' : esc(r.why)}${on ? '' : ' plain'}"><b title="${esc(r.name)}">${esc(r.name)}</b>${on ? `<span class="ss-bar"><i style="width:${Math.round((r.received || 0) / top * 100)}%"></i></span><em title="แชทที่บอทส่งให้ในกะนี้">${r.received || 0}</em>` : ''}<span class="ss-st">${esc(state(r) || 'พร้อมรับ')}</span></div>`)).join('');
-      const back = [ ...w.mentor, ...w.group.filter((g => !w.mentor.some((m => m.name === g.name)))) ];
-      return `<div class="ss-live${on ? '' : ' off'}">
-        <div class="ss-web-h"><b>${esc(w.web)}</b>${on ? `<span class="ss-pill ${ready ? 'on' : 'off'}">${ready ? `พร้อมรับ ${ready} คน` : 'ไม่มีคนพร้อมรับ'}</span><span class="ss-sum">บอทส่งให้ ${sum.toLocaleString()} แชท</span>` : `<span class="ss-pill off">${chs.length ? 'ปิดอยู่' : 'ยังไม่ผูกไลน์'}</span>`}</div>
-        ${rows ? `<div class="ss-prs${on ? '' : ' two'}">${rows}</div>` : none.length ? '' : '<div class="ss-note">ไม่มีชื่อพนักงานในตารางหน้าที่กะนี้</div>'}
-        ${none.length ? `<div class="ss-noacc"><b>ยังไม่มีบัญชี ${none.length} คน</b> ${esc(none.map((r => r.name)).join(', '))}</div>` : ''}
-        ${back.length ? `<div class="ss-tier">พี่เลี้ยงสำรอง${on ? ' (รับเมื่อไม่มีพนักงานว่าง)' : ''}</div><div class="ss-chips">${back.map(chip).join('')}</div>` : ''}
-      </div>`;
-    };
-    const all = d.webs || [];
-    const webs = all.length ? `<div class="ss-lives">${all.filter(isOn).concat(all.filter((w => !isOn(w)))).map(webCard).join('')}</div>` : '<div class="ss-note">ยังไม่มีรายชื่อเว็บ</div>';
     return `
       ${alerts.map((([k, t]) => `<div class="ss-alert ${k === 'warn' ? 'warn' : ''}"><span class="material-icons">${k === 'warn' ? 'schedule' : 'error'}</span><div>${t}</div></div>`)).join('')}
       <div class="ss-card"><div class="ss-stat">
@@ -123,12 +110,48 @@
         ${kpi('บัญชีบอทกระจายแชท', d.bot ? esc(d.bot.nickname) : 'ยังไม่พบ', d.bot ? 'ok-tx' : 'warn-tx')}
       </div></div>
       <div class="ss-card">
-        <h3><span class="material-icons">groups</span>ใครรับแชทได้ตอนนี้ (ตามตารางหน้าที่ ${esc(d.workDate || '')} ${esc(d.shift || '')})</h3>
+        <h3><span class="material-icons">groups</span>ใครรับแชทได้ตอนนี้ (ตามตารางหน้าที่ ${esc(d.workDate || '')} ${esc(d.shift || '')})<span class="ss-find"><span class="material-icons">search</span><input class="ss-in" id="ssOq" placeholder="ค้นหา ชื่อ / เว็บ / สถานะ" value="${esc(S.oq || '')}" oninput="ssOq(this.value)" autocomplete="off"></span></h3>
         <div class="ss-legend"><span class="ss-chip ok">ชื่อ<i>พร้อมรับ · ยอดรับ</i></span><span class="ss-chip break">ชื่อ<i>พัก</i></span><span class="ss-chip offline">ชื่อ<i>ออฟไลน์</i></span><span class="ss-chip no_account">ชื่อ<i>ยังไม่มีบัญชี</i></span></div>
         <div style="height:10px"></div>
-        ${webs}
+        <div id="ssWebsBox">${websHtml(d)}</div>
       </div>`;
   }
+
+  function websHtml(d) {
+    const chByWeb = {};
+    (d.channels || []).forEach((x => { if (x.web) (chByWeb[x.web] = chByWeb[x.web] || []).push(x); }));
+    const chip = r => `<span class="ss-chip ${r.ok ? 'ok' : esc(r.why)}" title="${esc(WHY[r.why] || r.why)}">${esc(r.name)}<i>${r.onBreak ? esc(r.onBreak) : r.ok ? '' : esc(WHY[r.why] || r.why)}${r.received ? ' · ' + r.received : ''}</i></span>`;
+    const isOn = w => (chByWeb[w.web] || []).some((x => x.enabled));
+    const state = r => r.ok ? 'พร้อมรับ' : r.onBreak ? 'พัก ' + r.onBreak : WHY[r.why] || r.why;
+    const q = String(S.oq || '').trim().toLowerCase();
+    const hit = r => !q || r.name.toLowerCase().includes(q) || state(r).toLowerCase().includes(q);
+    const webCard = w => {
+      const all = !q || w.web.toLowerCase().includes(q);
+      const staff = all ? w.staff : w.staff.filter(hit);
+      const back = [ ...w.mentor, ...w.group.filter((g => !w.mentor.some((m => m.name === g.name)))) ].filter((r => all || hit(r)));
+      if (!all && !staff.length && !back.length) return '';
+      const on = isOn(w), chs = chByWeb[w.web] || [];
+      const top = Math.max(1, ...w.staff.map((r => r.received || 0)));
+      const sum = w.staff.reduce(((a, r) => a + (r.received || 0)), 0);
+      const ready = w.staff.filter((r => r.ok)).length;
+      const none = staff.filter((r => r.why === 'no_account'));
+      const rows = staff.filter((r => r.why !== 'no_account')).map((r => `<div class="ss-pr ${r.ok ? 'ok' : esc(r.why)}${on ? '' : ' plain'}"><b title="${esc(r.name)}">${esc(r.name)}</b>${on ? `<span class="ss-bar"><i style="width:${Math.round((r.received || 0) / top * 100)}%"></i></span><em title="แชทที่บอทส่งให้ในกะนี้">${r.received || 0}</em>` : ''}<span class="ss-st">${esc(state(r))}</span></div>`)).join('');
+      return `<div class="ss-live${on ? '' : ' off'}">
+        <div class="ss-web-h"><b>${esc(w.web)}</b>${on ? `<span class="ss-pill ${ready ? 'on' : 'off'}">${ready ? `พร้อมรับ ${ready} คน` : 'ไม่มีคนพร้อมรับ'}</span><span class="ss-sum">บอทส่งให้ ${sum.toLocaleString()} แชท</span>` : `<span class="ss-pill off">${chs.length ? 'ปิดอยู่' : 'ยังไม่ผูกไลน์'}</span>`}</div>
+        ${rows ? `<div class="ss-prs${on ? '' : ' two'}">${rows}</div>` : none.length || q ? '' : '<div class="ss-note">ไม่มีชื่อพนักงานในตารางหน้าที่กะนี้</div>'}
+        ${none.length ? `<div class="ss-noacc"><b>ยังไม่มีบัญชี ${none.length} คน</b> ${esc(none.map((r => r.name)).join(', '))}</div>` : ''}
+        ${back.length ? `<div class="ss-tier">พี่เลี้ยงสำรอง${on ? ' (รับเมื่อไม่มีพนักงานว่าง)' : ''}</div><div class="ss-chips">${back.map(chip).join('')}</div>` : ''}
+      </div>`;
+    };
+    const list = d.webs || [];
+    if (!list.length) return '<div class="ss-note">ยังไม่มีรายชื่อเว็บ</div>';
+    const html = list.filter(isOn).concat(list.filter((w => !isOn(w)))).map(webCard).join('');
+    return html ? `<div class="ss-lives">${html}</div>` : '<div class="ss-note">ไม่พบชื่อหรือเว็บที่ค้นหา</div>';
+  }
+  window.ssOq = function(v) {
+    S.oq = v;
+    if ($('ssWebsBox') && S.data) $('ssWebsBox').innerHTML = websHtml(S.data);
+  };
 
   // ---------------------------------------------------------------- ตั้งค่า
   function settings(d) {
@@ -143,7 +166,7 @@
         ${row('เปิดบอท', 'ปิด = บอทไม่ทำอะไรเลย', `<button class="ss-btn ${c.enabled === true ? 'danger' : 'gold'}" onclick="ssSet('enabled', ${c.enabled === true ? 'false' : 'true'})">${c.enabled === true ? 'ปิดบอท' : 'เปิดบอท'}</button>`)}
         ${row('โหมด', 'ทดสอบ = โยนแชทให้เฉพาะรายชื่อทดสอบ และไม่ย้ายแชทของคนอื่น', `<select class="ss-in" style="max-width:220px" onchange="ssSet('mode', this.value)"><option value="test" ${c.mode !== 'live' ? 'selected' : ''}>ทดสอบ</option><option value="live" ${c.mode === 'live' ? 'selected' : ''}>ใช้งานจริง</option></select>`)}
         ${row('รายชื่อทดสอบ', 'ชื่อตาม K36 คั่นด้วยจุลภาค', `<input class="ss-in" id="ssTestUsers" value="${esc((c.test_users || []).join(', '))}"><button class="ss-btn sm" onclick="ssSaveTestUsers()">บันทึก</button>`)}
-        ${row('รับติดกันได้สูงสุด', 'คนที่ตามหลังเพื่อน รับติดกันได้ไม่เกินกี่เคส', `<input class="ss-in" type="number" min="1" max="10" id="ssBurst" style="max-width:100px" value="${esc(c.burst_max || 2)}"><button class="ss-btn sm" onclick="ssSet('burst_max', +document.getElementById('ssBurst').value || 2)">บันทึก</button>`)}
+        ${row('รับติดกันได้สูงสุด', 'คนที่ตามหลังเพื่อน รับติดกันได้ไม่เกินกี่เคส', `<input class="ss-in" type="number" min="1" max="10" id="ssBurst" style="max-width:100px" value="${esc(c.burst_max || 2)}"><button class="ss-btn sm" onclick="ssSet('burst_max', Math.min(10, Math.max(1, Math.round(+document.getElementById('ssBurst').value) || 2)))">บันทึก</button>`)}
         ${row('โยนแชทค้างอัตโนมัติ', 'เลิกกะ / ลา / ถูกเอาออกจากตาราง / ย้ายเว็บ', `<button class="ss-btn" onclick="ssSet('handover', ${c.handover === false ? 'true' : 'false'})">${c.handover === false ? 'ปิดอยู่ — กดเพื่อเปิด' : 'เปิดอยู่ — กดเพื่อปิด'}</button>`)}
       </div>
       <div class="ss-card">
@@ -205,15 +228,47 @@
   }
 
   // ---------------------------------------------------------------- ประวัติ
+  const H = S.h = S.h || { q: '', page: 1, size: 20, rows: null, total: 0, err: '', seq: 0 };
+  function logHtml(d) {
+    const rows = H.rows || ((d || S.data || {}).log || []).slice(0, H.size);
+    const pages = Math.max(1, Math.ceil(H.total / H.size));
+    const nums = [ ...new Set([ 1, pages, H.page - 2, H.page - 1, H.page, H.page + 1, H.page + 2 ].filter((n => n >= 1 && n <= pages))) ].sort(((a, b) => a - b));
+    const btn = (n, lb, off) => `<button class="ss-btn sm ${n === H.page && !lb ? 'gold' : ''}" ${off ? 'disabled' : ''} onclick="ssHpage(${n})" aria-label="หน้า ${n}">${lb || n}</button>`;
+    const pager = H.rows ? `<div class="ss-pager"><span class="ss-note">หน้า ${H.page} / ${pages} · ทั้งหมด ${H.total.toLocaleString()} รายการ</span><span class="ss-sp"></span>${btn(H.page - 1, '‹', H.page <= 1)}${nums.map(((n, i) => (i && n - nums[i - 1] > 1 ? '<span class="ss-note">…</span>' : '') + btn(n))).join('')}${btn(H.page + 1, '›', H.page >= pages)}</div>` : '';
+    return `${H.err ? `<div class="ss-alert"><span class="material-icons">error</span><div>โหลดประวัติไม่ได้: ${esc(H.err)}</div></div>` : ''}
+      <div style="overflow:auto"><table class="ss-tbl"><thead><tr><th>เวลา</th><th>เว็บ</th><th>จาก</th><th>ไปหา</th><th>เหตุผล</th><th>ผล</th></tr></thead><tbody>
+        ${rows.map((r => `<tr title="รหัสแชท ${esc(r.session_id || '-')}"><td>${tm(r.at)}</td><td>${esc(r.web)}</td><td>${esc(r.from_name || '-')}</td><td><b>${esc(r.to_name || '-')}</b> <span class="ss-note">${esc(TIER[r.tier] || r.tier || '')}</span></td><td>${esc(REASON[r.reason] || r.reason || '')}</td><td class="${r.ok ? 'ok-tx' : 'bad-tx'}">${r.dry_run ? 'จำลอง' : r.ok ? 'สำเร็จ' : esc(r.error || 'ไม่สำเร็จ')}</td></tr>`)).join('') || `<tr><td colspan="6" class="ss-note">${H.q ? 'ไม่พบรายการที่ค้นหา' : 'ยังไม่มี'}</td></tr>`}
+      </tbody></table></div>${pager}`;
+  }
+  async function loadLog() {
+    const seq = ++H.seq, q = H.q.trim().toLowerCase();
+    try {
+      const { data, error } = await appDB.rpc('k36_ss_log', { p_token: window.k36Token(), p_q: H.q, p_reasons: q ? Object.keys(REASON).filter((k => REASON[k].toLowerCase().includes(q))) : [], p_limit: H.size, p_offset: (H.page - 1) * H.size });
+      if (error) throw new Error(String(error.message || 'เชื่อมต่อไม่สำเร็จ').replace(/^K36_[A-Z]+\s*/, ''));
+      if (seq !== H.seq) return;
+      H.rows = (data && data.rows) || [];
+      H.total = (data && data.total) || 0;
+      H.err = '';
+      const pages = Math.max(1, Math.ceil(H.total / H.size));
+      if (H.page > pages) { H.page = pages; return loadLog(); }
+    } catch (e) {
+      if (seq !== H.seq) return;
+      H.err = e.message;
+    }
+    if ($('ssHist')) $('ssHist').innerHTML = logHtml();
+  }
+  let hTimer = null;
+  window.ssHq = function(v) { H.q = v; H.page = 1; clearTimeout(hTimer); hTimer = setTimeout(loadLog, 300); };
+  window.ssHsize = function(n) { H.size = [ 10, 20, 50, 100 ].includes(n) ? n : 20; H.page = 1; loadLog(); };
+  window.ssHpage = function(n) { H.page = Math.max(1, n); loadLog(); };
+
   function history(d) {
-    const log = d.log || [];
     const ev = d.events || [];
     const off = ev.filter((e => e.kind === 'offline_on_duty'));
     return `<div class="ss-card">
-      <h3><span class="material-icons">swap_horiz</span>การโยนแชทล่าสุด</h3>
-      <div style="overflow:auto"><table class="ss-tbl"><thead><tr><th>เวลา</th><th>เว็บ</th><th>จาก</th><th>ไปหา</th><th>เหตุผล</th><th>ผล</th></tr></thead><tbody>
-        ${log.map((r => `<tr><td>${tm(r.at)}</td><td>${esc(r.web)}</td><td>${esc(r.from_name || '-')}</td><td><b>${esc(r.to_name || '-')}</b> <span class="ss-note">${esc(TIER[r.tier] || r.tier || '')}</span></td><td>${esc(REASON[r.reason] || r.reason || '')}</td><td class="${r.ok ? 'ok-tx' : 'bad-tx'}">${r.dry_run ? 'จำลอง' : r.ok ? 'สำเร็จ' : esc(r.error || 'ไม่สำเร็จ')}</td></tr>`)).join('') || '<tr><td colspan="6" class="ss-note">ยังไม่มี</td></tr>'}
-      </tbody></table></div>
+      <h3><span class="material-icons">swap_horiz</span>การโยนแชท</h3>
+      <div class="ss-tools"><span class="ss-find wide"><span class="material-icons">search</span><input class="ss-in" id="ssHq" placeholder="ค้นหา ชื่อ / เว็บ / เหตุผล / รหัสแชท" value="${esc(H.q)}" oninput="ssHq(this.value)" autocomplete="off"></span><label class="ss-note ss-size">แสดง <select class="ss-in" id="ssHsize" onchange="ssHsize(+this.value)">${[ 10, 20, 50, 100 ].map((n => `<option ${n === H.size ? 'selected' : ''}>${n}</option>`)).join('')}</select> รายการต่อหน้า</label></div>
+      <div id="ssHist">${logHtml(d)}</div>
     </div>
     <div class="ss-card">
       <h3><span class="material-icons">wifi_off</span>ออฟไลน์ผิดเวลา (24 ชม.ล่าสุด)</h3>
@@ -293,7 +348,8 @@
   window.ssCopy = function(id) {
     const el = $(id);
     if (!el) return;
-    try { navigator.clipboard.writeText(el.value); toast('success', 'คัดลอกแล้ว'); } catch (e) { el.select(); document.execCommand('copy'); }
+    const old = () => { el.select(); const ok = document.execCommand('copy'); toast(ok ? 'success' : 'error', ok ? 'คัดลอกแล้ว' : 'คัดลอกไม่สำเร็จ'); };
+    try { navigator.clipboard.writeText(el.value).then((() => toast('success', 'คัดลอกแล้ว')), old); } catch (e) { old(); }
   };
 
 })();
