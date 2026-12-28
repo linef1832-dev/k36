@@ -52,8 +52,11 @@
     }
   };
   window.ssReload = async function() {
+    const rb = $('ssReloadBtn');
+    if (rb) rb.classList.add('spin');
     try {
       S.data = await call('status');
+      S.loadedAt = Date.now();
       S.stale = false;
       try { sessionStorage.setItem(cacheKey(), JSON.stringify(S.data)); } catch (e) {}
     } catch (e) {
@@ -61,6 +64,8 @@
       try { sessionStorage.removeItem(cacheKey()); } catch (e) {}
       $('ssBody') && ($('ssBody').innerHTML = `<div class="ss-card"><div class="ss-alert"><span class="material-icons">error</span><div>โหลดไม่ได้: ${esc(e.message)}<br><span class="ss-note">ต้องมีสิทธิ์ "เข้าหน้าจัดการ SaleSmartly" หรือ "ตั้งค่าระบบ" และต้องล็อกอินใหม่ถ้าเพิ่งได้สิทธิ์</span></div></div></div>`);
       return;
+    } finally {
+      if (rb) rb.classList.remove('spin');
     }
     render();
   };
@@ -74,6 +79,7 @@
     const offline = (d.events || []).filter((e => e.kind === 'offline_on_duty' && !e.ended_at));
     $('ssSub').innerHTML = `${c.enabled === true ? '<span class="ok-tx">● บอทเปิดอยู่</span>' : '<span class="bad-tx">● บอทปิดอยู่</span>'} · ${esc(d.shift || 'นอกเวลากะ')} ${d.workDate ? '(วันทำงาน ' + esc(d.workDate) + ')' : ''}`;
     const tabs = [ [ 'overview', 'dashboard', 'สถานะตอนนี้', waiting.length ], [ 'settings', 'settings', 'ตั้งค่า', 0 ], [ 'channels', 'forum', 'ไลน์ ↔ เว็บ', 0 ], [ 'members', 'badge', 'จับคู่พนักงาน', 0 ], [ 'history', 'history', 'ประวัติ', offline.length ] ];
+    if ($('ssLoadedAt')) $('ssLoadedAt').textContent = S.loadedAt ? 'อัปเดต ' + new Date(S.loadedAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.' : '';
     $('ssTabs').innerHTML = tabs.map((([k, ic, lb, n]) => `<button class="ss-tab ${S.tab === k ? 'on' : ''}" onclick="ssTab('${k}')"><span class="material-icons">${ic}</span>${lb}${n ? `<span class="ss-badge">${n}</span>` : ''}</button>`)).join('');
     const fn = { overview: overview, settings: settings, channels: channels, members: members, history: history }[S.tab] || overview;
     const a = document.activeElement;

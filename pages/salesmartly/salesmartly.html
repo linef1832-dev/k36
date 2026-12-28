@@ -11,9 +11,6 @@
 #ssPage .ss-card{background:var(--k-panel);border:1px solid var(--k-line);border-radius:18px;box-shadow:var(--k-shadow);padding:16px;min-width:0}
 #ssPage .ss-card h3{margin:0 0 10px;font-size:15px;font-weight:900;color:var(--k-tx-strong);display:flex;align-items:center;gap:8px}
 #ssPage .ss-card h3 .material-icons{color:var(--k-gold-tx)}
-#ssPage .ss-tabs{display:flex;gap:6px;flex-wrap:wrap}
-#ssPage .ss-tab{height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-btn);color:var(--k-tx);font:inherit;font-size:13px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
-#ssPage .ss-tab.on{background:var(--k-gold);border-color:var(--k-gold);color:var(--k-gold-ink)}
 #ssPage .ss-tab .ss-badge{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--k-red-tx);color:#fff;font-size:11px;display:inline-flex;align-items:center;justify-content:center}
 #ssPage .ss-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 13px;border-radius:10px;border:1px solid var(--k-line2);background:var(--k-btn);color:var(--k-tx-strong);font:inherit;font-size:13px;font-weight:800;cursor:pointer;white-space:nowrap}
 #ssPage .ss-btn:hover:not(:disabled){background:var(--k-btn-h)}
@@ -107,6 +104,19 @@
 #ssPage pre.ss-pre{max-height:360px;overflow:auto;background:var(--k-sunk);border:1px solid var(--k-line);border-radius:10px;padding:10px;font-size:11.5px;white-space:pre-wrap}
 @media (max-width:700px){#ssPage .ss-row .ss-lab{flex-basis:100%}}
 #ssPage .ss-set{padding:0;overflow:hidden}
+#ssPage .ss-tabs{display:flex;gap:4px;flex-wrap:wrap;padding:5px;border-radius:14px;background:var(--k-sunk);border:1px solid var(--k-line);width:fit-content;max-width:100%}
+#ssPage .ss-tab{position:relative;height:38px;padding:0 16px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--k-mute);font:inherit;font-size:13px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:background .15s,color .15s}
+#ssPage .ss-tab .material-icons{font-size:18px}
+#ssPage .ss-tab:hover:not(.on){background:var(--k-panel);color:var(--k-tx-strong)}
+#ssPage .ss-tab.on{background:linear-gradient(180deg,#E8C15A22,#E8C15A10);border-color:#E8C15A66;color:var(--k-gold-tx);box-shadow:0 1px 0 #E8C15A33 inset}
+#ssPage .ss-tab.on::after{content:'';position:absolute;left:16px;right:16px;bottom:-1px;height:2px;border-radius:2px;background:var(--k-gold-tx)}
+#ssPage .ss-reload{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+#ssPage .ss-reload .ss-btn{height:38px;border-radius:11px;padding:0 14px;background:var(--k-sunk)}
+#ssPage .ss-reload .ss-btn:hover{border-color:var(--k-gold-tx);color:var(--k-gold-tx)}
+#ssPage .ss-reload small{font-size:11px;font-weight:700;color:var(--k-mute)}
+#ssPage .ss-btn.spin .material-icons{animation:ssSpin .8s linear infinite}
+@keyframes ssSpin{to{transform:rotate(360deg)}}
+@media (max-width:700px){#ssPage .ss-tabs{width:100%}#ssPage .ss-tab{flex:1;justify-content:center;padding:0 10px}}
 #ssPage .ss-kpi{display:flex;align-items:center;gap:11px;background:var(--k-sunk);border:1px solid var(--k-line);border-radius:14px;padding:11px 13px;min-width:0}
 #ssPage .ss-kpi>.material-icons{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-size:19px;background:var(--k-panel);border:1px solid var(--k-line2);color:var(--k-mute);flex:none}
 #ssPage .ss-kpi>div{min-width:0}
@@ -235,7 +245,7 @@
       <div class="ss-sub" id="ssSub">บอทกระจายแชทตามตารางหน้าที่</div>
     </div>
     <div class="ss-right">
-      <button class="ss-btn" onclick="ssReload()"><span class="material-icons">refresh</span>โหลดใหม่</button>
+      <div class="ss-reload"><button class="ss-btn" id="ssReloadBtn" onclick="ssReload()" title="ดึงข้อมูลล่าสุด"><span class="material-icons">refresh</span>โหลดใหม่</button><small id="ssLoadedAt"></small></div>
     </div>
   </div>
 
