@@ -236,7 +236,8 @@ type Ctx = {
   sec: Record<string, string[]>; secQl: Record<string, string[]>;   // เว็บรอง → ชื่อ
   supIn: Record<string, string[]>;                                  // ซัพพอร์ตเข้าเว็บนี้ตอนนี้
   supAway: Set<string>;                                             // คนที่กำลังไปซัพพอร์ตเว็บอื่น
-  supBack: Set<string>;
+  supBack: Map<string, Set<string>>;                               // คนที่ไปช่วยเว็บอื่นมาแล้วในกะนี้ → เว็บที่ไปช่วย
+  since: Map<string, number>;                                       // "เว็บ|ชื่อ" → แชทที่เพื่อนได้ไปตั้งแต่คนนี้ได้ครั้งล่าสุด
   groups: string[][];                                               // กลุ่มพี่เลี้ยง (ห้องดิส)
   onLeave: Set<string>; onBreak: Map<string, any>;
   userDept: Map<string, string>;
@@ -276,7 +277,7 @@ async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
   const groupsAll = safeJson<any>(S.break_web_groups, {});
   const ctx: Ctx = {
     shift, workDate, minInShift, webs,
-    am: {}, amql: {}, sec: {}, secQl: {}, supIn: {}, supAway: new Set(), supBack: new Set(),
+    am: {}, amql: {}, sec: {}, secQl: {}, supIn: {}, supAway: new Set(), supBack: new Map(), since: new Map(),
     groups: (shift && groupsAll.AMQL && Array.isArray(groupsAll.AMQL[shift])) ? groupsAll.AMQL[shift] : [],
     onLeave: new Set(), onBreak: new Map(), userDept: new Map(),
     members: new Map(), bySys: new Map(), bot: null, channels: new Map(),
@@ -332,7 +333,8 @@ async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
       p.slots.forEach((s: any) => {
         if (!s || !s.name || minInShift < s.start) return;
         const n = up(s.name);
-        ctx.supBack.add(n);
+        if (!ctx.supBack.has(n)) ctx.supBack.set(n, new Set());
+        ctx.supBack.get(n)!.add(p.target);
         if (minInShift >= s.end) return;
         (ctx.supIn[p.target] = ctx.supIn[p.target] || []).includes(n) || ctx.supIn[p.target].push(n);
         ctx.supAway.add(n);
@@ -404,13 +406,48 @@ function noteGiven(ctx: Ctx, web: string, name: string, delta: 1 | -1) {
   c.received += delta;
   if (delta > 0) c.last_at = new Date().toISOString() + String(++pickSeq).padStart(6, "0");
   m.set(name, c);
+  // นับ "เพื่อนได้ไปกี่แชทแล้ว" ให้คนที่กำลังถูกแจกช้าลง (กลับจากไปช่วยแล้วยอดนำเพื่อน)
+  ctx.since.forEach((v, k) => {
+    const [w, n] = k.split("|");
+    if (w !== web) return;
+    if (n === name) { if (delta > 0) ctx.since.set(k, 0); }
+    else ctx.since.set(k, Math.max(0, v + delta));
+  });
   if (delta > 0) {
     const s = ctx.streak.get(web);
     ctx.streak.set(web, s && s.username === name ? { username: name, n: s.n + 1 } : { username: name, n: 1 });
   }
 }
 
+// ยอดที่คนกลับจากไปช่วยได้จากเว็บที่ไปช่วย (กะนี้)
+async function supportGot(ctx: Ctx, name: string, web: string) {
+  let n = 0;
+  for (const w of ctx.supBack.get(name) || []) {
+    if (w === web) continue;
+    const C = await webCounts(ctx, w);
+    n += C.get(name)?.received || 0;
+  }
+  return n;
+}
+// เพื่อนในเว็บนี้ได้แชทไปกี่แชทแล้ว ตั้งแต่คนนี้ได้ครั้งล่าสุด (อ่านจากประวัติครั้งเดียวต่อรอบ แล้วนับต่อในหน่วยความจำ)
+async function sinceOthers(ctx: Ctx, web: string, name: string, lastAt: string) {
+  const key = `${web}|${name}`;
+  if (ctx.since.has(key)) return ctx.since.get(key)!;
+  let n = 999;
+  const t = lastAt ? Date.parse(lastAt.slice(0, 24)) : NaN;
+  if (!isNaN(t)) {
+    const { count } = await db.from("ss_log").select("id", { count: "exact", head: true })
+      .eq("work_date", ctx.workDate).eq("shift", ctx.shift).eq("web", web).eq("ok", true).eq("dry_run", false)
+      .neq("to_name", name).neq("tier", "bot").gt("at", new Date(t).toISOString());
+    n = count ?? 0;
+  }
+  ctx.since.set(key, n);
+  return n;
+}
+
 // เลือกคน: รับน้อยสุดในกะ → ได้ล่าสุดนานสุด · เพดานรับติดกัน
+// คนที่กลับจากไปช่วยเว็บอื่น: นับยอด = ยอดเว็บนี้ + ยอดเว็บที่ไปช่วย
+//   น้อยกว่าเพื่อน → ได้ชดเชยจนทัน (ยังติดเพดานรับติดกัน) · มากกว่าเพื่อน → ได้ 1 ต่อเพื่อนคนละ 2 จนยอดเท่ากัน
 async function pick(ctx: Ctx, cfg: Cfg, web: string, exclude: string[] = []) {
   const T = tiers(ctx, web);
   for (const [tier, names] of [["staff", T.t1], ["mentor", T.t2], ["mentor_group", T.t3]] as [string, string[]][]) {
@@ -419,9 +456,22 @@ async function pick(ctx: Ctx, cfg: Cfg, web: string, exclude: string[] = []) {
     const C = await webCounts(ctx, web);
     const raw = (n: string) => C.get(n)?.received || 0;
     const rest = pool_.filter((n) => !ctx.supBack.has(n)).map(raw);
-    const level = rest.length ? Math.min(...rest) : Math.max(...pool_.map(raw));
-    const sorted = pool_.map((n) => ({ n, rc: ctx.supBack.has(n) ? Math.max(raw(n), level) : raw(n), la: C.get(n)?.last_at || "" }))
-      .sort((a, b) => a.rc - b.rc || (a.la < b.la ? -1 : a.la > b.la ? 1 : 0) || a.n.localeCompare(b.n));
+    const level = rest.length ? Math.min(...rest) : null;
+    const scored: { n: string; rc: number; la: string }[] = [];
+    for (const n of pool_) {
+      const la = C.get(n)?.last_at || "";
+      if (!ctx.supBack.has(n)) { scored.push({ n, rc: raw(n), la }); continue; }
+      // คนที่มาช่วยเว็บนี้ (เว็บนี้คือเว็บที่ไปช่วย) → รับเท่าเพื่อน ไม่ไล่ยอด (เหมือนเดิม)
+      if (ctx.supBack.get(n)!.has(web)) { scored.push({ n, rc: level === null ? raw(n) : Math.max(raw(n), level), la }); continue; }
+      if (level === null) { scored.push({ n, rc: raw(n) + await supportGot(ctx, n, web), la }); continue; }
+      const eff = raw(n) + await supportGot(ctx, n, web);
+      if (eff <= level) { scored.push({ n, rc: eff, la }); continue; }
+      // ยอดนำเพื่อน → รอให้เพื่อนได้ไปคนละ 2 ก่อน แล้วค่อยได้ 1
+      const k = pool_.length - 1;
+      if (await sinceOthers(ctx, web, n, la) >= 2 * k) scored.push({ n, rc: level, la });
+    }
+    const list = scored.length ? scored : pool_.map((n) => ({ n, rc: raw(n), la: C.get(n)?.last_at || "" }));
+    const sorted = list.sort((a, b) => a.rc - b.rc || (a.la < b.la ? -1 : a.la > b.la ? 1 : 0) || a.n.localeCompare(b.n));
     let chosen = sorted[0];
     const st = ctx.streak.get(web), burst = Number(cfg.burst_max) || 2;
     if (st && st.username === chosen.n && st.n >= burst && sorted.length > 1) chosen = sorted[1];
