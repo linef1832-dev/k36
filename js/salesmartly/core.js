@@ -72,7 +72,7 @@
     const c = d.config || {};
     const waiting = (d.events || []).filter((e => e.kind === 'waiting' && !e.ended_at));
     const offline = (d.events || []).filter((e => e.kind === 'offline_on_duty' && !e.ended_at));
-    $('ssSub').innerHTML = `${c.enabled === true ? '<span class="ok-tx">● บอทเปิดอยู่</span>' : '<span class="bad-tx">● บอทปิดอยู่</span>'} · ${c.mode === 'live' ? 'ใช้งานจริง' : 'โหมดทดสอบ'} · ${esc(d.shift || 'นอกเวลากะ')} ${d.workDate ? '(วันทำงาน ' + esc(d.workDate) + ')' : ''}`;
+    $('ssSub').innerHTML = `${c.enabled === true ? '<span class="ok-tx">● บอทเปิดอยู่</span>' : '<span class="bad-tx">● บอทปิดอยู่</span>'} · ${esc(d.shift || 'นอกเวลากะ')} ${d.workDate ? '(วันทำงาน ' + esc(d.workDate) + ')' : ''}`;
     const tabs = [ [ 'overview', 'dashboard', 'สถานะตอนนี้', waiting.length ], [ 'settings', 'settings', 'ตั้งค่า', 0 ], [ 'channels', 'forum', 'ไลน์ ↔ เว็บ', 0 ], [ 'members', 'badge', 'จับคู่พนักงาน', 0 ], [ 'history', 'history', 'ประวัติ', offline.length ] ];
     $('ssTabs').innerHTML = tabs.map((([k, ic, lb, n]) => `<button class="ss-tab ${S.tab === k ? 'on' : ''}" onclick="ssTab('${k}')"><span class="material-icons">${ic}</span>${lb}${n ? `<span class="ss-badge">${n}</span>` : ''}</button>`)).join('');
     const fn = { overview: overview, settings: settings, channels: channels, members: members, history: history }[S.tab] || overview;
@@ -99,16 +99,15 @@
       waiting.forEach((e => { by[e.web || '-'] = (by[e.web || '-'] || 0) + 1; }));
       alerts.push([ 'warn', `แชทรอคนรับ ${waiting.length} อัน (${Object.entries(by).map((([w, n]) => `${esc(w)} ${n}`)).join(' · ')}) — หัวหน้ากดรับเองใน SaleSmartly เมนู "สมาชิก AI" หรือ "รอมอบหมาย"` ]);
     }
-    const kpi = (lb, v, cls) => `<div class="ss-kpi"><span>${lb}</span><b class="${cls || ''}">${v}</b></div>`;
+    const kpi = (ic, lb, v, cls, unused) => `<div class="ss-kpi ${cls || ''}${unused ? ' unused' : ''}"><span class="material-icons">${ic}</span><div><span>${lb}${unused ? ' <i>ไม่ได้ใช้</i>' : ''}</span><b>${v}</b></div></div>`;
     return `
       ${alerts.map((([k, t]) => `<div class="ss-alert ${k === 'warn' ? 'warn' : ''}"><span class="material-icons">${k === 'warn' ? 'schedule' : 'error'}</span><div>${t}</div></div>`)).join('')}
       <div class="ss-card"><div class="ss-stat">
-        ${kpi('บอท', c.enabled === true ? 'เปิด' : 'ปิด', c.enabled === true ? 'ok-tx' : 'bad-tx')}
-        ${kpi('โหมด', c.mode === 'live' ? 'ใช้งานจริง' : 'ทดสอบ', c.mode === 'live' ? 'ok-tx' : 'warn-tx')}
-        ${kpi('กะตอนนี้', esc(d.shift || 'นอกเวลากะ'))}
-        ${kpi('บอททำงานล่าสุด', ago(h.last_tick))}
-        ${kpi('Webhook ล่าสุด', d.lastWebhook ? ago(d.lastWebhook.at) + ' (' + esc(d.lastWebhook.src) + ')' : '-')}
-        ${kpi('บัญชีบอทกระจายแชท', d.bot ? esc(d.bot.nickname) : 'ยังไม่พบ', d.bot ? 'ok-tx' : 'warn-tx')}
+        ${kpi(c.enabled === true ? 'smart_toy' : 'power_off', 'บอท', c.enabled === true ? 'เปิดอยู่' : 'ปิดอยู่', c.enabled === true ? 'ok' : 'bad')}
+        ${kpi('schedule', 'กะตอนนี้', esc(d.shift || 'นอกเวลากะ'), 'gold')}
+        ${kpi('bolt', 'บอททำงานล่าสุด', ago(h.last_tick), h.last_tick && Date.now() - new Date(h.last_tick) < 3 * 6e4 ? 'ok' : 'bad')}
+        ${kpi('webhook', 'Webhook ล่าสุด', d.lastWebhook ? ago(d.lastWebhook.at) : '-', '', true)}
+        ${kpi('support_agent', 'บัญชีบอท', d.bot ? esc(d.bot.nickname) : 'ไม่มี', '', true)}
       </div></div>
       <div class="ss-card">
         <h3><span class="material-icons">groups</span>ใครรับแชทได้ตอนนี้ (ตามตารางหน้าที่ ${esc(d.workDate || '')} ${esc(d.shift || '')})<span class="ss-find"><span class="material-icons">search</span><input class="ss-in" id="ssOq" placeholder="ค้นหา ชื่อ / เว็บ / สถานะ" value="${esc(S.oq || '')}" oninput="ssOq(this.value)" autocomplete="off"></span></h3>
@@ -146,8 +145,10 @@
     };
     const list = d.webs || [];
     if (!list.length) return '<div class="ss-note">ยังไม่มีรายชื่อเว็บ</div>';
-    const html = list.filter(isOn).concat(list.filter((w => !isOn(w)))).map(webCard).join('');
-    return html ? `<div class="ss-lives">${html}</div>` : '<div class="ss-note">ไม่พบชื่อหรือเว็บที่ค้นหา</div>';
+    const onH = list.filter(isOn).map(webCard).join('');
+    const offL = list.filter((w => !isOn(w))), offH = offL.map(webCard).join('');
+    if (!onH && !offH) return '<div class="ss-note">ไม่พบชื่อหรือเว็บที่ค้นหา</div>';
+    return `${onH ? `<div class="ss-lives">${onH}</div>` : ''}${offH ? `<details class="ss-offwebs"${q ? ' open' : ''}><summary><span class="material-icons">link_off</span>เว็บที่บอทยังไม่ได้ดูแล <span class="ss-use off">${offL.length} เว็บ</span><span class="ss-sp"></span><span class="material-icons ss-chev">expand_more</span></summary><div class="ss-lives">${offH}</div></details>` : ''}`;
   }
   window.ssOq = function(v) {
     S.oq = v;
