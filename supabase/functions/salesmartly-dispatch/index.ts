@@ -236,7 +236,8 @@ type Ctx = {
   sec: Record<string, string[]>; secQl: Record<string, string[]>;   // เว็บรอง → ชื่อ
   supIn: Record<string, string[]>;                                  // ซัพพอร์ตเข้าเว็บนี้ตอนนี้
   supAway: Set<string>;                                             // คนที่กำลังไปซัพพอร์ตเว็บอื่น
-  supBack: Set<string>;
+  supBack: Map<string, Set<string>>;                               // คนที่ไปช่วยเว็บอื่นมาแล้วในกะนี้ → เว็บที่ไปช่วย
+  since: Map<string, number>;                                       // "เว็บ|ชื่อ" → แชทที่เพื่อนได้ไปตั้งแต่คนนี้ได้ครั้งล่าสุด
   groups: string[][];                                               // กลุ่มพี่เลี้ยง (ห้องดิส)
   onLeave: Set<string>; onBreak: Map<string, any>;
   userDept: Map<string, string>;
@@ -276,7 +277,7 @@ async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
   const groupsAll = safeJson<any>(S.break_web_groups, {});
   const ctx: Ctx = {
     shift, workDate, minInShift, webs,
-    am: {}, amql: {}, sec: {}, secQl: {}, supIn: {}, supAway: new Set(), supBack: new Set(),
+    am: {}, amql: {}, sec: {}, secQl: {}, supIn: {}, supAway: new Set(), supBack: new Map(), since: new Map(),
     groups: (shift && groupsAll.AMQL && Array.isArray(groupsAll.AMQL[shift])) ? groupsAll.AMQL[shift] : [],
     onLeave: new Set(), onBreak: new Map(), userDept: new Map(),
     members: new Map(), bySys: new Map(), bot: null, channels: new Map(),
@@ -332,7 +333,8 @@ async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
       p.slots.forEach((s: any) => {
         if (!s || !s.name || minInShift < s.start) return;
         const n = up(s.name);
-        ctx.supBack.add(n);
+        if (!ctx.supBack.has(n)) ctx.supBack.set(n, new Set());
+        ctx.supBack.get(n)!.add(p.target);
         if (minInShift >= s.end) return;
         (ctx.supIn[p.target] = ctx.supIn[p.target] || []).includes(n) || ctx.supIn[p.target].push(n);
         ctx.supAway.add(n);
@@ -404,13 +406,48 @@ function noteGiven(ctx: Ctx, web: string, name: string, delta: 1 | -1) {
   c.received += delta;
   if (delta > 0) c.last_at = new Date().toISOString() + String(++pickSeq).padStart(6, "0");
   m.set(name, c);
+  // นับ "เพื่อนได้ไปกี่แชทแล้ว" ให้คนที่กำลังถูกแจกช้าลง (กลับจากไปช่วยแล้วยอดนำเพื่อน)
+  ctx.since.forEach((v, k) => {
+    const [w, n] = k.split("|");
+    if (w !== web) return;
+    if (n === name) { if (delta > 0) ctx.since.set(k, 0); }
+    else ctx.since.set(k, Math.max(0, v + delta));
+  });
   if (delta > 0) {
     const s = ctx.streak.get(web);
     ctx.streak.set(web, s && s.username === name ? { username: name, n: s.n + 1 } : { username: name, n: 1 });
   }
 }
 
+// ยอดที่คนกลับจากไปช่วยได้จากเว็บที่ไปช่วย (กะนี้)
+async function supportGot(ctx: Ctx, name: string, web: string) {
+  let n = 0;
+  for (const w of ctx.supBack.get(name) || []) {
+    if (w === web) continue;
+    const C = await webCounts(ctx, w);
+    n += C.get(name)?.received || 0;
+  }
+  return n;
+}
+// เพื่อนในเว็บนี้ได้แชทไปกี่แชทแล้ว ตั้งแต่คนนี้ได้ครั้งล่าสุด (อ่านจากประวัติครั้งเดียวต่อรอบ แล้วนับต่อในหน่วยความจำ)
+async function sinceOthers(ctx: Ctx, web: string, name: string, lastAt: string) {
+  const key = `${web}|${name}`;
+  if (ctx.since.has(key)) return ctx.since.get(key)!;
+  let n = 999;
+  const t = lastAt ? Date.parse(lastAt.slice(0, 24)) : NaN;
+  if (!isNaN(t)) {
+    const { count } = await db.from("ss_log").select("id", { count: "exact", head: true })
+      .eq("work_date", ctx.workDate).eq("shift", ctx.shift).eq("web", web).eq("ok", true).eq("dry_run", false)
+      .neq("to_name", name).neq("tier", "bot").gt("at", new Date(t).toISOString());
+    n = count ?? 0;
+  }
+  ctx.since.set(key, n);
+  return n;
+}
+
 // เลือกคน: รับน้อยสุดในกะ → ได้ล่าสุดนานสุด · เพดานรับติดกัน
+// คนที่กลับจากไปช่วยเว็บอื่น: นับยอด = ยอดเว็บนี้ + ยอดเว็บที่ไปช่วย
+//   น้อยกว่าเพื่อน → ได้ชดเชยจนทัน (ยังติดเพดานรับติดกัน) · มากกว่าเพื่อน → ได้ 1 ต่อเพื่อนคนละ 2 จนยอดเท่ากัน
 async function pick(ctx: Ctx, cfg: Cfg, web: string, exclude: string[] = []) {
   const T = tiers(ctx, web);
   for (const [tier, names] of [["staff", T.t1], ["mentor", T.t2], ["mentor_group", T.t3]] as [string, string[]][]) {
@@ -419,9 +456,22 @@ async function pick(ctx: Ctx, cfg: Cfg, web: string, exclude: string[] = []) {
     const C = await webCounts(ctx, web);
     const raw = (n: string) => C.get(n)?.received || 0;
     const rest = pool_.filter((n) => !ctx.supBack.has(n)).map(raw);
-    const level = rest.length ? Math.min(...rest) : Math.max(...pool_.map(raw));
-    const sorted = pool_.map((n) => ({ n, rc: ctx.supBack.has(n) ? Math.max(raw(n), level) : raw(n), la: C.get(n)?.last_at || "" }))
-      .sort((a, b) => a.rc - b.rc || (a.la < b.la ? -1 : a.la > b.la ? 1 : 0) || a.n.localeCompare(b.n));
+    const level = rest.length ? Math.min(...rest) : null;
+    const scored: { n: string; rc: number; la: string }[] = [];
+    for (const n of pool_) {
+      const la = C.get(n)?.last_at || "";
+      if (!ctx.supBack.has(n)) { scored.push({ n, rc: raw(n), la }); continue; }
+      // คนที่มาช่วยเว็บนี้ (เว็บนี้คือเว็บที่ไปช่วย) → รับเท่าเพื่อน ไม่ไล่ยอด (เหมือนเดิม)
+      if (ctx.supBack.get(n)!.has(web)) { scored.push({ n, rc: level === null ? raw(n) : Math.max(raw(n), level), la }); continue; }
+      if (level === null) { scored.push({ n, rc: raw(n) + await supportGot(ctx, n, web), la }); continue; }
+      const eff = raw(n) + await supportGot(ctx, n, web);
+      if (eff <= level) { scored.push({ n, rc: eff, la }); continue; }
+      // ยอดนำเพื่อน → รอให้เพื่อนได้ไปคนละ 2 ก่อน แล้วค่อยได้ 1
+      const k = pool_.length - 1;
+      if (await sinceOthers(ctx, web, n, la) >= (Number(cfg.support_ratio) || 2) * k) scored.push({ n, rc: level, la });
+    }
+    const list = scored.length ? scored : pool_.map((n) => ({ n, rc: raw(n), la: C.get(n)?.last_at || "" }));
+    const sorted = list.sort((a, b) => a.rc - b.rc || (a.la < b.la ? -1 : a.la > b.la ? 1 : 0) || a.n.localeCompare(b.n));
     let chosen = sorted[0];
     const st = ctx.streak.get(web), burst = Number(cfg.burst_max) || 2;
     if (st && st.username === chosen.n && st.n >= burst && sorted.length > 1) chosen = sorted[1];
@@ -502,7 +552,7 @@ async function reassignHeld(R: Run, s: Sess, web: string, holder: string, reason
   if (!(await lockSession(R, s.session_id))) return { skip: "locked" };
   const p = await pick(ctx, R.cfg, web, [holder]);
   if (!p) {
-    if (reason === "away_new_msg") return { kept: "no_one_available" };   // ลูกค้าพิมพ์ใหม่แต่ไม่มีใครว่าง → อยู่ที่เดิม
+    if (reason.startsWith("away_")) return { kept: "no_one_available" };  // คนถือไปพัก แต่ไม่มีใครว่าง → อยู่ที่เดิม (ลองใหม่รอบหน้า)
     if (ctx.bot && !dry) await assign(R, s, web, ctx.bot, "bot", reason);  // คนเดิมไม่อยู่แล้ว → ไปรอที่บอท
     return { waiting: web };
   }
@@ -588,9 +638,32 @@ async function stepHandover(R: Run, out: any) {
   }
 }
 
-// งาน 3: คนที่ไปพัก (BOTLINK) — ถ้าลูกค้าพิมพ์ใหม่ระหว่างพัก → โยนให้คนอื่นในเว็บเดียวกัน
-//        ดูจาก msg_last_send_time ของรายชื่อผู้ติดต่อ (เวลาที่ลูกค้าส่งข้อความล่าสุด) เทียบกับเวลาเริ่มพัก
-//        ตรวจเฉพาะคนที่กำลังพัก ทุก 1 นาที · ไม่ต้องใช้ webhook ทุกข้อความ (ค่าใช้จ่ายคงที่ ไม่ขึ้นกับจำนวนแชท)
+// ข้อความล่าสุดของแชท (ไม่นับข้อความระบบ) · รายการเรียงใหม่→เก่า · sender_type 1 = ลูกค้า, 2 = พนักงาน
+async function recentMsgs(cfg: Cfg, chatUserId: string) {
+  const d = await ssGet(cfg, "/api/v2/get-message-list", { chat_user_id: chatUserId, page: 1, page_size: 20 });
+  return ((d && d.list) || []).filter((m: any) => Number(m.msg_type) !== 8 && Number(m.is_withdraw || 0) !== 1)
+    .map((m: any) => ({ st: Number(m.sender_type), sender: String(m.sender || ""), t: Number(m.send_time || 0), sid: String(m.chat_session_id || "") }));
+}
+// เวลารอก่อนโยน (นาที) ตามชื่อกิจกรรม — เทียบแบบตัดอีโมจิ/ช่องว่าง
+function breakWaitMin(cfg: Cfg, reason: string) {
+  const core = (t: string) => String(t || "").replace(/[^\p{L}\p{N}\p{M}]+/gu, "").toLowerCase();
+  const map: Record<string, number> = Object.assign({ "ปวดหนัก": 0, "กินข้าว": 0, "ปวดน้อย": 3 }, cfg.break_unanswered || {});
+  const r = core(reason);
+  let best: [string, number] | null = null;
+  for (const [k, v] of Object.entries(map)) { const kc = core(k); if (kc && r.includes(kc) && (!best || kc.length > best[0].length)) best = [kc, Number(v) || 0]; }
+  return best ? best[1] : 0;
+}
+async function countDec(ctx: Ctx, web: string, name: string) {
+  const C = await webCounts(ctx, web);
+  const c = C.get(name);
+  if (c) c.received = Math.max(0, c.received - 1);
+  await db.rpc("ss_count_dec", { p_date: ctx.workDate, p_shift: ctx.shift, p_web: web, p_user: name });
+}
+
+// งาน 3: คนที่ไปพัก (BOTLINK)
+//   3ก ลูกค้าพิมพ์ใหม่หลังเริ่มพัก → โยนให้คนอื่นในเว็บเดียวกัน (ยอดไม่ย้าย)
+//   3ข แชทที่ข้อความล่าสุดเป็นของลูกค้า (ยังไม่ได้ตอบ) → โยนให้คนอื่นหลังรอตามกิจกรรม · ย้ายยอดจากคนพักไปคนรับ
+//      ตรวจแชทละครั้งต่อการพัก 1 ครั้ง (จำไว้ใน ss_break_snap) · โยนแล้วจดใน ss_moved ไว้แจ้ง BOTLINK + ดึงคืนตอนกลับ
 async function stepBreaks(R: Run, out: any) {
   const { cfg, ctx } = R;
   if (cfg.away_poll === false) return;
@@ -598,7 +671,8 @@ async function stepBreaks(R: Run, out: any) {
   const away = [...ctx.onBreak.keys()].map((n) => ctx.members.get(n)).filter((m) => m && depts.includes(ctx.userDept.get(m.username) || "") && isTestUser(cfg, m.username));
   for (const m of away as any[]) {
     if (Date.now() > R.deadline) break;
-    const brStart = Date.parse(String(ctx.onBreak.get(m.username).break_start));
+    const br = ctx.onBreak.get(m.username);
+    const brStart = Date.parse(String(br.break_start));
     if (!brStart) continue;
     let sess: any[] = [], contacts: any[] = [];
     try {
@@ -607,6 +681,8 @@ async function stepBreaks(R: Run, out: any) {
       if (!active.length) continue;                                            // ไม่มีแชทในไลน์ที่บอทดูแล → ไม่ต้องดึงต่อ
       contacts = await ssPaged(cfg, "/api/v2/get-contact-list", { sys_user_id: m.sys_user_id }, 30);
       const bySid = new Map(active.map((s) => [String(s.session_id), s]));
+      const movedNow = new Set<string>();
+      // 3ก
       const hits = contacts.filter((c) => {
         if (!bySid.has(String(c.session_id))) return false;
         let t = Number(c.msg_last_send_time || 0);
@@ -619,8 +695,82 @@ async function stepBreaks(R: Run, out: any) {
         const web = ctx.channels.get(Number(s.channel_id)).web;
         const r: any = await reassignHeld(R, { ...s, sys_user_id: Number(s.sys_user_id) }, web, m.username, "away_new_msg");
         if (!r.skip && !r.kept) out.actions.push({ session: s.session_id, from: m.username, reason: "away_new_msg", ...r });
+        if (r.ok) movedNow.add(String(s.session_id));
+      }
+      // 3ข
+      if (cfg.break_unanswered_on === false) continue;
+      if (Date.now() < brStart + breakWaitMin(cfg, br.break_reason) * 60e3) continue;
+      const brIso = new Date(brStart).toISOString();
+      const { data: done } = await db.from("ss_break_snap").select("session_id").eq("username", m.username).eq("break_start", brIso);
+      const doneSet = new Set((done || []).map((d: any) => String(d.session_id)));
+      const todo = active.filter((s) => !doneSet.has(String(s.session_id)) && !movedNow.has(String(s.session_id)));
+      const checked: string[] = [];
+      let finished = true;
+      await pool(todo, Number(cfg.parallel) || 4, async (s) => {
+        if (Date.now() > R.deadline) { finished = false; return; }
+        let msgs: any[] = [];
+        try { msgs = await recentMsgs(cfg, String(s.chat_user_id)); } catch (e) { finished = false; out.errors.push(String((e as Error).message)); return; }
+        const last = msgs[0];
+        if (!last || last.st !== 1) { checked.push(String(s.session_id)); return; }   // ตอบแล้ว / ยังไม่มีข้อความ → ไม่ยุ่ง
+        const web = ctx.channels.get(Number(s.channel_id)).web;
+        const r: any = await reassignHeld(R, { ...s, sys_user_id: Number(s.sys_user_id) }, web, m.username, "away_unanswered");
+        if (r.skip || r.kept) { finished = false; return; }                     // ล็อกอยู่ / ไม่มีใครว่าง → รอบหน้าลองใหม่
+        checked.push(String(s.session_id));
+        out.actions.push({ session: s.session_id, from: m.username, reason: "away_unanswered", ...r });
+        if (r.ok && !R.dry) {
+          await countDec(ctx, web, m.username);                                 // ย้ายยอด: คนรับได้ +1 ไปแล้วใน assign
+          await db.from("ss_moved").insert({ session_id: s.session_id, chat_user_id: String(s.chat_user_id), channel_id: Number(s.channel_id), web,
+            work_date: ctx.workDate, shift: ctx.shift, from_user: m.username, to_user: r.to, break_start: brIso, reason: "away_unanswered" });
+        }
+      });
+      if (!R.dry && checked.length) await db.from("ss_break_snap").upsert(checked.map((sid) => ({ session_id: sid, username: m.username, break_start: brIso, cmc: 1, at: new Date().toISOString() })));
+      // แจ้ง BOTLINK ครั้งเดียวต่อการพัก (ตรวจครบทุกแชทแล้ว)
+      if (finished && !R.dry && cfg.break_notice_on !== false) {
+        const { data: mv } = await db.from("ss_moved").select("id, to_user").eq("from_user", m.username).eq("break_start", brIso).eq("reason", "away_unanswered").eq("noticed", false);
+        if (mv && mv.length) {
+          const by: Record<string, number> = {};
+          mv.forEach((x: any) => { by[x.to_user] = (by[x.to_user] || 0) + 1; });
+          const list = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([n, c]) => `${n} ${c}`).join(", ");
+          await db.from("ss_break_notice").insert({ staff_name: m.username, break_start: brIso, text: `⚠️ มีลูกค้ารอคำตอบ **${mv.length} แชท** ถูกโยนให้ ${list}` });
+          await db.from("ss_moved").update({ noticed: true }).in("id", mv.map((x: any) => x.id));
+        }
       }
     } catch (e) { out.errors.push(String((e as Error).message)); }
+  }
+}
+
+// งาน 5: กลับจากพัก → ดึงแชทคืน (เฉพาะแชทที่ถูกโยนตอนพัก [3ข] ที่คนรับยังไม่ได้ส่งข้อความเลยตั้งแต่ได้รับ) จนยอดใกล้เท่ากัน
+async function stepPullback(R: Run, out: any) {
+  const { cfg, ctx } = R;
+  if (cfg.pullback_on === false || !ctx.workDate) return;
+  const { data: rows } = await db.from("ss_moved").select("*").eq("work_date", ctx.workDate).eq("shift", ctx.shift)
+    .eq("reason", "away_unanswered").eq("status", "moved").order("at", { ascending: true }).limit(300);
+  if (!rows || !rows.length) return;
+  const heldBy = new Map<string, Set<string>>();                               // ผู้รับ → แชทที่ถืออยู่ตอนนี้
+  const done = async (id: number, status: string) => { if (!R.dry) await db.from("ss_moved").update({ status }).eq("id", id); };
+  for (const row of rows as any[]) {
+    if (Date.now() > R.deadline) break;
+    const X = row.from_user, Y = row.to_user, web = row.web;
+    const mx = ctx.members.get(X), my = ctx.members.get(Y);
+    if (!mx || !my) { await done(row.id, "gone"); continue; }
+    if (!available(ctx, cfg, X).ok || !tiers(ctx, web).t1.concat(tiers(ctx, web).t2, tiers(ctx, web).t3).includes(X)) continue;   // ยังพัก/ไม่อยู่เว็บนี้ → รอ
+    const C = await webCounts(ctx, web);
+    if ((C.get(Y)?.received || 0) - (C.get(X)?.received || 0) < 2) { await done(row.id, "kept"); continue; }   // ยอดใกล้กันแล้ว
+    if (!heldBy.has(Y)) {
+      try { heldBy.set(Y, new Set((await ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sub_status: 0, sys_user_id: my.sys_user_id }, 10)).map((s: any) => String(s.session_id)))); }
+      catch (e) { out.errors.push(String((e as Error).message)); continue; }
+    }
+    if (!heldBy.get(Y)!.has(String(row.session_id))) { await done(row.id, "gone"); continue; }     // ไม่ได้อยู่กับคนรับแล้ว
+    let msgs: any[] = [];
+    try { msgs = await recentMsgs(cfg, String(row.chat_user_id)); } catch (e) { out.errors.push(String((e as Error).message)); continue; }
+    const since = Date.parse(row.at);
+    if (msgs.some((m) => m.st === 2 && m.t > since)) { await done(row.id, "kept"); continue; }    // คนรับตอบไปแล้ว → ไม่ดึง
+    if (!(await lockSession(R, String(row.session_id)))) continue;
+    const s: Sess = { session_id: row.session_id, chat_user_id: row.chat_user_id, channel_id: row.channel_id, sys_user_id: Number(my.sys_user_id) };
+    noteGiven(ctx, web, X, 1);
+    const a = await assign(R, s, web, mx, "staff", "pullback");
+    out.actions.push({ session: row.session_id, from: Y, to: X, reason: "pullback", ok: a.ok, error: a.error });
+    if (a.ok && !R.dry) { await countDec(ctx, web, Y); await done(row.id, "returned"); heldBy.get(Y)!.delete(String(row.session_id)); }
   }
 }
 
@@ -656,6 +806,7 @@ async function tick(cfg: Cfg, dry: boolean, budgetSec?: number) {
       await stepPending(R, out);
       await stepHandover(R, out);
       await stepBreaks(R, out);
+      await stepPullback(R, out);
     }
   } finally {
     // บันทึกประวัติทีเดียว
@@ -790,7 +941,8 @@ async function onAdmin(req: Request, cfg: Cfg) {
   try {
     if (op === "status") return json({ ok: true, ...(await status(cfg)) });
     if (op === "config_set") {
-      const allowed = ["enabled", "mode", "test_users", "burst_max", "handover", "enforce_signature", "max_per_tick", "bot_nickname", "project_id", "leave_codes", "away_poll", "parallel", "budget_sec", "sweep_rr", "debug_inbox"];
+      const allowed = ["enabled", "mode", "test_users", "burst_max", "handover", "enforce_signature", "max_per_tick", "bot_nickname", "project_id", "leave_codes", "away_poll", "parallel", "budget_sec", "sweep_rr", "debug_inbox",
+        "support_ratio", "break_unanswered", "break_unanswered_on", "break_notice_on", "pullback_on"];
       if (!allowed.includes(b.key)) return json({ ok: false, error: "แก้ค่านี้ไม่ได้" }, 400);
       await setCfg(b.key, b.value, me.name);
       // เปลี่ยนโหมด/รายชื่อทดสอบ → ให้ตรวจแชทที่ถืออยู่ใหม่ทุกคน
