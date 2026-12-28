@@ -225,12 +225,16 @@
           ${item(`โทเค็นพนักงาน AI ${use(false)}`, 'ใช้คู่กับพนักงาน AI · สร้างใหม่แล้วตัวเก่าใช้ไม่ได้', S.aiToken ? copy('ssAiTok', S.aiToken) + '<div class="ss-note bad-tx">คัดลอกตอนนี้ — ปิดหน้าแล้วจะไม่แสดงอีก</div>' : `<div class="ss-key">${d.secrets.ss_ai_token ? '<code class="mask"><span class="material-icons">lock</span>ai_••••••••••••••••</code>' : '<code class="none">ยังไม่ได้สร้าง</code>'}<button class="ss-btn sm" onclick="ssGenAi()"><span class="material-icons">vpn_key</span>สร้าง</button></div>`)}
         </div>
       </details>
-      <div class="ss-card">
-        <h3><span class="material-icons">science</span>ทดสอบ</h3>
-        ${row('จำลอง (ไม่โยนจริง)', 'ดูว่าตอนนี้บอทจะโยนแชทไหนให้ใคร', `<button class="ss-btn" onclick="ssRun(true)"><span class="material-icons">visibility</span>จำลอง</button>`)}
-        ${row('สั่งทำงานทันที', 'โยนจริงรอบเดียว (บอทต้องเปิดอยู่)', `<button class="ss-btn gold" onclick="ssRun(false)"><span class="material-icons">play_arrow</span>ทำงานเลย</button>`)}
-        ${row('Webhook ล่าสุด', 'ดูข้อมูลที่ SaleSmartly ส่งมา', `<button class="ss-btn" onclick="ssInbox()"><span class="material-icons">inbox</span>ดู 20 รายการ</button>`)}
-        <div id="ssRunOut"></div>
+      <div class="ss-card ss-set">
+        <div class="ss-grp">
+          <div class="ss-grp-h"><span class="material-icons">build</span>เครื่องมือตรวจบอท</div>
+          ${item(`ลองดูก่อน (ไม่โยนจริง) ${use(true)}`, 'แสดงว่าถ้าบอททำงานตอนนี้ จะโยนแชทไหนให้ใคร · ไม่กระทบใคร', `<button class="ss-btn" onclick="ssRun(true)"><span class="material-icons">visibility</span>ลองดู</button>`)}
+          ${item(`สั่งทำงานทันที ${use(true)}`, 'ไม่ต้องรอรอบ 1 นาที · โยนจริง 1 รอบ (บอทต้องเปิดอยู่)', `<button class="ss-btn gold" onclick="ssRun(false)"><span class="material-icons">play_arrow</span>ทำงานเลย</button>`)}
+        </div>
+        <div class="ss-grp unused">
+          ${item(`Webhook ล่าสุด ${use(false)}`, 'ดูข้อมูลที่ SaleSmartly ส่งมา · ไม่มีข้อมูลใหม่แล้วเพราะปิด Webhook', `<button class="ss-btn" onclick="ssInbox()"><span class="material-icons">inbox</span>ดู 20 รายการ</button>`)}
+        </div>
+        <div id="ssRunOut" class="ss-runout"></div>
       </div>`;
   }
 
