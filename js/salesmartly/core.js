@@ -160,20 +160,37 @@
     const base = FN();
     const row = (lab, sub, val) => `<div class="ss-row"><div class="ss-lab">${lab}${sub ? `<small>${sub}</small>` : ''}</div><div class="ss-val">${val}</div></div>`;
     const sec = k => d.secrets[k] ? '<span class="ss-pill on">ใส่แล้ว</span>' : '<span class="ss-pill off">ยังไม่ใส่</span>';
+    const on = c.enabled === true, brOn = c.break_unanswered_on !== false;
+    const waits = Object.assign({ 'ปวดหนัก': 0, 'กินข้าว': 0, 'ปวดน้อย': 3 }, c.break_unanswered || {});
+    const item = (lab, sub, val) => `<div class="ss-item"><div class="ss-lab">${lab}<small>${sub}</small></div><div class="ss-ctl">${val}</div></div>`;
+    const sw = (k, v) => `<label class="ss-sw" title="${v ? 'เปิดอยู่' : 'ปิดอยู่'}"><input type="checkbox" ${v ? 'checked' : ''} onchange="ssSet('${k}', this.checked)"><i></i><em>${v ? 'เปิด' : 'ปิด'}</em></label>`;
+    const num = (k, v, lo, hi, unit) => `<div class="ss-num"><button type="button" aria-label="ลด" ${+v <= lo ? 'disabled' : ''} onclick="ssStep('${esc(k)}', ${+v - 1}, ${lo}, ${hi})">−</button><b>${esc(v)}</b><button type="button" aria-label="เพิ่ม" ${+v >= hi ? 'disabled' : ''} onclick="ssStep('${esc(k)}', ${+v + 1}, ${lo}, ${hi})">+</button><span>${unit}</span></div>`;
     const copy = (id, v) => `<div class="ss-copy"><input class="ss-in ss-mono" id="${id}" readonly value="${esc(v)}"><button class="ss-btn sm" onclick="ssCopy('${id}')"><span class="material-icons">content_copy</span>คัดลอก</button></div>`;
     return `
-      <div class="ss-card">
-        <h3><span class="material-icons">power_settings_new</span>การทำงานของบอท</h3>
-        ${row('เปิดบอท', 'ปิด = บอทไม่ทำอะไรเลย', `<button class="ss-btn ${c.enabled === true ? 'danger' : 'gold'}" onclick="ssSet('enabled', ${c.enabled === true ? 'false' : 'true'})">${c.enabled === true ? 'ปิดบอท' : 'เปิดบอท'}</button>`)}
-        ${row('โหมด', 'ทดสอบ = โยนแชทให้เฉพาะรายชื่อทดสอบ และไม่ย้ายแชทของคนอื่น', `<select class="ss-in" style="max-width:220px" onchange="ssSet('mode', this.value)"><option value="test" ${c.mode !== 'live' ? 'selected' : ''}>ทดสอบ</option><option value="live" ${c.mode === 'live' ? 'selected' : ''}>ใช้งานจริง</option></select>`)}
-        ${row('รายชื่อทดสอบ', 'ชื่อตาม K36 คั่นด้วยจุลภาค', `<input class="ss-in" id="ssTestUsers" value="${esc((c.test_users || []).join(', '))}"><button class="ss-btn sm" onclick="ssSaveTestUsers()">บันทึก</button>`)}
-        ${row('รับติดกันได้สูงสุด', 'คนที่ตามหลังเพื่อน รับติดกันได้ไม่เกินกี่เคส', `<input class="ss-in" type="number" min="1" max="10" id="ssBurst" style="max-width:100px" value="${esc(c.burst_max || 2)}"><button class="ss-btn sm" onclick="ssSet('burst_max', Math.min(10, Math.max(1, Math.round(+document.getElementById('ssBurst').value) || 2)))">บันทึก</button>`)}
-        ${row('กลับจากไปช่วยเว็บอื่น', 'ยอดนำเพื่อน → ได้ 1 แชท ต่อเพื่อนคนละกี่แชท (จนยอดเท่ากัน)', `<input class="ss-in" type="number" min="1" max="10" id="ssRatio" style="max-width:100px" value="${esc(c.support_ratio || 2)}"><button class="ss-btn sm" onclick="ssSet('support_ratio', Math.min(10, Math.max(1, Math.round(+document.getElementById('ssRatio').value) || 2)))">บันทึก</button>`)}
-        ${row('กดพัก: โยนแชทที่ยังไม่ได้ตอบ', 'แชทที่ข้อความล่าสุดเป็นของลูกค้า → โยนให้คนอื่น · หักยอดคนกดพัก', `<button class="ss-btn" onclick="ssSet('break_unanswered_on', ${c.break_unanswered_on === false ? 'true' : 'false'})">${c.break_unanswered_on === false ? 'ปิดอยู่ — กดเพื่อเปิด' : 'เปิดอยู่ — กดเพื่อปิด'}</button>`)}
-        ${row('รอก่อนโยน (นาที) แยกตามกิจกรรม', '0 = โยนทันทีที่กดพัก · ชื่อกิจกรรมตาม BOTLINK', `<div class="ss-copy">${Object.entries(Object.assign({ 'ปวดหนัก': 0, 'กินข้าว': 0, 'ปวดน้อย': 3 }, c.break_unanswered || {})).map((([k, v]) => `<label class="ss-note" style="display:flex;gap:4px;align-items:center">${esc(k)}<input class="ss-in ss-bw" data-k="${esc(k)}" type="number" min="0" max="120" style="max-width:70px" value="${esc(v)}"></label>`)).join('')}<button class="ss-btn sm" onclick="ssSaveBreakWait()">บันทึก</button></div>`)}
-        ${row('แจ้งใน Discord (ผ่าน BOTLINK)', 'ตอบใต้ข้อความ "ไป..." ของคนที่กดพัก ว่าแชทที่ยังไม่ได้ตอบถูกโยนให้ใคร', `<button class="ss-btn" onclick="ssSet('break_notice_on', ${c.break_notice_on === false ? 'true' : 'false'})">${c.break_notice_on === false ? 'ปิดอยู่ — กดเพื่อเปิด' : 'เปิดอยู่ — กดเพื่อปิด'}</button>`)}
-        ${row('กลับจากพัก: ดึงแชทคืน', 'ดึงคืนแชทที่ถูกโยนตอนพัก ที่คนรับยังไม่ได้ตอบ จนยอดใกล้เท่ากัน', `<button class="ss-btn" onclick="ssSet('pullback_on', ${c.pullback_on === false ? 'true' : 'false'})">${c.pullback_on === false ? 'ปิดอยู่ — กดเพื่อเปิด' : 'เปิดอยู่ — กดเพื่อปิด'}</button>`)}
-        ${row('โยนแชทค้างอัตโนมัติ', 'เลิกกะ / ลา / ถูกเอาออกจากตาราง / ย้ายเว็บ', `<button class="ss-btn" onclick="ssSet('handover', ${c.handover === false ? 'true' : 'false'})">${c.handover === false ? 'ปิดอยู่ — กดเพื่อเปิด' : 'เปิดอยู่ — กดเพื่อปิด'}</button>`)}
+      <div class="ss-card ss-set">
+        <div class="ss-hero ${on ? 'on' : ''}">
+          <span class="material-icons">${on ? 'smart_toy' : 'power_off'}</span>
+          <div><b>${on ? 'บอทกำลังทำงาน' : 'บอทปิดอยู่'}</b><small>${on ? 'แจกแชทและย้ายแชทตามตารางหน้าที่ทุก 1 นาที' : 'บอทไม่แจกและไม่ย้ายแชทใด ๆ'}</small></div>
+          <button class="ss-btn ${on ? 'danger' : 'gold'}" onclick="ssSet('enabled', ${!on})"><span class="material-icons">power_settings_new</span>${on ? 'ปิดบอท' : 'เปิดบอท'}</button>
+        </div>
+        <div class="ss-grp">
+          <div class="ss-grp-h"><span class="material-icons">balance</span>การแจกแชท</div>
+          ${item('รับติดกันได้สูงสุด', 'คนที่ยอดตามหลังเพื่อน ได้แชทติดกันไม่เกินกี่แชท', num('burst_max', c.burst_max || 2, 1, 10, 'แชท'))}
+          ${item('กลับจากไปช่วยเว็บอื่น', 'ถ้ายอดนำเพื่อน จะได้ 1 แชท ต่อเมื่อเพื่อนได้ไปคนละกี่แชท', num('support_ratio', c.support_ratio || 2, 1, 10, 'แชท'))}
+        </div>
+        <div class="ss-grp">
+          <div class="ss-grp-h"><span class="material-icons">free_breakfast</span>เมื่อพนักงานกดพัก</div>
+          ${item('โยนแชทที่ลูกค้ารอคำตอบ', 'แชทที่ข้อความล่าสุดเป็นของลูกค้า โยนให้เพื่อนในเว็บ และย้ายยอดไปด้วย', sw('break_unanswered_on', brOn))}
+          <div class="ss-sub-set ${brOn ? '' : 'dim'}">
+            ${item('รอก่อนโยน', '0 = โยนทันทีที่กดพัก', `<div class="ss-waits">${Object.entries(waits).map((([k, v]) => `<div class="ss-wait"><span>${esc(k)}</span>${num('w:' + k, v, 0, 120, 'นาที')}</div>`)).join('')}</div>`)}
+            ${item('แจ้งในดิสคอร์ด', 'BOTLINK ตอบใต้ข้อความ "ไป..." ว่าแชทถูกโยนให้ใคร', sw('break_notice_on', c.break_notice_on !== false))}
+            ${item('ดึงแชทคืนตอนกลับจากพัก', 'เฉพาะแชทที่คนรับยังไม่ได้ตอบ จนยอดใกล้เท่ากัน', sw('pullback_on', c.pullback_on !== false))}
+          </div>
+        </div>
+        <div class="ss-grp">
+          <div class="ss-grp-h"><span class="material-icons">logout</span>เลิกกะ · ลา · ย้ายเว็บ</div>
+          ${item('ย้ายแชทค้างให้คนที่อยู่เวร', 'เมื่อหมดกะ ลา ถูกเอาออกจากตาราง หรือย้ายไปเว็บอื่น', sw('handover', c.handover !== false))}
+        </div>
       </div>
       <div class="ss-card">
         <h3><span class="material-icons">key</span>การเชื่อมต่อ SaleSmartly</h3>
@@ -293,24 +310,20 @@
   }
   window.ssSet = async function(key, value) {
     if (key === 'enabled' && value === true) {
-      const c = (S.data && S.data.config) || {};
-      const r = await Swal.fire({ icon: 'question', title: 'เปิดบอทกระจายแชท?', html: `โหมด: <b>${c.mode === 'live' ? 'ใช้งานจริง (ทุกคน)' : 'ทดสอบ (' + esc((c.test_users || []).join(', ')) + ')'}</b><br>บอทจะเริ่มโยนแชทในไลน์ที่ "ให้บอทดูแล" ภายใน 1 นาที`, showCancelButton: true, confirmButtonText: 'เปิดบอท', cancelButtonText: 'ยกเลิก' });
+      const r = await Swal.fire({ icon: 'question', title: 'เปิดบอทกระจายแชท?', html: 'บอทจะเริ่มแจกแชทในไลน์ที่ "ให้บอทดูแล" ภายใน 1 นาที', showCancelButton: true, confirmButtonText: 'เปิดบอท', cancelButtonText: 'ยกเลิก' });
       if (!r.isConfirmed) return;
-    }
-    if (key === 'mode' && value === 'live') {
-      const r = await Swal.fire({ icon: 'warning', title: 'เปลี่ยนเป็นใช้งานจริง?', text: 'บอทจะโยนแชทให้พนักงานทุกคนตามตารางหน้าที่ และย้ายแชทค้างของทุกคนตามกติกา', showCancelButton: true, confirmButtonText: 'ใช้งานจริง', cancelButtonText: 'ยกเลิก' });
-      if (!r.isConfirmed) return window.ssReload();
     }
     await act((() => call('config_set', { key: key, value: value })), 'บันทึกแล้ว');
   };
-  window.ssSaveBreakWait = function() {
-    const o = {};
-    document.querySelectorAll('.ss-bw').forEach((el => { o[el.dataset.k] = Math.min(120, Math.max(0, Math.round(+el.value) || 0)); }));
-    return window.ssSet('break_unanswered', o);
-  };
-  window.ssSaveTestUsers = function() {
-    const v = ($('ssTestUsers').value || '').split(/[\s,]+/).map((x => x.trim().toUpperCase())).filter(Boolean);
-    return window.ssSet('test_users', [ ...new Set(v) ]);
+  window.ssStep = function(key, value, lo, hi) {
+    const v = Math.min(hi, Math.max(lo, Math.round(+value) || 0));
+    if (key.startsWith('w:')) {
+      const c = (S.data && S.data.config) || {};
+      const o = Object.assign({ 'ปวดหนัก': 0, 'กินข้าว': 0, 'ปวดน้อย': 3 }, c.break_unanswered || {});
+      o[key.slice(2)] = v;
+      return window.ssSet('break_unanswered', o);
+    }
+    return window.ssSet(key, v);
   };
   window.ssSecret = function(key, inputId) {
     const v = ($(inputId).value || '').trim();

@@ -109,6 +109,44 @@
 #ssPage .ss-legend{display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px;font-weight:700;color:var(--k-mute)}
 #ssPage pre.ss-pre{max-height:360px;overflow:auto;background:var(--k-sunk);border:1px solid var(--k-line);border-radius:10px;padding:10px;font-size:11.5px;white-space:pre-wrap}
 @media (max-width:700px){#ssPage .ss-row .ss-lab{flex-basis:100%}}
+#ssPage .ss-set{padding:0;overflow:hidden}
+#ssPage .ss-hero{display:flex;align-items:center;gap:14px;padding:16px 18px;background:var(--k-sunk);border-bottom:1px solid var(--k-line)}
+#ssPage .ss-hero>.material-icons{font-size:28px;width:46px;height:46px;border-radius:12px;display:grid;place-items:center;background:var(--k-panel);color:var(--k-mute);border:1px solid var(--k-line2)}
+#ssPage .ss-hero.on>.material-icons{color:var(--k-green-tx);border-color:#22c55e66;background:#22c55e14}
+#ssPage .ss-hero b{display:block;font-size:16px;font-weight:900;color:var(--k-tx-strong)}
+#ssPage .ss-hero.on b{color:var(--k-green-tx)}
+#ssPage .ss-hero small{display:block;font-size:12px;font-weight:700;color:var(--k-mute);margin-top:2px}
+#ssPage .ss-hero .ss-btn{margin-left:auto}
+#ssPage .ss-grp{padding:6px 18px 10px;border-bottom:1px solid var(--k-line)}
+#ssPage .ss-grp:last-child{border-bottom:0}
+#ssPage .ss-grp-h{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:900;letter-spacing:.3px;color:var(--k-gold-tx);padding:10px 0 4px}
+#ssPage .ss-grp-h .material-icons{font-size:17px}
+#ssPage .ss-item{display:flex;align-items:center;gap:16px;padding:11px 0;border-bottom:1px dashed var(--k-line)}
+#ssPage .ss-grp .ss-item:last-child,#ssPage .ss-sub-set .ss-item:last-child{border-bottom:0}
+#ssPage .ss-item .ss-lab{flex:1;min-width:0;font-size:13.5px;font-weight:800;color:var(--k-tx-strong)}
+#ssPage .ss-item .ss-lab small{display:block;font-size:12px;font-weight:700;color:var(--k-mute);margin-top:2px;line-height:1.5}
+#ssPage .ss-ctl{flex:none;display:flex;justify-content:flex-end}
+#ssPage .ss-sub-set{margin:0 0 4px 14px;padding-left:14px;border-left:2px solid var(--k-line2);transition:opacity .2s}
+#ssPage .ss-sub-set.dim{opacity:.45}
+#ssPage .ss-sw{display:inline-flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
+#ssPage .ss-sw input{position:absolute;opacity:0;pointer-events:none}
+#ssPage .ss-sw i{width:42px;height:24px;border-radius:99px;background:var(--k-line2);position:relative;transition:background .2s}
+#ssPage .ss-sw i::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px #0005}
+#ssPage .ss-sw input:checked+i{background:#22c55e}
+#ssPage .ss-sw input:checked+i::after{transform:translateX(18px)}
+#ssPage .ss-sw input:focus-visible+i{outline:2px solid var(--k-gold-tx);outline-offset:2px}
+#ssPage .ss-sw em{font-style:normal;font-size:12px;font-weight:800;color:var(--k-mute);min-width:22px}
+#ssPage .ss-sw input:checked~em{color:var(--k-green-tx)}
+#ssPage .ss-num{display:inline-flex;align-items:center;border:1px solid var(--k-line2);border-radius:10px;background:var(--k-sunk);overflow:hidden}
+#ssPage .ss-num button{width:30px;height:30px;border:0;background:transparent;color:var(--k-tx-strong);font-size:17px;font-weight:900;cursor:pointer}
+#ssPage .ss-num button:hover:not(:disabled){background:var(--k-panel)}
+#ssPage .ss-num button:disabled{opacity:.3;cursor:default}
+#ssPage .ss-num b{min-width:28px;text-align:center;font-size:14px;font-weight:900;color:var(--k-tx-strong);font-variant-numeric:tabular-nums}
+#ssPage .ss-num span{font-size:11.5px;font-weight:700;color:var(--k-mute);padding:0 10px 0 2px}
+#ssPage .ss-waits{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+#ssPage .ss-wait{display:flex;flex-direction:column;align-items:center;gap:4px}
+#ssPage .ss-wait>span{font-size:11.5px;font-weight:800;color:var(--k-mute)}
+@media (max-width:700px){#ssPage .ss-item{flex-wrap:wrap}#ssPage .ss-ctl{width:100%;justify-content:flex-start}#ssPage .ss-waits{justify-content:flex-start}#ssPage .ss-hero{flex-wrap:wrap}}
 </style>
 
   <div class="ss-head">
