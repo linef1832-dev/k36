@@ -212,12 +212,19 @@
           ${item(`โทเค็น Webhook ${use(false)}`, 'ปิด Webhook ใน SaleSmartly แล้ว เพราะเปลืองโควต้า', `<div class="ss-key">${d.secrets.ss_webhook_token ? `<code class="mask"><span class="material-icons">lock</span>whk_••••••••••••••••</code>` : '<code class="none">ไม่มี</code>'}</div>`)}
         </div>
       </div>
-      <div class="ss-card">
-        <h3><span class="material-icons">link</span>ลิงก์สำหรับใส่ใน SaleSmartly</h3>
-        ${row('Webhook ของโปรเจกต์', 'ตั้งค่า → นักพัฒนา → Webhook → ที่อยู่สำหรับพุช · เลือก "รับเฉพาะข้อความผู้ติดต่อ" + ติ๊ก LINE', copy('ssUrlHook', base + '?a=hook'))}
-        ${row('พนักงาน AI "บอทกระจายแชท"', 'ทีม → เพิ่มสมาชิก → สมาชิก AI → Webhooks แบบกำหนดเอง → ช่องรับข้อความ', copy('ssUrlAi', base + '?a=ai'))}
-        ${row('โทเค็นพนักงาน AI ' + sec('ss_ai_token'), 'ใส่ในช่อง access token ของพนักงาน AI · สร้างใหม่แล้วตัวเก่าใช้ไม่ได้', S.aiToken ? copy('ssAiTok', S.aiToken) + '<div class="ss-note bad-tx">คัดลอกตอนนี้ — ปิดหน้าแล้วจะไม่แสดงอีก</div>' : `<button class="ss-btn" onclick="ssGenAi()"><span class="material-icons">vpn_key</span>สร้างโทเค็น</button>`)}
-      </div>
+      <details class="ss-card ss-set ss-fold">
+        <summary>
+          <span class="material-icons ss-fold-ic">inventory_2</span>
+          <div><b>ลิงก์สำหรับใส่ใน SaleSmartly</b><small>ไม่ได้ใช้แล้ว · เก็บไว้เผื่อกลับมาใช้ Webhook หรือพนักงาน AI</small></div>
+          <span class="ss-use off">ไม่ได้ใช้ 3 รายการ</span>
+          <span class="material-icons ss-chev">expand_more</span>
+        </summary>
+        <div class="ss-grp unused">
+          ${item(`Webhook ของโปรเจกต์ ${use(false)}`, 'แจ้งบอททุกข้อความลูกค้า · เลิกใช้เพราะเปลืองโควต้า · ที่อยู่: ตั้งค่า → นักพัฒนา → Webhook', copy('ssUrlHook', base + '?a=hook'))}
+          ${item(`พนักงาน AI "บอทกระจายแชท" ${use(false)}`, 'ให้พนักงาน AI ส่งแชทใหม่มาให้บอท · ตกลงกันว่าไม่ใช้ · ที่อยู่: ทีม → สมาชิก AI → Webhooks แบบกำหนดเอง', copy('ssUrlAi', base + '?a=ai'))}
+          ${item(`โทเค็นพนักงาน AI ${use(false)}`, 'ใช้คู่กับพนักงาน AI · สร้างใหม่แล้วตัวเก่าใช้ไม่ได้', S.aiToken ? copy('ssAiTok', S.aiToken) + '<div class="ss-note bad-tx">คัดลอกตอนนี้ — ปิดหน้าแล้วจะไม่แสดงอีก</div>' : `<div class="ss-key">${d.secrets.ss_ai_token ? '<code class="mask"><span class="material-icons">lock</span>ai_••••••••••••••••</code>' : '<code class="none">ยังไม่ได้สร้าง</code>'}<button class="ss-btn sm" onclick="ssGenAi()"><span class="material-icons">vpn_key</span>สร้าง</button></div>`)}
+        </div>
+      </details>
       <div class="ss-card">
         <h3><span class="material-icons">science</span>ทดสอบ</h3>
         ${row('จำลอง (ไม่โยนจริง)', 'ดูว่าตอนนี้บอทจะโยนแชทไหนให้ใคร', `<button class="ss-btn" onclick="ssRun(true)"><span class="material-icons">visibility</span>จำลอง</button>`)}
