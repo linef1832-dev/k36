@@ -165,6 +165,10 @@
     const item = (lab, sub, val) => `<div class="ss-item"><div class="ss-lab">${lab}<small>${sub}</small></div><div class="ss-ctl">${val}</div></div>`;
     const sw = (k, v) => `<label class="ss-sw" title="${v ? 'เปิดอยู่' : 'ปิดอยู่'}"><input type="checkbox" ${v ? 'checked' : ''} onchange="ssSet('${k}', this.checked)"><i></i><em>${v ? 'เปิด' : 'ปิด'}</em></label>`;
     const num = (k, v, lo, hi, unit) => `<div class="ss-num"><button type="button" aria-label="ลด" ${+v <= lo ? 'disabled' : ''} onclick="ssStep('${esc(k)}', ${+v - 1}, ${lo}, ${hi})">−</button><b>${esc(v)}</b><button type="button" aria-label="เพิ่ม" ${+v >= hi ? 'disabled' : ''} onclick="ssStep('${esc(k)}', ${+v + 1}, ${lo}, ${hi})">+</button><span>${unit}</span></div>`;
+    const H = c.health || {}, lastAt = H.last_tick ? Date.parse(H.last_tick) : 0;
+    const apiErr = (H.errors || [])[0] || '', apiOk = !!d.secrets.ss_api_token && lastAt && Date.now() - lastAt < 10 * 60e3 && !apiErr;
+    const lastT = lastAt ? new Date(lastAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.' : '';
+    const use = v => v ? '<span class="ss-use on">ใช้งานอยู่</span>' : '<span class="ss-use off">ไม่ได้ใช้</span>';
     const copy = (id, v) => `<div class="ss-copy"><input class="ss-in ss-mono" id="${id}" readonly value="${esc(v)}"><button class="ss-btn sm" onclick="ssCopy('${id}')"><span class="material-icons">content_copy</span>คัดลอก</button></div>`;
     return `
       <div class="ss-card ss-set">
@@ -192,12 +196,21 @@
           ${item('ย้ายแชทค้างให้คนที่อยู่เวร', 'เมื่อหมดกะ ลา ถูกเอาออกจากตาราง หรือย้ายไปเว็บอื่น', sw('handover', c.handover !== false))}
         </div>
       </div>
-      <div class="ss-card">
-        <h3><span class="material-icons">key</span>การเชื่อมต่อ SaleSmartly</h3>
-        ${row('Project ID', 'รหัส Workspace', `<input class="ss-in" id="ssProject" style="max-width:200px" value="${esc(c.project_id || '')}"><button class="ss-btn sm" onclick="ssSet('project_id', document.getElementById('ssProject').value.trim())">บันทึก</button>`)}
-        ${row('API Token ' + sec('ss_api_token'), 'ตั้งค่า → นักพัฒนา → OpenAPI · ค่าไม่แสดงกลับมาหลังบันทึก', `<input class="ss-in ss-mono" type="password" id="ssApiToken" placeholder="วาง API Token" autocomplete="off"><button class="ss-btn sm gold" onclick="ssSecret('ss_api_token','ssApiToken')">บันทึก</button>`)}
-        ${row('โทเค็น Webhook ' + sec('ss_webhook_token'), 'ตั้งค่า → นักพัฒนา → Webhook → โทเค็น Webhook', `<input class="ss-in ss-mono" type="password" id="ssHookToken" placeholder="วางโทเค็น Webhook" autocomplete="off"><button class="ss-btn sm gold" onclick="ssSecret('ss_webhook_token','ssHookToken')">บันทึก</button>`)}
-        ${row('ดึงรายชื่อจาก SaleSmartly', 'สมาชิก + ไลน์ (บอทดึงสมาชิกเองทุกนาทีตอนเปิดอยู่)', `<button class="ss-btn" onclick="ssSync()"><span class="material-icons">sync</span>ดึงตอนนี้</button>`)}
+      <div class="ss-card ss-set">
+        <div class="ss-hero ${apiOk ? 'on' : ''}">
+          <span class="material-icons">${apiOk ? 'link' : 'link_off'}</span>
+          <div><b>${apiOk ? 'เชื่อมต่อ SaleSmartly อยู่' : d.secrets.ss_api_token ? 'เชื่อมต่อมีปัญหา' : 'ยังไม่ได้เชื่อมต่อ'}</b><small>${apiOk ? 'บอทคุยกับ SaleSmartly ล่าสุด ' + esc(lastT) : apiErr ? esc(apiErr) : 'ใส่ Project ID และ API Token ด้านล่าง'}</small></div>
+        </div>
+        <div class="ss-grp">
+          <div class="ss-grp-h"><span class="material-icons">key</span>กุญแจเชื่อมต่อ</div>
+          ${item(`Project ID ${use(true)}`, 'รหัส Workspace ของ SaleSmartly', S.editProj ? `<div class="ss-edit"><input class="ss-in ss-mono" id="ssProject" value="${esc(c.project_id || '')}"><button class="ss-btn sm gold" onclick="ssSet('project_id', document.getElementById('ssProject').value.trim())">บันทึก</button><button class="ss-btn sm" onclick="ssEdit('editProj', false)">ยกเลิก</button></div>` : `<div class="ss-key"><code>${esc(c.project_id || '—')}</code><button class="ss-btn sm" onclick="ssEdit('editProj', true)"><span class="material-icons">edit</span>แก้</button></div>`)}
+          ${item(`API Token ${use(true)}`, 'สิทธิ์ให้บอทอ่านและโยนแชท · ห้ามลบ ไม่งั้นบอทหยุดทำงาน', S.editApi ? `<div class="ss-edit"><input class="ss-in ss-mono" type="password" id="ssApiToken" placeholder="วาง API Token ใหม่" autocomplete="off"><button class="ss-btn sm gold" onclick="ssSecret('ss_api_token','ssApiToken')">บันทึก</button><button class="ss-btn sm" onclick="ssEdit('editApi', false)">ยกเลิก</button></div>` : `<div class="ss-key">${d.secrets.ss_api_token ? `<code class="mask"><span class="material-icons">lock</span>sk_live_••••••••••••••••••••</code>` : '<code class="none">ยังไม่ใส่</code>'}<button class="ss-btn sm" onclick="ssEdit('editApi', true)"><span class="material-icons">${d.secrets.ss_api_token ? 'autorenew' : 'add'}</span>${d.secrets.ss_api_token ? 'เปลี่ยน' : 'ใส่'}</button></div>`)}
+          ${item('ดึงรายชื่อจาก SaleSmartly ' + use(true), 'บอทดึงพนักงานเองทุกนาที · กดเมื่อเพิ่มไลน์ร้านใหม่แล้วอยากให้ขึ้นทันที', `<button class="ss-btn" onclick="ssSync()"><span class="material-icons">sync</span>ดึงตอนนี้</button>`)}
+        </div>
+        <div class="ss-grp unused">
+          <div class="ss-grp-h"><span class="material-icons">block</span>ไม่ได้ใช้แล้ว</div>
+          ${item(`โทเค็น Webhook ${use(false)}`, 'ปิด Webhook ใน SaleSmartly แล้ว เพราะเปลืองโควต้า', `<div class="ss-key">${d.secrets.ss_webhook_token ? `<code class="mask"><span class="material-icons">lock</span>whk_••••••••••••••••</code>` : '<code class="none">ไม่มี</code>'}</div>`)}
+        </div>
       </div>
       <div class="ss-card">
         <h3><span class="material-icons">link</span>ลิงก์สำหรับใส่ใน SaleSmartly</h3>
@@ -309,11 +322,17 @@
     try { await fn(); if (okMsg) toast('success', okMsg); await window.ssReload(); } catch (e) { Swal.fire('ไม่สำเร็จ', esc(e.message), 'error'); } finally { S.busy = false; }
   }
   window.ssSet = async function(key, value) {
+    if (key === 'project_id') S.editProj = false;
     if (key === 'enabled' && value === true) {
       const r = await Swal.fire({ icon: 'question', title: 'เปิดบอทกระจายแชท?', html: 'บอทจะเริ่มแจกแชทในไลน์ที่ "ให้บอทดูแล" ภายใน 1 นาที', showCancelButton: true, confirmButtonText: 'เปิดบอท', cancelButtonText: 'ยกเลิก' });
       if (!r.isConfirmed) return;
     }
     await act((() => call('config_set', { key: key, value: value })), 'บันทึกแล้ว');
+  };
+  window.ssEdit = function(k, v) {
+    S[k] = v;
+    if (S.data) window.ssTab(S.tab);
+    setTimeout((() => { const el = $(k === 'editApi' ? 'ssApiToken' : 'ssProject'); if (el) el.focus(); }), 50);
   };
   window.ssStep = function(key, value, lo, hi) {
     const v = Math.min(hi, Math.max(lo, Math.round(+value) || 0));
@@ -328,6 +347,7 @@
   window.ssSecret = function(key, inputId) {
     const v = ($(inputId).value || '').trim();
     if (!v) return toast('warning', 'ยังไม่ได้วางค่า');
+    S.editApi = false;
     return act((() => call('secret_set', { key: key, value: v })), 'บันทึกแล้ว');
   };
   window.ssGenAi = async function() {
