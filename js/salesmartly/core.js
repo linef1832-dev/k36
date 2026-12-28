@@ -14,7 +14,8 @@
   const TIER = { staff: 'พนักงาน', mentor: 'พี่เลี้ยง', mentor_group: 'พี่เลี้ยงกลุ่ม', bot: 'บอท' };
   const REASON = {
     new: 'แชทใหม่', unassigned: 'รอมอบหมาย', retry_from_bot: 'ดึงจากบอท', shift_end: 'เลิกกะ / ไม่อยู่ในตาราง',
-    leave: 'ลา', moved_web: 'ย้ายเว็บ', away_new_msg: 'ลูกค้าพิมพ์ระหว่างพัก', no_one_available: 'ไม่มีคนรับ'
+    leave: 'ลา', moved_web: 'ย้ายเว็บ', away_new_msg: 'ลูกค้าพิมพ์ระหว่างพัก', no_one_available: 'ไม่มีคนรับ',
+    away_unanswered: 'ยังไม่ได้ตอบตอนกดพัก', pullback: 'ดึงคืนหลังกลับจากพัก'
   };
   const ONLINE = { 0: 'ออฟไลน์', 1: 'ออนไลน์', 2: 'ยุ่ง' };
   const toast = (icon, title) => Swal.fire({ toast: true, position: 'top-end', icon: icon, title: esc(title), showConfirmButton: false, timer: 2600 });
@@ -167,6 +168,11 @@
         ${row('โหมด', 'ทดสอบ = โยนแชทให้เฉพาะรายชื่อทดสอบ และไม่ย้ายแชทของคนอื่น', `<select class="ss-in" style="max-width:220px" onchange="ssSet('mode', this.value)"><option value="test" ${c.mode !== 'live' ? 'selected' : ''}>ทดสอบ</option><option value="live" ${c.mode === 'live' ? 'selected' : ''}>ใช้งานจริง</option></select>`)}
         ${row('รายชื่อทดสอบ', 'ชื่อตาม K36 คั่นด้วยจุลภาค', `<input class="ss-in" id="ssTestUsers" value="${esc((c.test_users || []).join(', '))}"><button class="ss-btn sm" onclick="ssSaveTestUsers()">บันทึก</button>`)}
         ${row('รับติดกันได้สูงสุด', 'คนที่ตามหลังเพื่อน รับติดกันได้ไม่เกินกี่เคส', `<input class="ss-in" type="number" min="1" max="10" id="ssBurst" style="max-width:100px" value="${esc(c.burst_max || 2)}"><button class="ss-btn sm" onclick="ssSet('burst_max', Math.min(10, Math.max(1, Math.round(+document.getElementById('ssBurst').value) || 2)))">บันทึก</button>`)}
+        ${row('กลับจากไปช่วยเว็บอื่น', 'ยอดนำเพื่อน → ได้ 1 แชท ต่อเพื่อนคนละกี่แชท (จนยอดเท่ากัน)', `<input class="ss-in" type="number" min="1" max="10" id="ssRatio" style="max-width:100px" value="${esc(c.support_ratio || 2)}"><button class="ss-btn sm" onclick="ssSet('support_ratio', Math.min(10, Math.max(1, Math.round(+document.getElementById('ssRatio').value) || 2)))">บันทึก</button>`)}
+        ${row('กดพัก: โยนแชทที่ยังไม่ได้ตอบ', 'แชทที่ข้อความล่าสุดเป็นของลูกค้า → โยนให้คนอื่น · หักยอดคนกดพัก', `<button class="ss-btn" onclick="ssSet('break_unanswered_on', ${c.break_unanswered_on === false ? 'true' : 'false'})">${c.break_unanswered_on === false ? 'ปิดอยู่ — กดเพื่อเปิด' : 'เปิดอยู่ — กดเพื่อปิด'}</button>`)}
+        ${row('รอก่อนโยน (นาที) แยกตามกิจกรรม', '0 = โยนทันทีที่กดพัก · ชื่อกิจกรรมตาม BOTLINK', `<div class="ss-copy">${Object.entries(Object.assign({ 'ปวดหนัก': 0, 'กินข้าว': 0, 'ปวดน้อย': 3 }, c.break_unanswered || {})).map((([k, v]) => `<label class="ss-note" style="display:flex;gap:4px;align-items:center">${esc(k)}<input class="ss-in ss-bw" data-k="${esc(k)}" type="number" min="0" max="120" style="max-width:70px" value="${esc(v)}"></label>`)).join('')}<button class="ss-btn sm" onclick="ssSaveBreakWait()">บันทึก</button></div>`)}
+        ${row('แจ้งใน Discord (ผ่าน BOTLINK)', 'ตอบใต้ข้อความ "ไป..." ของคนที่กดพัก ว่าแชทที่ยังไม่ได้ตอบถูกโยนให้ใคร', `<button class="ss-btn" onclick="ssSet('break_notice_on', ${c.break_notice_on === false ? 'true' : 'false'})">${c.break_notice_on === false ? 'ปิดอยู่ — กดเพื่อเปิด' : 'เปิดอยู่ — กดเพื่อปิด'}</button>`)}
+        ${row('กลับจากพัก: ดึงแชทคืน', 'ดึงคืนแชทที่ถูกโยนตอนพัก ที่คนรับยังไม่ได้ตอบ จนยอดใกล้เท่ากัน', `<button class="ss-btn" onclick="ssSet('pullback_on', ${c.pullback_on === false ? 'true' : 'false'})">${c.pullback_on === false ? 'ปิดอยู่ — กดเพื่อเปิด' : 'เปิดอยู่ — กดเพื่อปิด'}</button>`)}
         ${row('โยนแชทค้างอัตโนมัติ', 'เลิกกะ / ลา / ถูกเอาออกจากตาราง / ย้ายเว็บ', `<button class="ss-btn" onclick="ssSet('handover', ${c.handover === false ? 'true' : 'false'})">${c.handover === false ? 'ปิดอยู่ — กดเพื่อเปิด' : 'เปิดอยู่ — กดเพื่อปิด'}</button>`)}
       </div>
       <div class="ss-card">
@@ -296,6 +302,11 @@
       if (!r.isConfirmed) return window.ssReload();
     }
     await act((() => call('config_set', { key: key, value: value })), 'บันทึกแล้ว');
+  };
+  window.ssSaveBreakWait = function() {
+    const o = {};
+    document.querySelectorAll('.ss-bw').forEach((el => { o[el.dataset.k] = Math.min(120, Math.max(0, Math.round(+el.value) || 0)); }));
+    return window.ssSet('break_unanswered', o);
   };
   window.ssSaveTestUsers = function() {
     const v = ($('ssTestUsers').value || '').split(/[\s,]+/).map((x => x.trim().toUpperCase())).filter(Boolean);
