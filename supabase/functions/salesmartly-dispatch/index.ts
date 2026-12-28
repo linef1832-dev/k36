@@ -500,7 +500,7 @@ async function syncEvents(kind: string, want: Map<string, { username: string | n
 }
 
 // ---------------------------------------------------------------- โยนแชท
-type Sess = { session_id: string; chat_user_id: string; channel_id: number; sys_user_id: number };
+type Sess = { session_id: string; chat_user_id: string; channel_id: number; sys_user_id: number; title?: string };
 type Run = { cfg: Cfg; ctx: Ctx; dry: boolean; logs: any[]; deadline: number };
 // เรียก SaleSmartly โยนแชท · กันซ้ำด้วยล็อกต่อแชท · ไม่สำเร็จ = คืนยอดที่จองไว้
 async function assign(R: Run, s: Sess, web: string, to: any, tier: string, reason: string) {
@@ -509,7 +509,7 @@ async function assign(R: Run, s: Sess, web: string, to: any, tier: string, reaso
   const row: any = {
     session_id: s.session_id, chat_user_id: s.chat_user_id, channel_id: s.channel_id, web,
     work_date: ctx.workDate, shift: ctx.shift, from_sys: s.sys_user_id || 0, from_name: from ? from.nickname : "รอมอบหมาย",
-    to_sys: to.sys_user_id, to_name: to.nickname, tier, reason, dry_run: dry, ok: true,
+    to_sys: to.sys_user_id, to_name: to.nickname, tier, reason, dry_run: dry, ok: true, cust_name: s.title ? String(s.title).slice(0, 120) : null,
   };
   if (!dry) {
     try {
@@ -720,7 +720,7 @@ async function stepBreaks(R: Run, out: any) {
         if (r.ok && !R.dry) {
           await countDec(ctx, web, m.username);                                 // ย้ายยอด: คนรับได้ +1 ไปแล้วใน assign
           await db.from("ss_moved").insert({ session_id: s.session_id, chat_user_id: String(s.chat_user_id), channel_id: Number(s.channel_id), web,
-            work_date: ctx.workDate, shift: ctx.shift, from_user: m.username, to_user: r.to, break_start: brIso, reason: "away_unanswered" });
+            work_date: ctx.workDate, shift: ctx.shift, from_user: m.username, to_user: r.to, break_start: brIso, reason: "away_unanswered", cust_name: s.title ? String(s.title).slice(0, 120) : null });
         }
       });
       if (!R.dry && checked.length) await db.from("ss_break_snap").upsert(checked.map((sid) => ({ session_id: sid, username: m.username, break_start: brIso, cmc: 1, at: new Date().toISOString() })));
@@ -766,7 +766,7 @@ async function stepPullback(R: Run, out: any) {
     const since = Date.parse(row.at);
     if (msgs.some((m) => m.st === 2 && m.t > since)) { await done(row.id, "kept"); continue; }    // คนรับตอบไปแล้ว → ไม่ดึง
     if (!(await lockSession(R, String(row.session_id)))) continue;
-    const s: Sess = { session_id: row.session_id, chat_user_id: row.chat_user_id, channel_id: row.channel_id, sys_user_id: Number(my.sys_user_id) };
+    const s: Sess = { session_id: row.session_id, chat_user_id: row.chat_user_id, channel_id: row.channel_id, sys_user_id: Number(my.sys_user_id), title: row.cust_name || undefined };
     noteGiven(ctx, web, X, 1);
     const a = await assign(R, s, web, mx, "staff", "pullback");
     out.actions.push({ session: row.session_id, from: Y, to: X, reason: "pullback", ok: a.ok, error: a.error });
@@ -837,16 +837,16 @@ async function onAiHook(req: Request, cfg: Cfg) {
   const cur = Number(body.current_assign_sys_user_id || 0);
   if (bot && cur && cur !== Number(bot.sys_user_id)) return json({ ok: true, ignored: "not_on_bot" });
   if (cfg.debug_inbox === true) await db.from("ss_inbox").insert({ src: "ai", body });
-  let chId = Number(body.channel_id || 0), chatUser = String(body.chat_user_id || "");
+  let chId = Number(body.channel_id || 0), chatUser = String(body.chat_user_id || ""), title = String(body.title || body.nickname || "");
   if (!chId || !chatUser) {
     const d = await ssGet(cfg, "/api/v2/get-session-list", { page: 1, page_size: 10, session_id: body.session_id });
     const s = ((d && d.list) || [])[0];
     if (!s) return json({ ok: true, ignored: "session_not_found" });
-    chId = Number(s.channel_id); chatUser = String(s.chat_user_id);
+    chId = Number(s.channel_id); chatUser = String(s.chat_user_id); title = String(s.title || "");
   }
   const ctx = await loadCtx(cfg);
   const R: Run = { cfg, ctx, dry: false, logs: [], deadline: Date.now() + 20e3 };
-  const r = await dispatchNew(R, { session_id: body.session_id, chat_user_id: chatUser, channel_id: chId, sys_user_id: cur || (bot ? Number(bot.sys_user_id) : 0) }, "new");
+  const r = await dispatchNew(R, { session_id: body.session_id, chat_user_id: chatUser, channel_id: chId, sys_user_id: cur || (bot ? Number(bot.sys_user_id) : 0), title }, "new");
   if (R.logs.length) await db.from("ss_log").insert(R.logs);
   return json({ ok: true, r });
 }
