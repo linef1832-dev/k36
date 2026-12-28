@@ -241,15 +241,25 @@
   // ---------------------------------------------------------------- ไลน์ ↔ เว็บ
   function channels(d) {
     const webs = (d.webs || []).map((w => w.web));
-    const rows = (d.channels || []).map((c => `<tr>
-      <td><b>${esc(c.name)}</b><div class="ss-note ss-mono">${esc(c.channel_id)}</div></td>
-      <td><select class="ss-in" style="max-width:160px" onchange="ssChan(${Number(c.channel_id)}, this.value, ${c.enabled ? 'true' : 'false'})"><option value="">— ไม่ผูก —</option>${webs.map((w => `<option ${c.web === w ? 'selected' : ''}>${esc(w)}</option>`)).join('')}</select></td>
-      <td><button class="ss-btn sm ${c.enabled ? 'danger' : 'gold'}" ${c.web ? '' : 'disabled'} onclick="ssChan(${Number(c.channel_id)}, ${JSON.stringify(c.web || '').replace(/"/g, '&quot;')}, ${c.enabled ? 'false' : 'true'})">${c.enabled ? 'ปิดบอทไลน์นี้' : 'ให้บอทดูแล'}</button></td>
-    </tr>`)).join('');
-    return `<div class="ss-card">
-      <h3><span class="material-icons">forum</span>ไลน์ใน SaleSmartly ↔ เว็บใน K36</h3>
-      <div class="ss-note">บอทจะยุ่งเฉพาะไลน์ที่ "ให้บอทดูแล" · ไลน์ใหม่กด "ดึงตอนนี้" ในแท็บตั้งค่าก่อน · ระบบเดาเว็บจากชื่อไลน์ให้ ตรวจอีกครั้ง</div>
-      <table class="ss-tbl"><thead><tr><th>ไลน์</th><th>เว็บ</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="ss-note">ยังไม่มี — ใส่ API Token แล้วกด "ดึงตอนนี้"</td></tr>'}</tbody></table>
+    const list = (d.channels || []).slice().sort(((a, b) => (b.enabled ? 1 : 0) - (a.enabled ? 1 : 0) || String(a.name).localeCompare(String(b.name))));
+    const onN = list.filter((c => c.enabled && c.web)).length;
+    const nm = c => String(c.name || '').replace(/^\?+|\?+$/g, '').trim() || String(c.channel_id);
+    const row = c => {
+      const id = Number(c.channel_id), w = JSON.stringify(c.web || '').replace(/"/g, '&quot;'), on = !!(c.enabled && c.web);
+      return `<div class="ss-line ${on ? 'on' : ''}">
+        <div class="ss-line-av">${esc(nm(c).replace(/[^A-Za-z0-9ก-๙]/g, '').slice(0, 2).toUpperCase() || 'L')}</div>
+        <div class="ss-line-nm"><b>${esc(nm(c))}</b><small>LINE · ${esc(c.channel_id)}</small></div>
+        <div class="ss-line-web"><span class="material-icons">east</span><select class="ss-in" onchange="ssChan(${id}, this.value, ${c.enabled ? 'true' : 'false'})"><option value="">— เลือกเว็บ —</option>${webs.map((x => `<option ${c.web === x ? 'selected' : ''}>${esc(x)}</option>`)).join('')}</select></div>
+        <div class="ss-line-sw">${c.web ? `<label class="ss-sw"><input type="checkbox" ${on ? 'checked' : ''} onchange="ssChan(${id}, ${w}, this.checked)"><i></i><em>${on ? 'บอทดูแล' : 'ไม่ดูแล'}</em></label>` : '<span class="ss-note">เลือกเว็บก่อน</span>'}</div>
+      </div>`;
+    };
+    return `<div class="ss-card ss-set">
+      <div class="ss-hero ${onN ? 'on' : ''}">
+        <span class="material-icons">forum</span>
+        <div><b>บอทดูแล ${onN} จาก ${list.length} ไลน์</b><small>บอทแจกแชทเฉพาะไลน์ที่เปิด "บอทดูแล" · ระบบเดาเว็บจากชื่อไลน์ให้ ตรวจอีกครั้ง</small></div>
+        <button class="ss-btn" onclick="ssSync()"><span class="material-icons">sync</span>ดึงไลน์ใหม่</button>
+      </div>
+      <div class="ss-lines">${list.map(row).join('') || '<div class="ss-note" style="padding:16px 18px">ยังไม่มีไลน์ — ใส่ API Token แล้วกด "ดึงไลน์ใหม่"</div>'}</div>
     </div>`;
   }
 

@@ -110,6 +110,21 @@
 #ssPage pre.ss-pre{max-height:360px;overflow:auto;background:var(--k-sunk);border:1px solid var(--k-line);border-radius:10px;padding:10px;font-size:11.5px;white-space:pre-wrap}
 @media (max-width:700px){#ssPage .ss-row .ss-lab{flex-basis:100%}}
 #ssPage .ss-set{padding:0;overflow:hidden}
+#ssPage .ss-lines{display:flex;flex-direction:column}
+#ssPage .ss-line{display:grid;grid-template-columns:44px minmax(140px,1fr) minmax(180px,240px) 130px;gap:14px;align-items:center;padding:13px 18px;border-bottom:1px solid var(--k-line)}
+#ssPage .ss-line:last-child{border-bottom:0}
+#ssPage .ss-line-av{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:13px;font-weight:900;color:var(--k-mute);background:var(--k-panel);border:1px solid var(--k-line2)}
+#ssPage .ss-line.on .ss-line-av{color:#06c755;border-color:#06c75566;background:#06c75514}
+#ssPage .ss-line-nm{min-width:0}
+#ssPage .ss-line-nm b{display:block;font-size:14px;font-weight:900;color:var(--k-tx-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ssPage .ss-line-nm small{display:block;font-size:11.5px;font-weight:700;color:var(--k-mute);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin-top:2px}
+#ssPage .ss-line-web{display:flex;align-items:center;gap:8px}
+#ssPage .ss-line-web .material-icons{color:var(--k-mute);font-size:18px}
+#ssPage .ss-line.on .ss-line-web .material-icons{color:var(--k-gold-tx)}
+#ssPage .ss-line-web .ss-in{flex:1;font-weight:800}
+#ssPage .ss-line-sw{display:flex;justify-content:flex-end}
+#ssPage .ss-line:not(.on) .ss-line-nm b{color:var(--k-mute)}
+@media (max-width:700px){#ssPage .ss-line{grid-template-columns:44px 1fr;row-gap:10px}#ssPage .ss-line-web,#ssPage .ss-line-sw{grid-column:2}#ssPage .ss-line-sw{justify-content:flex-start}}
 #ssPage .ss-runout:not(:empty){padding:12px 18px 16px;border-top:1px solid var(--k-line)}
 #ssPage .ss-fold>summary{list-style:none;display:flex;align-items:center;gap:14px;padding:14px 18px;cursor:pointer;user-select:none}
 #ssPage .ss-fold>summary::-webkit-details-marker{display:none}
