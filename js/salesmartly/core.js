@@ -268,20 +268,43 @@
     const ss = d.members || [];
     const byU = new Map(ss.filter((m => !m.is_bot)).map((m => [ m.username, m ])));
     const k36 = (d.k36Users || []).slice().sort(((a, b) => (a.department || '').localeCompare(b.department || '') || a.username.localeCompare(b.username)));
-    const matched = k36.filter((u => byU.has(String(u.username).toUpperCase())));
+    const roleOf = dep => ({ AM: 'พนักงาน', AMQL: 'พี่เลี้ยง', AMTT: 'หัวหน้า' })[dep] || dep;
+    const matched = k36.filter((u => byU.has(String(u.username).toUpperCase())))
+      .map((u => ({ u: u, m: byU.get(String(u.username).toUpperCase()) })))
+      .sort(((a, b) => (b.m.online_status === 1 ? 1 : 0) - (a.m.online_status === 1 ? 1 : 0) || a.u.username.localeCompare(b.u.username)));
+    const onN = matched.filter((x => x.m.online_status === 1)).length;
     const missing = k36.filter((u => !byU.has(String(u.username).toUpperCase())));
     const k36Set = new Set(k36.map((u => String(u.username).toUpperCase())));
     const stray = ss.filter((m => !m.is_bot && !k36Set.has(m.username)));
-    const roleOf = dep => ({ AM: 'พนักงาน', AMQL: 'พี่เลี้ยง', AMTT: 'หัวหน้า' })[dep] || dep;
-    return `<div class="ss-card">
-      <h3><span class="material-icons">link</span>จับคู่แล้ว ${matched.length} คน</h3>
-      <div class="ss-note">จับคู่จาก "ชื่อเล่น" ใน SaleSmartly = username ใน K36 (ไม่สนตัวพิมพ์เล็ก/ใหญ่)</div>
-      <table class="ss-tbl"><thead><tr><th>K36</th><th>ตำแหน่ง</th><th>สถานะ SaleSmartly</th></tr></thead><tbody>
-        ${matched.map((u => { const m = byU.get(String(u.username).toUpperCase()); return `<tr><td><b>${esc(u.username)}</b></td><td>${esc(roleOf(u.department))}</td><td class="${m.online_status === 1 ? 'ok-tx' : ''}">${esc(ONLINE[m.online_status] || '-')}</td></tr>`; })).join('') || '<tr><td colspan="3" class="ss-note">ยังไม่มี</td></tr>'}
-      </tbody></table>
+    const person = x => {
+      const st = Number(x.m.online_status), cls = st === 1 ? 'on' : st === 2 ? 'busy' : 'off';
+      return `<div class="ss-pc ${cls}"><div class="ss-pc-av">${esc(String(x.u.username).slice(0, 2).toUpperCase())}<i></i></div><div class="ss-pc-nm"><b>${esc(x.u.username)}</b><small>${esc(roleOf(x.u.department))}</small></div><span class="ss-pc-st">${esc(ONLINE[st] || '-')}</span></div>`;
+    };
+    const groups = {};
+    missing.forEach((u => { (groups[roleOf(u.department)] = groups[roleOf(u.department)] || []).push(u); }));
+    return `<div class="ss-card ss-set">
+      <div class="ss-hero ${matched.length ? 'on' : ''}">
+        <span class="material-icons">badge</span>
+        <div><b>จับคู่แล้ว ${matched.length} คน · ออนไลน์ ${onN} คน</b><small>จับคู่จาก "ชื่อเล่น" ใน SaleSmartly ให้ตรงกับ username ใน K36 (ตัวพิมพ์เล็ก/ใหญ่ไม่มีผล)</small></div>
+      </div>
+      <div class="ss-pcs">${matched.map(person).join('') || '<div class="ss-note">ยังไม่มี</div>'}</div>
     </div>
-    ${stray.length ? `<div class="ss-card"><h3><span class="material-icons">help</span>บัญชีใน SaleSmartly ที่ชื่อไม่ตรงกับ K36 (${stray.length})</h3><div class="ss-note">บอทจะไม่ส่งแชทให้บัญชีเหล่านี้ · แก้ชื่อเล่นให้ตรงกับ username ใน K36</div><div class="ss-chips" style="margin-top:8px">${stray.map((m => `<span class="ss-chip">${esc(m.nickname || m.sys_user_id)}</span>`)).join('')}</div>${d.bot ? '' : `<div class="ss-note warn-tx" style="margin-top:8px">ยังไม่พบบัญชี "${esc((d.config || {}).bot_nickname || 'บอทกระจายแชท')}" — ชื่อพนักงาน AI ต้องตรงกันเป๊ะ</div>`}</div>` : ''}
-    <div class="ss-card"><h3><span class="material-icons">person_off</span>อยู่ใน K36 แต่ยังไม่มีบัญชี SaleSmartly (${missing.length})</h3><div class="ss-chips">${missing.map((u => `<span class="ss-chip no_account">${esc(u.username)}<i>${esc(roleOf(u.department))}</i></span>`)).join('') || '<span class="ss-note">ครบแล้ว</span>'}</div></div>`;
+    ${stray.length ? `<div class="ss-card ss-set">
+      <div class="ss-grp">
+        <div class="ss-grp-h warn"><span class="material-icons">help</span>บัญชีใน SaleSmartly ที่ไม่ตรงกับ K36 · ${stray.length}</div>
+        <div class="ss-note" style="margin-bottom:10px">บอทจะไม่ส่งแชทให้บัญชีเหล่านี้ · ถ้าเป็นพนักงานจริง ให้แก้ชื่อเล่นใน SaleSmartly ให้ตรงกับ username ใน K36 · บัญชีแอดมินหรือบัญชีทดสอบปล่อยไว้ได้</div>
+        <div class="ss-chips">${stray.map((m => `<span class="ss-chip warn"><span class="material-icons">person</span>${esc(m.nickname || m.sys_user_id)}</span>`)).join('')}</div>
+      </div>
+    </div>` : ''}
+    <details class="ss-card ss-set ss-fold">
+      <summary>
+        <span class="material-icons ss-fold-ic">person_off</span>
+        <div><b>อยู่ใน K36 แต่ยังไม่มีบัญชี SaleSmartly</b><small>ไม่ต้องมีครบทุกคน · ใส่เฉพาะคนที่ต้องตอบแชทในไลน์ที่บอทดูแล</small></div>
+        <span class="ss-use off">${missing.length} คน</span>
+        <span class="material-icons ss-chev">expand_more</span>
+      </summary>
+      ${Object.entries(groups).map((([r, us]) => `<div class="ss-grp"><div class="ss-grp-h" style="color:var(--k-mute)">${esc(r)} · ${us.length}</div><div class="ss-chips">${us.map((u => `<span class="ss-chip no_account">${esc(u.username)}</span>`)).join('')}</div></div>`)).join('') || '<div class="ss-grp"><span class="ss-note">ครบแล้ว</span></div>'}
+    </details>`;
   }
 
   // ---------------------------------------------------------------- ประวัติ
