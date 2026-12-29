@@ -178,11 +178,6 @@ async function sop_openStandaloneRuleForm(editIdx) {
     }
     sop_renderAllRulesPage();
     sop_updateTabCounters();
-    if (!isEdit) {
-      const catLabel = globalSOPCategories.find((c => c.id === result.value.category))?.name || result.value.category || '';
-      const imgUrls = (result.value.images || []).map((im => im.url)).filter((u => u));
-      sop_sendTelegramNotify('add', 'rule', result.value.title, catLabel, result.value.type, imgUrls, result.value.text);
-    }
     Swal.fire({
       icon: 'success',
       title: isEdit ? 'แก้ไขสำเร็จ!' : 'เพิ่มกติกาสำเร็จ!',

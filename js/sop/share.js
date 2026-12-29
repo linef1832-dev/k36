@@ -126,16 +126,12 @@ window.sop_doExportPDF = function(mode) {
   w.document.close();
 };
 
-window._sopTelegramConfig = {
-  enabled: false,
-  bot_token: '',
-  chat_id: ''
-};
+window._sopTelegramConfig = {};
 
 window.sop_loadTelegramConfig = async function() {
   try {
     const {data: data} = await appDB.from('settings').select('value').eq('key', 'sop_telegram_config').single();
-    const raw = data && data.value || await window.k36Secret('sop_telegram_config');
+    const raw = data && data.value;
     if (raw) {
       window._sopTelegramConfig = JSON.parse(raw);
     }
@@ -151,16 +147,15 @@ window.sop_saveTelegramConfig = async function() {
     value: JSON.stringify(window._sopTelegramConfig)
   } ]);
   if (_saveRes148 && _saveRes148.error) throw new Error('บันทึกไม่สำเร็จ: ' + (_saveRes148.error.message || _saveRes148.error));
-  await window.k36Secret('sop_telegram_config', JSON.stringify(window._sopTelegramConfig));
 };
 
 window.sop_telegramSettings = async function() {
   if (!window.sopRequire(window.sopCanManage)) return;
   await sop_loadTelegramConfig();
   const cfg = window._sopTelegramConfig;
-  const formHtml = `\n        <div class="text-left space-y-3">\n            <div class="bg-cyan-50 dark:bg-cyan-900/20 border border-cyan-300 dark:border-cyan-700 rounded-xl p-3 text-sm">\n                <div class="font-bold text-cyan-700 dark:text-cyan-300 flex items-center gap-1 mb-2">\n                    <span class="material-icons text-[16px]">info</span>วิธีตั้งค่า Telegram Bot\n                </div>\n                <ol class="text-xs text-slate-700 dark:text-gray-200 ml-4 space-y-1 list-decimal">\n                    <li>เปิด Telegram → ค้นหา <b>@BotFather</b> → พิมพ์ <code class="bg-slate-200 dark:bg-slate-700 px-1 rounded">/newbot</code></li>\n                    <li>ตั้งชื่อ bot → จะได้ <b>Bot Token</b> มา (ใส่ในช่องล่าง)</li>\n                    <li>สร้างกลุ่ม Telegram → เพิ่ม bot เข้ากลุ่ม → ตั้งเป็น admin</li>\n                    <li>ในกลุ่มพิมพ์อะไรก็ได้ → ไปที่ <code class="bg-slate-200 dark:bg-slate-700 px-1 rounded">https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates</code></li>\n                    <li>คัดลอก <b>chat.id</b> (ปกติเป็นเลขลบ เช่น <code>-1234567890</code>) → ใส่ในช่องล่าง</li>\n                    <li>กดปุ่ม <b>ทดสอบ</b> เพื่อตรวจสอบ → กด <b>บันทึก</b></li>\n                </ol>\n            </div>\n\n            <div>\n                <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">Bot Token <span class="text-red-500">*</span></label>\n                <input type="text" id="tgBotToken" value="${(cfg.bot_token || '').replace(/"/g, '&quot;')}" placeholder="1234567890:ABCdefGHIjklMNOpqrSTUvwxyz" class="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-cyan-500 outline-none font-mono text-xs">\n            </div>\n\n            <div>\n                <label class="block text-[11px] font-bold text-slate-500 dark:text-gray-400 mb-1 uppercase tracking-wider">Chat ID (กลุ่ม) <span class="text-red-500">*</span></label>\n                <input type="text" id="tgChatId" value="${(cfg.chat_id || '').replace(/"/g, '&quot;')}" placeholder="-1234567890" class="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-cyan-500 outline-none font-mono text-xs">\n            </div>\n\n            <div>\n                <label class="flex items-center gap-2 cursor-pointer p-3 rounded-xl border-2 border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-900/20 hover:border-emerald-500 transition has-[:checked]:bg-emerald-100 dark:has-[:checked]:bg-emerald-900/40">\n                    <input type="checkbox" id="tgEnabled" ${cfg.enabled ? 'checked' : ''} class="w-4 h-4 accent-emerald-500">\n                    <span class="material-icons text-emerald-500 text-[18px]">notifications_active</span>\n                    <span class="text-sm font-bold text-slate-800 dark:text-white">เปิดการแจ้งเตือน — ส่งทุกครั้งที่เพิ่ม/แก้ OD</span>\n                </label>\n            </div>\n\n            <div>\n                <label class="flex items-center gap-2 cursor-pointer p-3 rounded-xl border-2 border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 hover:border-amber-500 transition has-[:checked]:bg-amber-100 dark:has-[:checked]:bg-amber-900/40">\n                    <input type="checkbox" id="tgAiEnabled" ${cfg.ai_enabled !== false ? 'checked' : ''} class="w-4 h-4 accent-amber-500">\n                    <span class="material-icons text-amber-500 text-[18px]">smart_toy</span>\n                    <span class="text-sm font-bold text-slate-800 dark:text-white">เปิดบอท AI ตอบกติกา — พนักงานถามด้วย /ask ในกลุ่ม (อิงกติกาหน้านี้)</span>\n                </label>\n            </div>\n\n            <div class="p-3 rounded-xl border-2 border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-900/20 space-y-2">\n                <div class="flex items-center gap-2">\n                    <span class="material-icons text-rose-500 text-[18px]">auto_delete</span>\n                    <div class="text-sm font-bold text-slate-800 dark:text-white">⏲️ ลบข้อความตอบของบอทอัตโนมัติ</div>\n                </div>\n\n                <div class="flex items-center gap-2 pl-1">\n                    <span class="material-icons text-slate-400 text-[15px]">groups</span>\n                    <div class="flex-1">\n                        <div class="text-xs font-bold text-slate-700 dark:text-gray-200">ข้อความสาธารณะ (/1, /ถาม, ควิซ)</div>\n                        <div class="text-[9px] text-slate-500 dark:text-gray-400">0:0 = ไม่ลบ · เกิน 2 นาที ต้องมี Cron กวาด</div>\n                    </div>\n                    <input type="number" id="tgAutoDelHr" min="0" step="1" value="${Math.floor((cfg.auto_delete_minutes || 0) / 60)}" class="w-14 p-1.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-slate-50 dark:bg-slate-900 dark:text-white text-center font-bold text-sm outline-none focus:ring-2 focus:ring-rose-400">\n                    <span class="text-[10px] font-bold text-slate-500 dark:text-gray-400">ชม.</span>\n                    <input type="number" id="tgAutoDelMin" min="0" max="59" step="1" value="${Math.round((cfg.auto_delete_minutes || 0) % 60)}" class="w-14 p-1.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-slate-50 dark:bg-slate-900 dark:text-white text-center font-bold text-sm outline-none focus:ring-2 focus:ring-rose-400">\n                    <span class="text-[10px] font-bold text-slate-500 dark:text-gray-400">นาที</span>\n                </div>\n\n                <div class="flex items-center gap-2 pl-1 pt-2 border-t border-rose-200 dark:border-rose-800">\n                    <span class="material-icons text-slate-400 text-[15px]">visibility_off</span>\n                    <div class="flex-1">\n                        <div class="text-xs font-bold text-slate-700 dark:text-gray-200">ข้อความส่วนตัว (/ถามเงียบ)</div>\n                        <div class="text-[9px] text-slate-500 dark:text-gray-400">0 = ใช้เวลาเดียวกับด้านบน · สูงสุด 14 นาที (ข้อจำกัด Discord)</div>\n                    </div>\n                    <input type="number" id="tgAutoDelPrivate" min="0" max="14" step="1" value="${cfg.auto_delete_private_minutes || 0}" class="w-14 p-1.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-slate-50 dark:bg-slate-900 dark:text-white text-center font-bold text-sm outline-none focus:ring-2 focus:ring-rose-400">\n                    <span class="text-[10px] font-bold text-slate-500 dark:text-gray-400">นาที</span>\n                </div>\n            </div>\n\n            <div class="flex gap-2">\n                <button type="button" onclick="sop_telegramTest()" class="flex-1 bg-amber-500 hover:bg-amber-400 text-white px-4 py-2.5 rounded-xl font-bold text-sm flex items-center justify-center gap-1 shadow-md transition active:scale-95">\n                    <span class="material-icons text-sm">send</span>ทดสอบส่งข้อความ\n                </button>\n            </div>\n            <div id="tgTestResult" class="text-xs text-center min-h-[18px]"></div>\n\n            \n            <div class="border-t-2 border-dashed border-slate-300 dark:border-slate-600 pt-3">\n                <div class="font-bold text-sky-600 dark:text-sky-300 flex items-center gap-1 mb-2 text-sm">\n                    <span class="material-icons text-[16px]">campaign</span> ยิงข้อความเข้ากลุ่ม\n                </div>\n                <textarea id="tgBroadcastMsg" rows="3" placeholder="พิมพ์ข้อความที่จะยิงเข้ากลุ่มตรงนี้... (เห็นก่อนยิง แก้ได้เต็มที่)" class="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-sky-500 outline-none text-sm"></textarea>\n                <button type="button" onclick="sop_telegramBroadcast()" class="w-full mt-2 bg-sky-600 hover:bg-sky-500 text-white px-4 py-2.5 rounded-xl font-bold text-sm flex items-center justify-center gap-1 shadow-md transition active:scale-95">\n                    <span class="material-icons text-sm">rocket_launch</span> ยิงข้อความเข้ากลุ่มเลย\n                </button>\n                <div id="tgBroadcastResult" class="text-xs text-center min-h-[18px] mt-1"></div>\n            </div>\n        </div>\n    `;
+  const formHtml = `\n        <div class="text-left space-y-3">\n            <div>\n                <label class="flex items-center gap-2 cursor-pointer p-3 rounded-xl border-2 border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 hover:border-amber-500 transition has-[:checked]:bg-amber-100 dark:has-[:checked]:bg-amber-900/40">\n                    <input type="checkbox" id="tgAiEnabled" ${cfg.ai_enabled !== false ? 'checked' : ''} class="w-4 h-4 accent-amber-500">\n                    <span class="material-icons text-amber-500 text-[18px]">smart_toy</span>\n                    <span class="text-sm font-bold text-slate-800 dark:text-white">เปิดบอท AI ตอบกติกา — พนักงานถามด้วย /ask ในกลุ่ม (อิงกติกาหน้านี้)</span>\n                </label>\n            </div>\n\n            <div class="p-3 rounded-xl border-2 border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-900/20 space-y-2">\n                <div class="flex items-center gap-2">\n                    <span class="material-icons text-rose-500 text-[18px]">auto_delete</span>\n                    <div class="text-sm font-bold text-slate-800 dark:text-white">⏲️ ลบข้อความตอบของบอทอัตโนมัติ</div>\n                </div>\n\n                <div class="flex items-center gap-2 pl-1">\n                    <span class="material-icons text-slate-400 text-[15px]">groups</span>\n                    <div class="flex-1">\n                        <div class="text-xs font-bold text-slate-700 dark:text-gray-200">ข้อความสาธารณะ (/1, /ถาม, ควิซ)</div>\n                        <div class="text-[9px] text-slate-500 dark:text-gray-400">0:0 = ไม่ลบ · เกิน 2 นาที ต้องมี Cron กวาด</div>\n                    </div>\n                    <input type="number" id="tgAutoDelHr" min="0" step="1" value="${Math.floor((cfg.auto_delete_minutes || 0) / 60)}" class="w-14 p-1.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-slate-50 dark:bg-slate-900 dark:text-white text-center font-bold text-sm outline-none focus:ring-2 focus:ring-rose-400">\n                    <span class="text-[10px] font-bold text-slate-500 dark:text-gray-400">ชม.</span>\n                    <input type="number" id="tgAutoDelMin" min="0" max="59" step="1" value="${Math.round((cfg.auto_delete_minutes || 0) % 60)}" class="w-14 p-1.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-slate-50 dark:bg-slate-900 dark:text-white text-center font-bold text-sm outline-none focus:ring-2 focus:ring-rose-400">\n                    <span class="text-[10px] font-bold text-slate-500 dark:text-gray-400">นาที</span>\n                </div>\n\n                <div class="flex items-center gap-2 pl-1 pt-2 border-t border-rose-200 dark:border-rose-800">\n                    <span class="material-icons text-slate-400 text-[15px]">visibility_off</span>\n                    <div class="flex-1">\n                        <div class="text-xs font-bold text-slate-700 dark:text-gray-200">ข้อความส่วนตัว (/ถามเงียบ)</div>\n                        <div class="text-[9px] text-slate-500 dark:text-gray-400">0 = ใช้เวลาเดียวกับด้านบน · สูงสุด 14 นาที (ข้อจำกัด Discord)</div>\n                    </div>\n                    <input type="number" id="tgAutoDelPrivate" min="0" max="14" step="1" value="${cfg.auto_delete_private_minutes || 0}" class="w-14 p-1.5 border border-gray-300 dark:border-slate-600 rounded-lg bg-slate-50 dark:bg-slate-900 dark:text-white text-center font-bold text-sm outline-none focus:ring-2 focus:ring-rose-400">\n                    <span class="text-[10px] font-bold text-slate-500 dark:text-gray-400">นาที</span>\n                </div>\n            </div>\n\n\n        </div>\n    `;
   const result = await Swal.fire({
-    title: '<div class="text-xl font-black text-slate-800 dark:text-white flex items-center justify-center gap-2"><span class="material-icons text-cyan-500">notifications</span> ตั้งค่า Telegram</div>',
+    title: '<div class="text-xl font-black text-slate-800 dark:text-white flex items-center justify-center gap-2"><span class="material-icons text-cyan-500">smart_toy</span> ตั้งค่าบอทตอบกติกา (Discord)</div>',
     html: formHtml,
     width: '700px',
     showCancelButton: true,
@@ -173,22 +168,12 @@ window.sop_telegramSettings = async function() {
       popup: 'dark:bg-slate-800 dark:text-white rounded-[2rem] border border-slate-200 dark:border-slate-700 shadow-2xl'
     },
     preConfirm: () => {
-      const bot_token = document.getElementById('tgBotToken').value.trim();
-      const chat_id = document.getElementById('tgChatId').value.trim();
-      const enabled = document.getElementById('tgEnabled').checked;
       const ai_enabled = document.getElementById('tgAiEnabled') ? document.getElementById('tgAiEnabled').checked : true;
       const _adHr = parseFloat(document.getElementById('tgAutoDelHr')?.value) || 0;
       const _adMin = parseFloat(document.getElementById('tgAutoDelMin')?.value) || 0;
       const auto_delete_minutes = _adHr * 60 + _adMin;
       const auto_delete_private_minutes = Math.min(parseFloat(document.getElementById('tgAutoDelPrivate')?.value) || 0, 14);
-      if (enabled && (!bot_token || !chat_id)) {
-        Swal.showValidationMessage('ต้องใส่ Bot Token และ Chat ID เมื่อเปิดการแจ้งเตือน');
-        return false;
-      }
       return {
-        bot_token: bot_token,
-        chat_id: chat_id,
-        enabled: enabled,
         ai_enabled: ai_enabled,
         auto_delete_minutes: auto_delete_minutes,
         auto_delete_private_minutes: auto_delete_private_minutes
@@ -215,264 +200,6 @@ window.sop_telegramSettings = async function() {
     });
   } catch (e) {
     Swal.fire('Error', e.message || 'บันทึกไม่สำเร็จ', 'error');
-  }
-};
-
-window.sop_telegramBroadcast = async function() {
-  const token = (document.getElementById('tgBotToken')?.value || '').trim();
-  const chatId = (document.getElementById('tgChatId')?.value || '').trim();
-  const msgEl = document.getElementById('tgBroadcastMsg');
-  const resultEl = document.getElementById('tgBroadcastResult');
-  if (!msgEl || !resultEl) return;
-  const text = msgEl.value.trim();
-  if (!token || !chatId) {
-    resultEl.innerHTML = '<span class="text-red-500 font-bold">❌ ใส่ Bot Token และ Chat ID ก่อนครับ</span>';
-    return;
-  }
-  if (!text) {
-    resultEl.innerHTML = '<span class="text-red-500 font-bold">❌ พิมพ์ข้อความก่อนยิงครับ</span>';
-    return;
-  }
-  resultEl.innerHTML = '<span class="text-sky-500 font-bold">⏳ กำลังยิง...</span>';
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: text
-      })
-    });
-    const json = await res.json();
-    if (json.ok) {
-      resultEl.innerHTML = '<span class="text-emerald-500 font-bold">✅ ยิงเข้ากลุ่มแล้ว!</span>';
-      msgEl.value = '';
-    } else {
-      resultEl.innerHTML = `<span class="text-red-500 font-bold">❌ ${json.description || 'ยิงไม่สำเร็จ'}</span>`;
-    }
-  } catch (e) {
-    resultEl.innerHTML = `<span class="text-red-500 font-bold">❌ ${e.message}</span>`;
-  }
-};
-
-window.sop_telegramTest = async function() {
-  const tokenEl = document.getElementById('tgBotToken');
-  const chatEl = document.getElementById('tgChatId');
-  const resultEl = document.getElementById('tgTestResult');
-  if (!tokenEl || !chatEl || !resultEl) return;
-  const token = tokenEl.value.trim();
-  const chatId = chatEl.value.trim();
-  if (!token || !chatId) {
-    resultEl.innerHTML = '<span class="text-red-500 font-bold">กรุณาใส่ Bot Token และ Chat ID ก่อน</span>';
-    return;
-  }
-  resultEl.innerHTML = '<span class="text-blue-500 font-bold">กำลังส่ง...</span>';
-  try {
-    const msg = `🤖 <b>ทดสอบการแจ้งเตือน</b>\n\nระบบ K36 OD เชื่อมต่อสำเร็จ ✅\nเวลา: ${(new Date).toLocaleString('th-TH')}`;
-    const url = `https://api.telegram.org/bot${token}/sendMessage`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: msg,
-        parse_mode: 'HTML'
-      })
-    });
-    const json = await res.json();
-    if (json.ok) {
-      resultEl.innerHTML = '<span class="text-emerald-500 font-bold">✅ ส่งสำเร็จ! เช็คในกลุ่ม Telegram</span>';
-    } else {
-      resultEl.innerHTML = `<span class="text-red-500 font-bold">❌ ส่งไม่สำเร็จ: ${json.description || 'ไม่ทราบสาเหตุ'}</span>`;
-    }
-  } catch (e) {
-    resultEl.innerHTML = `<span class="text-red-500 font-bold">❌ Error: ${e.message}</span>`;
-  }
-};
-
-// (13) เช็คผลจาก Telegram ทุกครั้ง — เดิมส่งไม่ผ่านก็ขึ้นว่าสำเร็จ
-async function sop_tgPost(botToken, method, body) {
-  const res = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  let j = null;
-  try { j = await res.json(); } catch (e) {}
-  if (!res.ok || j && j.ok === false) throw new Error('Telegram: ' + (j && j.description || res.status));
-  return j;
-}
-
-async function sop_sendChunkedMessage(botToken, chatId, text, parseMode = 'HTML') {
-  const MAX = 4e3;
-  if (text.length <= MAX) {
-    await sop_tgPost(botToken, 'sendMessage', {
-        chat_id: chatId,
-        text: text,
-        parse_mode: parseMode
-      });
-    return;
-  }
-  const lines = text.split('\n');
-  let chunk = '';
-  for (const line of lines) {
-    if ((chunk + '\n' + line).length > MAX) {
-      if (chunk) {
-        await sop_tgPost(botToken, 'sendMessage', {
-            chat_id: chatId,
-            text: chunk,
-            parse_mode: parseMode
-          });
-        await new Promise((r => setTimeout(r, 500)));
-      }
-      chunk = line;
-    } else {
-      chunk = chunk ? chunk + '\n' + line : line;
-    }
-  }
-  if (chunk) {
-    await sop_tgPost(botToken, 'sendMessage', {
-        chat_id: chatId,
-        text: chunk,
-        parse_mode: parseMode
-      });
-  }
-}
-
-window.sop_sendTelegramNotify = async function(action, type, title, category, ruleType, imgUrls, content) {
-  if (!window.sopRequire(window.sopCanSendTg)) return;
-  const cfg = window._sopTelegramConfig;
-  if (!cfg || !cfg.enabled || !cfg.bot_token || !cfg.chat_id) return;
-  const authorName = currentUser && (currentUser.username || currentUser.name) || 'admin';
-  let typeEmoji = '📚', typeText = 'ขั้นตอน (SOP)';
-  if (type === 'rule') {
-    typeEmoji = '⚖️';
-    typeText = 'กติกาขั้นตอน';
-  }
-  let ruleTypeText = '';
-  if (ruleType) {
-    if (ruleType === 'do') ruleTypeText = '\n🟢 ประเภท: ทำได้'; else if (ruleType === 'must') ruleTypeText = '\n🟠 ประเภท: ต้องทำ'; else if (ruleType === 'dont') ruleTypeText = '\n🔴 ประเภท: ห้ามทำ'; else if (ruleType === 'info') ruleTypeText = '\n🔵 ประเภท: หมายเหตุ';
-  }
-  const esc = s => (s || '').replace(/[<>&]/g, (c => ({
-    '<': '&lt;',
-    '>': '&gt;',
-    '&': '&amp;'
-  }[c])));
-  const safeTitle = esc(title || '(ไม่มีหัวข้อ)');
-  const safeCategory = esc(category || 'ไม่ระบุ');
-  let safeContent = '';
-  if (content && content.trim()) {
-    safeContent = '\n\n📝 <b>เนื้อหา:</b>\n' + esc(content.trim());
-  }
-  const header = `${typeEmoji} <b>${typeText}</b>\n\n` + `📋 <b>หัวข้อ:</b> ${safeTitle}\n` + `📁 <b>หมวด:</b> ${safeCategory}` + ruleTypeText;
-  const footer = `\n\n👤 <b>โดย:</b> ${esc(authorName)}\n` + `🕐 ${(new Date).toLocaleString('th-TH')}`;
-  const caption = header + safeContent + footer;
-  let captionForPhoto = header + footer;
-  if (captionForPhoto.length > 1020) {
-    captionForPhoto = captionForPhoto.substring(0, 1020) + '...';
-  }
-  const validImgs = (imgUrls || []).filter((u => u && typeof u === 'string')).slice(0, 10);
-  try {
-    if (validImgs.length === 0) {
-      await sop_sendChunkedMessage(cfg.bot_token, cfg.chat_id, caption, 'HTML');
-    } else if (validImgs.length === 1) {
-      await fetch(`https://api.telegram.org/bot${cfg.bot_token}/sendPhoto`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          chat_id: cfg.chat_id,
-          photo: validImgs[0],
-          caption: captionForPhoto,
-          parse_mode: 'HTML'
-        })
-      });
-    } else {
-      const media = validImgs.map(((url, idx) => ({
-        type: 'photo',
-        media: url,
-        ...idx === 0 ? {
-          caption: captionForPhoto,
-          parse_mode: 'HTML'
-        } : {}
-      })));
-      await fetch(`https://api.telegram.org/bot${cfg.bot_token}/sendMediaGroup`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          chat_id: cfg.chat_id,
-          media: media
-        })
-      });
-    }
-  } catch (e) {
-    console.warn('Telegram notify failed:', e);
-  }
-};
-
-window.sop_sendItemToTelegram = async function(itemId) {
-  if (!window.sopRequire(window.sopCanSendTg)) return;
-  const cfg = window._sopTelegramConfig;
-  if (!cfg || !cfg.enabled || !cfg.bot_token || !cfg.chat_id) {
-    return Swal.fire('ยังไม่ตั้งค่า Telegram', 'กรุณาไปตั้งค่า Telegram ก่อน (ปุ่ม Telegram ด้านบน)', 'warning');
-  }
-  let item = null;
-  for (const cat of globalSOPData || []) {
-    const found = (cat.items || []).find((i => i.id === itemId));
-    if (found) {
-      item = {
-        ...found,
-        catName: cat.name || cat.title || 'ไม่ระบุ'
-      };
-      break;
-    }
-  }
-  if (!item) return Swal.fire('ไม่พบข้อมูล', '', 'error');
-  Swal.fire({
-    title: 'กำลังส่ง...',
-    allowOutsideClick: false,
-    didOpen: () => Swal.showLoading()
-  });
-  try {
-    await sop_sendTelegramNotify('manual', 'sop', item.title || '(ไม่มีหัวข้อ)', item.catName, null, item.images || [], item.content || '');
-    Swal.fire({
-      icon: 'success',
-      title: 'ส่งลง Telegram แล้ว!',
-      timer: 1500,
-      showConfirmButton: false
-    });
-  } catch (e) {
-    Swal.fire('ส่งไม่สำเร็จ', e.message, 'error');
-  }
-};
-
-window.sop_sendStandaloneToTelegram = async function(idx) {
-  if (!window.sopRequire(window.sopCanSendTg)) return;
-  const cfg = window._sopTelegramConfig;
-  if (!cfg || !cfg.enabled || !cfg.bot_token || !cfg.chat_id) {
-    return Swal.fire('ยังไม่ตั้งค่า Telegram', 'กรุณาไปตั้งค่า Telegram ก่อน (ปุ่ม Telegram ด้านบน)', 'warning');
-  }
-  const r = (globalStandaloneRules || [])[idx];
-  if (!r) return Swal.fire('ไม่พบข้อมูล', '', 'error');
-  const catName = globalSOPCategories?.find((c => c.id === r.category))?.name || 'ไม่ระบุ';
-  Swal.fire({
-    title: 'กำลังส่ง...',
-    allowOutsideClick: false,
-    didOpen: () => Swal.showLoading()
-  });
-  try {
-    await sop_sendTelegramNotify('manual', 'rule', r.title || r.text || '(ไม่มีหัวข้อ)', catName, r.type || null, r.images || [], r.content || r.text || '');
-    Swal.fire({
-      icon: 'success',
-      title: 'ส่งลง Telegram แล้ว!',
-      timer: 1500,
-      showConfirmButton: false
-    });
-  } catch (e) {
-    Swal.fire('ส่งไม่สำเร็จ', e.message, 'error');
   }
 };
 

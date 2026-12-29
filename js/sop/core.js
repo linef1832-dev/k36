@@ -19,10 +19,6 @@ window.sopCanManage = function() {
   return typeof window.hasUserPerm === 'function' && window.hasUserPerm('sop_manage');
 };
 
-window.sopCanSendTg = function() {
-  if (typeof currentUser === 'undefined' || !currentUser) return false;
-  return canPerm('sop_send_tg') || window.sopCanManage();
-};
 
 window.sopRequire = function(fn) {
   if (fn()) return true;

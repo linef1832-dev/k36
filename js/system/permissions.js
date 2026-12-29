@@ -185,10 +185,6 @@ const PERM_GROUPS = [ {
     id: 'sop_manage',
     name: 'เพิ่ม/แก้/ลบ กฎ',
     isSub: true
-  }, {
-    id: 'sop_send_tg',
-    name: 'ส่งกฎเข้า Telegram',
-    isSub: true
   } ]
 }, {
   id: 'page_sheet',
