@@ -166,11 +166,26 @@ window.k36Probe = function() {
   return p;
 };
 
+// ตารางที่ต้องแนบ x-k36-token ทุก request (อ่าน+เขียน) เพื่อให้ RLS token-gate ทำงาน
+// หมายเหตุ: ไม่ใส่ 'settings' / 'schedules' เพราะอาจต้องอ่านก่อนล็อกอิน (ตอนยังไม่มี token)
+window.K36_GATED = window.K36_GATED || ['users','fines','transaction_daily_summary',
+  'telegram_links','telegram_groups','system_logs','leave_requests','leave_logs',
+  'image_gallery','scheduled_tasks','external_sheets','staff_records','staff_record_logs',
+  'discord_voice_logs','adjust_groups','adjust_refs','chatcount_rounds',
+  'chatcount_schedules','chatcount_settings'];
+
 window.k36Fetch = async function(input, init) {
   try {
     const url = typeof input === 'string' ? input : (input && input.url) || '';
     const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-    if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && (url.indexOf('/rest/v1/users') !== -1 || url.indexOf('/rest/v1/settings') !== -1)) {
+    const m = url.match(/\/rest\/v1\/([a-zA-Z0-9_]+)/);
+    const tbl = m ? m[1] : '';
+    // เดิม: แนบ token เฉพาะ write ของ users/settings — คงพฤติกรรมเดิมไว้
+    const legacyWrite = (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS'
+      && (url.indexOf('/rest/v1/users') !== -1 || url.indexOf('/rest/v1/settings') !== -1));
+    // ใหม่: แนบ token ทุก method ให้ตารางในลิสต์ K36_GATED (รองรับ token-gate ฝั่งอ่าน)
+    const gatedTable = (tbl && window.K36_GATED.indexOf(tbl) !== -1);
+    if (legacyWrite || gatedTable) {
       const tok = window.k36Token();
       if (tok && await window.k36Probe()) {
         const h = new Headers((init && init.headers) || {});
