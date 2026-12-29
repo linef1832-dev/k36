@@ -172,7 +172,11 @@ window.K36_GATED = window.K36_GATED || ['users','fines','transaction_daily_summa
   'telegram_links','telegram_groups','system_logs','leave_requests','leave_logs',
   'image_gallery','scheduled_tasks','external_sheets','staff_records','staff_record_logs',
   'discord_voice_logs','adjust_groups','adjust_refs','chatcount_rounds',
-  'chatcount_schedules','chatcount_settings'];
+  'chatcount_schedules','chatcount_settings',
+  // tier 2 — ตารางที่เว็บอ่านด้วย (จะ token-gate ฝั่ง DB คู่กัน)
+  'schedules','user_ip_logs','bell_history','bell_presence','break_logs','tg_case_logs',
+  'chatcount_answers','chatcount_preview','oa_actions','oa_replies','oa_typos','oa_views',
+  'spell_words','tts_logs'];
 
 window.k36Fetch = async function(input, init) {
   try {
