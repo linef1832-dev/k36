@@ -187,7 +187,8 @@ window.k36Fetch = async function(input, init) {
     const gatedTable = (tbl && window.K36_GATED.indexOf(tbl) !== -1);
     if (legacyWrite || gatedTable) {
       const tok = window.k36Token();
-      if (tok && await window.k36Probe()) {
+      // แนบ token เสมอเมื่อมี (ไม่รอ probe) เพื่อให้ RLS token-gate ฝั่งอ่านทำงานแน่นอน
+      if (tok) {
         const h = new Headers((init && init.headers) || {});
         h.set('x-k36-token', tok);
         init = Object.assign({}, init || {}, { headers: h });
