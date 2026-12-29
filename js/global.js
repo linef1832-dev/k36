@@ -176,7 +176,7 @@ window.K36_GATED = window.K36_GATED || ['users','fines','transaction_daily_summa
   // tier 2 — ตารางที่เว็บอ่านด้วย (จะ token-gate ฝั่ง DB คู่กัน)
   'schedules','user_ip_logs','bell_history','bell_presence','break_logs','tg_case_logs',
   'chatcount_answers','chatcount_preview','oa_actions','oa_replies','oa_typos','oa_views',
-  'spell_words','tts_logs'];
+  'spell_words','tts_logs','settings'];
 
 window.k36Fetch = async function(input, init) {
   try {
