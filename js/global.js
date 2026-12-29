@@ -105,7 +105,7 @@ window.serverNow = function() {
   return new Date(Date.now() + (window._srvOffset || 0));
 };
 
-const DB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV2dXpsaWhoYmljbXV2cGp3d2xuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg1Nzk0OTIsImV4cCI6MjEwNDE1NTQ5Mn0.QZdqTS3c9rsMBdRVyakqAPYwQULhzff7hBrvM3zqAUA';
+const DB_KEY = 'sb_publishable_QdsFUuxSvN0V07H4jMPdIw_6BBHSZGS';
 
 window.k36Secret = async function(key, value) {
   try {
