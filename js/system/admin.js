@@ -333,13 +333,17 @@ window.clearAllSchedules = async function() {
         const part = ids.slice(i, i + CHUNK);
         const {data: delRows, error: error} = await appDB.from('schedules').delete().in('id', part).select('id');
         if (error) throw error;
-        deletedCount += Array.isArray(delRows) && delRows.length ? delRows.length : part.length;
+        deletedCount += Array.isArray(delRows) ? delRows.length : part.length;
+      }
+      if (deletedCount === 0) {   // ฐานข้อมูลไม่ลบให้เลย → ห้ามรายงานว่าสำเร็จ
+        _stack.pop(); window._schBackupSave(_stack);
+        throw new Error('ระบบไม่ได้ลบรายการใดเลย (0 จาก ' + ids.length + ') — อาจไม่มีสิทธิ์ลบ หรือมีคนลบไปก่อนแล้ว');
       }
       if (deletedCount !== ids.length) {
         console.warn(`[ล้างกระดาน] ตั้งใจลบ ${ids.length} แต่ลบได้ ${deletedCount} (อาจมีคนลบไปก่อน)`);
       }
       if (typeof logAction === 'function') await logAction('ล้างกระดาน', `แอดมินลบเวลากินข้าว วันที่ ${dateVal} [${deptVal}] [${shiftVal}]`);
-      Swal.fire('ล้างข้อมูลสำเร็จ!', `ลบข้อมูลไปทั้งหมด ${deletedCount} รายการ (สามารถกดกู้คืนได้หากลบผิด)`, 'success');
+      Swal.fire('ล้างข้อมูลสำเร็จ!', `ลบข้อมูลไปทั้งหมด ${deletedCount} รายการ${deletedCount !== ids.length ? ` จากที่พบ ${ids.length}` : ''} (สามารถกดกู้คืนได้หากลบผิด)`, deletedCount !== ids.length ? 'warning' : 'success');
       window.syncUndoScheduleBtn();
       await _broadcastBoard('schedule_cleared', _boardPayload(backupData, dateVal, deptVal, shiftVal));
       if (typeof window.refreshTimeSlots === 'function') window.refreshTimeSlots();

@@ -1316,7 +1316,8 @@ window._ts = window._ts || { shift: '', work: null, dirty: 0 };
 
 window._tsDepts = function() {
   const sys = typeof window.getSystemDepts === 'function' ? window.getSystemDepts() : [];
-  const have = Object.keys(window.SHIFT_GROUPS_ALL || {});
+  const ALL = window.SHIFT_GROUPS_ALL || {};
+  const have = Object.keys(ALL).filter((d => Object.keys(ALL[d] || {}).length));   // คีย์ว่าง (เช่นแผนกที่เปลี่ยนรหัสไปแล้ว) ไม่ขึ้นเป็นคอลัมน์
   const all = [ ...new Set([ ...sys, ...have ]) ];
   return all.filter((d => d && typeof d === 'string'));
 };
@@ -1403,7 +1404,7 @@ window.deleteManualTimeSlot = async function(slot) {
   window.tsToggleAll(slot, false);
 };
 
-window.tsDiscard = function() { window._ts.work = null; window._ts.dirty = 0; window.renderManualTimeSlots(); };
+window.tsDiscard = function() { window._ts.work = null; window._ts.dirty = 0; window._ts.extra = null; window.renderManualTimeSlots(); };
 
 window.saveManualTimeSlots = async function() {
   if (!window.sysRequireAdmin()) return;

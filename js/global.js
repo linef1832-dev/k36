@@ -638,6 +638,7 @@ try { window.loadDeptDefs(); } catch (e) {}
 window.deptsChanged = function() {
   window.loadDeptDefs();
   window.applyDeptOptions();
+  if (window.applyCustomTimeSlots) try { window.applyCustomTimeSlots(); } catch (e) {}   // รอบเวลาพักผูกกับรหัสแผนก
   const call = fn => { if (typeof window[fn] === 'function') { try { const r = window[fn](); if (r && r.catch) r.catch((() => {})); } catch (e) {} } };
   const pg = window._currentPageName || '';
   call('populateAdminDeptSelects'); call('syncLeaveDeptPermItems');

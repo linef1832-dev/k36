@@ -136,11 +136,29 @@ window.processPendingTasks = async function() {
 };
 
 // ================================================================ กะการทำงาน (ศูนย์กลางทั้งระบบ)
+// ดึงทุกแถวของ settings ที่ key ตรงแพทเทิร์น — PostgREST ตัดที่ 1000 แถว/ครั้ง จึงต้องไล่ทีละหน้า
+window._settingsLikeAll = async function(pattern) {
+  const out = [];
+  for (let from = 0; ; from += 1e3) {
+    const { data, error } = await appDB.from('settings').select('key,value').like('key', pattern).order('key').range(from, from + 999);
+    if (error) throw error;
+    out.push(...(data || []));
+    if (!data || data.length < 1e3) return out;
+  }
+};
+// มีคนอื่นบันทึกรายการเดียวกันระหว่างที่เราแก้ค้างอยู่ → ไม่ให้เซฟทับ (ไม่งั้นของเขาหายโดยไม่มีการย้ายคน)
+// ลายเซ็นของค่าที่บันทึกอยู่ตอนนี้ (กะรวมเวลาเข้า-เลิกด้วย เพราะเก็บคนละคีย์)
+window._draftSig = { shifts: () => JSON.stringify(window.loadShiftDefs()), team_list: () => SETTINGS.team_list || '', departments: () => SETTINGS.departments || '' };
+window._draftStale = function(W, key) {
+  if (window._draftSig[key]() === W.base) return false;
+  Swal.fire('มีคนอื่นแก้รายการนี้ไปแล้ว', 'รายการถูกบันทึกจากเครื่องอื่นระหว่างที่คุณแก้ค้างอยู่ — กด "ยกเลิกการแก้ไข" เพื่อโหลดค่าล่าสุด แล้วแก้ใหม่อีกครั้ง', 'warning');
+  return true;
+};
 window._sm = window._sm || { work: null, dirty: 0 };
 
 window._smWork = function() {
   const W = window._sm;
-  if (!W.work) { W.work = JSON.parse(JSON.stringify(window.loadShiftDefs())); W.dirty = 0; }
+  if (!W.work || (!W.dirty && W.base !== window._draftSig.shifts())) { W.work = JSON.parse(JSON.stringify(window.loadShiftDefs())); W.dirty = 0; W.base = window._draftSig.shifts(); }
   return W.work;
 };
 
@@ -223,7 +241,7 @@ function renderOperatingHours() {
     </style>
     <div class="sm">
       ${rows ? `<div class="sm-head"><span></span><span>กะ</span><span>เวลาเข้า → เลิกงาน</span><span>พนักงาน</span><span>จัดการ</span></div>${rows}` : '<div class="sm-empty"><span class="material-icons">schedule</span>ยังไม่มีกะ — กด "+ เพิ่ม" เพื่อสร้างกะแรก</div>'}
-      <div class="sm-foot${window._sm.dirty ? ' dirty' : ''}"><span class="material-icons">${window._sm.dirty ? 'edit' : 'check_circle'}</span><span>${window._sm.dirty ? `มีการแก้ไข ${window._sm.dirty} รายการ ยังไม่บันทึก` : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span>${window._sm.dirty ? '<button type="button" onclick="discardOperatingShifts()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>' : ''}</div>
+      <div class="sm-foot${window._sm.dirty ? ' dirty' : ''}"><span class="material-icons">${window._sm.dirty ? 'edit' : 'check_circle'}</span><span>${window._sm.dirty ? 'มีการแก้ไขที่ยังไม่บันทึก' : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span>${window._sm.dirty ? '<button type="button" onclick="discardOperatingShifts()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>' : ''}</div>
     </div>`;
   if (container._smBound) return;
   container._smBound = true;
@@ -232,12 +250,12 @@ function renderOperatingHours() {
     container.querySelectorAll('.sm-row').forEach((row => {
       const s = L[+row.dataset.i]; if (!s) return;
       const g = f => { const e = row.querySelector(`[data-f="${f}"]`); return e ? e.value : undefined; };
-      const label = (g('label') || '').trim(); if (label) s.label = label;
+      s.label = (g('label') || '').trim();
       s.open = g('open') || ''; s.close = g('close') || '';
     }));
   };
   container._smCollect = collect;
-  container.addEventListener('input', (() => { window._sm.dirty++; const ft = container.querySelector('.sm-foot'); if (ft) { ft.classList.add('dirty'); ft.innerHTML = `<span class="material-icons">edit</span><span>มีการแก้ไข ${window._sm.dirty} รายการ ยังไม่บันทึก</span><button type="button" onclick="discardOperatingShifts()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>`; } }));
+  container.addEventListener('input', (() => { window._sm.dirty++; const ft = container.querySelector('.sm-foot'); if (ft) { ft.classList.add('dirty'); ft.innerHTML = `<span class="material-icons">edit</span><span>มีการแก้ไขที่ยังไม่บันทึก</span><button type="button" onclick="discardOperatingShifts()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>`; } }));
   container.addEventListener('click', (async ev => {
     const b = ev.target.closest('button[data-act]'); if (!b) return;
     const row = b.closest('.sm-row'); const i = +row.dataset.i; const L = window._smWork();
@@ -253,7 +271,7 @@ function renderOperatingHours() {
 window._tl = window._tl || { work: null, dirty: 0 };
 window._tlWork = function() {
   const W = window._tl;
-  if (!W.work) { W.work = JSON.parse(JSON.stringify(window.loadTeamList())).map((t => ({ ...t, _orig: t.name }))); W.dirty = 0; }
+  if (!W.work || (!W.dirty && W.base !== window._draftSig.team_list())) { W.work = JSON.parse(JSON.stringify(window.loadTeamList())).map((t => ({ ...t, _orig: t.name }))); W.dirty = 0; W.base = window._draftSig.team_list(); }
   return W.work;
 };
 window.TEAM_SYSTEMS = [ 'K36', 'WG', 'TCG' ];
@@ -329,7 +347,7 @@ function renderTeamList() {
     </style>
     <div class="tl">
       ${rows ? `<div class="tl-head"><span>#</span><span title="จุดสีประจำเว็บ (เว้นว่าง = ไม่มีสี)">สี</span><span>เว็บ</span><span>ระบบ</span><span title="ตัวย่อ/ชื่อเรียกอื่น ใช้จับท้ายยูสพนักงานและแบรนด์ในไฟล์สรุปยอด">ตัวย่อ (สรุปยอด)</span><span>จัดการ</span></div>${rows}` : '<div class="sm-empty"><span class="material-icons">language</span>ยังไม่มีเว็บ — กด "+ เพิ่ม" เพื่อสร้างรายการเว็บของระบบ</div>'}
-      <div class="tl-foot${window._tl.dirty ? ' dirty' : ''}"><span class="material-icons">${window._tl.dirty ? 'edit' : 'check_circle'}</span><span>${window._tl.dirty ? `มีการแก้ไข ${window._tl.dirty} รายการ ยังไม่บันทึก` : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span>${window._tl.dirty ? '<button type="button" onclick="discardTeamList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>' : ''}</div>
+      <div class="tl-foot${window._tl.dirty ? ' dirty' : ''}"><span class="material-icons">${window._tl.dirty ? 'edit' : 'check_circle'}</span><span>${window._tl.dirty ? 'มีการแก้ไขที่ยังไม่บันทึก' : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span>${window._tl.dirty ? '<button type="button" onclick="discardTeamList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>' : ''}</div>
     </div>`;
   if (container._tlBound) return;
   container._tlBound = true;
@@ -345,7 +363,7 @@ function renderTeamList() {
     }));
   };
   container._tlCollect = collect;
-  container.addEventListener('input', (() => { window._tl.dirty++; const ft = container.querySelector('.tl-foot'); if (ft) { ft.classList.add('dirty'); ft.innerHTML = `<span class="material-icons">edit</span><span>มีการแก้ไข ${window._tl.dirty} รายการ ยังไม่บันทึก</span><button type="button" onclick="discardTeamList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>`; } }));
+  container.addEventListener('input', (() => { window._tl.dirty++; const ft = container.querySelector('.tl-foot'); if (ft) { ft.classList.add('dirty'); ft.innerHTML = `<span class="material-icons">edit</span><span>มีการแก้ไขที่ยังไม่บันทึก</span><button type="button" onclick="discardTeamList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>`; } }));
   container.addEventListener('click', (async ev => {
     const b = ev.target.closest('button[data-act]'); if (!b) return;
     const row = b.closest('.tl-row'); const i = +row.dataset.i; const L = window._tlWork();
@@ -388,16 +406,15 @@ window.addTeam = async function() {
 };
 // ---- เปลี่ยนชื่อ/ลบเว็บ → ปรับทุกที่ที่อ้างชื่อเว็บ (ตั้งค่า, ผู้ใช้, config บอท)
 window._tlPropagate = async function(renames, removed, userMoves) {
-  const log = [];
+  const log = []; log.failed = [];
   const mapName = n => renames[n] !== undefined ? renames[n] : n;
   const gone = n => removed.includes(n);
   const put = async (key, obj) => { const v = JSON.stringify(obj); const { error } = await appDB.from('settings').upsert([ { key: key, value: v } ]); if (error) throw error; SETTINGS[key] = v; };
   const getJ = async key => { if (SETTINGS[key] !== undefined) { try { return JSON.parse(SETTINGS[key]); } catch (e) { return null; } } const { data } = await appDB.from('settings').select('value').eq('key', key).maybeSingle(); if (!data || !data.value) return null; try { return JSON.parse(data.value); } catch (e) { return null; } };
   // 1) users.team (หน้าที่รองอยู่ในตารางหน้าที่ ไม่ใช่คอลัมน์ของผู้ใช้)
-  const upd = async (table, patch, col, val) => { try { const { error } = await appDB.from(table).update(patch).eq(col, val); if (error) console.warn('propagate', table, error.message); } catch (e) { console.warn('propagate', table, e); } };
+  const upd = async (table, patch, col, val) => { try { const { error } = await appDB.from(table).update(patch).eq(col, val); if (!error) return true; console.warn('propagate', table, error.message); log.failed.push(`${table}: ${error.message}`); } catch (e) { console.warn('propagate', table, e); log.failed.push(`${table}: ${e.message || e}`); } return false; };
   for (const r of Object.keys(renames)) {
-    await upd('users', { team: renames[r] }, 'team', r);
-    log.push(`ผู้ใช้: ${r} → ${renames[r]}`);
+    if (await upd('users', { team: renames[r] }, 'team', r)) log.push(`ผู้ใช้: ${r} → ${renames[r]}`);
   }
   for (const uid of Object.keys(userMoves || {})) { await upd('users', { team: userMoves[uid] || null }, 'id', uid); }
   // 2) duty_access_matrix {username:[webs]}
@@ -448,7 +465,7 @@ window._tlPropagate = async function(renames, removed, userMoves) {
   // 10) ตารางหน้าที่ วันนี้และอนาคต (duty_roster_<dept>_<date>_<shift> = {web:[คน]}) — เปลี่ยนชื่อเท่านั้น (ลบ = ปล่อยไว้เป็นประวัติ)
   if (Object.keys(renames).length) {
     const today = (() => { const d = new Date; return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); })();
-    const { data: rk } = await appDB.from('settings').select('key,value').like('key', 'duty_roster_%');
+    const rk = await window._settingsLikeAll('duty_roster_%');
     let n = 0;
     for (const row of rk || []) {
       const m = /^duty_roster_.+_(\d{4}-\d{2}-\d{2})_/.exec(row.key); if (!m || m[1] < today) continue;
@@ -458,7 +475,7 @@ window._tlPropagate = async function(renames, removed, userMoves) {
     }
     if (n) log.push(`ตารางหน้าที่ ${n} รายการ`);
     // การจองเวลาพัก วันนี้และอนาคต
-    for (const r of Object.keys(renames)) { try { await appDB.from('schedules').update({ team: renames[r] }).eq('team', r).gte('work_date', today); } catch (e) { console.warn('propagate schedules', e); } }
+    for (const r of Object.keys(renames)) { try { const { error } = await appDB.from('schedules').update({ team: renames[r] }).eq('team', r).gte('work_date', today); if (error) log.failed.push('การจองพัก: ' + error.message); } catch (e) { console.warn('propagate schedules', e); log.failed.push('การจองพัก: ' + (e.message || e)); } }
     // หมวดเว็บในคลังรูป / กลุ่ม Telegram / ชีท
     for (const r of Object.keys(renames)) {
       try { await appDB.from('image_gallery').update({ category: renames[r] }).eq('category', r); } catch (e) {}
@@ -489,9 +506,14 @@ window.saveTeamList = async function() {
   const bad = names.find((n => /[\s"'<>|_]/.test(n)));
   if (bad) return Swal.fire('ชื่อใช้ไม่ได้', `"${bad}" ห้ามมีช่องว่างหรือเครื่องหมาย " ' < > | _`, 'warning');
   // เปลี่ยนชื่อ / ลบ
+  if (window._draftStale(window._tl, 'team_list')) return;
+  // ชื่อใหม่ชนกับชื่อเดิมของรายการอื่น (สลับชื่อ / เอาชื่อที่เพิ่งลบมาใช้) → ระบบไล่แก้ทีละชื่อ ข้อมูลจะปนกัน
+  const oldNames = (window.TEAM_DEFS || []).map((t => t.name));
+  const clash = L.find((t => t.name.trim() !== t._orig && oldNames.some((o => o !== t._orig && o.toLowerCase() === t.name.trim().toLowerCase()))));
+  if (clash) return Swal.fire('ชื่อชนกับรายการเดิม', `"${clash.name.trim()}" เป็นชื่อเดิมของอีกเว็บหนึ่งในการแก้รอบนี้ — บันทึกทีละขั้น (เปลี่ยน/ลบอันเดิมแล้วกดบันทึกก่อน ค่อยใช้ชื่อนี้)`, 'warning');
   const renames = {}; L.forEach((t => { if (t._orig && t._orig !== t.name.trim()) renames[t._orig] = t.name.trim(); }));
   const kept = new Set(L.map((t => t._orig)).filter(Boolean));
-  const removed = (window.TEAM_DEFS || []).map((t => t.name)).filter((n => !kept.has(n)));
+  const removed = oldNames.filter((n => !kept.has(n)));
   const esc = v => window.escapeHtml ? window.escapeHtml(v) : String(v ?? '');
   const userMoves = {};
   if (removed.length) {
@@ -519,13 +541,14 @@ window.saveTeamList = async function() {
   if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
   SETTINGS.team_list = value;
   window.loadTeamList();
-  let touched = [];
-  try { touched = await window._tlPropagate(renames, removed, userMoves); } catch (e) { console.error('propagate', e); Swal.fire('บันทึกรายการเว็บแล้ว แต่ปรับส่วนอื่นไม่ครบ', e.message || String(e), 'warning'); }
+  let touched = [], perr = '';
+  try { touched = await window._tlPropagate(renames, removed, userMoves); perr = (touched.failed || []).join(' · '); } catch (e) { console.error('propagate', e); perr = e.message || String(e); }
   try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่ารายการเว็บ', performed_by: window.currentUser?.username || 'admin', target_details: names.join(', ') + (Object.keys(renames).length ? ` · เปลี่ยนชื่อ ${Object.keys(renames).map((k => k + '→' + renames[k])).join(', ')}` : '') + (removed.length ? ` · ลบ ${removed.join(', ')}` : '') } ]); } catch (e) {}
   if (typeof window.fetchUsers === 'function' && (removed.length || Object.keys(renames).length)) { try { await window.fetchUsers(true); } catch (e) {} }
   window._tl.work = null; window._tl.dirty = 0;
   window.teamsChanged();
-  Swal.fire({ icon: 'success', title: 'บันทึกรายการเว็บแล้ว', text: touched.length ? `ปรับให้แล้ว: ${touched.join(', ')}` : 'มีผลทุกหน้าทันที', timer: 2200, showConfirmButton: false });
+  if (perr) Swal.fire('บันทึกรายการเว็บแล้ว แต่ปรับส่วนอื่นไม่ครบ', perr, 'warning');
+  else Swal.fire({ icon: 'success', title: 'บันทึกรายการเว็บแล้ว', text: touched.length ? `ปรับให้แล้ว: ${touched.join(', ')}` : 'มีผลทุกหน้าทันที', timer: 2200, showConfirmButton: false });
 };
 
 window.discardOperatingShifts = function() {
@@ -631,9 +654,10 @@ async function deleteOperatingShift(id) {
   const idx = L.findIndex((x => x.id === id));
   const isNew = !window.getShiftById(id);
   if (isNew) { L.splice(idx, 1); window._sm.dirty++; renderOperatingHours(); return; }
-  if (L.filter((x => x.id !== id)).length === 0) return Swal.fire('ลบไม่ได้', 'ต้องมีอย่างน้อย 1 กะ', 'warning');
+  const saved = window.loadShiftDefs().filter((x => x.id !== id));   // เซฟจากของที่ใช้อยู่จริง — ของที่ยังไม่กดบันทึกในฉบับร่างไม่ติดไปด้วย
+  if (saved.length === 0) return Swal.fire('ลบไม่ได้', 'ต้องมีอย่างน้อย 1 กะ', 'warning');
   const users = (Array.isArray(window.GLOBAL_USER_LIST) ? window.GLOBAL_USER_LIST : []).filter((u => u.allowed_shift === id));
-  const others = L.filter((x => x.id !== id && x.active));
+  const others = saved.filter((x => x.active));
   const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const r = await Swal.fire({
     title: `<div style="font-size:15px;font-weight:900">ลบ ${esc(s.label)}?</div>`,
@@ -674,17 +698,17 @@ async function deleteOperatingShift(id) {
     const lvSuffixes = lvL ? [ `start${lvL}`, `end${lvL}`, `quota_${lvL.toLowerCase()}` ] : [ `start_${id}`, `end_${id}`, `quota_${id}` ];
     Object.keys(SETTINGS || {}).forEach((k => { if (lvSuffixes.some((sx => k.endsWith('_' + sx)))) delKeys.push(k); }));
     const ups = [];
-    const stripShift = (key) => { try { const o = JSON.parse(SETTINGS[key] || 'null'); if (!o || typeof o !== 'object') return; let ch = false; Object.keys(o).forEach((d => { if (o[d] && typeof o[d] === 'object' && id in o[d]) { delete o[d][id]; ch = true; } })); if (ch) { ups.push({ key: key, value: JSON.stringify(o) }); SETTINGS[key] = JSON.stringify(o); } } catch (e) {} };
+    const stripShift = (key) => { try { const o = JSON.parse(SETTINGS[key] || 'null'); if (!o || typeof o !== 'object') return; let ch = false; Object.keys(o).forEach((d => { if (o[d] && typeof o[d] === 'object' && id in o[d]) { delete o[d][id]; ch = true; } })); if (ch) ups.push({ key: key, value: JSON.stringify(o) }); } catch (e) {} };
     [ 'custom_time_slots', 'break_min_remain', 'break_web_groups' ].forEach(stripShift);
     // 3. รายการกะ
-    L.splice(L.findIndex((x => x.id === id)), 1);
-    ups.push({ key: 'shifts', value: JSON.stringify(L.map(((x, i) => ({ id: x.id, label: x.label, short: x.short, order: i + 1, color: x.color, icon: x.icon, active: x.active !== false })))) });
+    ups.push({ key: 'shifts', value: JSON.stringify(saved.map(((x, i) => ({ id: x.id, label: x.label, short: x.short, order: i + 1, color: x.color, icon: x.icon, active: x.active !== false })))) });
     const { error: e1 } = await appDB.from('settings').delete().in('key', delKeys); if (e1) throw e1;
     const { error: e2 } = await appDB.from('settings').upsert(ups); if (e2) throw e2;
     delKeys.forEach((k => delete SETTINGS[k]));
-    SETTINGS.shifts = ups[ups.length - 1].value;
+    ups.forEach((u => { SETTINGS[u.key] = u.value; }));
     try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่ากะการทำงาน', performed_by: window.currentUser?.username || 'admin', target_details: `ลบกะ ${s.label} (${id}) · ย้าย ${moves.length - delIds.length} คน · ลบ ${delIds.length} คน` } ]); } catch (e) {}
-    window._sm.work = null; window._sm.dirty = 0;
+    // มีงานแก้ค้าง → เก็บฉบับร่างไว้ ตัดเฉพาะกะที่ลบ · ไม่มี → โหลดใหม่
+    if (window._sm.dirty) { const k = L.findIndex((x => x.id === id)); if (k >= 0) L.splice(k, 1); window._sm.base = window._draftSig.shifts(); } else window._sm.work = null;
     if (typeof window.fetchUsers === 'function') await window.fetchUsers();
     window.shiftsChanged();
     Swal.fire({ icon: 'success', title: `ลบ ${s.label} แล้ว`, timer: 1400, showConfirmButton: false });
@@ -696,6 +720,7 @@ async function saveTimeSettings() {
   const container = document.getElementById('operatingTimeContainer');
   if (container && container._smCollect) container._smCollect();
   const L = window._smWork();
+  if (window._draftStale(window._sm, 'shifts')) return;
   for (const s of L) {
     if (!s.label) return Swal.fire('ชื่อว่าง', `กะ ${s.id} ยังไม่มีชื่อ`, 'warning');
     if (!s.open || !s.close) return Swal.fire('เวลาไม่ครบ', `${s.label} ยังใส่เวลาเข้า/เลิกงานไม่ครบ`, 'warning');
@@ -709,26 +734,6 @@ async function saveTimeSettings() {
   window._sm.work = null; window._sm.dirty = 0;
   window.shiftsChanged();
   Swal.fire({ icon: 'success', title: 'บันทึกกะการทำงานแล้ว', text: 'มีผลทุกหน้าทันที', timer: 1500, showConfirmButton: false });
-}
-
-async function saveDailyLimit() {
-  if (!window.sysRequireAdmin()) return;
-  const dailyVal = String(parseInt(document.getElementById('dailyLimitInput').value, 10) || '');
-  if (!dailyVal || +dailyVal < 1 || +dailyVal > 50) return Swal.fire('ค่าไม่ถูกต้อง', 'จำนวนครั้งต่อวันต้องเป็นเลข 1–50', 'warning');
-  const gEl = document.getElementById('gapValueInput'), uEl = document.getElementById('gapUnitInput');
-  const gapMin = gEl ? Math.max(0, (parseInt(gEl.value) || 0) * (uEl && uEl.value === 'hour' ? 60 : 1)) : 0;
-  const {error: lErr} = await appDB.from('settings').upsert([ {
-    key: 'daily_limit',
-    value: dailyVal
-  }, {
-    key: 'break_gap_min',
-    value: String(gapMin)
-  } ]);
-  if (lErr) return Swal.fire('บันทึกไม่สำเร็จ', lErr.message, 'error');
-  SETTINGS.daily_limit = parseInt(dailyVal);
-  SETTINGS.break_gap_min = String(gapMin);
-  if (document.getElementById('limitDisplay')) document.getElementById('limitDisplay').innerText = dailyVal;
-  Swal.fire('Saved', '', 'success');
 }
 
 window.populateAdminDeptSelects = function() {
@@ -1307,7 +1312,7 @@ window.getSystemDepts = function() {
 window._dl = window._dl || { work: null, dirty: 0 };
 window._dlWork = function() {
   const W = window._dl;
-  if (!W.work) { W.work = JSON.parse(JSON.stringify(window.loadDeptDefs())).map((d => ({ ...d, _orig: d.id }))); W.dirty = 0; }
+  if (!W.work || (!W.dirty && W.base !== window._draftSig.departments())) { W.work = JSON.parse(JSON.stringify(window.loadDeptDefs())).map((d => ({ ...d, _orig: d.id }))); W.dirty = 0; W.base = window._draftSig.departments(); }
   return W.work;
 };
 window.DEPT_KINDS = [ [ 'ops', 'ปฏิบัติการ' ], [ 'trainer', 'ผู้สอน' ], [ 'other', 'อื่นๆ' ] ];
@@ -1370,7 +1375,7 @@ function renderDeptList() {
     </style>
     <div class="dl">
       ${rows ? `<div class="dl-head"><span>#</span><span>รหัส</span><span>ชื่อแผนก</span><span>ประเภท</span><span>รูปแบบ/สังกัด</span><span>คน</span><span style="text-align:center">จัดการ</span></div>${rows}` : '<div class="sm-empty"><span class="material-icons">apartment</span>ยังไม่มีแผนก</div>'}
-      <div class="dl-foot${window._dl.dirty ? ' dirty' : ''}"><span class="material-icons">${window._dl.dirty ? 'edit' : 'check_circle'}</span><span>${window._dl.dirty ? `มีการแก้ไข ${window._dl.dirty} รายการ ยังไม่บันทึก` : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span>${window._dl.dirty ? '<button type="button" onclick="discardDeptList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>' : ''}</div>
+      <div class="dl-foot${window._dl.dirty ? ' dirty' : ''}"><span class="material-icons">${window._dl.dirty ? 'edit' : 'check_circle'}</span><span>${window._dl.dirty ? 'มีการแก้ไขที่ยังไม่บันทึก' : 'ค่าที่แสดงคือค่าที่ใช้อยู่'}</span>${window._dl.dirty ? '<button type="button" onclick="discardDeptList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>' : ''}</div>
     </div>`;
   if (container._dlBound) return;
   container._dlBound = true;
@@ -1386,7 +1391,7 @@ function renderDeptList() {
     }));
   };
   container._dlCollect = collect;
-  const markDirty = () => { window._dl.dirty++; const ft = container.querySelector('.dl-foot'); if (ft) { ft.classList.add('dirty'); ft.innerHTML = `<span class="material-icons">edit</span><span>มีการแก้ไข ${window._dl.dirty} รายการ ยังไม่บันทึก</span><button type="button" onclick="discardDeptList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>`; } };
+  const markDirty = () => { window._dl.dirty++; const ft = container.querySelector('.dl-foot'); if (ft) { ft.classList.add('dirty'); ft.innerHTML = `<span class="material-icons">edit</span><span>มีการแก้ไขที่ยังไม่บันทึก</span><button type="button" onclick="discardDeptList()"><span class="material-icons">undo</span>ยกเลิกการแก้ไข</button>`; } };
   container.addEventListener('input', markDirty);
   container.addEventListener('change', (ev => { if (ev.target.matches('select[data-f="kind"]')) { collect(); window._dl.dirty++; renderDeptList(); } }));
   container.addEventListener('click', (async ev => {
@@ -1444,7 +1449,7 @@ window.addDept = async function() {
 
 // ---- เปลี่ยนรหัส/ลบแผนก → ปรับทุกที่ที่อ้างรหัสแผนก
 window._dlPropagate = async function(renames, removed, userMoves) {
-  const log = [];
+  const log = []; log.failed = [];
   const mapName = n => renames[n] !== undefined ? renames[n] : n;
   const gone = n => removed.includes(n);
   const put = async (key, obj) => { const v = typeof obj === 'string' ? obj : JSON.stringify(obj); const { error } = await appDB.from('settings').upsert([ { key: key, value: v } ]); if (error) throw error; SETTINGS[key] = v; };
@@ -1452,8 +1457,9 @@ window._dlPropagate = async function(renames, removed, userMoves) {
   const remapObj = o => { if (!o || typeof o !== 'object' || Array.isArray(o)) return [ o, false ]; let ch = false; const nx = {}; Object.keys(o).forEach((k => { if (gone(k)) { ch = true; return; } const t = mapName(k); if (t !== k) ch = true; nx[t] = o[k]; })); return [ nx, ch ]; };
   const today = (() => { const d = new Date; return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); })();
   // 1) ผู้ใช้
-  for (const r of Object.keys(renames)) { await appDB.from('users').update({ department: renames[r] }).eq('department', r); }
-  for (const uid of Object.keys(userMoves || {})) { await appDB.from('users').update({ department: userMoves[uid] || null }).eq('id', uid); }
+  const chk = (what, res) => { if (res && res.error) log.failed.push(`${what}: ${res.error.message}`); };
+  for (const r of Object.keys(renames)) chk('ผู้ใช้ ' + r, await appDB.from('users').update({ department: renames[r] }).eq('department', r));
+  for (const uid of Object.keys(userMoves || {})) chk('ย้ายผู้ใช้', await appDB.from('users').update({ department: userMoves[uid] || null }).eq('id', uid));
   if (Object.keys(renames).length || Object.keys(userMoves || {}).length) log.push('ผู้ใช้');
   // 2) ออบเจ็กต์ที่คีย์เป็นรหัสแผนก
   for (const key of [ 'custom_time_slots', 'break_min_remain', 'break_web_groups', 'dept_menu_rules' ]) {
@@ -1484,7 +1490,7 @@ window._dlPropagate = async function(renames, removed, userMoves) {
   // 5) roster_quota_<dept>_<shift> · duty_roster_<dept>_<date>_<shift> (วันนี้+) · trainer_matrix_roles_<dept>
   for (const r of Object.keys(renames)) {
     for (const pfx of [ 'roster_quota_', 'duty_roster_', 'trainer_matrix_roles_' ]) {
-      const { data: rows } = await appDB.from('settings').select('key,value').like('key', pfx + r + '%');
+      const rows = await window._settingsLikeAll(pfx + r + '%');
       for (const row of rows || []) {
         if (!(row.key === pfx + r || row.key.startsWith(pfx + r + '_'))) continue;
         if (pfx === 'duty_roster_') { const m = /_(\d{4}-\d{2}-\d{2})_/.exec(row.key.slice(pfx.length + r.length)); if (!m || m[1] < today) continue; }
@@ -1492,7 +1498,7 @@ window._dlPropagate = async function(renames, removed, userMoves) {
         await put(nk, row.value); await appDB.from('settings').delete().eq('key', row.key); delete SETTINGS[row.key];
       }
     }
-    await appDB.from('schedules').update({ department: renames[r] }).eq('department', r).gte('work_date', today);
+    chk('การจองพัก ' + r, await appDB.from('schedules').update({ department: renames[r] }).eq('department', r).gte('work_date', today));
     try { await appDB.from('leave_requests').update({ department: renames[r] }).eq('department', r); } catch (e) {}
     log.push(`ตารางหน้าที่/การจอง ${r}→${renames[r]}`);
   }
@@ -1517,9 +1523,19 @@ window.saveDeptList = async function() {
   const dup = ids.find(((n, i) => ids.indexOf(n) !== i));
   if (dup) return Swal.fire('รหัสซ้ำ', `แผนก "${dup}" มีมากกว่า 1 รายการ`, 'warning');
   if (!L.some((d => d.kind === 'ops'))) return Swal.fire('ต้องมีแผนกปฏิบัติการ', 'อย่างน้อย 1 แผนก', 'warning');
+  if (window._draftStale(window._dl, 'departments')) return;
+  const oldIds = (window.DEPT_DEFS || []).map((d => d.id));
+  const clash = L.find((d => d.id !== d._orig && oldIds.includes(d.id)));
+  if (clash) return Swal.fire('รหัสชนกับรายการเดิม', `"${clash.id}" เป็นรหัสเดิมของอีกแผนกหนึ่งในการแก้รอบนี้ — บันทึกทีละขั้น (เปลี่ยน/ลบอันเดิมแล้วกดบันทึกก่อน ค่อยใช้รหัสนี้)`, 'warning');
+  // รหัสใหม่ห้ามชนกับค่าตั้งระบบที่ขึ้นต้นด้วย <รหัส>_ อยู่แล้ว (ลบ/เปลี่ยนแผนกทีหลังจะลากค่าพวกนั้นไปด้วย)
+  for (const d of L.filter((x => !oldIds.includes(x.id)))) {
+    const { data: hit, error: hErr } = await appDB.from('settings').select('key').like('key', d.id + '\\_%').limit(1);
+    if (hErr) return Swal.fire('ตรวจรหัสไม่ได้', hErr.message, 'error');
+    if (hit && hit.length) return Swal.fire('รหัสนี้ใช้ไม่ได้', `"${d.id}" ชนกับค่าตั้งระบบที่มีอยู่แล้ว (${hit[0].key}) — ใช้รหัสอื่น`, 'warning');
+  }
   const renames = {}; L.forEach((d => { if (d._orig && d._orig !== d.id) renames[d._orig] = d.id; }));
   const kept = new Set(L.map((d => d._orig)).filter(Boolean));
-  const removed = (window.DEPT_DEFS || []).map((d => d.id)).filter((n => !kept.has(n)));
+  const removed = oldIds.filter((n => !kept.has(n)));
   // family ที่อ้างรหัสเก่า → รหัสใหม่
   L.forEach((d => {
     if (d.kind === 'ops') { d.family = d.id; return; }
@@ -1548,13 +1564,16 @@ window.saveDeptList = async function() {
   if (error) return Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
   SETTINGS.departments = value;
   window.loadDeptDefs();
-  let touched = [];
-  try { touched = await window._dlPropagate(renames, removed, userMoves); } catch (e) { console.error('propagate depts', e); Swal.fire('บันทึกรายการแผนกแล้ว แต่ปรับส่วนอื่นไม่ครบ', e.message || String(e), 'warning'); }
+  let touched = [], perr = '';
+  try { touched = await window._dlPropagate(renames, removed, userMoves); perr = (touched.failed || []).join(' · '); } catch (e) { console.error('propagate depts', e); perr = e.message || String(e); }
+  // รหัสแผนกเปลี่ยน/ถูกลบ → ฉบับร่างรอบเวลาพักที่ค้างอยู่อ้างรหัสเก่า ทิ้งแล้วโหลดใหม่
+  if ((removed.length || Object.keys(renames).length) && window._ts) { window._ts.work = null; window._ts.dirty = 0; window._ts.extra = null; }
   try { await appDB.from('system_logs').insert([ { action_type: 'ตั้งค่ารายการแผนก', performed_by: window.currentUser?.username || 'admin', target_details: ids.join(', ') + (Object.keys(renames).length ? ` · เปลี่ยนรหัส ${Object.keys(renames).map((k => k + '→' + renames[k])).join(', ')}` : '') + (removed.length ? ` · ลบ ${removed.join(', ')}` : '') } ]); } catch (e) {}
   if (typeof window.fetchUsers === 'function' && (removed.length || Object.keys(renames).length)) { try { await window.fetchUsers(true); } catch (e) {} }
   window._dl.work = null; window._dl.dirty = 0;
   window.deptsChanged();
-  Swal.fire({ icon: 'success', title: 'บันทึกรายการแผนกแล้ว', text: touched.length ? `ปรับให้แล้ว: ${touched.join(', ')}` : 'มีผลทุกหน้าทันที', timer: 2200, showConfirmButton: false });
+  if (perr) Swal.fire('บันทึกรายการแผนกแล้ว แต่ปรับส่วนอื่นไม่ครบ', perr, 'warning');
+  else Swal.fire({ icon: 'success', title: 'บันทึกรายการแผนกแล้ว', text: touched.length ? `ปรับให้แล้ว: ${touched.join(', ')}` : 'มีผลทุกหน้าทันที', timer: 2200, showConfirmButton: false });
 };
 
 window.loadSettings = async function() {
@@ -1679,11 +1698,6 @@ window._saveWebGroups = async function(all) {
 
 window._wgShift = window._wgShift || window.defaultShiftId();
 
-window.wgPickShift = function(sh) {
-  window._wgShift = sh;
-  if (typeof renderQuotaSettings === "function") renderQuotaSettings();
-};
-
 window._wgNormalize = function(all, dept) {
   const SH = window.getShiftIds();
   if (Array.isArray(all[dept])) {
@@ -1695,35 +1709,6 @@ window._wgNormalize = function(all, dept) {
   }
   if (!all[dept] || typeof all[dept] !== "object") all[dept] = {};
   return all[dept];
-};
-
-window.addWebGroup = async function(dept) {
-  if (!window.sysRequireAdmin()) return;
-  const picked = [ ...document.querySelectorAll('.wgpick-' + dept + ':checked') ].map((el => el.value)).filter(Boolean);
-  if (picked.length < 2) return Swal.fire('เลือกอย่างน้อย 2 เว็บ', 'ติ๊กเว็บที่อยากรวมกัน แล้วกดอีกครั้งครับ', 'info');
-  const sh = window._wgShift;
-  const all = JSON.parse(JSON.stringify(window._breakWebGroups || {}));
-  const byShift = window._wgNormalize(all, dept);
-  let groups = Array.isArray(byShift[sh]) ? byShift[sh] : [];
-  const merged = new Set(picked);
-  groups = groups.filter((g => {
-    if (g.some((x => merged.has(x)))) {
-      g.forEach((x => merged.add(x)));
-      return false;
-    }
-    return true;
-  }));
-  groups.push([ ...merged ].sort());
-  byShift[sh] = groups;
-  await window._saveWebGroups(all);
-  await window.renderQuotaSettings();
-  Swal.fire({
-    icon: 'success',
-    title: 'รวมแล้ว (' + sh + ')',
-    text: [ ...merged ].join(' + '),
-    timer: 1600,
-    showConfirmButton: false
-  });
 };
 
 window.copyWebGroupsToAllShifts = async function(dept) {
@@ -1750,7 +1735,7 @@ window.copyWebGroupsToAllShifts = async function(dept) {
   await window.renderQuotaSettings();
   Swal.fire({
     icon: 'success',
-    title: 'คัดลอกครบ 3 กะแล้ว',
+    title: 'คัดลอกครบทุกกะแล้ว',
     timer: 1500,
     showConfirmButton: false
   });
@@ -2012,7 +1997,7 @@ window.renderQuotaSettings = async function() {
       </div>
       <div class="grps">
         <span class="lb">กลุ่มเว็บร่วมกัน (${SH_SHORT[sh]}): ${groups.length ? groups.length + ' กลุ่ม — นับคนรวมกัน ผลัดกันพัก' : 'ยังไม่มี — นับแยกเว็บใครเว็บมัน'}</span>
-        ${isAdmin ? `<button type="button" class="btn ghost" onclick="bqNewGroup('${esc(dept)}')"><span class="material-icons">add</span>สร้างกลุ่ม</button>${groups.length ? `<button type="button" class="btn ghost" onclick="copyWebGroupsToAllShifts('${esc(dept)}')" title="เอากลุ่มของกะนี้ไปใช้กับอีก 2 กะ">ใช้กับทุกกะ</button>` : ''}` : ''}
+        ${isAdmin ? `<button type="button" class="btn ghost" onclick="bqNewGroup('${esc(dept)}')"><span class="material-icons">add</span>สร้างกลุ่ม</button>${groups.length ? `<button type="button" class="btn ghost" onclick="copyWebGroupsToAllShifts('${esc(dept)}')" title="เอากลุ่มของกะนี้ไปใช้กับกะอื่นทั้งหมด">ใช้กับทุกกะ</button>` : ''}` : ''}
       </div>
       <table>
         <thead><tr><th style="width:42%">เว็บ / กลุ่ม</th><th style="width:14%">คน (${esc(SH_SHORT[sh])})</th><th style="width:18%">พักพร้อมกันได้</th><th>เฝ้าขั้นต่ำ</th></tr></thead>
