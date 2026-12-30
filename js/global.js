@@ -303,7 +303,7 @@ window.k36TakeWrites = function() {
 };
 
 window.k36Fetch = async function(input, init) {
-  let wrote = null;
+  let wrote = null, plain;
   try {
     const url = typeof input === 'string' ? input : (input && input.url) || '';
     const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
@@ -314,18 +314,26 @@ window.k36Fetch = async function(input, init) {
       && (url.indexOf('/rest/v1/users') !== -1 || url.indexOf('/rest/v1/settings') !== -1));
     // ใหม่: แนบ token ทุก method ให้ตารางในลิสต์ K36_GATED (รองรับ token-gate ฝั่งอ่าน)
     const gatedTable = (tbl && window.K36_GATED.indexOf(tbl) !== -1);
-    if (legacyWrite || gatedTable) {
+    const store = url.indexOf('/storage/v1/object') !== -1 && url.indexOf('/storage/v1/object/public/') === -1;
+    if (legacyWrite || gatedTable || store) {
       const tok = window.k36Token();
       // แนบ token เสมอเมื่อมี (ไม่รอ probe) เพื่อให้ RLS token-gate ฝั่งอ่านทำงานแน่นอน
       if (tok) {
         const h = new Headers((init && init.headers) || {});
         h.set('x-k36-token', tok);
+        if (store) plain = init;
         init = Object.assign({}, init || {}, { headers: h });
       }
     }
     if (tbl && (method === 'POST' || method === 'PATCH' || method === 'DELETE')) wrote = [ tbl, method, url, init && init.body ];
   } catch (e) {}
-  const res = await fetch(input, init);
+  let res;
+  try {
+    res = await fetch(input, init);
+  } catch (e) {
+    if (plain === undefined) throw e;
+    res = await fetch(input, plain);
+  }
   if (wrote && res.ok) window.k36NoteWrite(...wrote);
   return res;
 };

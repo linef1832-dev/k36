@@ -1,0 +1,11 @@
+alter policy "adjust images delete" on storage.objects using (bucket_id = 'adjust-images');
+alter policy "adjust images upload" on storage.objects with check (bucket_id = 'adjust-images');
+alter policy "bell_app_delete" on storage.objects using (bucket_id = 'bell-app');
+alter policy "bell_app_insert" on storage.objects with check (bucket_id = 'bell-app');
+alter policy "bell_app_update" on storage.objects using (bucket_id = 'bell-app') with check (bucket_id = 'bell-app');
+alter policy "k36 delete" on storage.objects using (bucket_id = any (array['staff_images', 'slips']));
+alter policy "k36 update" on storage.objects using (bucket_id = any (array['staff_images', 'slips']));
+alter policy "k36 upload" on storage.objects with check (bucket_id = any (array['staff_images', 'slips']));
+alter policy "slips delete" on storage.objects using (bucket_id = 'slips');
+alter policy "slips upload" on storage.objects with check (bucket_id = 'slips');
+drop function if exists k36_private.storage_ok(text, text);
