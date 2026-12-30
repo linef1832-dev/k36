@@ -134,7 +134,104 @@ window.k36SetToken = function(t) {
   } catch (e) {}
   window._k36ProbeP = null;
   window._k36ProbeFailAt = 0;
+  window.k36RtReset();
   if (t) window.k36Probe();
+};
+
+// ================================================================
+// บัตร realtime: realtime แนบ x-k36-token ไม่ได้ → แลกโทเค็นเป็น JWT ผ่าน Edge Function k36-rt-ticket
+// ใช้กับ realtime อย่างเดียว · อ่าน/เขียนปกติยังใช้ x-k36-token (แลกไม่ได้ = เสียแค่อัปเดตสด)
+// supabase-js เรียก k36RtToken เองตอนต่อช่องและทุก ~25 วิ → ต่ออายุ/ลองใหม่ได้เองโดยไม่ต้องตั้ง timer
+// ================================================================
+window._k36Rt = { tok: '', jwt: '', exp: 0, p: null, waitUntil: 0 };
+// ส่งบัตรล่าสุดให้ช่องที่ต่ออยู่ · supabase-js ไม่ส่งให้ช่องที่ "กำลังต่อ" พอดี → ช่องนั้นจะเงียบตลอด จึงส่งซ้ำให้อีกรอบ
+window.k36RtApply = async function() {
+  if (!window.appDB) return;
+  const rt = appDB.realtime;
+  try {
+    await rt.setAuth();
+    if (!rt.channels.some((c => c.state === 'joining'))) return;
+    setTimeout((() => {
+      rt.accessTokenValue = null;   // ล้างค่าที่จำไว้ ไม่งั้นไลบรารีเห็นว่าบัตรเดิมแล้วไม่ส่ง
+      rt.setAuth().catch((() => {}));
+    }), 5e3);
+  } catch (e) {}
+};
+window.k36RtReset = function() {
+  window._k36Rt = { tok: '', jwt: '', exp: 0, p: null, waitUntil: 0 };
+  try { sessionStorage.removeItem('k36_rt'); } catch (e) {}
+  window.k36RtApply();
+};
+window.k36RtToken = async function() {
+  const tok = window.k36Token();
+  if (!tok) return DB_KEY;
+  if (window._k36Rt.tok !== tok) {
+    let c = null;
+    try { c = JSON.parse(sessionStorage.getItem('k36_rt') || 'null'); } catch (e) {}
+    const ok = c && c.tok === tok && c.jwt;
+    window._k36Rt = { tok: tok, jwt: ok ? c.jwt : '', exp: ok ? c.exp : 0, p: null, waitUntil: 0 };
+  }
+  const R = window._k36Rt;
+  const left = () => R.exp - Date.now();
+  if (left() < 10 * 60e3 && !R.p && Date.now() >= R.waitUntil) {
+    R.p = (async () => {
+      try {
+        const res = await fetch(DB_URL + '/functions/v1/k36-rt-ticket', { method: 'POST', headers: { apikey: DB_KEY, 'x-k36-token': tok } });
+        const j = await res.json().catch((() => ({})));
+        if (res.status === 401 && j.error === 'token_invalid') {
+          R.waitUntil = Infinity;   // โทเค็นใบนี้ใช้ไม่ได้แล้ว ไม่ต้องลองอีก
+          R.jwt = '';
+          R.exp = 0;
+          if (window._k36Rt === R) window.k36SessionDead();
+          return;
+        }
+        if (!res.ok || !j.jwt) throw new Error('HTTP ' + res.status);
+        R.jwt = j.jwt;
+        R.exp = Date.now() + j.ttl * 1e3;
+        if (window._k36Rt !== R) return;   // ออกจากระบบ / เปลี่ยนคนไปแล้วระหว่างรอ
+        try { sessionStorage.setItem('k36_rt', JSON.stringify({ tok: tok, jwt: R.jwt, exp: R.exp })); } catch (e) {}
+        window.k36RtApply();
+      } catch (e) {
+        R.waitUntil = Date.now() + 15e3 + Math.random() * 45e3;   // สุ่มเวลา กันทุกเครื่องลองพร้อมกัน
+        console.warn('[realtime] แลกบัตรไม่สำเร็จ จะลองใหม่เอง', e && e.message || e);
+      } finally {
+        R.p = null;
+      }
+    })();
+  }
+  // ยังไม่มีบัตรที่ใช้ได้ → รอสั้น ๆ (มาช้ากว่านี้ k36RtApply ด้านบนจะอัปเดตช่องที่ต่อไปแล้วให้)
+  if (left() < 60e3 && R.p) await Promise.race([ R.p, new Promise((r => setTimeout(r, 4e3))) ]);
+  return left() > 0 ? R.jwt : DB_KEY;
+};
+
+// โทเค็นถูกยกเลิก (ออกจากระบบ / ถูกเตะ) หรือครบ 30 วัน: true เฉพาะเมื่อเซิร์ฟเวอร์ยืนยัน · เน็ตสะดุด = false
+window.k36TokenDead = async function() {
+  const tok = window.k36Token();
+  if (!tok) return false;
+  try {
+    const res = await fetch(DB_URL + '/rest/v1/rpc/k36_ping', {
+      method: 'POST',
+      headers: { apikey: DB_KEY, 'Content-Type': 'application/json', 'x-k36-token': tok },
+      body: '{}',
+      signal: AbortSignal.timeout(5e3)
+    });
+    const j = res.ok ? await res.json() : null;
+    return !!(j && j.hdr === true && j.uid === false);
+  } catch (e) {
+    return false;
+  }
+};
+window.k36SessionDead = function() {
+  if (window._k36DeadShown || !currentUser || !currentUser.id) return;
+  window._k36DeadShown = true;
+  Swal.fire({
+    icon: 'warning',
+    title: 'ต้องล็อกอินใหม่',
+    text: 'การล็อกอินนี้หมดอายุ หรือถูกให้ออกจากระบบแล้ว',
+    allowOutsideClick: false,
+    allowEscapeKey: false,
+    confirmButtonText: 'ตกลง'
+  }).then((() => logout()));
 };
 
 window.k36Probe = function() {
@@ -1138,10 +1235,11 @@ window._showAppError = function(msg, src) {
 document.addEventListener('DOMContentLoaded', (async () => {
   window.syncThemeUI();
   if (window.supabase) {
-    appDB = window.supabase.createClient(DB_URL, DB_KEY, { global: { fetch: window.k36Fetch } });
+    appDB = window.supabase.createClient(DB_URL, DB_KEY, { global: { fetch: window.k36Fetch }, realtime: { accessToken: window.k36RtToken } });
     if (window.k36Token()) window.k36Probe();
     if (typeof window.syncServerTime === 'function') window.syncServerTime(true);
     window.appDB = appDB;
+    window.k36RtApply();   // ให้มีบัตรพร้อมก่อนหน้าใด ๆ เปิดช่อง realtime
     try {
       window._installDbWriteGuard(appDB);
     } catch (e) {
@@ -1152,9 +1250,10 @@ document.addEventListener('DOMContentLoaded', (async () => {
   if (savedUser) {
     currentUser = JSON.parse(savedUser);
     // F5: ยิงทุกอย่างที่ต้องรอ "พร้อมกัน" — force_logout, ip_whitelist, dept_menu_rules และ probe IP ภายนอก (เดิมรอทีละอย่าง 3–4 รอบ)
-    let _kickP = null, _ipCfgP = null, _menuP = null;
+    let _kickP = null, _ipCfgP = null, _menuP = null, _deadP = null;
     if (appDB && currentUser && currentUser.id) {
       try { if (typeof window.prewarmIpProbe === 'function') window.prewarmIpProbe(); } catch (e) {}
+      _deadP = window.k36TokenDead();   // ถูกเตะ = โทเค็นถูกลบ → อ่าน force_logout ไม่ได้แล้ว ต้องถามเซิร์ฟเวอร์ตรง ๆ
       _kickP = appDB.from('settings').select('value').eq('key', `force_logout_${currentUser.id}`).maybeSingle();
       _ipCfgP = appDB.from('settings').select('value').eq('key', 'ip_whitelist').maybeSingle();
       _menuP = appDB.from('settings').select('value').eq('key', 'dept_menu_rules').maybeSingle();
@@ -1163,15 +1262,15 @@ document.addEventListener('DOMContentLoaded', (async () => {
       try {
         const {data: kick} = await _kickP;
         const kickedAt = kick && kick.value ? parseInt(kick.value, 10) : 0;
-        if (kickedAt && kickedAt > (currentUser._loginAt || 0)) {
+        if (kickedAt && kickedAt > (currentUser._loginAt || 0) || await _deadP) {
           sessionStorage.removeItem('user_platinum_plus');
-          sessionStorage.removeItem('k36_tok');
+          window.k36SetToken('');
           currentUser = null;
           window.currentUser = null;
           Swal.fire({
             icon: 'warning',
-            title: 'คุณถูกให้ออกจากระบบ',
-            text: 'ผู้ดูแลระบบให้คุณออกจากระบบ กรุณาล็อกอินใหม่',
+            title: 'ต้องล็อกอินใหม่',
+            text: 'การล็อกอินนี้หมดอายุ หรือผู้ดูแลระบบให้คุณออกจากระบบ',
             confirmButtonText: 'ตกลง'
           });
           document.getElementById('loading').classList.add('hidden');

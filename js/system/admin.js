@@ -206,6 +206,9 @@ window.forceLogoutUsers = async function(list) {
   const {error: error} = await appDB.from('settings').upsert(list.map((u => ({ key: `force_logout_${u.id}`, value: stamp }))), { onConflict: 'key' });
   if (error) throw error;
   await Promise.all(list.map((u => _broadcastBoard('force_logout', { user_id: u.id, username: u.username, by: currentUser.username }))));
+  // ยกเลิกโทเค็นของเว็บทุกเครื่องของคนนี้ (โปรแกรมบนเครื่องพนักงานไม่หลุด เหมือนเดิม)
+  const {error: revErr} = await appDB.rpc('k36_revoke_tokens', { p_token: window.k36Token(), p_ids: list.map((u => Number(u.id))) });
+  if (revErr) throw new Error('สั่งออกจากระบบแล้ว แต่ยกเลิกโทเค็นไม่สำเร็จ: ' + revErr.message);
 };
 
 window.kickUserOut = async function(userId, username) {
