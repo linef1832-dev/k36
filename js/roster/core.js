@@ -645,11 +645,15 @@
   }
   window.rosterPrefetch = function() {
     if (!S.dept || !S.shift || !S.date) return;
-    const ctxs = [];
-    (S.tabs || DEFAULT_TABS).forEach((t => ctxs.push({ dept: t.dept, shift: S.shift, date: S.date })));
-    [ -1, 1 ].forEach((n => ctxs.push({ dept: S.dept, shift: S.shift, date: addDays(S.date, n) })));
-    SHIFTS.forEach((sh => { if (sh !== S.shift) ctxs.push({ dept: S.dept, shift: sh, date: S.date }); }));
-    ctxs.forEach(prefetchOne);
+    // อุ่น "แผนก" (คลิกสลับบ่อยสุด) ก่อน ให้ชนะแบนด์วิดธ์ตอนเน็ตช้า
+    (S.tabs || DEFAULT_TABS).forEach((t => prefetchOne({ dept: t.dept, shift: S.shift, date: S.date })));
+    // วัน/กะอื่น อุ่นทีหลัง ไม่ให้แย่งเน็ตกับแผนก (ดึงข้อมูลเท่าเดิม แค่เลื่อนเวลาอุ่น)
+    clearTimeout(S._pfLater);
+    S._pfLater = setTimeout((() => {
+      if (!S.dept || !S.shift || !S.date || !$('rosterPage')) return;
+      [ -1, 1 ].forEach((n => prefetchOne({ dept: S.dept, shift: S.shift, date: addDays(S.date, n) })));
+      SHIFTS.forEach((sh => { if (sh !== S.shift) prefetchOne({ dept: S.dept, shift: sh, date: S.date }); }));
+    }), 1200);
   };
   // อุ่นเครื่องจากหน้าอื่น (global warm-up): โหลดแท็บ + เดาแผนก/กะของผู้ใช้ แล้วดึงข้อมูลรอไว้ ก่อนเปิดหน้านี้ครั้งแรก
   window.rosterWarm = async function() {
