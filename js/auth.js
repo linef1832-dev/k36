@@ -121,6 +121,52 @@ function clearPinInputs() {
   document.querySelectorAll('.pin-box').forEach((input => input.value = ''));
 }
 
+window.k36ForcePinChange = async function(user, oldPin, firstSet) {
+  Swal.close();
+  clearPinInputs();
+  const field = (id, label) => `<div style="text-align:left;margin-bottom:12px"><div style="font-size:13px;color:var(--k-tx3);margin-bottom:6px">${label}</div><input id="${id}" type="password" inputmode="numeric" autocomplete="off" maxlength="6" oninput="this.value=this.value.replace(/[^0-9]/g,'')" style="width:100%;padding:12px 14px;font-size:20px;letter-spacing:6px;text-align:center;border-radius:12px;border:1px solid var(--k-line);background:var(--k-bg2);color:var(--k-tx-strong)"></div>`;
+  const r = await Swal.fire({
+    html: `\n      <div style="padding:8px 4px">\n        <div style="width:60px;height:60px;margin:0 auto 14px;background:rgba(234,179,8,0.12);border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid rgba(234,179,8,0.3)">\n          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2.3" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>\n        </div>\n        <div style="font-size:18px;font-weight:800;color:var(--k-tx-strong);margin-bottom:6px">ตั้ง PIN ใหม่เพื่อความปลอดภัย</div>\n        <div style="font-size:13px;color:var(--k-tx3);margin-bottom:16px">PIN เดิมคาดเดาง่ายเกินไป กรุณาตั้งใหม่ (ห้ามเลขซ้ำ เช่น 000000 หรือเลขเรียง เช่น 123456)</div>\n        ${field('npNew', 'PIN ใหม่ (6 หลัก)')}\n        ${field('npConfirm', 'ยืนยัน PIN ใหม่')}\n        <div id="npErr" style="font-size:13px;color:#f87171;min-height:18px;text-align:center"></div>\n      </div>`,
+    background: '#0b1120',
+    backdrop: 'rgba(0,0,0,0.8)',
+    allowOutsideClick: false,
+    allowEscapeKey: false,
+    showConfirmButton: true,
+    confirmButtonText: 'บันทึก PIN ใหม่',
+    confirmButtonColor: '#047857',
+    customClass: { popup: 'rounded-3xl border border-yellow-900/40', confirmButton: 'rounded-xl font-bold px-6' },
+    didOpen: () => { const e = document.getElementById('npNew'); if (e) e.focus(); },
+    preConfirm: async () => {
+      const a = (document.getElementById('npNew') || {}).value || '';
+      const b = (document.getElementById('npConfirm') || {}).value || '';
+      const err = document.getElementById('npErr');
+      const fail = m => { if (err) err.textContent = m; return false; };
+      if (a.length !== 6) return fail('PIN ต้องเป็นตัวเลข 6 หลัก');
+      if (a !== b) return fail('PIN ทั้งสองช่องไม่ตรงกัน');
+      if (a === oldPin) return fail('ต้องไม่ซ้ำกับ PIN เดิม');
+      Swal.showLoading();
+      let res, error;
+      try {
+        const out = await appDB.rpc('set_user_pin', { p_user_id: user.id, p_old_pin: firstSet ? a : oldPin, p_new_pin: a });
+        res = out.data; error = out.error;
+      } catch (e) { error = e; }
+      Swal.hideLoading();
+      if (error) return fail('เชื่อมต่อไม่สำเร็จ ลองใหม่');
+      if (!res || !res.ok) {
+        if (res && res.reason === 'weak') return fail('PIN นี้ง่ายเกินไป ลองเลขอื่น');
+        if (res && res.reason === 'invalid') return fail('PIN ต้องเป็นตัวเลข 6 หลัก');
+        if (res && res.reason === 'wrong_old_pin') return fail('หมดเวลา กรุณาปิดแล้วเข้าสู่ระบบใหม่');
+        return fail('บันทึกไม่สำเร็จ');
+      }
+      return true;
+    }
+  });
+  if (r.isConfirmed) {
+    await Swal.fire({ icon: 'success', title: 'ตั้ง PIN ใหม่สำเร็จ!', text: 'กรุณาเข้าสู่ระบบด้วย PIN ใหม่', timer: 2600, timerProgressBar: true, showConfirmButton: false });
+    clearPinInputs();
+  }
+};
+
 function checkAutoSubmit() {
   const pin = getPinValue();
   if (pin.length === 6) {
@@ -649,6 +695,9 @@ async function handleLogin(e) {
       Swal.close();
       clearPinInputs();
       return Swal.fire('Database Error', error.message, 'error');
+    }
+    if ((loginStatus === 'must_change' || loginStatus === 'weak_new') && loginRes.user) {
+      return window.k36ForcePinChange(loginRes.user, pinInput, loginStatus === 'weak_new');
     }
     if (loginStatus === 'not_found') {
       Swal.close();
