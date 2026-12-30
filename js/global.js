@@ -178,7 +178,35 @@ window.K36_GATED = window.K36_GATED || ['users','fines','transaction_daily_summa
   'chatcount_answers','chatcount_preview','oa_actions','oa_replies','oa_typos','oa_views',
   'spell_words','tts_logs','settings'];
 
+// ================================================================
+// จดว่าเพิ่งเขียนอะไรลงฐานข้อมูล → แนบไปกับ broadcast 'duty-updates' ให้จออื่นดึงเฉพาะส่วนที่เปลี่ยน
+// (เดิมบอกแค่ "มีอะไรเปลี่ยน" ทุกจอที่เปิดหน้าจัดหน้าที่จึงโหลดใหม่ ~50 คำขอทุกครั้งที่มีคนบันทึก)
+// ส่งแค่ "ชื่อคีย์" ไม่ส่งข้อมูล — จออื่นไปอ่านจากฐานข้อมูลเองตามสิทธิ์
+// ================================================================
+window._k36Wrote = { keys: new Set, fullAt: 0 };
+window.k36NoteWrite = function(tbl, method, url, body) {
+  const W = window._k36Wrote;
+  if (tbl === 'leave_requests' || tbl === 'scheduled_tasks') { W.fullAt = Date.now(); return; }
+  if (tbl !== 'settings') return;
+  let keys = null;
+  try {
+    if (method === 'POST') keys = [].concat(JSON.parse(body)).map((r => r.key));
+    else {
+      const f = new URL(url).searchParams.getAll('key');
+      if (f.length === 1 && f[0].startsWith('eq.')) keys = [ f[0].slice(3) ];
+    }
+  } catch (e) {}
+  if (!keys || keys.some((k => typeof k !== 'string'))) { W.fullAt = Date.now(); return; }   // อ่านไม่ออก → ให้จออื่นโหลดทั้งหมดแบบเดิม
+  keys.forEach((k => { if (/^(duty_|roster_|break_web_groups$)/.test(k)) W.keys.add(k); }));
+};
+window.k36TakeWrites = function() {
+  const W = window._k36Wrote, full = Date.now() - W.fullAt < 6e4, keys = [ ...W.keys ];
+  window._k36Wrote = { keys: new Set, fullAt: 0 };
+  return full || !keys.length || keys.length > 60 ? {} : { keys: keys };   // {} = โหลดใหม่ทั้งหมดแบบเดิม
+};
+
 window.k36Fetch = async function(input, init) {
+  let wrote = null;
   try {
     const url = typeof input === 'string' ? input : (input && input.url) || '';
     const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
@@ -198,8 +226,11 @@ window.k36Fetch = async function(input, init) {
         init = Object.assign({}, init || {}, { headers: h });
       }
     }
+    if (tbl && (method === 'POST' || method === 'PATCH' || method === 'DELETE')) wrote = [ tbl, method, url, init && init.body ];
   } catch (e) {}
-  return fetch(input, init);
+  const res = await fetch(input, init);
+  if (wrote && res.ok) window.k36NoteWrite(...wrote);
+  return res;
 };
 
 window.k36GateFallbackOk = function(err) {
@@ -2193,7 +2224,8 @@ window.clearUsersCache = function() {
       if (joined) {
         joined.send({
           type: 'broadcast',
-          event: event
+          event: event,
+          payload: name === 'duty-updates' ? window.k36TakeWrites() : {}
         });
         return;
       }

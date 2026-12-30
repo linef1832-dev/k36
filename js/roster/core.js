@@ -533,6 +533,19 @@
     SHIFTS.forEach((sh => { if (sh === S.shift) return; for (let i = 1; i <= 30; i++) keys.push(`duty_roster_${S.dept}_${addDays(S.date, -i)}_${sh}`); }));
     return keys;
   }
+  // ทุกคีย์ที่ตารางนี้ใช้ → มีคนบันทึกคีย์ไหน รู้ได้ว่ากระทบตารางไหนที่โหลดไว้แล้ว
+  const ctxKeys = () => new Set(settingsKeysNow().concat(xShiftKeys()));
+  async function fetchPool() {
+    const dayStart = `${S.date}T00:00:00+07:00`, dayEnd = `${S.date}T23:59:59+07:00`;
+    const [lv, tk, sc] = await Promise.all([
+      appDB.from('leave_requests').select('user_id, reason, user_name, leave_date').eq('leave_date', S.date),
+      appDB.from('scheduled_tasks').select('payload, scheduled_for, status').eq('task_type', 'individual_shift_update').gte('scheduled_for', dayStart).lte('scheduled_for', dayEnd),
+      appDB.from('schedules').select('staff_name, time_slot').eq('work_date', S.date).eq('shift_name', S.shift)
+    ]);
+    if (lv.error) throw lv.error;
+    if (tk.error) throw tk.error;
+    return { lv: lv.data || [], tk: tk.data || [], sc: sc.data || [] };
+  }
   async function fetchXShift() {
     const keys = xShiftKeys();
     if (!keys.length) return [];
@@ -552,17 +565,63 @@
   }
   async function fetchAll() {
     const xsP = fetchXShift();
-    const dayStart = `${S.date}T00:00:00+07:00`, dayEnd = `${S.date}T23:59:59+07:00`;
-    const [lv, tk, sc, st] = await Promise.all([
-      appDB.from('leave_requests').select('user_id, reason, user_name, leave_date').eq('leave_date', S.date),
-      appDB.from('scheduled_tasks').select('payload, scheduled_for, status').eq('task_type', 'individual_shift_update').gte('scheduled_for', dayStart).lte('scheduled_for', dayEnd),
-      appDB.from('schedules').select('staff_name, time_slot').eq('work_date', S.date).eq('shift_name', S.shift),
-      appDB.from('settings').select('key, value').in('key', settingsKeysNow())
-    ]);
-    if (lv.error) throw lv.error;
-    if (tk.error) throw tk.error;
+    const [pool, st] = await Promise.all([ fetchPool(), appDB.from('settings').select('key, value').in('key', settingsKeysNow()) ]);
     if (st.error) throw st.error;
-    return { lv: lv.data || [], tk: tk.data || [], sc: sc.data || [], rows: st.data || [], xs: await xsP };
+    return Object.assign(pool, { rows: st.data || [], xs: await xsP });
+  }
+  // ---- มีคนบันทึกจากจออื่น → ดึงเฉพาะคีย์ที่เปลี่ยน แล้วแก้ทุกตารางที่โหลดไว้ (รวมที่ยังไม่ได้เปิดดู)
+  const CHG = { log: [], todo: new Set, busy: false, timer: null };
+  function noteChanges(keys, again) {
+    if (!again) CHG.log.push(...keys);
+    keys.forEach((k => CHG.todo.add(k)));
+    clearTimeout(CHG.timer);
+    CHG.timer = setTimeout(applyChanges, 150);
+  }
+  // โหลดเสร็จแล้วพบว่ามีคนบันทึกระหว่างโหลด → ของที่ได้มาอาจเก่า ดึงคีย์นั้นซ้ำ
+  function putCache(k, raw, keys, from, ctx) {
+    S.cache[k] = { raw: raw, sig: JSON.stringify(raw), keys: keys, ctx: ctx };
+    if (CHG.log.length > from) noteChanges([ ...new Set(CHG.log.slice(from)) ], true);
+  }
+  async function applyChanges() {
+    if (!$('rosterPage')) { CHG.todo.clear(); S.cache = {}; return; }   // ออกจากหน้าแล้ว → เปิดใหม่ค่อยโหลดสด
+    if (CHG.busy || S.loading) { clearTimeout(CHG.timer); CHG.timer = setTimeout(applyChanges, 200); return; }
+    const hits = Object.entries(S.cache || {});
+    const need = [ ...CHG.todo ].filter((k => hits.some((([ , e ]) => e.keys.has(k)))));
+    CHG.todo.clear();
+    if (!need.length) return;
+    CHG.busy = true;
+    try {
+      const ck = rosterKey(), rq = S.reqId, cur = (S.cache || {})[ck];
+      const curHit = !!cur && need.some((k => cur.keys.has(k)));
+      const [ st, pool ] = await Promise.all([ appDB.from('settings').select('key, value').in('key', need), curHit ? fetchPool() : null ]);
+      if (st.error) throw st.error;
+      const now = new Map((st.data || []).map((r => [ r.key, r ])));   // ไม่มีในผล = ถูกลบ
+      const patch = (rows, has) => rows.filter((r => !need.includes(r.key))).concat(need.filter((k => has(k) && now.has(k))).map((k => now.get(k))));
+      hits.forEach((([ k, e ]) => {
+        if (S.cache[k] !== e || !need.some((x => e.keys.has(x)))) return;   // ถูกโหลดใหม่ไปแล้วระหว่างรอ
+        const main = withCtx(e.ctx, (() => new Set(settingsKeysNow())));
+        const raw = Object.assign({}, e.raw, k === ck ? pool : null, { rows: patch(e.raw.rows, (x => main.has(x))), xs: patch(e.raw.xs, (x => e.keys.has(x) && !main.has(x))) });
+        S.cache[k] = Object.assign({}, e, { raw: raw, sig: JSON.stringify(raw) });
+      }));
+      if (curHit && rq === S.reqId && !S.loading && $('rosterPage') && S.cache[ck] && S.cache[ck].sig !== cur.sig) await showRaw(ck, S.cache[ck].raw);
+    } catch (e) {
+      console.warn('[roster] อัปเดตเฉพาะส่วนไม่สำเร็จ → โหลดใหม่ทั้งหมด', e);
+      setTimeout(reloadAll, 1e3 + Math.random() * 3e3);
+    } finally { CHG.busy = false; }
+  }
+  async function showRaw(ck, raw) {
+    applyAll(raw);
+    if (typeof window.rsImpAfterLoad === 'function') await window.rsImpAfterLoad();
+    if (S.draft && S.draft._key !== ck) S.draft = null;
+    render();
+  }
+  // โหลดใหม่ทั้งหมด (ตั้งค่าแท็บเปลี่ยน / จออื่นยังเป็นเว็บรุ่นเก่า / เน็ตหลุดแล้วกลับมา)
+  async function reloadAll() {
+    if (!$('rosterPage') || S.loading) return;
+    const cur = rosterKey(); Object.keys(S.cache || {}).forEach((k => { if (k !== cur) delete S.cache[k]; }));
+    // แท็บ/ตั้งค่าแท็บอาจถูกแก้จากเครื่องอื่น → โหลดแท็บใหม่ด้วย (คงแท็บที่เปิดอยู่)
+    try { const curDept = S.dept; await loadTabs(); const i = S.tabs.findIndex((x => x.dept === curDept)); S.tabIdx = i >= 0 ? i : 0; S.dept = S.tabs[S.tabIdx].dept; if (S.dept !== curDept) { S.users = []; await loadUsers(); } renderTabs(); applyAdminUI(); } catch (e) {}
+    if ($('rosterPage') && !S.loading) window.rosterReload();
   }
   function applyAll(raw) {
     applyPool(raw);
@@ -579,7 +638,8 @@
     S.cache = S.cache || {}; S._pf = S._pf || {};
     const k = keyOf(ctx);
     if (S.cache[k] || S._pf[k]) return S._pf[k] || null;
-    const p = withCtx(ctx, fetchAll).then((raw => { S.cache[k] = { raw: raw, sig: JSON.stringify(raw) }; })).catch((() => {})).finally((() => { delete S._pf[k]; }));
+    const keys = withCtx(ctx, ctxKeys), from = CHG.log.length;
+    const p = withCtx(ctx, fetchAll).then((raw => putCache(k, raw, keys, from, ctx))).catch((() => {})).finally((() => { delete S._pf[k]; }));
     S._pf[k] = p;
     return p;
   }
@@ -943,6 +1003,7 @@
       S.cache = S.cache || {};
       const ck = rosterKey();
       const hit = S.cache[ck];
+      const ctx = { dept: S.dept, shift: S.shift, date: S.date }, keys = ctxKeys(), from = CHG.log.length;
       if (hit && !S.draft) {
         try { applyAll(hit.raw); render(); } catch (e) {}
       }
@@ -952,13 +1013,10 @@
       if (!raw) raw = await fetchAll();
       if (rq !== S.reqId || !$('rosterPage')) return;
       const sig = JSON.stringify(raw);
-      S.cache[ck] = { raw: raw, sig: sig };
+      putCache(ck, raw, keys, from, ctx);
       setTimeout(window.rosterPrefetch, 80);
       if (hit && hit.sig === sig && !S.draft) { if (typeof window.rsImpAfterLoad === 'function') await window.rsImpAfterLoad(); return; }
-      applyAll(raw);
-      if (typeof window.rsImpAfterLoad === 'function') await window.rsImpAfterLoad();
-      if (S.draft && S.draft._key !== ck) S.draft = null;
-      render();
+      await showRaw(ck, raw);
     } catch (e) {
       console.error('[roster] reload', e);
       const tw = $('rosterTableWrap');
@@ -1002,17 +1060,17 @@
   function subscribe() {
     if (S.sub) return;
     if (!appDB || !appDB.channel) return;
-    let t = null;
-    S.sub = appDB.channel('duty-updates').on('broadcast', { event: 'force_reload' }, (() => {
-      const cur = rosterKey(); Object.keys(S.cache || {}).forEach((k => { if (k !== cur) delete S.cache[k]; }));
+    let t = null, dropped = false;
+    S.sub = appDB.channel('duty-updates').on('broadcast', { event: 'force_reload' }, (msg => {
+      const keys = msg && msg.payload && msg.payload.keys;
+      if (Array.isArray(keys) && keys.length && !keys.includes('roster_tabs')) return noteChanges(keys.map(String));
       clearTimeout(t);
-      t = setTimeout((async () => {
-        if (!$('rosterPage') || S.loading) return;
-        // แท็บ/ตั้งค่าแท็บอาจถูกแก้จากเครื่องอื่น → โหลดแท็บใหม่ด้วย (คงแท็บที่เปิดอยู่)
-        try { const curDept = S.dept; await loadTabs(); const i = S.tabs.findIndex((x => x.dept === curDept)); S.tabIdx = i >= 0 ? i : 0; S.dept = S.tabs[S.tabIdx].dept; if (S.dept !== curDept) { S.users = []; await loadUsers(); } renderTabs(); applyAdminUI(); } catch (e) {}
-        if ($('rosterPage') && !S.loading) window.rosterReload();
-      }), 600);
-    })).subscribe();
+      t = setTimeout(reloadAll, 600);
+    })).subscribe((status => {
+      // เน็ตหลุดช่วงหนึ่ง = อาจพลาดข้อความ → ต่อได้แล้วโหลดใหม่ (สุ่มเวลา กันทุกจอโหลดพร้อมกัน)
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') dropped = true;
+      else if (status === 'SUBSCRIBED' && dropped) { dropped = false; clearTimeout(t); t = setTimeout(reloadAll, Math.random() * 3e3); }
+    }));
     if (typeof window.registerPageSubscription === 'function') window.registerPageSubscription(S.sub);
     S.sub._rsCleanup = true;
     // เวลาพักเปลี่ยน (ลง/ยกเลิก/ย้าย) → อัปเดตเฉพาะเวลาพักแบบเรียลไทม์
