@@ -60,8 +60,8 @@ begin
   select coalesce(json_agg(u order by u.id), '[]'::json) into r from u;
   return r;
 end $$;
-revoke all on function public.botlink_take_ss_notices() from public;
-grant execute on function public.botlink_take_ss_notices() to anon, authenticated, service_role;
+revoke all on function public.botlink_take_ss_notices() from public, anon, authenticated;
+grant execute on function public.botlink_take_ss_notices() to service_role;
 
 -- ลบข้อมูลเก่า (เพิ่ม 2 ตารางใหม่)
 create or replace function public.ss_purge()
