@@ -1862,13 +1862,25 @@ window.renderQuotaSettings = async function() {
   if (!shifts.includes(B.shift)) B.shift = shifts[0];
   window._wgShift = B.shift;
   const dept = B.dept, sh = B.shift;
-  await window.loadBreakMinRemainCfg(true);
-  await window.loadBreakWebGroups(true);
-  let roster = null;
-  try {
-    const { data } = await appDB.from('settings').select('value').eq('key', `duty_roster_${dept}_${B.date}_${sh}`).maybeSingle();
-    roster = data && data.value ? JSON.parse(data.value) : null;
-  } catch (e) {}
+  // เดิมรอ DB 3 รอบต่อกันก่อนปุ่มจะขยับ → วาดจากของที่มีทันที แล้วดึงสดมาวาดทับเมื่อข้อมูลเปลี่ยน
+  const rkOf = (d, s) => `duty_roster_${d}_${B.date}_${s}`, rk = rkOf(dept, sh), seq = B.seq = (B.seq || 0) + 1;
+  B.rc = B.rc || {};
+  const put = (k, v) => { try { B.rc[k] = v ? JSON.parse(v) : null; } catch (e) { B.rc[k] = null; } };
+  const sig = () => JSON.stringify([ B.rc[rk], window._breakMinRemainCfg, window._breakWebGroups ]);
+  if (!B.bg) {
+    const warm = rk in B.rc && B.cfgOk, was = warm ? sig() : '';
+    const load = Promise.all([ window.loadBreakMinRemainCfg(true), window.loadBreakWebGroups(true),
+      appDB.from('settings').select('value').eq('key', rk).maybeSingle().then((({ data, error }) => { if (!error) put(rk, data && data.value); else if (!(rk in B.rc)) B.rc[rk] = null; })) ]).catch((() => { if (!(rk in B.rc)) B.rc[rk] = null; }));
+    if (!warm) { await load; B.cfgOk = true; if (seq !== B.seq) return; }   // กดรัว → ผลของคลิกเก่าไม่วาดทับคลิกใหม่
+    else load.then((() => { if (seq === B.seq && sig() !== was) { B.bg = true; try { window.renderQuotaSettings(); } finally { B.bg = false; } } }));
+    // อุ่นทุกแผนก×กะ ของวันนี้ในคำขอเดียว → กดสลับครั้งแรกก็ขึ้นทันที
+    if (B.preDate !== B.date) {
+      B.preDate = B.date;
+      const ks = depts.flatMap((d => shifts.map((s => rkOf(d, s))))).filter((k => !(k in B.rc)));
+      if (ks.length) appDB.from('settings').select('key, value').in('key', ks).then((({ data, error }) => { if (error) { B.preDate = null; return; } const m = new Map((data || []).map((r => [ r.key, r.value ]))); ks.forEach((k => { if (!(k in B.rc)) put(k, m.get(k)); })); }));
+    }
+  }
+  const roster = B.rc[rk] || null;
   const cov = roster ? window.buildCoverageMap(roster, dept, sh) : null;
   const allTeams = [ ...TEAM_LIST ].sort(((a, b) => a.localeCompare(b)));
   const groups = window.getWebGroupsOf(dept, sh);

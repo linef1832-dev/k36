@@ -977,16 +977,6 @@
     bar.innerHTML = tabs.map(((t, i) => `<button type="button" class="rs-tab${i === S.tabIdx ? ' on' : ''}" onclick="rosterSwitchTab(${i})" title="แผนก ${esc(t.dept)}">${esc(t.label)}</button>`)).join('');
   }
 
-  // [DEBUG วัดเวลาสลับ — ชั่วคราว เอาออกได้] โชว์มุมซ้ายล่าง: ปุ่มไฮไลต์กี่ ms / รวมกี่ ms / แคชโดนไหม
-  function rosterPerfShow(label, t0, tHi, cached) {
-    try {
-      const total = Math.round(performance.now() - t0), btn = Math.round(tHi - t0);
-      let d = $('rosterPerfDbg');
-      if (!d) { d = document.createElement('div'); d.id = 'rosterPerfDbg'; d.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999;background:#111;color:#0f0;font:12px monospace;padding:6px 10px;border-radius:6px;opacity:.92;pointer-events:none;max-width:92vw'; document.body.appendChild(d); }
-      d.textContent = `${label} · ปุ่ม ${btn}ms · รวม ${total}ms · แคช ${cached ? '✓HIT' : '✗MISS'}`;
-      d.style.color = total < 150 ? '#5f5' : (total < 500 ? '#fd0' : '#f66');
-    } catch (e) {}
-  }
   window.rosterSwitchTab = async function(i) {
     const tabs = S.tabs || DEFAULT_TABS;
     if (!tabs[i] || i === S.tabIdx) return;
@@ -994,7 +984,6 @@
       const ok = await Swal.fire({ icon: 'question', title: 'มีร่างที่ยังไม่ได้ยืนยัน', text: 'สลับแท็บแล้วร่างจะหาย ไปต่อไหม?', showCancelButton: true, confirmButtonText: 'ไปต่อ', cancelButtonText: 'อยู่ก่อน', confirmButtonColor: '#b8901f' });
       if (!ok.isConfirmed) return;
     }
-    const _t0 = performance.now();
     S.tabIdx = i;
     S.dept = tabs[i].dept;
     S.draft = null;
@@ -1002,10 +991,8 @@
     renderTabs();
     applyAdminUI();
     syncSegs();
-    const _tHi = performance.now(), _cached = !!(S.cache && S.cache[rosterKey()]);
     await loadUsers();
     await window.rosterReload();
-    rosterPerfShow(tabs[i].label || S.dept, _t0, _tHi, _cached);
   };
 
   window.rosterReload = async function() {
@@ -1042,7 +1029,7 @@
   };
   window.rosterShiftDate = function(n) { $('rosterDate').value = addDays(S.date, n); window.rosterReload(); };
   window.rosterGoToday = function() { $('rosterDate').value = todayStr(); window.rosterReload(); };
-  window.rosterSetShift = function(sh) { if (!SHIFTS.includes(sh)) return; const _t0 = performance.now(); $('rosterShift').value = sh; syncSegs(); const _tHi = performance.now(), _cached = !!(S.cache && S.cache[`duty_roster_${S.dept}_${S.date}_${sh}`]); window.rosterReload().then((() => rosterPerfShow('กะ ' + (window.shiftShort ? window.shiftShort(sh) : sh), _t0, _tHi, _cached))); };
+  window.rosterSetShift = function(sh) { if (!SHIFTS.includes(sh)) return; $('rosterShift').value = sh; syncSegs(); window.rosterReload(); };
   window.rosterSetView = function(v) { const av = viewsOn(); v = v === 'person' || v === 'matrix' ? v : 'web'; S.view = av.includes(v) ? v : av[0]; try { localStorage.setItem('roster_view', S.view); } catch (e) {} syncSegs(); render(); };
   function syncMeBtn() {
     const b = $('rosterMeBtn');
