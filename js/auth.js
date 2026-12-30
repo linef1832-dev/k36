@@ -763,13 +763,19 @@ async function handleLogin(e) {
 
 function logout() {
   if (typeof window.stopIpHeartbeat === 'function') window.stopIpHeartbeat();
+  const tok = window.k36Token();
   sessionStorage.removeItem('user_platinum_plus');
   sessionStorage.removeItem('k36_tok');
+  sessionStorage.removeItem('k36_rt');
   sessionStorage.removeItem('last_known_ip');
   sessionStorage.removeItem('last_known_fp');
   sessionStorage.removeItem('__device_fp');
   localStorage.removeItem('cached_menu_rules');
-  location.reload();
+  // ยกเลิกโทเค็นที่เซิร์ฟเวอร์ด้วย (เดิมลบแค่ในเครื่อง โทเค็นใช้ต่อได้จนครบ 30 วัน) · รอไม่เกิน 2 วิ
+  const revoke = tok && window.appDB ? appDB.rpc('k36_logout', { p_token: tok }).then((r => {
+    if (r.error) console.warn('[logout] ยกเลิกโทเค็นไม่สำเร็จ', r.error.message);
+  }), (() => {})) : null;
+  Promise.race([ revoke, new Promise((r => setTimeout(r, 2e3))) ]).finally((() => location.reload()));
 }
 
 document.addEventListener('DOMContentLoaded', (() => {
