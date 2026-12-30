@@ -984,10 +984,10 @@
     S.dept = tabs[i].dept;
     S.draft = null;
     S.users = [];
-    await loadUsers();
     renderTabs();
     applyAdminUI();
     syncSegs();
+    await loadUsers();
     await window.rosterReload();
   };
 
