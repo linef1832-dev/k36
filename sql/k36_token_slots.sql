@@ -31,6 +31,7 @@ begin
     return v_res;
   end if;
   v_tok := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+  perform pg_advisory_xact_lock(hashtextextended('k36_login:' || v_uid, 0));   -- คนเดียวกันล็อกอินพร้อมกัน → ต่อคิว กันลบชนกัน
   delete from public.k36_auth_tokens where user_id = v_uid and expires_at <= now();
   -- เว้นที่ให้ใบใหม่ 1 ใบ เฉพาะช่องของประเภทเดียวกัน
   delete from public.k36_auth_tokens
