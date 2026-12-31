@@ -664,7 +664,8 @@ async function stepCredit(R: Run, out: any) {
     if (old) { await closeCredit(R, row, false); continue; }
     // เซสชันปิดแล้ว (หรือไม่อยู่กับคนนี้แล้ว) และไม่เคยตอบ → จบ ไม่ได้ยอด ไม่ต้องเช็คอีก
     const o = await open(Number(row.sys_user_id));
-    if (o && !o.has(String(row.session_id))) { await closeCredit(R, row, false); continue; }
+    // ตรวจครั้งแรกไม่ตัด: รายการแชทของ SaleSmartly อาจยังไม่อัปเดตทันทีหลังย้าย
+    if (o && row.checked_at && !o.has(String(row.session_id))) { await closeCredit(R, row, false); continue; }
     if (!R.dry) await db.from("ss_credit").update({ checked_at: new Date().toISOString() }).eq("id", row.id);
   }
 }
