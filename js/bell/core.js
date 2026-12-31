@@ -43,6 +43,24 @@ const BELL_DEFAULT_SOUND = {
   url: ''
 };
 
+// ปิดเสียง: ไม่ได้แก้โปรแกรมบนเครื่องพนักงาน แต่ชี้ไปที่ไฟล์เสียงเงียบ 1 วินาที
+// โปรแกรมเล่นตามปกติแต่ไม่มีเสียงออก → ได้ผลทันทีทุกเครื่อง ไม่ต้องอัปเดตโปรแกรม
+const BELL_MUTE_SOUND = {
+  name: '🔇 ปิดเสียง (ไม่มีเสียงเตือน)',
+  url: '',
+  mute: true
+};
+
+const BELL_MUTE_FILE = '/img/silent.mp3';
+
+function bell_muteUrl() {
+  try {
+    return new URL(BELL_MUTE_FILE, window.location.origin).href;
+  } catch (e) {
+    return BELL_MUTE_FILE;
+  }
+}
+
 function bell_now() {
   return typeof window.serverNow === 'function' ? window.serverNow() : new Date;
 }
@@ -924,14 +942,18 @@ window.bell_loadSounds = async function() {
 
 window.bell_renderSounds = function() {
   const cur = window._bellSound || BELL_DEFAULT_SOUND;
+  const muted = !!cur.mute;
   const curEl = document.getElementById('bellSoundCurrent');
-  if (curEl) curEl.textContent = 'ใช้อยู่: ' + (cur.name || '-');
+  if (curEl) curEl.textContent = 'ใช้อยู่: ' + (cur.name || '-') + (muted ? ' — กระดิ่งยังเด้งเตือนบนจอ แค่ไม่มีเสียง' : '');
   const list = document.getElementById('bellSoundList');
   if (!list) return;
-  const all = [ BELL_DEFAULT_SOUND, ...window._bellSounds ];
+  const ups = window._bellSounds || [];
+  const all = [ BELL_DEFAULT_SOUND, ...ups, BELL_MUTE_SOUND ];
   list.innerHTML = all.map(((s, i) => {
-    const active = (s.url || '') === (cur.url || '');
-    return `<div class="bell-sound-row ${active ? 'active' : ''}">\n            <input type="radio" name="bellSoundPick" ${active ? 'checked' : ''} onchange="bell_selectSound(${i})" class="accent-pink-500">\n            <div class="bell-sound-name">${bell_esc(s.name)}</div>\n            ${s.url ? `<button onclick="bell_previewSound('${bell_esc(s.url)}')" class="bell-minibtn">▶ ฟัง</button>\n                       <button onclick="bell_removeSound(${i - 1})" class="bell-minibtn danger" title="ลบออกจากรายการ">✕</button>` : '<span class="bell-sound-hint">เสียงในแอป</span>'}\n        </div>`;
+    const isMute = !!s.mute;
+    const active = isMute ? muted : !muted && (s.url || '') === (cur.url || '');
+    const tail = isMute ? '<span class="bell-sound-hint">ไม่มีเสียง</span>' : s.url ? `<button onclick="bell_previewSound('${bell_esc(s.url)}')" class="bell-minibtn">▶ ฟัง</button>\n                       <button onclick="bell_removeSound(${i - 1})" class="bell-minibtn danger" title="ลบออกจากรายการ">✕</button>` : '<span class="bell-sound-hint">เสียงในแอป</span>';
+    return `<div class="bell-sound-row ${active ? 'active' : ''}">\n            <input type="radio" name="bellSoundPick" ${active ? 'checked' : ''} onchange="bell_selectSound(${i})" class="accent-pink-500">\n            <div class="bell-sound-name">${bell_esc(s.name)}</div>\n            ${tail}\n        </div>`;
   })).join('');
 };
 
@@ -955,18 +977,23 @@ window.bell_previewSound = function(url) {
 };
 
 window.bell_selectSound = async function(i) {
-  const all = [ BELL_DEFAULT_SOUND, ...window._bellSounds ];
+  const all = [ BELL_DEFAULT_SOUND, ...(window._bellSounds || []), BELL_MUTE_SOUND ];
   const s = all[i];
   if (!s) return;
+  const url = s.mute ? bell_muteUrl() : s.url || '';
+  const val = {
+    name: s.name,
+    url: url,
+    updated_at: bell_now().toISOString()
+  };
+  if (s.mute) val.mute = true;
   try {
-    await bell_setSetting(BELL_SOUND_KEY, {
-      name: s.name,
-      url: s.url || '',
-      updated_at: bell_now().toISOString()
+    await bell_setSetting(BELL_SOUND_KEY, val);
+    window._bellSound = Object.assign({}, s, {
+      url: url
     });
-    window._bellSound = s;
     bell_renderSounds();
-    bell_setStatus(`🔊 ตั้งเสียงเตือนเป็น "${s.name}" แล้ว`, 'ok');
+    bell_setStatus(s.mute ? '🔇 ปิดเสียงเตือนแล้ว — กระดิ่งยังเด้งบนจอเหมือนเดิม' : `🔊 ตั้งเสียงเตือนเป็น "${s.name}" แล้ว`, 'ok');
   } catch (e) {
     bell_setStatus('บันทึกเสียงไม่สำเร็จ: ' + (e.message || e), 'err');
   }
