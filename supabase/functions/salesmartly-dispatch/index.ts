@@ -643,11 +643,9 @@ async function closeCredit(R: Run, row: any, credit: boolean, status = credit ? 
 async function stepCredit(R: Run, out: any) {
   const { cfg, ctx } = R;
   const every = (Number(cfg.credit_check_sec) || 1200) * 1000;
-  const cutoff = new Date(Date.now() - every).toISOString();
-  // อ่านเฉพาะรายการที่ถึงรอบ (ประหยัดฐานข้อมูล): รอตัดสินยอด (verdict) ทุกรอบ · รอตอบ (pending) ทุก N นาที หรือข้ามกะแล้ว
+  // รายการรอตอบ (pending) + รอตัดสินยอด (verdict) · คัดเฉพาะที่ถึงรอบในโค้ด (1 คำสั่งต่อรอบ)
   const { data: rows } = await db.from("ss_credit").select("*").in("status", ["pending", "verdict"])
-    .or(`status.eq.verdict,checked_at.is.null,checked_at.lt.${cutoff},work_date.neq.${ctx.workDate},shift.neq.${ctx.shift}`)
-    .order("checked_at", { ascending: true, nullsFirst: true }).limit(200);
+    .order("checked_at", { ascending: true, nullsFirst: true }).limit(300);
   const openOf = new Map<number, Promise<Set<string> | null>>();           // แชทที่คนรับยังเปิดอยู่ (อ่านครั้งเดียวต่อคนต่อรอบ)
   const open = (sys: number) => {
     if (!openOf.has(sys)) openOf.set(sys, ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sub_status: 0, sys_user_id: sys }, 10)
