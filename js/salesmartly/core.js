@@ -202,12 +202,10 @@
         <div class="ss-grp">
           <div class="ss-grp-h"><span class="material-icons">logout</span>เลิกกะ · ลา · ย้ายเว็บ</div>
           ${item('ย้ายแชทค้างให้คนที่อยู่เวร', 'เมื่อหมดกะ ลา ถูกเอาออกจากตาราง หรือย้ายไปเว็บอื่น', sw('handover', c.handover !== false))}
-          <div class="ss-sub-set ${c.handover !== false && c.fair_rule === true ? '' : 'dim'}">
+          <div class="ss-sub-set ${c.handover !== false ? '' : 'dim'}">
             ${item('คนรับต่อได้ +1 เมื่อตอบ', 'แชทที่รับต่อมา ได้ยอดตอนพิมพ์ตอบครั้งแรก · ไม่ตอบ = ไม่ได้ยอด (ใช้ได้เมื่อเปิดนับยอดแบบยุติธรรม)', sw('handover_credit', c.handover_credit !== false))}
-            ${item('กระจายแชทตอนเปลี่ยนกะ', { now: 'ย้ายทันทีให้คนที่ออนไลน์อยู่', wait: 'รอคนในตารางเข้าระบบครบก่อน (ไม่เกินเวลาที่ตั้ง)', cap: 'ต่อนาที ให้แต่ละคนรับไม่เกินจำนวนที่ตั้ง', smart: 'แชทที่ลูกค้ารอคำตอบย้ายทันที · แชทที่ลูกค้าไม่ได้รอ รอคนในตารางเข้าระบบครบก่อน (ไม่เกินเวลาที่ตั้ง)', rebalance: 'ย้ายทันที แล้วเกลี่ยแชทที่ยังไม่ได้ตอบให้คนที่เข้ามาทีหลัง' }[c.handover_spread || 'now'],
-              `<div class="ss-seg">${[['now', 'ทันที'], ['smart', 'รอเฉพาะแชทไม่ด่วน'], ['wait', 'รอคนครบ']].map((([k, t]) => `<button type="button" class="ss-btn sm ${(c.handover_spread || 'now') === k ? 'gold' : ''}" onclick="ssSet('handover_spread','${k}')">${t}</button>`)).join('')}</div>`)}
-            ${(c.handover_spread === 'wait') ? item('รอได้นานสุด', 'นับจากเริ่มกะ', num('handover_wait_min', c.handover_wait_min || 5, 1, 30, 'นาที')) : ''}
-            ${(c.handover_spread === 'smart') ? item('รอแชทไม่ด่วนได้นานสุด', 'นับจากเริ่มกะ · ลูกค้าพิมพ์มาระหว่างรอ = ย้ายทันที', num('smart_wait_min', c.smart_wait_min || 15, 1, 60, 'นาที')) : ''}
+            ${item('เผื่อเวลาก่อนย้าย', 'ให้คนเดิมไล่ตอบ/ปิดงานก่อน แชทที่เหลือค่อยย้ายให้คนที่อยู่เวร · 0 = ย้ายทันที', num('handover_grace_min', c.handover_grace_min ?? 5, 0, 30, 'นาที'))}
+            ${item('เลิกกะแล้วออฟไลน์ → ย้ายทันที', 'ไม่ต้องรอครบเวลาเผื่อ (เฉพาะเลิกกะ · ลา/ย้ายเว็บรอครบเวลาเสมอ)', sw('handover_offline_now', c.handover_offline_now !== false))}
           </div>
         </div>
       </div>
