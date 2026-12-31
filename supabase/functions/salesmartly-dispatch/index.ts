@@ -246,6 +246,7 @@ type Ctx = {
   members: Map<string, any>; bySys: Map<number, any>; bot: any | null;
   channels: Map<number, any>;
   counts: Map<string, Map<string, Cnt>>;                            // ยอดรับในกะ (โหลดครั้งเดียวต่อเว็บ แล้วนับต่อในหน่วยความจำ)
+  pendAll: Promise<any[][]> | null;                                 // ยอด/รับติดกัน/รอตอบ ทุกเว็บของกะนี้ (อ่านครั้งเดียวต่อรอบ)
   loading: Map<string, Promise<Map<string, Cnt>>>;
   streak: Map<string, { username: string; n: number }>;
 };
@@ -283,7 +284,7 @@ async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
     groups: (shift && groupsAll.AMQL && Array.isArray(groupsAll.AMQL[shift])) ? groupsAll.AMQL[shift] : [],
     onLeave: new Set(), onBreak: new Map(), userDept: new Map(),
     members: new Map(), bySys: new Map(), bot: null, channels: new Map(),
-    counts: new Map(), loading: new Map(), streak: new Map(),
+    counts: new Map(), loading: new Map(), streak: new Map(), pendAll: null,
   };
   const uidName = new Map<string, string>();
   (users || []).forEach((u: any) => { uidName.set(String(u.id), up(u.username)); ctx.userDept.set(up(u.username), up(u.department)); });
@@ -392,15 +393,21 @@ function webCounts(ctx: Ctx, web: string) {
   return ctx.loading.get(web)!;
 }
 async function loadWebCounts(ctx: Ctx, web: string) {
-  const [{ data: cnt }, { data: st }, { data: pd }] = await Promise.all([
-    db.from("ss_counts").select("username, received, last_at").eq("work_date", ctx.workDate).eq("shift", ctx.shift).eq("web", web),
-    db.from("ss_streak").select("username, n").eq("work_date", ctx.workDate).eq("shift", ctx.shift).eq("web", web).maybeSingle(),
-    db.from("ss_credit").select("username").eq("work_date", ctx.workDate).eq("shift", ctx.shift).eq("web", web).eq("status", "pending"),
-  ]);
-  const m = new Map<string, Cnt>((cnt || []).map((r: any) => [r.username, { received: r.received || 0, last_at: r.last_at || "", pend: 0 }]));
-  (pd || []).forEach((r: any) => { const c = m.get(r.username) || { received: 0, last_at: "", pend: 0 }; c.pend++; m.set(r.username, c); });
+  // ประหยัดฐานข้อมูล: อ่านยอด / รับติดกัน / รอตอบ ของทุกเว็บในกะนี้ครั้งเดียวต่อรอบ แล้วแยกตามเว็บ
+  if (!ctx.pendAll) ctx.pendAll = (async () => {
+    const [{ data: cnt }, { data: st }, { data: pd }] = await Promise.all([
+      db.from("ss_counts").select("web, username, received, last_at").eq("work_date", ctx.workDate).eq("shift", ctx.shift),
+      db.from("ss_streak").select("web, username, n").eq("work_date", ctx.workDate).eq("shift", ctx.shift),
+      db.from("ss_credit").select("web, username").eq("work_date", ctx.workDate).eq("shift", ctx.shift).eq("status", "pending"),
+    ]);
+    return [cnt || [], st || [], pd || []];
+  })();
+  const [cnt, st, pd] = await ctx.pendAll as any[][];
+  const m = new Map<string, Cnt>(cnt.filter((r: any) => r.web === web).map((r: any) => [r.username, { received: r.received || 0, last_at: r.last_at || "", pend: 0 }]));
+  pd.filter((r: any) => r.web === web).forEach((r: any) => { const c = m.get(r.username) || { received: 0, last_at: "", pend: 0 }; c.pend++; m.set(r.username, c); });
   ctx.counts.set(web, m);
-  if (st) ctx.streak.set(web, { username: st.username, n: st.n });
+  const sw = st.find((r: any) => r.web === web);
+  if (sw) ctx.streak.set(web, { username: sw.username, n: sw.n });
   return m;
 }
 let pickSeq = 0;
@@ -603,15 +610,17 @@ async function addCredit(R: Run, s: Sess, web: string, username: string, sys: nu
     username, sys_user_id: sys, reason, status: "pending" });
 }
 // คนรับส่งข้อความในแชทนี้ หลังได้รับ (เวลา since) แล้วหรือยัง
-async function repliedSince(cfg: Cfg, sessionId: string, chatUserId: string, sys: number | null, since: number): Promise<boolean> {   // sys = null → พนักงานคนไหนก็ได้
-  for (let page = 1; page <= 4; page++) {
+async function repliedSince(cfg: Cfg, sessionId: string, chatUserId: string, sys: number | null, since: number, until = Infinity): Promise<boolean> {   // sys = null → พนักงานคนไหนก็ได้
+  for (let page = 1; page <= 6; page++) {
     const d = await ssGet(cfg, "/api/v2/get-message-list", { chat_user_id: chatUserId, page, page_size: 50 });
     const list = (d && d.list) || [];
     for (const m of list) {
       const sid = String(m.chat_session_id || "");
-      if (sid && sid !== String(sessionId)) return false;                  // ถึงเซสชันเก่าแล้ว
+      // [FIX] ข้ามข้อความของเซสชันอื่น (ลูกค้าปิดแชทแล้วทักใหม่ = เซสชันใหม่อยู่บนสุด) · หยุดด้วยเวลาแทน
+      if (sid && sid !== String(sessionId)) { let t0 = Number(m.send_time || 0); if (t0 && t0 < 1e12) t0 *= 1000; if (t0 && t0 < since - 5000) return false; continue; }
       let t = Number(m.send_time || 0); if (t && t < 1e12) t *= 1000;
       if (t && t < since - 5000) return false;                             // เก่ากว่าตอนได้รับ
+      if (t && t > until + 5000) continue;                                  // หลังช่วงที่สนใจ
       if (Number(m.msg_type) === 8 || Number(m.is_withdraw || 0) === 1) continue;
       if (Number(m.sender_type) === 2 && (sys === null || String(m.sender) === String(sys))) return true;
     }
@@ -633,19 +642,47 @@ async function closeCredit(R: Run, row: any, credit: boolean, status = credit ? 
 // งาน: ตรวจแชทที่รอ +1 (ทุก ~2 นาทีต่อแชท) · ข้ามกะแล้ว → ตรวจครั้งสุดท้ายแล้วปิด
 async function stepCredit(R: Run, out: any) {
   const { cfg, ctx } = R;
-  const every = (Number(cfg.credit_check_sec) || 120) * 1000;
-  const { data: rows } = await db.from("ss_credit").select("*").eq("status", "pending").order("checked_at", { ascending: true, nullsFirst: true }).limit(200);
+  const every = (Number(cfg.credit_check_sec) || 1200) * 1000;
+  // รายการรอตอบ (pending) + รอตัดสินยอด (verdict) · คัดเฉพาะที่ถึงรอบในโค้ด (1 คำสั่งต่อรอบ)
+  const { data: rows } = await db.from("ss_credit").select("*").in("status", ["pending", "verdict"])
+    .order("checked_at", { ascending: true, nullsFirst: true }).limit(300);
+  const openOf = new Map<number, Promise<Set<string> | null>>();           // แชทที่คนรับยังเปิดอยู่ (อ่านครั้งเดียวต่อคนต่อรอบ)
+  const open = (sys: number) => {
+    if (!openOf.has(sys)) openOf.set(sys, ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sub_status: 0, sys_user_id: sys }, 10)
+      .then((l) => new Set(l.map((x: any) => String(x.session_id)))).catch(() => null));
+    return openOf.get(sys)!;
+  };
   for (const row of (rows || []) as any[]) {
     if (Date.now() > R.deadline) break;
+    if (row.status === "verdict") { await settleVerdict(R, row, out); continue; }
     const old = row.work_date !== ctx.workDate || row.shift !== ctx.shift;
     if (!old && row.checked_at && Date.now() - Date.parse(row.checked_at) < every) continue;
     let ok = false;
     try { ok = await repliedSince(cfg, row.session_id, row.chat_user_id, Number(row.sys_user_id), Date.parse(row.at)); }
     catch (e) { out.errors.push(String((e as Error).message)); continue; }
-    if (ok) { await closeCredit(R, row, true); out.actions.push({ session: row.session_id, credit: row.username }); }
-    else if (old) await closeCredit(R, row, false);
-    else if (!R.dry) await db.from("ss_credit").update({ checked_at: new Date().toISOString() }).eq("id", row.id);
+    if (ok) { await closeCredit(R, row, true); out.actions.push({ session: row.session_id, credit: row.username }); continue; }
+    if (old) { await closeCredit(R, row, false); continue; }
+    // เซสชันปิดแล้ว (หรือไม่อยู่กับคนนี้แล้ว) และไม่เคยตอบ → จบ ไม่ได้ยอด ไม่ต้องเช็คอีก
+    const o = await open(Number(row.sys_user_id));
+    if (o && !o.has(String(row.session_id))) { await closeCredit(R, row, false); continue; }
+    if (!R.dry) await db.from("ss_credit").update({ checked_at: new Date().toISOString() }).eq("id", row.id);
   }
+}
+// ตัดสินยอดทีหลัง: ตอนย้ายแชทออก SaleSmartly อ่านข้อความไม่ได้ → ย้ายไปก่อน · พออ่านได้ ดูว่าคนเดิมเคยตอบก่อนถูกย้ายไหม
+async function settleVerdict(R: Run, row: any, out: any) {
+  if (R.dry) return;
+  let replied = false;
+  try { replied = await repliedSince(R.cfg, row.session_id, row.chat_user_id, Number(row.sys_user_id), Date.parse(row.at) - 12 * 3600e3, Date.parse(row.at)); }
+  catch { return; }                                                       // ยังอ่านไม่ได้ → รอบหน้า
+  const { data: upd } = await db.from("ss_credit").update({ status: replied ? "kept" : "deducted", done_at: new Date().toISOString() }).eq("id", row.id).eq("status", "verdict").select("id");
+  if (!upd || !upd.length) return;
+  if (replied) return;
+  await db.rpc("ss_count_dec", { p_date: row.work_date, p_shift: row.shift, p_web: row.web, p_user: row.username });
+  if (row.work_date === R.ctx.workDate && row.shift === R.ctx.shift && R.ctx.counts.has(row.web)) {
+    const c = R.ctx.counts.get(row.web)!.get(row.username); if (c) c.received = Math.max(0, c.received - 1);
+  }
+  await db.from("ss_log").update({ deducted: true }).eq("session_id", row.session_id).eq("from_name", row.username).gte("at", new Date(Date.parse(row.at) - 120e3).toISOString());
+  out.actions.push({ session: row.session_id, verdict: row.username, deducted: true });
 }
 // โหมดกระจาย "rebalance": ช่วงต้นกะ ถ้าคนหนึ่งถือแชทส่งต่อที่ยังไม่ได้ตอบมากกว่าเพื่อนที่ว่าง ≥ 2 → ย้ายส่วนเกินให้เพื่อน
 async function stepSpread(R: Run, out: any) {
@@ -737,7 +774,12 @@ async function moveAway(R: Run, s: Sess, web: string, holder: string, reason: st
         if (sinceOk !== null) await closeCredit(R, pendRow, sinceOk);
       }
     }
-    if (unknown) r.unknown = true;
+    if (unknown) {
+      r.unknown = true;
+      // อ่านข้อความไม่ได้ → จดไว้ ตัดสินยอดคนเดิมทีหลัง (ไม่หักตอนนี้) · แชทรอ +1 (pendRow) ปล่อยให้รอบตรวจตัดสินเอง
+      if (fair && !pendRow) await db.from("ss_credit").insert({ session_id: String(s.session_id), chat_user_id: String(s.chat_user_id), web, work_date: R.ctx.workDate,
+        shift: R.ctx.shift, username: holder, sys_user_id: Number(s.sys_user_id), reason, status: "verdict" });
+    }
     if (ded) await countDec(R.ctx, web, holder);
     r.deducted = ded;
     if (r.row) { r.row.deducted = ded; if (r.pending) r.row.pending = true; }
@@ -793,16 +835,18 @@ async function stepHandover(R: Run, out: any) {
   const { data: rows } = await db.from("ss_holds").select("*").in("username", people.map((m) => m.username));
   const H = new Map((rows || []).map((r: any) => [r.username, r]));
   const upd: any[] = [];
-  const todo: { m: any; allowed: string[] }[] = [];
+  const todo: { m: any; allowed: string[]; lostAt?: string | null }[] = [];
   for (const m of people) {
     const allowed = allowedWebs(ctx, m.username);
     const h: any = H.get(m.username);
     const lost = !h || (h.allowed || []).some((w: string) => !allowed.includes(w)) || (h.shift_key !== shiftKey && !allowed.length && (h.held ?? 1) > 0);
     const pending = !!(h && h.pending) || lost;
+    // เผื่อเวลาก่อนย้าย: จำเวลาที่เริ่มต้องย้าย (เลิกกะ / ลา / ย้ายเว็บ)
+    const lostAt = lost ? ((h && h.pending && h.lost_at) || new Date().toISOString()) : (h ? h.lost_at || null : null);
     if (!h || lost || String(h.allowed) !== String(allowed) || h.shift_key !== shiftKey) {
-      upd.push({ username: m.username, allowed, shift_key: shiftKey, pending, checked_at: h ? h.checked_at : null, held: h ? h.held : null, updated_at: new Date().toISOString() });
+      upd.push({ username: m.username, allowed, shift_key: shiftKey, pending, checked_at: h ? h.checked_at : null, held: h ? h.held : null, lost_at: lostAt, updated_at: new Date().toISOString() });
     }
-    if (pending) todo.push({ m, allowed });
+    if (pending) todo.push({ m, allowed, lostAt });
   }
   if (upd.length && !R.dry) await db.from("ss_holds").upsert(upd);
   // วนตรวจซ้ำคนที่ตรวจไว้นานสุด (กันแชทที่ถูกโอนมือเข้ามาหลุด)
@@ -811,8 +855,15 @@ async function stepHandover(R: Run, out: any) {
     .sort((a, b) => String(H.get(a.username)?.checked_at || "").localeCompare(String(H.get(b.username)?.checked_at || ""))).slice(0, rr);
   oldest.forEach((m) => todo.push({ m, allowed: allowedWebs(ctx, m.username) }));
 
-  for (const { m, allowed } of todo) {
+  const grace = Math.max(0, Number(cfg.handover_grace_min ?? 5)) * 60e3;
+  for (const { m, allowed, lostAt } of todo) {
     if (Date.now() > R.deadline) break;
+    // ยังอยู่ในเวลาเผื่อ → ให้คนเดิมไล่ปิดงานก่อน (ไม่เรียก SaleSmartly) · ยกเว้นเลิกกะแล้วออฟไลน์ (ตั้งค่าได้) → ย้ายเลย
+    if (grace && lostAt && Date.now() - Date.parse(lostAt) < grace) {
+      const r0 = handoverReason(ctx, m.username, allowed);
+      const offNow = r0 === "shift_end" && cfg.handover_offline_now !== false && Number(m.online_status) !== 1;
+      if (!offNow) continue;
+    }
     let list: any[] = [];
     try { list = await ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sub_status: 0, sys_user_id: m.sys_user_id }, 30); }
     catch (e) { out.errors.push(String((e as Error).message)); continue; }
@@ -842,7 +893,7 @@ async function stepHandover(R: Run, out: any) {
       if (!r.skip) out.actions.push({ session: s.session_id, from: m.username, reason, ...r });
     });
     // ไม่มีคนรับ (waiting) = ยังถือไว้ก่อน ไม่วนตรวจทุกนาที · รอสถานะคนเปลี่ยน หรือรอบวนตรวจ
-    if (!R.dry) await db.from("ss_holds").update({ pending: retry > 0, checked_at: new Date().toISOString(), held: list.length - movedN, updated_at: new Date().toISOString() }).eq("username", m.username);
+    if (!R.dry) await db.from("ss_holds").update({ pending: retry > 0, checked_at: new Date().toISOString(), held: list.length - movedN, ...(retry > 0 ? {} : { lost_at: null }), updated_at: new Date().toISOString() }).eq("username", m.username);
   }
 }
 
@@ -1166,7 +1217,8 @@ async function onAdmin(req: Request, cfg: Cfg) {
     if (op === "config_set") {
       const allowed = ["enabled", "mode", "test_users", "burst_max", "handover", "enforce_signature", "max_per_tick", "bot_nickname", "project_id", "leave_codes", "away_poll", "parallel", "budget_sec", "sweep_rr", "debug_inbox",
         "support_ratio", "break_unanswered", "break_unanswered_on", "break_notice_on", "pullback_on", "fair_rule",
-        "handover_credit", "handover_spread", "handover_wait_min", "smart_wait_min", "handover_cap", "spread_window_min", "credit_check_sec"];
+        "handover_credit", "handover_spread", "handover_wait_min", "smart_wait_min", "handover_cap", "spread_window_min", "credit_check_sec",
+        "handover_grace_min", "handover_offline_now"];
       if (!allowed.includes(b.key)) return json({ ok: false, error: "แก้ค่านี้ไม่ได้" }, 400);
       await setCfg(b.key, b.value, me.name);
       // เปลี่ยนโหมด/รายชื่อทดสอบ → ให้ตรวจแชทที่ถืออยู่ใหม่ทุกคน
