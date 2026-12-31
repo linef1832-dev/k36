@@ -609,7 +609,8 @@ async function repliedSince(cfg: Cfg, sessionId: string, chatUserId: string, sys
     const list = (d && d.list) || [];
     for (const m of list) {
       const sid = String(m.chat_session_id || "");
-      if (sid && sid !== String(sessionId)) return false;                  // ถึงเซสชันเก่าแล้ว
+      // [FIX] ข้ามข้อความของเซสชันอื่น (ลูกค้าปิดแชทแล้วทักใหม่ = เซสชันใหม่อยู่บนสุด) · หยุดด้วยเวลาแทน
+      if (sid && sid !== String(sessionId)) { let t0 = Number(m.send_time || 0); if (t0 && t0 < 1e12) t0 *= 1000; if (t0 && t0 < since - 5000) return false; continue; }
       let t = Number(m.send_time || 0); if (t && t < 1e12) t *= 1000;
       if (t && t < since - 5000) return false;                             // เก่ากว่าตอนได้รับ
       if (Number(m.msg_type) === 8 || Number(m.is_withdraw || 0) === 1) continue;
