@@ -503,7 +503,7 @@ async function syncEvents(kind: string, want: Map<string, { username: string | n
 type Sess = { session_id: string; chat_user_id: string; channel_id: number; sys_user_id: number; title?: string };
 type Run = { cfg: Cfg; ctx: Ctx; dry: boolean; logs: any[]; deadline: number };
 // เรียก SaleSmartly โยนแชท · กันซ้ำด้วยล็อกต่อแชท · ไม่สำเร็จ = คืนยอดที่จองไว้
-async function assign(R: Run, s: Sess, web: string, to: any, tier: string, reason: string) {
+async function assign(R: Run, s: Sess, web: string, to: any, tier: string, reason: string, bump = true) {
   const { cfg, ctx, dry } = R;
   const from = ctx.bySys.get(Number(s.sys_user_id));
   const row: any = {
@@ -516,10 +516,11 @@ async function assign(R: Run, s: Sess, web: string, to: any, tier: string, reaso
       await ssPost(cfg, "/api/v2/assign-chat-user", {
         session_id: s.session_id, chat_user_id: s.chat_user_id, sys_user_id: s.sys_user_id || 0, assign_sys_user_id: to.sys_user_id,
       });
-      if (!to.is_bot) await db.rpc("ss_bump", { p_date: ctx.workDate, p_shift: ctx.shift, p_web: web, p_user: to.username });
+      if (!to.is_bot && bump) await db.rpc("ss_bump", { p_date: ctx.workDate, p_shift: ctx.shift, p_web: web, p_user: to.username });
     } catch (e) {
       row.ok = false; row.error = String((e as Error).message || e).slice(0, 300);
-      if (!to.is_bot) noteGiven(ctx, web, to.username, -1);
+      if (!to.is_bot && bump) noteGiven(ctx, web, to.username, -1);
+      try { await db.rpc("ss_unlock", { p_name: `s:${s.session_id}` }); } catch { /* */ }   // ปลดล็อกแชท → รอบหน้าลองใหม่ได้ทันที
     }
   }
   R.logs.push(row);
@@ -557,7 +558,49 @@ async function reassignHeld(R: Run, s: Sess, web: string, holder: string, reason
     return { waiting: web };
   }
   const r = await assign(R, s, web, p.member, p.tier, reason);
-  return { to: p.name, tier: p.tier, ok: r.ok, error: r.error };
+  return { to: p.name, tier: p.tier, ok: r.ok, error: r.error, row: r };
+}
+
+// กฎนับยอดแบบยุติธรรม (fair_rule): "ทำงานแล้วได้ยอด ไม่ทำไม่ได้ยอด"
+//   คนถือเคยส่งข้อความในแชท (เซสชัน) นี้อย่างน้อย 1 ข้อความ → เคยตอบ
+//   ข้อความเรียงใหม่→เก่า และรวมทุกเซสชันของลูกค้า → อ่านจนเจอเซสชันเก่าหรือหมดหน้า
+async function chatState(cfg: Cfg, s: Sess, holderSys: number): Promise<{ replied: boolean; waiting: boolean }> {
+  let waiting: boolean | null = null;
+  for (let page = 1; page <= 4; page++) {
+    const d = await ssGet(cfg, "/api/v2/get-message-list", { chat_user_id: s.chat_user_id, page, page_size: 50 });
+    const list = (d && d.list) || [];
+    let older = false;
+    for (const m of list) {
+      const sid = String(m.chat_session_id || "");
+      if (sid && sid !== String(s.session_id)) { older = true; continue; }
+      if (Number(m.msg_type) === 8 || Number(m.is_withdraw || 0) === 1) continue;
+      if (waiting === null) waiting = Number(m.sender_type) === 1;              // ข้อความจริงล่าสุดเป็นของลูกค้า = รอคำตอบ
+      if (Number(m.sender_type) === 2 && String(m.sender) === String(holderSys)) return { replied: true, waiting: !!waiting };
+    }
+    if (older || list.length < 50) break;
+  }
+  return { replied: false, waiting: waiting !== false };
+}
+const fairOn = (cfg: Cfg) => cfg.fair_rule === true;
+// ย้ายแชทออกจากคนถือ (พัก / เลิกกะ / ลา / ย้ายเว็บ) แล้วตัดสินว่าหักยอดคนเดิมไหม
+//   กฎยุติธรรม: เคยตอบ → ไม่หัก · ไม่เคยตอบ → −1 (คนรับ +1 เสมอ)
+//   กฎเดิม: หักเฉพาะ away_unanswered
+async function moveAway(R: Run, s: Sess, web: string, holder: string, reason: string) {
+  const fair = fairOn(R.cfg);
+  let replied = true;
+  if (fair) {
+    try { ({ replied } = await chatState(R.cfg, s, Number(s.sys_user_id))); }
+    catch (e) { return { skip: "check_failed", error: String((e as Error).message || e) } as any; }
+  }
+  const r: any = await reassignHeld(R, s, web, holder, reason);
+  if (r.ok && !R.dry) {
+    const ded = fair ? !replied : reason === "away_unanswered";
+    if (ded) await countDec(R.ctx, web, holder);
+    r.deducted = ded;
+    if (r.row) r.row.deducted = ded;
+  }
+  delete r.row;
+  return r;
 }
 
 // ---------------------------------------------------------------- รอบตรวจ
@@ -628,7 +671,7 @@ async function stepHandover(R: Run, out: any) {
     await pool(move, Number(cfg.parallel) || 4, async (s) => {
       if (Date.now() > R.deadline) { retry++; return; }
       const web = ctx.channels.get(Number(s.channel_id)).web;
-      const r: any = await reassignHeld(R, { ...s, sys_user_id: Number(s.sys_user_id) }, web, m.username, reason);
+      const r: any = await moveAway(R, { ...s, sys_user_id: Number(s.sys_user_id) }, web, m.username, reason);
       if (r.ok) movedN++;
       else if (r.skip || r.ok === false) retry++;                 // ล็อกอยู่ / API ล้มเหลว / หมดเวลา → รอบหน้าลองใหม่
       if (!r.skip) out.actions.push({ session: s.session_id, from: m.username, reason, ...r });
@@ -693,9 +736,12 @@ async function stepBreaks(R: Run, out: any) {
         if (Date.now() > R.deadline) break;
         const s = bySid.get(String(c.session_id));
         const web = ctx.channels.get(Number(s.channel_id)).web;
-        const r: any = await reassignHeld(R, { ...s, sys_user_id: Number(s.sys_user_id) }, web, m.username, "away_new_msg");
+        const r: any = await moveAway(R, { ...s, sys_user_id: Number(s.sys_user_id) }, web, m.username, "away_new_msg");
         if (!r.skip && !r.kept) out.actions.push({ session: s.session_id, from: m.username, reason: "away_new_msg", ...r });
         if (r.ok) movedNow.add(String(s.session_id));
+        if (r.ok && !R.dry && fairOn(cfg)) await db.from("ss_moved").insert({ session_id: s.session_id, chat_user_id: String(s.chat_user_id), channel_id: Number(s.channel_id), web,
+          work_date: ctx.workDate, shift: ctx.shift, from_user: m.username, to_user: r.to, break_start: new Date(brStart).toISOString(), reason: "away_new_msg", deducted: !!r.deducted, noticed: true,
+          cust_name: s.title ? String(s.title).slice(0, 120) : null });
       }
       // 3ข
       if (cfg.break_unanswered_on === false) continue;
@@ -713,13 +759,12 @@ async function stepBreaks(R: Run, out: any) {
         const last = msgs[0];
         if (!last || last.st !== 1) { checked.push(String(s.session_id)); return; }   // ตอบแล้ว / ยังไม่มีข้อความ → ไม่ยุ่ง
         const web = ctx.channels.get(Number(s.channel_id)).web;
-        const r: any = await reassignHeld(R, { ...s, sys_user_id: Number(s.sys_user_id) }, web, m.username, "away_unanswered");
-        if (r.skip || r.kept) { finished = false; return; }                     // ล็อกอยู่ / ไม่มีใครว่าง → รอบหน้าลองใหม่
+        const r: any = await moveAway(R, { ...s, sys_user_id: Number(s.sys_user_id) }, web, m.username, "away_unanswered");
+        if (r.skip || r.kept || !r.ok) { finished = false; return; }            // ล็อกอยู่ / ไม่มีใครว่าง / โยนไม่สำเร็จ → รอบหน้าลองใหม่ (ไม่จดว่าตรวจแล้ว)
         checked.push(String(s.session_id));
         out.actions.push({ session: s.session_id, from: m.username, reason: "away_unanswered", ...r });
         if (r.ok && !R.dry) {
-          await countDec(ctx, web, m.username);                                 // ย้ายยอด: คนรับได้ +1 ไปแล้วใน assign
-          await db.from("ss_moved").insert({ session_id: s.session_id, chat_user_id: String(s.chat_user_id), channel_id: Number(s.channel_id), web,
+          await db.from("ss_moved").insert({ deducted: !!r.deducted, session_id: s.session_id, chat_user_id: String(s.chat_user_id), channel_id: Number(s.channel_id), web,
             work_date: ctx.workDate, shift: ctx.shift, from_user: m.username, to_user: r.to, break_start: brIso, reason: "away_unanswered", cust_name: s.title ? String(s.title).slice(0, 120) : null });
         }
       });
@@ -739,12 +784,17 @@ async function stepBreaks(R: Run, out: any) {
   }
 }
 
-// งาน 5: กลับจากพัก → ดึงแชทคืน (เฉพาะแชทที่ถูกโยนตอนพัก [3ข] ที่คนรับยังไม่ได้ส่งข้อความเลยตั้งแต่ได้รับ) จนยอดใกล้เท่ากัน
+// งาน 5: กลับจากพัก → ดึงแชทคืน
+//   กฎเดิม: เฉพาะแชทที่ลูกค้ารอคำตอบตอนกดพัก (away_unanswered) ที่คนรับยังไม่ตอบ · ดึงจนยอดห่างกันไม่ถึง 2 · คนกลับ +1 คนรับ −1
+//   กฎยุติธรรม: ทุกแชทที่ถูกย้ายตอนพัก (away_unanswered + away_new_msg) ที่คนรับยังไม่ตอบ
+//     คนรับ −1 เสมอ · คนกลับ +1 เฉพาะแชทที่เคยถูกหักตอนย้าย
+//     ดึงทีละแชท เฉพาะเมื่อดึงแล้วยอดคนกลับไม่เกินคนรับ (ใกล้กันที่สุด · แชทไม่พอก็ดึงเท่าที่มี)
 async function stepPullback(R: Run, out: any) {
   const { cfg, ctx } = R;
   if (cfg.pullback_on === false || !ctx.workDate) return;
+  const fair = fairOn(cfg);
   const { data: rows } = await db.from("ss_moved").select("*").eq("work_date", ctx.workDate).eq("shift", ctx.shift)
-    .eq("reason", "away_unanswered").eq("status", "moved").order("at", { ascending: true }).limit(300);
+    .in("reason", fair ? ["away_unanswered", "away_new_msg"] : ["away_unanswered"]).eq("status", "moved").order("at", { ascending: true }).limit(300);
   if (!rows || !rows.length) return;
   const heldBy = new Map<string, Set<string>>();                               // ผู้รับ → แชทที่ถืออยู่ตอนนี้
   const done = async (id: number, status: string) => { if (!R.dry) await db.from("ss_moved").update({ status }).eq("id", id); };
@@ -753,9 +803,13 @@ async function stepPullback(R: Run, out: any) {
     const X = row.from_user, Y = row.to_user, web = row.web;
     const mx = ctx.members.get(X), my = ctx.members.get(Y);
     if (!mx || !my) { await done(row.id, "gone"); continue; }
-    if (!available(ctx, cfg, X).ok || !tiers(ctx, web).t1.concat(tiers(ctx, web).t2, tiers(ctx, web).t3).includes(X)) continue;   // ยังพัก/ไม่อยู่เว็บนี้ → รอ
+    const T = tiers(ctx, web);
+    if (!available(ctx, cfg, X).ok || !T.t1.concat(T.t2, T.t3).includes(X)) continue;   // ยังพัก/ไม่อยู่เว็บนี้ → รอ
+    const ded = row.deducted !== false;
     const C = await webCounts(ctx, web);
-    if ((C.get(Y)?.received || 0) - (C.get(X)?.received || 0) < 2) { await done(row.id, "kept"); continue; }   // ยอดใกล้กันแล้ว
+    const cx = C.get(X)?.received || 0, cy = C.get(Y)?.received || 0;
+    const fits = fair ? (cx + (ded ? 1 : 0) <= cy - 1) : (cy - cx >= 2);
+    if (!fits) { await done(row.id, "kept"); continue; }                        // ดึงแล้วคนกลับจะเกิน / ยอดใกล้กันแล้ว
     if (!heldBy.has(Y)) {
       try { heldBy.set(Y, new Set((await ssPaged(cfg, "/api/v2/get-session-list", { session_status: 0, sub_status: 0, sys_user_id: my.sys_user_id }, 10)).map((s: any) => String(s.session_id)))); }
       catch (e) { out.errors.push(String((e as Error).message)); continue; }
@@ -767,8 +821,10 @@ async function stepPullback(R: Run, out: any) {
     if (msgs.some((m) => m.st === 2 && m.t > since)) { await done(row.id, "kept"); continue; }    // คนรับตอบไปแล้ว → ไม่ดึง
     if (!(await lockSession(R, String(row.session_id)))) continue;
     const s: Sess = { session_id: row.session_id, chat_user_id: row.chat_user_id, channel_id: row.channel_id, sys_user_id: Number(my.sys_user_id), title: row.cust_name || undefined };
-    noteGiven(ctx, web, X, 1);
-    const a = await assign(R, s, web, mx, "staff", "pullback");
+    const bumpX = fair ? ded : true;
+    if (bumpX) noteGiven(ctx, web, X, 1);
+    const a = await assign(R, s, web, mx, "staff", "pullback", bumpX);
+    a.deducted = true;                                                          // คนรับ (Y) ถูกหัก
     out.actions.push({ session: row.session_id, from: Y, to: X, reason: "pullback", ok: a.ok, error: a.error });
     if (a.ok && !R.dry) { await countDec(ctx, web, Y); await done(row.id, "returned"); heldBy.get(Y)!.delete(String(row.session_id)); }
   }
@@ -942,7 +998,7 @@ async function onAdmin(req: Request, cfg: Cfg) {
     if (op === "status") return json({ ok: true, ...(await status(cfg)) });
     if (op === "config_set") {
       const allowed = ["enabled", "mode", "test_users", "burst_max", "handover", "enforce_signature", "max_per_tick", "bot_nickname", "project_id", "leave_codes", "away_poll", "parallel", "budget_sec", "sweep_rr", "debug_inbox",
-        "support_ratio", "break_unanswered", "break_unanswered_on", "break_notice_on", "pullback_on"];
+        "support_ratio", "break_unanswered", "break_unanswered_on", "break_notice_on", "pullback_on", "fair_rule"];
       if (!allowed.includes(b.key)) return json({ ok: false, error: "แก้ค่านี้ไม่ได้" }, 400);
       await setCfg(b.key, b.value, me.name);
       // เปลี่ยนโหมด/รายชื่อทดสอบ → ให้ตรวจแชทที่ถืออยู่ใหม่ทุกคน
