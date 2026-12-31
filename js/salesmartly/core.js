@@ -205,11 +205,9 @@
           <div class="ss-sub-set ${c.handover !== false && c.fair_rule === true ? '' : 'dim'}">
             ${item('คนรับต่อได้ +1 เมื่อตอบ', 'แชทที่รับต่อมา ได้ยอดตอนพิมพ์ตอบครั้งแรก · ไม่ตอบ = ไม่ได้ยอด (ใช้ได้เมื่อเปิดนับยอดแบบยุติธรรม)', sw('handover_credit', c.handover_credit !== false))}
             ${item('กระจายแชทตอนเปลี่ยนกะ', { now: 'ย้ายทันทีให้คนที่ออนไลน์อยู่', wait: 'รอคนในตารางเข้าระบบครบก่อน (ไม่เกินเวลาที่ตั้ง)', cap: 'ต่อนาที ให้แต่ละคนรับไม่เกินจำนวนที่ตั้ง', smart: 'แชทที่ลูกค้ารอคำตอบย้ายทันที · แชทที่ลูกค้าไม่ได้รอ รอคนในตารางเข้าระบบครบก่อน (ไม่เกินเวลาที่ตั้ง)', rebalance: 'ย้ายทันที แล้วเกลี่ยแชทที่ยังไม่ได้ตอบให้คนที่เข้ามาทีหลัง' }[c.handover_spread || 'now'],
-              `<div class="ss-seg">${[['now', 'ทันที'], ['smart', 'รอเฉพาะแชทไม่ด่วน'], ['wait', 'รอคนครบ'], ['cap', 'จำกัดต่อนาที'], ['rebalance', 'เกลี่ยทีหลัง']].map((([k, t]) => `<button type="button" class="ss-btn sm ${(c.handover_spread || 'now') === k ? 'gold' : ''}" onclick="ssSet('handover_spread','${k}')">${t}</button>`)).join('')}</div>`)}
+              `<div class="ss-seg">${[['now', 'ทันที'], ['smart', 'รอเฉพาะแชทไม่ด่วน'], ['wait', 'รอคนครบ']].map((([k, t]) => `<button type="button" class="ss-btn sm ${(c.handover_spread || 'now') === k ? 'gold' : ''}" onclick="ssSet('handover_spread','${k}')">${t}</button>`)).join('')}</div>`)}
             ${(c.handover_spread === 'wait') ? item('รอได้นานสุด', 'นับจากเริ่มกะ', num('handover_wait_min', c.handover_wait_min || 5, 1, 30, 'นาที')) : ''}
             ${(c.handover_spread === 'smart') ? item('รอแชทไม่ด่วนได้นานสุด', 'นับจากเริ่มกะ · ลูกค้าพิมพ์มาระหว่างรอ = ย้ายทันที', num('smart_wait_min', c.smart_wait_min || 15, 1, 60, 'นาที')) : ''}
-            ${(c.handover_spread === 'cap') ? item('รับได้ต่อคนต่อนาที', 'ที่เหลือรอนาทีถัดไป', num('handover_cap', c.handover_cap || 2, 1, 10, 'แชท')) : ''}
-            ${(c.handover_spread === 'rebalance') ? item('เกลี่ยได้ภายใน', 'นับจากเริ่มกะ', num('spread_window_min', c.spread_window_min || 30, 5, 120, 'นาที')) : ''}
           </div>
         </div>
       </div>

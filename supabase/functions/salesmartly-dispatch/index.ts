@@ -603,7 +603,7 @@ async function addCredit(R: Run, s: Sess, web: string, username: string, sys: nu
     username, sys_user_id: sys, reason, status: "pending" });
 }
 // คนรับส่งข้อความในแชทนี้ หลังได้รับ (เวลา since) แล้วหรือยัง
-async function repliedSince(cfg: Cfg, sessionId: string, chatUserId: string, sys: number, since: number): Promise<boolean> {
+async function repliedSince(cfg: Cfg, sessionId: string, chatUserId: string, sys: number | null, since: number): Promise<boolean> {   // sys = null → พนักงานคนไหนก็ได้
   for (let page = 1; page <= 4; page++) {
     const d = await ssGet(cfg, "/api/v2/get-message-list", { chat_user_id: chatUserId, page, page_size: 50 });
     const list = (d && d.list) || [];
@@ -613,7 +613,7 @@ async function repliedSince(cfg: Cfg, sessionId: string, chatUserId: string, sys
       let t = Number(m.send_time || 0); if (t && t < 1e12) t *= 1000;
       if (t && t < since - 5000) return false;                             // เก่ากว่าตอนได้รับ
       if (Number(m.msg_type) === 8 || Number(m.is_withdraw || 0) === 1) continue;
-      if (Number(m.sender_type) === 2 && String(m.sender) === String(sys)) return true;
+      if (Number(m.sender_type) === 2 && (sys === null || String(m.sender) === String(sys))) return true;
     }
     if (list.length < 50) return false;
   }
@@ -712,9 +712,11 @@ const fairOn = (cfg: Cfg) => cfg.fair_rule === true;
 async function moveAway(R: Run, s: Sess, web: string, holder: string, reason: string) {
   const fair = fairOn(R.cfg), credit = creditOn(R.cfg);
   let replied = true, pendRow: any = null;
+  let unknown = false;
   if (fair) {
+    // [FIX] อ่านข้อความไม่ได้ (SaleSmartly ขัดข้อง) → เดิมไม่ย้ายเลย ลูกค้าค้างกับคนที่ไม่อยู่ · ตอนนี้ย้ายก่อน ไม่หักยอด (ให้ประโยชน์คนเดิม)
     try { ({ replied } = await chatState(R.cfg, s, Number(s.sys_user_id))); }
-    catch (e) { return { skip: "check_failed", error: String((e as Error).message || e) } as any; }
+    catch { replied = true; unknown = true; }
   }
   if (credit) {
     const { data } = await db.from("ss_credit").select("*").eq("session_id", String(s.session_id)).eq("username", holder).eq("status", "pending").limit(1);
@@ -727,10 +729,15 @@ async function moveAway(R: Run, s: Sess, web: string, holder: string, reason: st
     let ded = fair ? !replied : reason === "away_unanswered";
     if (pendRow) {
       ded = false;
-      const sinceOk = replied && await repliedSince(R.cfg, String(s.session_id), String(s.chat_user_id), Number(s.sys_user_id), Date.parse(pendRow.at)).catch(() => false);
-      await closeCredit(R, pendRow, !!sinceOk);                             // ตอบไปแล้วแต่รอบตรวจยังไม่ทัน → ได้ +1 ตอนนี้
       r.chain = true;
+      // ตอบไปแล้วแต่รอบตรวจยังไม่ทัน → ได้ +1 ตอนนี้ · อ่านข้อความไม่ได้ → ปล่อยให้รอบตรวจ (stepCredit) ตัดสินทีหลัง
+      if (!unknown) {
+        let sinceOk: boolean | null = false;
+        if (replied) sinceOk = await repliedSince(R.cfg, String(s.session_id), String(s.chat_user_id), Number(s.sys_user_id), Date.parse(pendRow.at)).catch(() => null);
+        if (sinceOk !== null) await closeCredit(R, pendRow, sinceOk);
+      }
     }
+    if (unknown) r.unknown = true;
     if (ded) await countDec(R.ctx, web, holder);
     r.deducted = ded;
     if (r.row) { r.row.deducted = ded; if (r.pending) r.row.pending = true; }
@@ -973,10 +980,11 @@ async function stepPullback(R: Run, out: any) {
       catch (e) { out.errors.push(String((e as Error).message)); continue; }
     }
     if (!heldBy.get(Y)!.has(String(row.session_id))) { await done(row.id, "gone"); continue; }     // ไม่ได้อยู่กับคนรับแล้ว
-    let msgs: any[] = [];
-    try { msgs = await recentMsgs(cfg, String(row.chat_user_id)); } catch (e) { out.errors.push(String((e as Error).message)); continue; }
-    const since = Date.parse(row.at);
-    if (msgs.some((m) => m.st === 2 && m.t > since)) { await done(row.id, "kept"); continue; }    // คนรับตอบไปแล้ว → ไม่ดึง
+    // [FIX] เดิมดูแค่ 20 ข้อความล่าสุด → ลูกค้าพิมพ์รัวเกิน 20 ข้อความ จะมองไม่เห็นว่าคนรับตอบแล้ว · ตอนนี้ไล่ย้อนจนถึงเวลาที่ย้าย
+    let answered = false;
+    try { answered = await repliedSince(cfg, String(row.session_id), String(row.chat_user_id), null, Date.parse(row.at) + 5000); }
+    catch (e) { out.errors.push(String((e as Error).message)); continue; }
+    if (answered) { await done(row.id, "kept"); continue; }                     // คนรับตอบไปแล้ว → ไม่ดึง
     if (!(await lockSession(R, String(row.session_id)))) continue;
     const s: Sess = { session_id: row.session_id, chat_user_id: row.chat_user_id, channel_id: row.channel_id, sys_user_id: Number(my.sys_user_id), title: row.cust_name || undefined };
     const bumpX = fair ? ded : true;
