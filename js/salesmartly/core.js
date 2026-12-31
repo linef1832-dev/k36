@@ -15,7 +15,7 @@
   const REASON = {
     new: 'แชทใหม่', unassigned: 'รอมอบหมาย', retry_from_bot: 'ดึงจากบอท', shift_end: 'เลิกกะ / ไม่อยู่ในตาราง',
     leave: 'ลา', moved_web: 'ย้ายเว็บ', away_new_msg: 'ลูกค้าพิมพ์ระหว่างพัก', no_one_available: 'ไม่มีคนรับ',
-    away_unanswered: 'ยังไม่ได้ตอบตอนกดพัก', pullback: 'ดึงคืนหลังกลับจากพัก'
+    away_unanswered: 'ยังไม่ได้ตอบตอนกดพัก', pullback: 'ดึงคืนหลังกลับจากพัก', spread: 'เกลี่ยแชทต้นกะ'
   };
   const ONLINE = { 0: 'ออฟไลน์', 1: 'ออนไลน์', 2: 'ยุ่ง' };
   const toast = (icon, title) => Swal.fire({ toast: true, position: 'top-end', icon: icon, title: esc(title), showConfirmButton: false, timer: 2600 });
@@ -202,6 +202,15 @@
         <div class="ss-grp">
           <div class="ss-grp-h"><span class="material-icons">logout</span>เลิกกะ · ลา · ย้ายเว็บ</div>
           ${item('ย้ายแชทค้างให้คนที่อยู่เวร', 'เมื่อหมดกะ ลา ถูกเอาออกจากตาราง หรือย้ายไปเว็บอื่น', sw('handover', c.handover !== false))}
+          <div class="ss-sub-set ${c.handover !== false && c.fair_rule === true ? '' : 'dim'}">
+            ${item('คนรับต่อได้ +1 เมื่อตอบ', 'แชทที่รับต่อมา ได้ยอดตอนพิมพ์ตอบครั้งแรก · ไม่ตอบ = ไม่ได้ยอด (ใช้ได้เมื่อเปิดนับยอดแบบยุติธรรม)', sw('handover_credit', c.handover_credit !== false))}
+            ${item('กระจายแชทตอนเปลี่ยนกะ', { now: 'ย้ายทันทีให้คนที่ออนไลน์อยู่', wait: 'รอคนในตารางเข้าระบบครบก่อน (ไม่เกินเวลาที่ตั้ง)', cap: 'ต่อนาที ให้แต่ละคนรับไม่เกินจำนวนที่ตั้ง', smart: 'แชทที่ลูกค้ารอคำตอบย้ายทันที · แชทที่ลูกค้าไม่ได้รอ รอคนในตารางเข้าระบบครบก่อน (ไม่เกินเวลาที่ตั้ง)', rebalance: 'ย้ายทันที แล้วเกลี่ยแชทที่ยังไม่ได้ตอบให้คนที่เข้ามาทีหลัง' }[c.handover_spread || 'now'],
+              `<div class="ss-seg">${[['now', 'ทันที'], ['smart', 'รอเฉพาะแชทไม่ด่วน'], ['wait', 'รอคนครบ'], ['cap', 'จำกัดต่อนาที'], ['rebalance', 'เกลี่ยทีหลัง']].map((([k, t]) => `<button type="button" class="ss-btn sm ${(c.handover_spread || 'now') === k ? 'gold' : ''}" onclick="ssSet('handover_spread','${k}')">${t}</button>`)).join('')}</div>`)}
+            ${(c.handover_spread === 'wait') ? item('รอได้นานสุด', 'นับจากเริ่มกะ', num('handover_wait_min', c.handover_wait_min || 5, 1, 30, 'นาที')) : ''}
+            ${(c.handover_spread === 'smart') ? item('รอแชทไม่ด่วนได้นานสุด', 'นับจากเริ่มกะ · ลูกค้าพิมพ์มาระหว่างรอ = ย้ายทันที', num('smart_wait_min', c.smart_wait_min || 15, 1, 60, 'นาที')) : ''}
+            ${(c.handover_spread === 'cap') ? item('รับได้ต่อคนต่อนาที', 'ที่เหลือรอนาทีถัดไป', num('handover_cap', c.handover_cap || 2, 1, 10, 'แชท')) : ''}
+            ${(c.handover_spread === 'rebalance') ? item('เกลี่ยได้ภายใน', 'นับจากเริ่มกะ', num('spread_window_min', c.spread_window_min || 30, 5, 120, 'นาที')) : ''}
+          </div>
         </div>
       </div>
       <div class="ss-card ss-set">
@@ -325,7 +334,7 @@
     const pager = H.rows ? `<div class="ss-pager"><span class="ss-note">หน้า ${H.page} / ${pages} · ทั้งหมด ${H.total.toLocaleString()} รายการ</span><span class="ss-sp"></span>${btn(H.page - 1, '‹', H.page <= 1)}${nums.map(((n, i) => (i && n - nums[i - 1] > 1 ? '<span class="ss-note">…</span>' : '') + btn(n))).join('')}${btn(H.page + 1, '›', H.page >= pages)}</div>` : '';
     return `${H.err ? `<div class="ss-alert"><span class="material-icons">error</span><div>โหลดประวัติไม่ได้: ${esc(H.err)}</div></div>` : ''}
       <div style="overflow:auto"><table class="ss-tbl"><thead><tr><th>เวลา</th><th>เว็บ / ไลน์</th><th>ลูกค้า</th><th>จาก</th><th>ไปหา</th><th>เหตุผล</th><th>ผล</th></tr></thead><tbody>
-        ${rows.map((r => `<tr title="รหัสแชท ${esc(r.session_id || '-')}"><td>${tm(r.at)}</td><td>${esc(r.web)}${r.line_name ? `<div class="ss-note">${esc(r.line_name)}</div>` : ''}</td><td>${r.cust_name ? `<span style="color:#8fd3ff">${esc(r.cust_name)}</span>` : '<span class="ss-note">-</span>'}</td><td>${esc(r.from_name || '-')}${r.deducted ? ' <span class="bad-tx" title="หักยอดคนนี้ 1">−1</span>' : ''}</td><td><b>${esc(r.to_name || '-')}</b> <span class="ss-note">${esc(TIER[r.tier] || r.tier || '')}</span></td><td>${esc(REASON[r.reason] || r.reason || '')}</td><td class="${r.ok ? 'ok-tx' : 'bad-tx'}">${r.dry_run ? 'จำลอง' : r.ok ? 'สำเร็จ' : esc(r.error || 'ไม่สำเร็จ')}</td></tr>`)).join('') || `<tr><td colspan="7" class="ss-note">${H.q ? 'ไม่พบรายการที่ค้นหา' : 'ยังไม่มี'}</td></tr>`}
+        ${rows.map((r => `<tr title="รหัสแชท ${esc(r.session_id || '-')}"><td>${tm(r.at)}</td><td>${esc(r.web)}${r.line_name ? `<div class="ss-note">${esc(r.line_name)}</div>` : ''}</td><td>${r.cust_name ? `<span style="color:#8fd3ff">${esc(r.cust_name)}</span>` : '<span class="ss-note">-</span>'}</td><td>${esc(r.from_name || '-')}${r.deducted ? ' <span class="bad-tx" title="หักยอดคนนี้ 1">−1</span>' : ''}</td><td><b>${esc(r.to_name || '-')}</b>${r.pending ? ' <span class="ss-note" title="ได้ +1 เมื่อพิมพ์ตอบครั้งแรก">+1 เมื่อตอบ</span>' : ''} <span class="ss-note">${esc(TIER[r.tier] || r.tier || '')}</span></td><td>${esc(REASON[r.reason] || r.reason || '')}</td><td class="${r.ok ? 'ok-tx' : 'bad-tx'}">${r.dry_run ? 'จำลอง' : r.ok ? 'สำเร็จ' : esc(r.error || 'ไม่สำเร็จ')}</td></tr>`)).join('') || `<tr><td colspan="7" class="ss-note">${H.q ? 'ไม่พบรายการที่ค้นหา' : 'ยังไม่มี'}</td></tr>`}
       </tbody></table></div>${pager}`;
   }
   async function loadLog() {
