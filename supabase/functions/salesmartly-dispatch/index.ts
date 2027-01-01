@@ -678,10 +678,9 @@ async function settleVerdict(R: Run, row: any, out: any) {
   const { data: upd } = await db.from("ss_credit").update({ status: replied ? "kept" : "deducted", done_at: new Date().toISOString() }).eq("id", row.id).eq("status", "verdict").select("id");
   if (!upd || !upd.length) return;
   if (replied) return;
-  await db.rpc("ss_count_dec", { p_date: row.work_date, p_shift: row.shift, p_web: row.web, p_user: row.username });
-  if (row.work_date === R.ctx.workDate && row.shift === R.ctx.shift && R.ctx.counts.has(row.web)) {
-    const c = R.ctx.counts.get(row.web)!.get(row.username); if (c) c.received = Math.max(0, c.received - 1);
-  }
+  const src = await plusSource(String(row.session_id), row.username);      // ไม่เคยได้ +1 จากบอท → ไม่หัก
+  if (!src) { await db.from("ss_credit").update({ status: "kept" }).eq("id", row.id); return; }
+  await countDecAt(R.ctx, src, row.username);
   await db.from("ss_log").update({ deducted: true }).eq("session_id", row.session_id).eq("from_name", row.username).gte("at", new Date(Date.parse(row.at) - 120e3).toISOString());
   out.actions.push({ session: row.session_id, verdict: row.username, deducted: true });
 }
@@ -781,7 +780,10 @@ async function moveAway(R: Run, s: Sess, web: string, holder: string, reason: st
       if (fair && !pendRow) await db.from("ss_credit").insert({ session_id: String(s.session_id), chat_user_id: String(s.chat_user_id), web, work_date: R.ctx.workDate,
         shift: R.ctx.shift, username: holder, sys_user_id: Number(s.sys_user_id), reason, status: "verdict" });
     }
-    if (ded) await countDec(R.ctx, web, holder);
+    if (ded) {                                                            // หักเฉพาะแชทที่บอทเคยให้ +1 · หักจากกะที่ได้ +1
+      const src = await plusSource(String(s.session_id), holder);
+      if (src) await countDecAt(R.ctx, src, holder); else ded = false;
+    }
     r.deducted = ded;
     if (r.row) { r.row.deducted = ded; if (r.pending) r.row.pending = true; }
   }
@@ -918,6 +920,27 @@ async function countDec(ctx: Ctx, web: string, name: string) {
   const c = C.get(name);
   if (c) c.received = Math.max(0, c.received - 1);
   await db.rpc("ss_count_dec", { p_date: ctx.workDate, p_shift: ctx.shift, p_web: web, p_user: name });
+}
+// หาว่าคนนี้เคยได้ +1 จากบอทสำหรับแชทนี้ไหม และได้ในกะไหน
+//   ไม่เคย (คนโยนให้เอง / SaleSmartly โยนเอง / รับต่อแต่ยังไม่เคยได้ +1) → null = ไม่หัก
+//   เคย → หักจากกะ/เว็บที่ได้ +1 นั้น (เลิกกะแล้วต้องหักยอดกะเดิม ไม่ใช่กะใหม่)
+async function plusSource(sessionId: string, holder: string): Promise<{ work_date: string; shift: string; web: string } | null> {
+  const { data } = await db.from("ss_log").select("work_date, shift, web, to_name, pending, tier, reason, at")
+    .eq("session_id", String(sessionId)).eq("ok", true).eq("dry_run", false).order("at", { ascending: false }).limit(50);
+  const row: any = (data || []).find((r: any) => up(r.to_name) === holder);
+  if (!row || row.tier === "bot") return null;
+  if (row.pending || row.reason === "spread") {
+    const { data: cr } = await db.from("ss_credit").select("status").eq("session_id", String(sessionId)).eq("username", holder).eq("status", "credited").limit(1);
+    if (!cr || !cr.length) return null;
+  }
+  return { work_date: row.work_date, shift: row.shift, web: row.web };
+}
+async function countDecAt(ctx: Ctx, src: { work_date: string; shift: string; web: string }, name: string) {
+  if (src.work_date === ctx.workDate && src.shift === ctx.shift && ctx.counts.has(src.web)) {
+    const c = ctx.counts.get(src.web)!.get(name);
+    if (c) c.received = Math.max(0, c.received - 1);
+  }
+  await db.rpc("ss_count_dec", { p_date: src.work_date, p_shift: src.shift, p_web: src.web, p_user: name });
 }
 
 // งาน 3: คนที่ไปพัก (BOTLINK)
