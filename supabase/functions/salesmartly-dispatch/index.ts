@@ -249,6 +249,8 @@ type Ctx = {
   pendAll: Promise<any[][]> | null;                                 // ยอด/รับติดกัน/รอตอบ ทุกเว็บของกะนี้ (อ่านครั้งเดียวต่อรอบ)
   loading: Map<string, Promise<Map<string, Cnt>>>;
   streak: Map<string, { username: string; n: number }>;
+  times: { s: string; o: number; c: number }[];                     // เวลาเปิด/ปิดของแต่ละกะ (นาที)
+  closeIn: number;                                                  // อีกกี่นาทีหมดกะ
 };
 async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
   const shiftIds: string[] = Array.isArray(cfg.shifts) ? cfg.shifts : ["กะเช้า", "กะดึก"];
@@ -265,17 +267,23 @@ async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
   (base || []).forEach((r: any) => { S[r.key] = r.value; });
   const { date: today, min } = bkkParts(now);
 
-  let shift: string | null = null, workDate: string | null = null, minInShift = 0, shiftOpen = 0;
+  let shift: string | null = null, workDate: string | null = null, minInShift = 0, shiftOpen = 0, closeIn = 0;
+  const times: { s: string; o: number; c: number }[] = [];
   for (const s of shiftIds) {
     const suf = s.replace(/^กะ/, "");
     const o = toMin(S[`open_time_${suf}`]), c = toMin(S[`close_time_${suf}`]);
     if (o === null || c === null) continue;
+    times.push({ s, o, c });
+  }
+  for (const { s, o, c } of times) {
     if (c > o) { if (min >= o && min < c) { shift = s; workDate = today; minInShift = min; shiftOpen = o; break; } }
     else {
       if (min >= o) { shift = s; workDate = today; minInShift = min; shiftOpen = o; break; }
       if (min < c) { shift = s; workDate = addDays(today, -1); minInShift = min + 1440; shiftOpen = o; break; }
     }
   }
+  const cur = times.find((x) => x.s === shift);
+  if (cur) closeIn = (cur.c > cur.o ? cur.c : cur.c + 1440) - minInShift;
   const webs: string[] = safeJson<any[]>(S.team_list, []).map((t) => t.name).filter(Boolean);
   const groupsAll = safeJson<any>(S.break_web_groups, {});
   const ctx: Ctx = {
@@ -284,7 +292,7 @@ async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
     groups: (shift && groupsAll.AMQL && Array.isArray(groupsAll.AMQL[shift])) ? groupsAll.AMQL[shift] : [],
     onLeave: new Set(), onBreak: new Map(), userDept: new Map(),
     members: new Map(), bySys: new Map(), bot: null, channels: new Map(),
-    counts: new Map(), loading: new Map(), streak: new Map(), pendAll: null,
+    counts: new Map(), loading: new Map(), streak: new Map(), pendAll: null, times, closeIn,
   };
   const uidName = new Map<string, string>();
   (users || []).forEach((u: any) => { uidName.set(String(u.id), up(u.username)); ctx.userDept.set(up(u.username), up(u.department)); });
@@ -348,6 +356,21 @@ async function loadCtx(cfg: Cfg, now = new Date()): Promise<Ctx> {
   fill("AMQL", ctx.amql, ctx.secQl);
   return ctx;
 }
+
+// เวลานี้ (ms) อยู่กะไหน
+function shiftAt(ctx: Ctx, ms: number): { work_date: string; shift: string } | null {
+  const { date, min } = bkkParts(new Date(ms));
+  for (const x of ctx.times) {
+    if (x.c > x.o) { if (min >= x.o && min < x.c) return { work_date: date, shift: x.s }; }
+    else {
+      if (min >= x.o) return { work_date: date, shift: x.s };
+      if (min < x.c) return { work_date: addDays(date, -1), shift: x.s };
+    }
+  }
+  return null;
+}
+// เว็บนี้มีไลน์ที่เปิดบอทไหม (ไม่มี = เว็บนอก SaleSmartly)
+const botWeb = (ctx: Ctx, web: string) => [...ctx.channels.values()].some((c) => c.enabled && c.web === web);
 
 // คนที่ "รับผิดชอบ" เว็บนี้ตอนนี้ (ยังไม่กรองพัก/ออฟไลน์) แยกเป็นชั้น
 function tiers(ctx: Ctx, web: string) {
@@ -473,7 +496,9 @@ async function pick(ctx: Ctx, cfg: Cfg, web: string, exclude: string[] = []) {
       const la = C.get(n)?.last_at || "";
       if (!ctx.supBack.has(n)) { scored.push({ n, rc: raw(n), la }); continue; }
       // คนที่มาช่วยเว็บนี้ (เว็บนี้คือเว็บที่ไปช่วย) → รับเท่าเพื่อน ไม่ไล่ยอด (เหมือนเดิม)
-      if (ctx.supBack.get(n)!.has(web)) { scored.push({ n, rc: level === null ? raw(n) : Math.max(raw(n), level), la }); continue; }
+      // [D] ไปช่วยเว็บที่ไม่ได้เปิดบอท (ยอดที่นั่นนับไม่ได้) → ถือว่ายอดเท่าเพื่อนน้อยสุด ไม่ไล่ยอด
+      const outside = [...ctx.supBack.get(n)!].every((w) => w !== web && !botWeb(ctx, w));
+      if (ctx.supBack.get(n)!.has(web) || outside) { scored.push({ n, rc: level === null ? raw(n) : Math.max(raw(n), level), la }); continue; }
       if (level === null) { scored.push({ n, rc: raw(n) + await supportGot(ctx, n, web), la }); continue; }
       const eff = raw(n) + await supportGot(ctx, n, web);
       if (eff <= level) { scored.push({ n, rc: eff, la }); continue; }
@@ -521,7 +546,7 @@ async function assign(R: Run, s: Sess, web: string, to: any, tier: string, reaso
     session_id: s.session_id, chat_user_id: s.chat_user_id, channel_id: s.channel_id, web,
     work_date: ctx.workDate, shift: ctx.shift, from_sys: s.sys_user_id || 0, from_name: from ? from.nickname : "รอมอบหมาย",
     to_sys: to.sys_user_id, to_name: to.nickname, tier, reason, dry_run: dry, ok: true, cust_name: s.title ? String(s.title).slice(0, 120) : null,
-    deducted: false, pending: false,
+    deducted: false, pending: false, plus: !to.is_bot && bump ? 1 : 0,       // ได้ +1 จากการโยนครั้งนี้ไหม (ใช้กัน +1 ซ้ำแชทเดิม)
   };
   if (!dry) {
     try {
@@ -530,7 +555,7 @@ async function assign(R: Run, s: Sess, web: string, to: any, tier: string, reaso
       });
       if (!to.is_bot && bump) await db.rpc("ss_bump", { p_date: ctx.workDate, p_shift: ctx.shift, p_web: web, p_user: to.username });
     } catch (e) {
-      row.ok = false; row.error = String((e as Error).message || e).slice(0, 300);
+      row.ok = false; row.plus = 0; row.error = String((e as Error).message || e).slice(0, 300);
       if (!to.is_bot && bump) noteGiven(ctx, web, to.username, -1);
       try { await db.rpc("ss_unlock", { p_name: `s:${s.session_id}` }); } catch { /* */ }   // ปลดล็อกแชท → รอบหน้าลองใหม่ได้ทันที
     }
@@ -571,7 +596,7 @@ async function givePend(R: Run, s: Sess, web: string, p: any, r: any, reason: st
   const c = R.ctx.counts.get(web)!.get(p.name)!;
   c.received -= 1;
   if (!r.ok) return;
-  c.pend += 1; r.pending = true;
+  c.pend += 1; r.pending = true; r.plus = 0;
   if (!R.dry) await addCredit(R, s, web, p.name, Number(p.member.sys_user_id), reason);
 }
 // แชทที่คนถืออยู่ → โยนให้คนอื่นในเว็บเดียวกัน
@@ -597,7 +622,13 @@ async function reassignHeld(R: Run, s: Sess, web: string, holder: string, reason
     return { waiting: web };
   }
   if (capOn) ctx.hoGiven.set(p.name, (ctx.hoGiven.get(p.name) || 0) + 1);
-  const r = await assign(R, s, web, p.member, p.tier, reason, mode === "bump");
+  // 1 คนได้ +1 จาก 1 แชทครั้งเดียว: แชทเด้งกลับมาหาคนที่เคยได้ +1 แล้ว (ยังไม่ถูกหักคืน) → ไม่ +1 ซ้ำ
+  let bump = mode === "bump";
+  if (bump && fairOn(cfg) && !dry) {
+    const { L, C } = await sessLedger(String(s.session_id));
+    if (netPlus(L, C, p.name) > 0 || C.some((c) => c.username === p.name && c.status === "pending")) { bump = false; noteGiven(ctx, web, p.name, -1); }
+  }
+  const r = await assign(R, s, web, p.member, p.tier, reason, bump);
   if (mode === "pend") await givePend(R, s, web, p, r, reason);
   return { to: p.name, tier: p.tier, ok: r.ok, error: r.error, row: r };
 }
@@ -623,6 +654,24 @@ async function repliedSince(cfg: Cfg, sessionId: string, chatUserId: string, sys
       if (t && t > until + 5000) continue;                                  // หลังช่วงที่สนใจ
       if (Number(m.msg_type) === 8 || Number(m.is_withdraw || 0) === 1) continue;
       if (Number(m.sender_type) === 2 && (sys === null || String(m.sender) === String(sys))) return true;
+    }
+    if (list.length < 50) return false;
+  }
+  return false;
+}
+// [A] คนรับตอบแล้ว หรือเปิดอ่านข้อความลูกค้าแล้ว (read_time โดยคนรับ) หลังเวลา since → ไม่ดึงคืน
+async function seenSince(cfg: Cfg, sessionId: string, chatUserId: string, readerSys: number, since: number): Promise<boolean> {
+  const ms = (v: any) => { let t = Number(v || 0); if (t && t < 1e12) t *= 1000; return t; };
+  for (let page = 1; page <= 6; page++) {
+    const d = await ssGet(cfg, "/api/v2/get-message-list", { chat_user_id: chatUserId, page, page_size: 50 });
+    const list = (d && d.list) || [];
+    for (const m of list) {
+      const sid = String(m.chat_session_id || ""), t = ms(m.send_time);
+      if (sid && sid !== String(sessionId)) { if (t && t < since - 5000) return false; continue; }
+      if (Number(m.msg_type) === 8 || Number(m.is_withdraw || 0) === 1) continue;
+      if (Number(m.sender_type) === 2 && t >= since - 5000) return true;
+      if (Number(m.sender_type) === 1 && String(m.reader || "") === String(readerSys) && ms(m.read_time) >= since - 5000) return true;
+      if (t && t < since - 12 * 3600e3) return false;
     }
     if (list.length < 50) return false;
   }
@@ -854,9 +903,12 @@ async function stepHandover(R: Run, out: any) {
   if (upd.length && !R.dry) await db.from("ss_holds").upsert(upd);
   // วนตรวจซ้ำคนที่ตรวจไว้นานสุด (กันแชทที่ถูกโอนมือเข้ามาหลุด)
   const rr = Number(cfg.sweep_rr ?? 2);
-  const oldest = people.filter((m) => !todo.some((t) => t.m.username === m.username))
-    .sort((a, b) => String(H.get(a.username)?.checked_at || "").localeCompare(String(H.get(b.username)?.checked_at || ""))).slice(0, rr);
-  oldest.forEach((m) => todo.push({ m, allowed: allowedWebs(ctx, m.username) }));
+  const rest = people.filter((m) => !todo.some((t) => t.m.username === m.username));
+  const oldest = rest.sort((a, b) => String(H.get(a.username)?.checked_at || "").localeCompare(String(H.get(b.username)?.checked_at || ""))).slice(0, rr);
+  // คนนอกกะที่ยังออนไลน์: SaleSmartly อาจส่งลูกค้าเก่าที่ทักกลับมาให้เขาเอง → ตรวจทุก 2 นาที (ไม่ต้องรอรอบวน ~45 นาที)
+  const offDuty = rest.filter((m) => !oldest.includes(m) && Number(m.online_status) === 1 && !allowedWebs(ctx, m.username).length
+    && Date.now() - Date.parse(H.get(m.username)?.checked_at || "1970-01-01") > 120e3);
+  [...oldest, ...offDuty].forEach((m) => todo.push({ m, allowed: allowedWebs(ctx, m.username) }));
 
   const grace = Math.max(0, Number(cfg.handover_grace_min ?? 5)) * 60e3;
   for (const { m, allowed, lostAt } of todo) {
@@ -920,6 +972,24 @@ async function countDec(ctx: Ctx, web: string, name: string) {
   const c = C.get(name);
   if (c) c.received = Math.max(0, c.received - 1);
   await db.rpc("ss_count_dec", { p_date: ctx.workDate, p_shift: ctx.shift, p_web: web, p_user: name });
+}
+// ยอดสุทธิที่คนนี้ได้จากแชทนี้ (+1 จากบอท/ตอบ − ที่ถูกหักคืน) · L = ss_log ของแชท · C = ss_credit ของแชท
+function netPlus(L: any[], C: any[], u: string) {
+  let n = 0;
+  for (const l of L) {
+    if (!l.ok || l.dry_run) continue;
+    if (up(l.to_name) === u) n += l.plus ?? (l.tier !== "bot" && !l.pending && l.reason !== "spread" && l.reason !== "pullback" ? 1 : 0);
+    if (up(l.from_name) === u && l.deducted) n -= 1;
+  }
+  for (const c of C) if (c.username === u) { if (c.status === "credited") n += 1; if (c.status === "deducted" && c.reason === "reconcile") n -= 1; }
+  return n;
+}
+async function sessLedger(sessionId: string) {
+  const [a, b] = await Promise.all([
+    db.from("ss_log").select("session_id, to_name, from_name, tier, pending, reason, ok, dry_run, at, work_date, shift, web, plus, deducted").eq("session_id", String(sessionId)).eq("ok", true),
+    db.from("ss_credit").select("session_id, username, status, reason, work_date, shift, web").eq("session_id", String(sessionId)),
+  ]);
+  return { L: a.data || [], C: b.data || [] };
 }
 // หาว่าคนนี้เคยได้ +1 จากบอทสำหรับแชทนี้ไหม และได้ในกะไหน
 //   ไม่เคย (คนโยนให้เอง / SaleSmartly โยนเอง / รับต่อแต่ยังไม่เคยได้ +1) → null = ไม่หัก
@@ -1057,9 +1127,9 @@ async function stepPullback(R: Run, out: any) {
     if (!heldBy.get(Y)!.has(String(row.session_id))) { await done(row.id, "gone"); continue; }     // ไม่ได้อยู่กับคนรับแล้ว
     // [FIX] เดิมดูแค่ 20 ข้อความล่าสุด → ลูกค้าพิมพ์รัวเกิน 20 ข้อความ จะมองไม่เห็นว่าคนรับตอบแล้ว · ตอนนี้ไล่ย้อนจนถึงเวลาที่ย้าย
     let answered = false;
-    try { answered = await repliedSince(cfg, String(row.session_id), String(row.chat_user_id), null, Date.parse(row.at) + 5000); }
+    try { answered = await seenSince(cfg, String(row.session_id), String(row.chat_user_id), Number(my.sys_user_id), Date.parse(row.at) + 5000); }
     catch (e) { out.errors.push(String((e as Error).message)); continue; }
-    if (answered) { await done(row.id, "kept"); continue; }                     // คนรับตอบไปแล้ว → ไม่ดึง
+    if (answered) { await done(row.id, "kept"); continue; }                     // คนรับตอบ/เปิดอ่านไปแล้ว → ไม่ดึง
     if (!(await lockSession(R, String(row.session_id)))) continue;
     const s: Sess = { session_id: row.session_id, chat_user_id: row.chat_user_id, channel_id: row.channel_id, sys_user_id: Number(my.sys_user_id), title: row.cust_name || undefined };
     const bumpX = fair ? ded : true;
@@ -1069,6 +1139,179 @@ async function stepPullback(R: Run, out: any) {
     out.actions.push({ session: row.session_id, from: Y, to: X, reason: "pullback", ok: a.ok, error: a.error });
     if (a.ok && !R.dry) { await countDec(ctx, web, Y); await done(row.id, "returned"); heldBy.get(Y)!.delete(String(row.session_id)); }
   }
+}
+
+// ---------------------------------------------------------------- [C] รายงานแชทหลุด + [B] ยอดแชทที่คนโยนกันเอง
+// ทยอยอ่าน "แชทที่เพิ่งปิด" ทุกนาที (กรองเวลาปิดที่ SaleSmartly ไม่ต้องไล่ทั้งรายการ) · อ่านข้อความแชทละ 1 ครั้ง ใช้ทั้ง C และ B
+//   C: ข้อความสุดท้ายเป็นของลูกค้า → จด "แชทหลุด" (ss_lost) · ตัดสินอีกครั้งตอนทำรายงานก่อนหมดกะ X นาที
+//   B: พนักงานที่ตอบในแชทนี้แต่ยังไม่เคยได้ +1 จากแชทนี้ (ได้มาจากคนโยน / กดรับเอง / SaleSmartly ส่งคนเดิม) → +1 ครั้งเดียว
+//      คนที่บอทให้ +1 แต่ไม่เคยตอบ แล้วแชทไปจบกับคนอื่นโดยบอทไม่ได้ย้าย (คนโยนต่อเอง) → −1 จากกะที่ได้ +1
+const lostOn = (cfg: Cfg) => cfg.lost_report !== false;
+const reconOn = (cfg: Cfg) => creditOn(cfg) && cfg.reconcile !== false;
+const msOf = (v: any) => { let t = Number(v || 0); if (t && t < 1e12) t *= 1000; return t; };
+const realMsg = (m: any) => Number(m.msg_type) !== 8 && Number(m.is_withdraw || 0) !== 1;
+// ข้อความของแชทเดียว (ใหม่→เก่า รวมข้อความระบบ) · ข้ามแชทใหม่กว่าของลูกค้าคนเดียวกัน
+async function sessMsgs(cfg: Cfg, chatUserId: string, sessionId: string) {
+  const out: any[] = [];
+  for (let page = 1; page <= 6; page++) {
+    const d = await ssGet(cfg, "/api/v2/get-message-list", { chat_user_id: chatUserId, page, page_size: 50 });
+    const list = (d && d.list) || [];
+    let past = false;
+    for (const m of list) { if (String(m.chat_session_id || "") === String(sessionId)) out.push(m); else if (out.length) past = true; }
+    if (past || list.length < 50) break;
+  }
+  return out;
+}
+const nick = (ctx: Ctx, sys: any) => { const m = ctx.bySys.get(Number(sys)); return m ? String(m.nickname || m.username || sys) : (Number(sys) ? String(sys) : "ระบบ"); };
+async function closedOne(R: Run, s: any, web: string, L: any[], C: any[], out: any) {
+  const { cfg, ctx } = R;
+  const sid = String(s.session_id), cu = String(s.chat_user_id);
+  const msgs = await sessMsgs(cfg, cu, sid);
+  const real = msgs.filter(realMsg);
+  if (!real.some((m) => Number(m.sender_type) === 1)) return;                  // ลูกค้าไม่ได้พิมพ์ (พนักงานทักเอง) → ไม่นับทั้ง C และ B
+  const endT = msOf(s.end_time) || Date.now();
+  // ---- C
+  if (lostOn(cfg) && Number(real[0] && real[0].sender_type) === 1) {
+    const ender = msgs.find((m) => Number(m.msg_type) === 8 && String(m.content || "").includes("end_session"));
+    const sh = shiftAt(ctx, endT);
+    if (!R.dry) {
+      await db.from("ss_lost").upsert({ session_id: sid, chat_user_id: cu, channel_id: Number(s.channel_id), web, cust_name: s.title ? String(s.title).slice(0, 120) : null,
+        holder: nick(ctx, s.sys_user_id), closer: ender ? nick(ctx, ender.sender) : "ระบบ", closed_at: new Date(endT).toISOString(),
+        last_msg: String(real[0].text || "").slice(0, 200), last_at: new Date(msOf(real[0].send_time)).toISOString(),
+        work_date: sh ? sh.work_date : null, shift: sh ? sh.shift : null }, { onConflict: "session_id" });
+      // ลูกค้าคนเดิมหลุดซ้ำ → เหลือแถวเดียว (ล่าสุด)
+      await db.from("ss_lost").delete().eq("chat_user_id", cu).lt("closed_at", new Date(endT).toISOString());
+    }
+    out.lost = (out.lost || 0) + 1;
+  }
+  // ---- B
+  if (!reconOn(cfg)) return;
+  const first = new Map<string, number>();                                  // sys → เวลาที่ตอบครั้งแรก
+  for (const m of real) if (Number(m.sender_type) === 2) first.set(String(m.sender), msOf(m.send_time));
+  const personOf = (sys: string) => { const m = ctx.bySys.get(Number(sys)); return m && !m.is_bot && m.username ? String(m.username) : null; };
+  const inK36 = (u: string) => ["AM", "AMQL"].includes(ctx.userDept.get(u) || "");
+  const ok = (l: any) => l.ok && !l.dry_run;
+  for (const [sys, t] of first) {
+    const u = personOf(sys);
+    if (!u || !inK36(u)) continue;
+    // ได้ +1 อยู่แล้ว (จากบอท หรือรอตอบจากการส่งต่อ ซึ่งรอบตรวจจะให้เอง) → ไม่ให้ซ้ำ
+    const had = netPlus(L, C, u) > 0 || C.some((c) => c.username === u && c.status === "pending");
+    if (had) continue;
+    const sh = shiftAt(ctx, t);
+    if (!sh) continue;
+    if (!R.dry) {
+      await db.from("ss_credit").insert({ session_id: sid, chat_user_id: cu, web, work_date: sh.work_date, shift: sh.shift, username: u, sys_user_id: Number(sys),
+        reason: "reconcile", status: "credited", at: new Date(t).toISOString(), checked_at: new Date().toISOString(), done_at: new Date().toISOString() });
+      await db.rpc("ss_bump", { p_date: sh.work_date, p_shift: sh.shift, p_web: web, p_user: u });
+      if (sh.work_date === ctx.workDate && sh.shift === ctx.shift && ctx.counts.has(web)) { const c = ctx.counts.get(web)!.get(u); if (c) c.received += 1; }
+    }
+    out.actions.push({ session: sid, reconcile: u, plus: 1 });
+  }
+  const holder = up(nick(ctx, s.sys_user_id));
+  const done = new Set<string>();
+  for (const l of L) {
+    if (!ok(l)) continue;
+    const u = up(l.to_name);
+    if (done.has(u)) continue;
+    done.add(u);
+    const mem = ctx.members.get(u);
+    if (!mem || first.has(String(mem.sys_user_id)) || u === holder) continue;                          // เคยตอบ / ปิดในมือตัวเอง → ไม่หัก
+    if (netPlus(L, C, u) <= 0) continue;                                                              // ไม่มี +1 ค้างจากแชทนี้ (ไม่เคยได้ / หักไปแล้ว)
+    if (C.some((c) => c.username === u && ["verdict", "kept"].includes(c.status))) continue;          // รอ/ตัดสินยอดไปแล้วตอนบอทย้าย
+    const src = L.filter((x) => ok(x) && up(x.to_name) === u && (x.plus ?? 1) > 0).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0]
+      || C.find((c) => c.username === u && c.status === "credited");
+    if (!src) continue;
+    if (!R.dry) {
+      await db.from("ss_credit").insert({ session_id: sid, chat_user_id: cu, web: src.web, work_date: src.work_date, shift: src.shift, username: u, sys_user_id: Number(mem.sys_user_id),
+        reason: "reconcile", status: "deducted", at: new Date(endT).toISOString(), checked_at: new Date().toISOString(), done_at: new Date().toISOString() });
+      await countDecAt(ctx, { work_date: src.work_date, shift: src.shift, web: src.web }, u);
+    }
+    out.actions.push({ session: sid, reconcile: u, plus: -1 });
+  }
+}
+// ทยอยอ่านแชทที่ปิด (ตั้งแต่จุดที่อ่านถึง) · จำจุดไว้ใน ss_config (lost_state) บอทสะดุดก็อ่านต่อได้
+async function stepClosed(R: Run, out: any) {
+  const { cfg, ctx } = R;
+  if (!lostOn(cfg) && !reconOn(cfg)) return;
+  const nowS = Math.floor(Date.now() / 1000), hi = nowS - 60;               // เผื่อ 1 นาที ให้ SaleSmartly อัปเดตรายการ
+  const st: any = Object.assign({}, cfg.lost_state || {});
+  const seen: Record<string, number> = Object.assign({}, st.seen || {});
+  let cur = Number(st.t) || nowS - 600;
+  if (cur > hi) return;
+  const maxPages = Number(cfg.closed_pages) || 5, q0 = cur - 120;         // ช่วงเวลาคงที่ตลอดรอบ (เปลี่ยนหน้าแล้วรายการไม่เลื่อน)
+  let stop = false;
+  for (let page = 1; page <= maxPages && !stop; page++) {
+    if (Date.now() > R.deadline) break;
+    let list: any[];
+    try {
+      const d = await ssGet(cfg, "/api/v2/get-session-list", { session_status: 1, end_time: JSON.stringify({ start: q0, end: hi }), sort_field: "end_time", sort_order: "asc", page, page_size: 100 });
+      list = (d && d.list) || [];
+    } catch (e) { out.errors.push(String((e as Error).message)); break; }
+    const todo = list.filter((s: any) => !seen[String(s.session_id)] && Number(s.user_msg_count || 0) > 0)
+      .map((s: any) => ({ s, ch: ctx.channels.get(Number(s.channel_id)) })).filter((x) => x.ch && x.ch.enabled && x.ch.web);
+    const ids = todo.map((x) => String(x.s.session_id));
+    let L: any[] = [], C: any[] = [];
+    if (ids.length && reconOn(cfg)) {
+      const [a, b] = await Promise.all([
+        db.from("ss_log").select("session_id, to_name, from_name, tier, pending, reason, ok, dry_run, at, work_date, shift, web, plus, deducted").in("session_id", ids).eq("ok", true),
+        db.from("ss_credit").select("session_id, username, status, reason, work_date, shift, web").in("session_id", ids),
+      ]);
+      L = a.data || []; C = b.data || [];
+    }
+    let failT = Infinity;
+    await pool(todo, Number(cfg.parallel) || 4, async ({ s, ch }) => {
+      if (Date.now() > R.deadline) { failT = Math.min(failT, Number(s.end_time)); return; }
+      const sid = String(s.session_id);
+      try { await closedOne(R, s, ch.web, L.filter((l) => l.session_id === sid), C.filter((c) => c.session_id === sid), out); seen[sid] = Number(s.end_time); }
+      catch (e) { failT = Math.min(failT, Number(s.end_time)); out.errors.push(String((e as Error).message)); }
+    });
+    for (const s of list) if (!todo.some((x) => x.s === s)) seen[String(s.session_id)] = Number(s.end_time);
+    const lastT = list.length ? Number(list[list.length - 1].end_time) : hi;
+    if (failT < Infinity) { cur = Math.max(cur, Math.min(failT - 1, lastT)); stop = true; }     // อ่านไม่ได้ → รอบหน้าเริ่มที่แชทนั้น
+    else if (list.length < 100) { cur = hi; stop = true; }
+    else cur = Math.max(cur, lastT);
+  }
+  const keep: Record<string, number> = {};
+  for (const [k, v] of Object.entries(seen)) if (v >= cur - 150) keep[k] = v;
+  if (!R.dry) await setCfg("lost_state", { ...st, t: cur, seen: keep });
+  cfg.lost_state = { ...st, t: cur, seen: keep };
+}
+// รายงานก่อนหมดกะ X นาที: เช็คแชทหลุดอีกครั้ง (ลูกค้าทักมาใหม่ + มีคนตอบแล้ว = ลบทิ้ง) แล้วประทับเวลารายงาน
+async function stepLostReport(R: Run, out: any) {
+  const { cfg, ctx } = R;
+  if (!lostOn(cfg) || !ctx.shift || R.dry) return;
+  const X = Number(cfg.lost_report_min ?? 10), key = `${ctx.workDate}|${ctx.shift}`;
+  const st: any = cfg.lost_state || {};
+  if (st.rep === key || ctx.closeIn > X) return;
+  if ((Number(st.t) || 0) < Math.floor(Date.now() / 1000) - 180) return;   // ยังอ่านแชทปิดไม่ทัน → รอ
+  const startIso = st.judge && st.judge.key === key ? st.judge.at : new Date().toISOString();
+  if (!st.judge || st.judge.key !== key) await setCfg("lost_state", { ...st, judge: { key, at: startIso } });
+  const since = new Date(Date.now() - 24 * 3600e3).toISOString();
+  const { data: rows } = await db.from("ss_lost").select("id, session_id, chat_user_id, closed_at, note, checked_at")
+    .gte("closed_at", since).order("closed_at", { ascending: true }).limit(5000);
+  const todo = (rows || []).filter((r: any) => !r.checked_at || r.checked_at < startIso);
+  const del: number[] = [], checked: number[] = [];
+  await pool(todo, Number(cfg.parallel) || 4, async (r: any) => {
+    if (Date.now() > R.deadline) return;
+    try {
+      const d = await ssGet(cfg, "/api/v2/get-message-list", { chat_user_id: r.chat_user_id, page: 1, page_size: 20 });
+      const last = ((d && d.list) || []).find(realMsg);
+      const t = last ? msOf(last.send_time) : 0;
+      if (last && t > Date.parse(r.closed_at) + 1000) {
+        if (Number(last.sender_type) === 2) { del.push(r.id); return; }
+        const note = "ลูกค้าทักใหม่ ยังไม่มีคนตอบ";
+        if (r.note !== note) await db.from("ss_lost").update({ note }).eq("id", r.id);
+      }
+      checked.push(r.id);
+    } catch (e) { out.errors.push(String((e as Error).message)); }
+  });
+  for (let i = 0; i < del.length; i += 200) await db.from("ss_lost").delete().in("id", del.slice(i, i + 200));
+  for (let i = 0; i < checked.length; i += 200) await db.from("ss_lost").update({ checked_at: new Date().toISOString() }).in("id", checked.slice(i, i + 200));
+  out.lostCheck = { todo: todo.length, del: del.length, ok: checked.length };
+  if (del.length + checked.length < todo.length) return;                    // ยังเช็คไม่ครบ → รอบหน้าต่อ
+  await db.from("ss_lost").update({ reported_at: new Date().toISOString(), report_key: key }).is("reported_at", null);
+  await setCfg("lost_state", { ...(cfg.lost_state || {}), rep: key, judge: null });
+  out.lostReport = key;
 }
 
 // งาน 4: ออฟไลน์ผิดเวลา (มีชื่อในตาราง ไม่ได้พัก ไม่ได้ลา แต่ออฟไลน์)
@@ -1106,6 +1349,7 @@ async function tick(cfg: Cfg, dry: boolean, budgetSec?: number) {
       await stepPullback(R, out);
       if (creditOn(cfg)) { await stepCredit(R, out); await stepSpread(R, out); }
     }
+    if (ctx.shift && hasCh) { await stepClosed(R, out); await stepLostReport(R, out); }
   } finally {
     // บันทึกประวัติทีเดียว
     for (let i = 0; i < R.logs.length; i += 200) await db.from("ss_log").insert(R.logs.slice(i, i + 200));
@@ -1242,7 +1486,7 @@ async function onAdmin(req: Request, cfg: Cfg) {
       const allowed = ["enabled", "mode", "test_users", "burst_max", "handover", "enforce_signature", "max_per_tick", "bot_nickname", "project_id", "leave_codes", "away_poll", "parallel", "budget_sec", "sweep_rr", "debug_inbox",
         "support_ratio", "break_unanswered", "break_unanswered_on", "break_notice_on", "pullback_on", "fair_rule",
         "handover_credit", "handover_spread", "handover_wait_min", "smart_wait_min", "handover_cap", "spread_window_min", "credit_check_sec",
-        "handover_grace_min", "handover_offline_now"];
+        "handover_grace_min", "handover_offline_now", "lost_report", "lost_report_min", "reconcile"];
       if (!allowed.includes(b.key)) return json({ ok: false, error: "แก้ค่านี้ไม่ได้" }, 400);
       await setCfg(b.key, b.value, me.name);
       // เปลี่ยนโหมด/รายชื่อทดสอบ → ให้ตรวจแชทที่ถืออยู่ใหม่ทุกคน
@@ -1280,6 +1524,12 @@ async function onAdmin(req: Request, cfg: Cfg) {
       if (!dry && !(await db.rpc("ss_lock", { p_name: "tick", p_sec: 150 })).data) return json({ ok: false, error: "บอทกำลังทำงานรอบอื่นอยู่ ลองใหม่อีกครั้ง" }, 409);
       try { return json({ ok: true, result: await tick(cfg, dry, 45) }); }
       finally { if (!dry) await db.rpc("ss_unlock", { p_name: "tick" }); }
+    }
+    if (op === "lost") {                                                    // รายงานแชทหลุด (ที่ส่งรายงานแล้ว) ย้อนหลัง 3 วัน
+      const { data } = await db.from("ss_lost").select("*").not("reported_at", "is", null)
+        .gte("closed_at", new Date(Date.now() - 3 * 24 * 3600e3).toISOString()).order("closed_at", { ascending: false }).limit(1000);
+      const { count } = await db.from("ss_lost").select("id", { count: "exact", head: true }).is("reported_at", null);
+      return json({ ok: true, rows: data || [], waiting: count || 0, state: { rep: cfg.lost_state?.rep || null, t: cfg.lost_state?.t || null } });
     }
     if (op === "inbox") {
       const { data } = await db.from("ss_inbox").select("*").order("at", { ascending: false }).limit(20);

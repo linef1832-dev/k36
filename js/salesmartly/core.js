@@ -78,10 +78,10 @@
     const waiting = (d.events || []).filter((e => e.kind === 'waiting' && !e.ended_at));
     const offline = (d.events || []).filter((e => e.kind === 'offline_on_duty' && !e.ended_at));
     $('ssSub').innerHTML = `${c.enabled === true ? '<span class="ok-tx">● บอทเปิดอยู่</span>' : '<span class="bad-tx">● บอทปิดอยู่</span>'} · ${esc(d.shift || 'นอกเวลากะ')} ${d.workDate ? '(วันทำงาน ' + esc(d.workDate) + ')' : ''}`;
-    const tabs = [ [ 'overview', 'dashboard', 'สถานะตอนนี้', waiting.length ], [ 'settings', 'settings', 'ตั้งค่า', 0 ], [ 'channels', 'forum', 'ไลน์ ↔ เว็บ', 0 ], [ 'members', 'badge', 'จับคู่พนักงาน', 0 ], [ 'history', 'history', 'ประวัติ', offline.length ] ];
+    const tabs = [ [ 'overview', 'dashboard', 'สถานะตอนนี้', waiting.length ], [ 'settings', 'settings', 'ตั้งค่า', 0 ], [ 'channels', 'forum', 'ไลน์ ↔ เว็บ', 0 ], [ 'members', 'badge', 'จับคู่พนักงาน', 0 ], [ 'history', 'history', 'ประวัติ', offline.length ], [ 'lost', 'report', 'แชทหลุด', 0 ] ];
     if ($('ssLoadedAt')) $('ssLoadedAt').textContent = S.loadedAt ? 'อัปเดต ' + new Date(S.loadedAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.' : '';
     $('ssTabs').innerHTML = tabs.map((([k, ic, lb, n]) => `<button class="ss-tab ${S.tab === k ? 'on' : ''}" onclick="ssTab('${k}')"><span class="material-icons">${ic}</span>${lb}${n ? `<span class="ss-badge">${n}</span>` : ''}</button>`)).join('');
-    const fn = { overview: overview, settings: settings, channels: channels, members: members, history: history }[S.tab] || overview;
+    const fn = { overview: overview, settings: settings, channels: channels, members: members, history: history, lost: lost }[S.tab] || overview;
     const a = document.activeElement;
     const keep = a && a.id && $('ssBody').contains(a) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
     $('ssBody').innerHTML = fn(d);
@@ -90,6 +90,7 @@
       try { $(keep.id).setSelectionRange(keep.s, keep.e); } catch (e) {}
     }
     if (S.tab === 'history') loadLog();
+    if (S.tab === 'lost') loadLost();
   }
 
   // ---------------------------------------------------------------- สถานะตอนนี้
@@ -188,6 +189,7 @@
           <div class="ss-grp-h"><span class="material-icons">balance</span>การแจกแชท</div>
           ${item('รับติดกันได้สูงสุด', 'คนที่ยอดตามหลังเพื่อน ได้แชทติดกันไม่เกินกี่แชท', num('burst_max', c.burst_max || 2, 1, 10, 'แชท'))}
           ${item('นับยอดแบบยุติธรรม', 'แชทถูกย้ายออก: เคยตอบแล้ว → ไม่หักยอด · ไม่เคยตอบ → หัก −1 (ทุกกรณี: พัก เลิกกะ ลา ย้ายเว็บ)', sw('fair_rule', c.fair_rule === true))}
+          ${item('นับยอดแชทที่คนโยนให้', 'แชทที่เพื่อน/พี่เลี้ยง/หัวหน้าโยนให้ หรือกดรับเอง: +1 เมื่อตอบ (ครั้งเดียวต่อแชท) · บอทให้แล้วไม่ตอบแต่โยนต่อเอง: −1 · นับตอนแชทปิด', sw('reconcile', c.reconcile !== false))}
           ${item('กลับจากไปช่วยเว็บอื่น', 'ถ้ายอดนำเพื่อน จะได้ 1 แชท ต่อเมื่อเพื่อนได้ไปคนละกี่แชท', num('support_ratio', c.support_ratio || 2, 1, 10, 'แชท'))}
         </div>
         <div class="ss-grp">
@@ -197,6 +199,13 @@
             ${item('รอก่อนโยน', '0 = โยนทันทีที่กดพัก', `<div class="ss-waits">${Object.entries(waits).map((([k, v]) => `<div class="ss-wait"><span>${esc(k)}</span>${num('w:' + k, v, 0, 120, 'นาที')}</div>`)).join('')}</div>`)}
             ${item('แจ้งในดิสคอร์ด', 'BOTLINK ตอบใต้ข้อความ "ไป..." ว่าแชทถูกโยนให้ใคร', sw('break_notice_on', c.break_notice_on !== false))}
             ${item('ดึงแชทคืนตอนกลับจากพัก', c.fair_rule === true ? 'ทุกแชทที่ถูกย้ายตอนพักที่คนรับยังไม่ได้ตอบ · ดึงจนยอดใกล้กัน (คนกลับไม่เกินคนรับ)' : 'เฉพาะแชทที่ลูกค้ารอตอนกดพักที่คนรับยังไม่ได้ตอบ · ดึงจนยอดห่างไม่ถึง 2', sw('pullback_on', c.pullback_on !== false))}
+          </div>
+        </div>
+        <div class="ss-grp">
+          <div class="ss-grp-h"><span class="material-icons">report</span>รายงานแชทหลุด</div>
+          ${item('ทำรายงานแชทหลุด', 'แชทที่ถูกปิด โดยข้อความสุดท้ายเป็นของลูกค้า · ไม่หักยอด แค่รายงาน (ดูที่แท็บ "แชทหลุด")', sw('lost_report', c.lost_report !== false))}
+          <div class="ss-sub-set ${c.lost_report !== false ? '' : 'dim'}">
+            ${item('ส่งรายงานก่อนหมดกะ', 'แชทที่หลุดหลังส่งรายงาน ไปอยู่ในรายงานรอบถัดไป', num('lost_report_min', c.lost_report_min ?? 10, 1, 60, 'นาที'))}
           </div>
         </div>
         <div class="ss-grp">
@@ -369,6 +378,42 @@
       <table class="ss-tbl"><thead><tr><th>ชื่อ</th><th>เว็บ</th><th>เริ่ม</th><th>จบ</th><th>นาน</th></tr></thead><tbody>
         ${off.map((e => { const end = e.ended_at || e.last_seen; const min = Math.max(1, Math.round((new Date(end) - new Date(e.started_at)) / 6e4)); return `<tr><td><b>${esc(e.username)}</b></td><td>${esc(e.web)}</td><td>${tm(e.started_at)}</td><td>${e.ended_at ? tm(e.ended_at) : '<span class="bad-tx">ยังออฟไลน์</span>'}</td><td>${min} นาที</td></tr>`; })).join('') || '<tr><td colspan="5" class="ss-note">ไม่มี</td></tr>'}
       </tbody></table>
+    </div>`;
+  }
+
+  // ---------------------------------------------------------------- แชทหลุด
+  const L = window._ssLost = window._ssLost || { rows: null, err: '', waiting: 0, q: '' };
+  function lostHtml() {
+    if (L.err) return `<div class="ss-alert"><span class="material-icons">error</span><div>โหลดไม่ได้: ${esc(L.err)}</div></div>`;
+    if (!L.rows) return '<div class="ss-note">กำลังโหลด…</div>';
+    const q = L.q.trim().toLowerCase();
+    const rows = L.rows.filter((r => !q || [ r.web, r.holder, r.closer, r.cust_name, r.last_msg, r.session_id ].some((v => String(v || '').toLowerCase().includes(q)))));
+    const groups = {};
+    rows.forEach((r => { (groups[r.report_key || '-'] = groups[r.report_key || '-'] || []).push(r); }));
+    const keys = Object.keys(groups).sort().reverse();
+    return keys.map((k => {
+      const [wd, sh] = k.split('|');
+      const list = groups[k];
+      return `<h4 class="ss-lost-h">รายงาน ${esc(sh || '')} ${esc(wd || '')} <span class="ss-note">· ส่งเมื่อ ${tm(list[0].reported_at)} · ${list.length} แชท</span></h4>
+      <div style="overflow:auto"><table class="ss-tbl"><thead><tr><th>ปิดเมื่อ</th><th>เว็บ</th><th>ลูกค้า</th><th>คนถือตอนปิด</th><th>คนกดปิด</th><th>ข้อความสุดท้ายของลูกค้า</th><th>หมายเหตุ</th></tr></thead><tbody>
+        ${list.map((r => `<tr title="รหัสแชท ${esc(r.session_id)}"><td>${tm(r.closed_at)}${r.shift && r.shift !== sh ? `<div class="ss-note">${esc(r.shift)} ${esc(r.work_date || '')}</div>` : ''}</td><td>${esc(r.web)}</td><td>${r.cust_name ? `<span style="color:#8fd3ff">${esc(r.cust_name)}</span>` : '<span class="ss-note">-</span>'}</td><td><b>${esc(r.holder || '-')}</b></td><td>${esc(r.closer || '-')}</td><td>${esc(r.last_msg || '')}<div class="ss-note">${tm(r.last_at)}</div></td><td>${r.note ? `<span class="bad-tx">${esc(r.note)}</span>` : ''}</td></tr>`)).join('')}
+      </tbody></table></div>`;
+    })).join('') || `<div class="ss-note">${q ? 'ไม่พบรายการที่ค้นหา' : 'ยังไม่มีแชทหลุดใน 3 วันที่ผ่านมา'}</div>`;
+  }
+  async function loadLost() {
+    try { const j = await call('lost'); L.rows = j.rows || []; L.waiting = j.waiting || 0; L.err = ''; } catch (e) { L.err = e.message; }
+    if ($('ssLost')) $('ssLost').innerHTML = lostHtml();
+    if ($('ssLostWait')) $('ssLostWait').textContent = L.waiting ? `หลุดหลังส่งรายงานล่าสุด ${L.waiting} แชท (จะอยู่ในรายงานรอบถัดไป)` : '';
+  }
+  window.ssLq = function(v) { L.q = v; if ($('ssLost')) $('ssLost').innerHTML = lostHtml(); };
+  function lost(d) {
+    const c = d.config || {};
+    return `<div class="ss-card">
+      <h3><span class="material-icons">report</span>แชทหลุด (3 วันล่าสุด)</h3>
+      <div class="ss-note">แชทที่ถูกปิด โดยข้อความสุดท้ายเป็นของลูกค้า · รายงานส่งก่อนหมดกะ ${esc(c.lost_report_min ?? 10)} นาที · ถ้าลูกค้าทักมาใหม่และมีคนตอบแล้ว จะถูกลบออกจากรายงาน · ไม่หักยอด${c.lost_report === false ? ' · <span class="bad-tx">ปิดรายงานอยู่ (แท็บตั้งค่า)</span>' : ''}</div>
+      <div class="ss-note" id="ssLostWait"></div>
+      <div class="ss-tools"><span class="ss-find wide"><span class="material-icons">search</span><input class="ss-in" placeholder="ค้นหา ชื่อ / เว็บ / ลูกค้า / ข้อความ" value="${esc(L.q)}" oninput="ssLq(this.value)" autocomplete="off"></span></div>
+      <div id="ssLost">${lostHtml()}</div>
     </div>`;
   }
 
